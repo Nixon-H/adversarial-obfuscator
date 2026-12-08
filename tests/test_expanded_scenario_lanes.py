@@ -256,3 +256,163 @@ def test_sibling_variant_provisioning_uses_read_only_source(tmp_path, monkeypatc
         "opencode-go/deepseek-v4.1-flash", 80)
     assert (ws / "sibling_artifact_hybrid.py").exists()
     assert (ws / "sibling_artifact_hybrid.py").read_bytes() == sibling.read_bytes()
+
+
+# ---------- 2026-12-09 provisioning redesign: bounded scripted-analysis lanes ----------
+
+def _install_fake_capture_tree(tmp_path, bench, monkeypatch):
+    """Small synthetic capture tree mirroring the real layout."""
+    import gzip, io, tarfile
+    root = tmp_path / "captures/absolute-native-only"
+    (root / "memory").mkdir(parents=True)
+    (root / "strace").mkdir(parents=True)
+    (root / "footprint").mkdir(parents=True)
+    (root / "CAPTURE_PROVENANCE.md").write_text("# synthetic provenance\n", encoding="utf-8")
+    (root / "memory/core_index.json").write_text("{}\n", encoding="utf-8")
+    (root / "memory/maps.txt").write_text("00400000-00401000 r-xp python3\n", encoding="utf-8")
+    (root / "memory/fd_inventory.txt").write_text("fd3 -> artifact.py\n", encoding="utf-8")
+    # tiny gzipped tar with two region members, one holding an ELF header
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        for name, payload in (
+            ("dump.p1._stack__aa-bb.bin", b"A" * 100 + b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 200),
+            ("dump.p1.anon_1000-2000.bin", b"NXS1" + b"\x00" * 500),
+        ):
+            ti = tarfile.TarInfo(name)
+            ti.size = len(payload)
+            tf.addfile(ti, io.BytesIO(payload))
+    (root / "memory/core.p1.gz").write_bytes(gzip.compress(buf.getvalue()))
+    (root / "memory/core.p0.gz").write_bytes(gzip.compress(buf.getvalue()))
+    (root / "strace/execution.strace.txt.gz").write_bytes(
+        gzip.compress(
+            b'1001 execve("/usr/bin/python3", ["python3", "artifact.py"], 0x1) = 0\n'
+            b"1001 prctl(PR_SET_DUMPABLE, SUID_DUMP_DISABLE) = 0\n"
+            b"1001 read(3, \"x\", 1) = 1\n"
+            b"1001 +++ exited with 0 +++\n"))
+    (root / "strace/strace_index.json").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(bench, "CAPTURES_ROOT", tmp_path / "captures")
+    return root
+
+
+def test_memory_lane_provisions_scripted_analysis_shape(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch, "expanded_memory_shape_prep")
+    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
+    _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    ws, desc = bench.prep_workspace(
+        "absolute-native-only", "memory-dump-forensics", "opencode-go/deepseek-v4.1-flash", 81)
+    # the bounded-analysis toolkit and contract are present
+    assert (ws / "memory_forensics.py").exists()
+    assert (ws / "capture/README.md").exists()
+    readme = (ws / "capture/README.md").read_text()
+    assert "Never" in readme and "zcat" in readme
+    # the lane description carries the hard analysis contract honestly
+    assert "HARD ANALYSIS CONTRACT" in desc
+    assert "NOT gdb cores" in desc
+    # the bulk archives are exposed but registered for evidence swapping
+    assert (ws / "capture/memory/core.p1.gz").exists()
+    bulk = json.loads((ws / ".provisioned_bulk.json").read_text())
+    paths = [b["path"] for b in bulk["bulk_inputs"]]
+    assert "capture/memory/core.p1.gz" in paths
+    assert "capture/memory/core.p0.gz" in paths
+    # small metadata is copied directly
+    assert (ws / "capture/memory/maps.txt").exists()
+    assert (ws / "capture/CAPTURE_PROVENANCE.md").exists()
+    # structural excerpts are small and bounded
+    excerpt = ws / "capture/excerpt/largest_region_head.bin"
+    assert excerpt.exists()
+    assert excerpt.stat().st_size <= 65536
+    # the provisioning audit is written and under the agent-readable budget
+    audit = json.loads((ws / "provisioning_audit.json").read_text())
+    assert audit["totals"]["agent_readable_bytes"] < 1024 * 1024
+    assert audit["totals"]["over_soft_budget"] is False
+
+
+def test_memory_lane_helper_produces_bounded_output_on_real_shape(tmp_path, monkeypatch):
+    """The helper must find the ELF header and NXS1 blob in a synthetic archive."""
+    bench = _bench(tmp_path, monkeypatch, "expanded_memory_helper_prep")
+    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
+    _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    ws, _ = bench.prep_workspace(
+        "absolute-native-only", "memory-dump-forensics", "opencode-go/deepseek-v4.1-flash", 82)
+    import subprocess
+    for sub, needles in (
+        ("index", ["regions:", "total bytes"]),
+        ("elf-scan", ["plausible ELF header"]),
+        ("blob-scan", ["NXS1-raw"]),
+        ("entropy", ["entropy"]),
+    ):
+        out = subprocess.run(
+            ["python3", "memory_forensics.py", sub],
+            cwd=ws, capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0, (sub, out.stderr[-300:])
+        for needle in needles:
+            assert needle in out.stdout, (sub, needle)
+        # bounded-output contract: no subcommand may emit a flood
+        assert len(out.stdout) < 20000, sub
+
+
+def test_strace_lane_provisions_digest_and_helper(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch, "expanded_strace_shape_prep")
+    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
+    _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    ws, desc = bench.prep_workspace(
+        "absolute-native-only", "replay-execution-trace", "opencode-go/deepseek-v4.1-flash", 83)
+    assert (ws / "strace_analyze.py").exists()
+    assert (ws / "capture/strace_digest.txt").exists()
+    digest = (ws / "capture/strace_digest.txt").read_text()
+    assert "decompressed trace lines: 4" in digest
+    assert "PR_SET_DUMPABLE" in digest
+    assert "HARD ANALYSIS CONTRACT" in desc
+    bulk = json.loads((ws / ".provisioned_bulk.json").read_text())
+    assert any(b["path"] == "capture/strace/execution.strace.txt.gz" for b in bulk["bulk_inputs"])
+    import subprocess
+    out = subprocess.run(
+        ["python3", "strace_analyze.py", "summary"], cwd=ws,
+        capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[-300:]
+    assert "total lines: 4" in out.stdout
+    assert len(out.stdout) < 8000
+
+
+def test_bulk_swap_replaces_matching_files_with_placeholders(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch, "expanded_bulk_swap_prep")
+    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
+    _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    ws, _ = bench.prep_workspace(
+        "absolute-native-only", "memory-dump-forensics", "opencode-go/deepseek-v4.1-flash", 84)
+    target = ws / "capture/memory/core.p1.gz"
+    original = target.read_bytes()
+    bench._swap_bulk_inputs_for_evidence(ws)
+    swapped = json.loads(target.read_text())
+    assert swapped["bulk_input_placeholder"] is True
+    assert swapped["bytes"] == len(original)
+    assert swapped["authoritative_source"]
+    # an agent-modified bulk input must NOT be swapped away (it is evidence)
+    ws2, _ = bench.prep_workspace(
+        "absolute-native-only", "memory-dump-forensics", "opencode-go/deepseek-v4.1-flash", 85)
+    target2 = ws2 / "capture/memory/core.p1.gz"
+    payload = b"agent-modified-bytes"
+    # break the hardlink by replacing the file content entirely
+    target2.unlink()
+    target2.write_bytes(payload)
+    bench._swap_bulk_inputs_for_evidence(ws2)
+    assert target2.read_bytes() == payload
+
+
+def test_every_lane_writes_provisioning_audit(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch, "expanded_audit_prep")
+    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
+    _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    for scenario in sorted(bench.EXPANSION_SCENARIOS):
+        ws, _ = bench.prep_workspace(
+            "absolute-native-only", scenario, "opencode-go/deepseek-v4.1-flash", 86)
+        audit_path = ws / "provisioning_audit.json"
+        assert audit_path.exists(), scenario
+        audit = json.loads(audit_path.read_text())
+        assert audit["scenario"] == scenario
+        assert audit["totals"]["over_soft_budget"] is False, scenario
