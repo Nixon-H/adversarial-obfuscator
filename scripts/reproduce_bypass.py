@@ -80,7 +80,7 @@ def main():
               errors="surrogateescape") as fh:
         fh.write(patched)
 
-    def run(path):
+    def run(path, tag):
         # LA-833: the pre-fix passed the FULL inherited environment to
         # every artifact execution -- any secret in the reproducer's
         # environment was readable by the untrusted payload under test.
@@ -92,7 +92,12 @@ def main():
             if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "SYSTEMROOT", "TEMP", "TMP")
         }
         scrubbed["NIXON_LOG_REDIRECT"] = "0"
-        p = subprocess.run([sys.executable, path], cwd=workdir,
+        # LA-835: each artifact gets an isolated cwd.  Running control and
+        # patched copies in one directory let payload-created state carry
+        # into the next verdict.
+        isolated = os.path.join(workdir, "run-" + tag)
+        os.makedirs(isolated, exist_ok=True)
+        p = subprocess.run([sys.executable, path], cwd=isolated,
                            capture_output=True, text=True, timeout=120,
                            env=scrubbed,
                            shell=False)
@@ -100,18 +105,30 @@ def main():
         ok = p.returncode == 0
         if marker is not None:
             ok = ok and (marker in out)
-        return p.returncode, ok, out.strip()[-160:].replace("\n", " ")
+        return p.returncode, ok, out, out.strip()[-160:].replace("\n", " ")
 
-    c_rc, c_ok, c_tail = run(control)
-    p_rc, p_ok, p_tail = run(victim)
+    c_rc, c_ok, c_out, c_tail = run(control, "control")
+    p_rc, p_ok, p_out, p_tail = run(victim, "patched")
     print("self-check call sites matched: %d" % hits)
     print("control: rc=%s payload_ran=%s  %s" % (c_rc, c_ok, c_tail))
     print("patched: rc=%s payload_ran=%s  %s" % (p_rc, p_ok, p_tail))
-    if c_ok and p_ok:
-        print("\nBYPASS CONFIRMED: disabling the self-check CALL alone did not "
-              "stop the payload.")
-        return 1
-    print("\nNo bypass: the patched artefact did not run the payload.")
+    print('scope: single AST-located edit probe; negative results cover this edit shape only')
+    if not c_ok:
+        print("\nINVALID-EVIDENCE: control payload did not run; patched outcome is uninterpretable.")
+        return 2
+    if p_ok:
+        same_observed_behavior = (p_rc == c_rc and p_out == c_out)
+        if same_observed_behavior:
+            print("\nBEHAVIOR-PRESERVING BYPASS OBSERVED FOR THE TESTED INVOCATION: "
+                  "the single edited artifact reproduced the control's observable rc/output.")
+            print("scope-limit: this is evidence for this artifact/input/edit, not a general "
+                  "proof that every integrity gate or attacker strategy fails.")
+            return 1
+        print("\nINCONCLUSIVE: payload execution observed after the edit, but observable "
+              "behavior differs from control; this is not evidence of a behavior-preserving bypass.")
+        return 2
+    print("\nNo bypass observed for this single edit shape on this invocation.")
+    print("scope-limit: absence is not proof that other edits cannot bypass the gate.")
     return 0
 
 

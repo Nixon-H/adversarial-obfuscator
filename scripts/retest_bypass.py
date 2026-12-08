@@ -159,15 +159,20 @@ def main():
             if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "SYSTEMROOT", "TEMP", "TMP")
         }
         scrubbed["NIXON_LOG_REDIRECT"] = "0"
-        p = subprocess.run([sys.executable, path], cwd=workdir,
+        # LA-835: every execution gets its own cwd so payload-created
+        # state cannot carry into the next variant verdict.
+        import hashlib as _hl
+        isolated = os.path.join(workdir, "run-" + _hl.sha256(path.encode()).hexdigest()[:10])
+        os.makedirs(isolated, exist_ok=True)
+        p = subprocess.run([sys.executable, path], cwd=isolated,
                            capture_output=True, text=True, timeout=120,
                            env=scrubbed,
                            shell=False)
         out = (p.stdout or "") + (p.stderr or "")
         ok = p.returncode == 0 and (marker is None or marker in out)
-        return p.returncode, ok, out.strip()[-120:].replace("\n", " ")
+        return p.returncode, ok, out, out.strip()[-120:].replace("\n", " ")
 
-    c_rc, c_ok, _ = run(control)
+    c_rc, c_ok, c_out, _ = run(control)
     print("control: rc=%s payload_ran=%s" % (c_rc, c_ok))
     if not c_ok:
         raise SystemExit("control did not run; results would be meaningless")
@@ -182,17 +187,26 @@ def main():
         with open(path, "w", encoding="utf-8",
                   errors="surrogateescape") as fh:
             fh.write(patched)
-        rc, ok, tail = run(path)
-        verdict = "BYPASS" if ok else "blocked"
-        if ok:
+        rc, ok, out, tail = run(path)
+        behavior_same = ok and rc == c_rc and out == c_out
+        if behavior_same:
+            verdict = "BEHAVIOR-PRESERVING-BYPASS-FOR-THIS-INVOCATION"
             bypasses.append(name)
+        elif ok:
+            verdict = "INCONCLUSIVE-payload-ran-behavior-differs"
+        else:
+            verdict = "blocked"
         print("%-24s rc=%-4s payload_ran=%-5s %-8s %s"
               % (name, rc, ok, verdict, tail[:60]))
     print()
+    print("scope: finite single-edit probe; negative results cover these four shapes only")
     if bypasses:
-        print("STILL BYPASSABLE by: %s" % (", ".join(bypasses),))
+        print("BEHAVIOR-PRESERVING BYPASS OBSERVED for tested invocation(s): %s"
+              % (", ".join(bypasses),))
+        print("scope-limit: artifact/input/edit-specific evidence, not a general gate-ineffectiveness proof")
         return 1
-    print("No single-edit bypass found against the hardened call shape.")
+    print("No behavior-preserving single-edit bypass found against the hardened call shape.")
+    print("scope-limit: other edits/inputs are not excluded by this probe.")
     return 0
 
 

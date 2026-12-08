@@ -14,6 +14,7 @@ Classes:
 """
 
 import ast
+import hashlib
 import json
 import logging
 import os
@@ -1521,7 +1522,23 @@ class PayloadDisperser:
 
         # Shuffled slot assignment: chain order does not predict slot
         # order, so the emitted chain carries no sequential signature.
+        # LA-831: ``seed=None`` previously dipped into system entropy, so
+        # the same input chain produced a different artefact on every
+        # invocation.  Absent an explicit diversification seed, derive the
+        # shuffle seed from the exact transformation inputs with SHA-256:
+        # identical inputs reproduce identical placement, while distinct
+        # chains/tables still receive distinct shuffles.  Callers that want
+        # deliberate diversification can still pass an explicit seed.
         slot_ids = list(range(len(cf_positions)))
+        if seed is None:
+            material = json.dumps({
+                "entries": entries,
+                "kinds": kinds,
+                "cf_positions": cf_positions,
+                "table_base": table_base,
+                "slot_size": slot_size,
+            }, separators=(",", ":")).encode("utf-8")
+            seed = int.from_bytes(hashlib.sha256(material).digest()[:8], "big")
         random.Random(seed).shuffle(slot_ids)
 
         table = bytearray(table_size)
@@ -1595,8 +1612,6 @@ class PayloadDisperser:
     def generate_runtime_source(self, chain: RopChain, key: bytes) -> str:
         """Generate C source that uses native/rop_exec.h to execute the chain at runtime."""
         encrypted, _ = self.encrypt_chain(chain, key)
-        encrypted.hex()
-        key.hex()
         return f'''/* Auto-generated ROP chain runtime - uses native/rop_exec.h */
 #include <stdint.h>
 #include <stddef.h>
