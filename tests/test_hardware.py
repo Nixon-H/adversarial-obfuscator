@@ -15,9 +15,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-# Exercise the same runtime crate the pipeline validation stage uses; the
-# import is the explicit link between this direct Rust coverage and
-# scripts.stages.stage18_hpc.stage_hpc.
+# Exercise the same runtime crate selected by the pipeline validation stage;
+# importing RUNTIME_DIR makes this direct Rust coverage share that wiring.
 from scripts.stages.stage18_hpc import RUNTIME_DIR  # noqa: E402
 
 

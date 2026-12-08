@@ -14,9 +14,9 @@ import pytest
 
 import scripts.stages.stage03_compile as relay_compile_stage
 
-# Probe the artifact at the exact output path produced by
-# relay_compile_stage.stage_compile_relay rather than a parallel hard-coded
-# location that could drift from the pipeline wiring.
+# Probe the artifact at the exact output path produced by the relay compile
+# stage rather than a parallel hard-coded location that could drift from the
+# pipeline wiring.
 RELAY_BIN = os.path.join(relay_compile_stage.BUILD_DIR, "orbital-relay")
 
 
