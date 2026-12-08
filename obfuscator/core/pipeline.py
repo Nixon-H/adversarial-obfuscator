@@ -7,6 +7,10 @@ from .utils import (
 )
 from .transforms import get_random_var_name
 from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
+from .license_ntru import (
+    generate_sparse_ntru_keypair as _generate_ntru_v2_keypair,
+    validate_private_key_object as _validate_ntru_v2_private_key,
+)
 from .sources import (
     ANTI_DECOMPILER_SOURCE, ANTI_EMULATOR_SOURCE, ANTI_FRIDA_SOURCE, ANTI_SANDBOX_SOURCE,
     ANTMAN_SOURCE, API_HASH_SOURCE, ATTRITION_WARFARE_SOURCE, BLOCKCHAIN_LICENSE_SOURCE,
@@ -20,11 +24,12 @@ from .sources import (
     HOOK_SOURCE, HW_PERF_FINGERPRINT_SOURCE, IDENTITY_GATE_TOP,
     IMPORTER_SOURCE, INTEGRITY_CHECK_SOURCE, integrity_gate_source_with_bindings,
     INTEGRITY_MONITOR_SOURCE, IO_ENCODING_SOURCE, ISR_ENCODER_SOURCE, JIT_AST_SOURCE,
-    KEY_SHARD_SOURCE, LOADER_BODY, LOADER_HEAD, LOGIC_ENTANGLE_SOURCE, MASK_SOURCE,
+    KEY_SHARD_SOURCE, LICENSE_NETWORK_CRYPTO_SOURCE, LOADER_BODY, LOADER_HEAD,
+    LOGIC_ENTANGLE_SOURCE, MASK_SOURCE,
     MEM_RANDOMIZER_SOURCE, MERKLE_TREE_SOURCE, METAMORPHIC_SOURCE, MULTIDIM_ENCODE_SOURCE,
     NANOMITE_GUARD_SOURCE, NANOMITE_SOURCE, NATIVE_LOADER_SOURCE, NN_OBFUSCATION_SOURCE,
     NON_DETERM_SOURCE, OPAQUE_CONST_SOURCE, ORAM_SOURCE, OpcodeMorpher, POLY_CONST_SOURCE,
-    PROACTIVE_CORRUPT_SOURCE, PROGRESSIVE_DECRYPT_SOURCE, QUANTUM_CRYPTO_SOURCE,
+    PROACTIVE_CORRUPT_SOURCE, PROGRESSIVE_DECRYPT_SOURCE,
     QUANTUM_ENTANGLE_SOURCE, QUINE_CHECK_SOURCE, RDTSC_SOURCE, ROLLING_ISA_SOURCE,
     RUNTIME_MUTATION_SOURCE, SECURE_ENCLAVE_SOURCE, SECURE_MEM_SOURCE, SELF_MORPH_GRAPH_SOURCE,
     SEMANTIC_SYNTH_SOURCE, SHAPESHIFTER_SOURCE, SMART_DECOY_SOURCE, STACK_CFI_SOURCE,
@@ -71,36 +76,21 @@ def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
 
 
 def _generate_sparse_ntru_keypair(n=509, q=2048):
-    """Generate the cloud licence worker's sparse trinary NTRU keypair.
+    """Generate the cloud licence worker's versioned ``nx-ntru-v2`` keypair.
 
-    LA-1328: the private coefficients are secret key material, so they must
-    be sampled directly through ``secrets.SystemRandom`` -- never through a
-    seedable PRNG.  The trinary coefficients are intentionally sparse (that
-    is the NTRU parameterisation consumed by the worker), but each position
-    choice is an independent OS-backed draw.  Keeping generation in this
-    helper lets runtime tests draw real keys instead of auditing a source
-    fragment.
+    The mathematical construction is in ``obfuscator.core.license_ntru``:
+    ``h = p*f_q^-1*g`` in ``Z[x]/(x^509 - 1)``, with ``f`` explicitly proven
+    invertible modulo both q and p.  This replaces the retired ``h = g*f``
+    value, which had no inverse relation and could not round-trip.  The
+    private return value is the complete versioned worker-secret object
+    (including ``f_p^-1``), not merely the raw trinary polynomial; the public
+    return value remains the coefficient-list repr embedded in artifacts.
+    Keeping generation in this helper lets runtime tests draw real keys
+    instead of auditing a source fragment, and all sampling is OS-backed
+    ``secrets.SystemRandom`` entropy.
     """
-    rng = secrets.SystemRandom()
-    priv = [0] * n
-    plus_positions = set(rng.sample(range(n), 15))
-    minus_positions = set(rng.sample([i for i in range(n) if i not in plus_positions], 15))
-    for i in plus_positions:
-        priv[i] = 1
-    for i in minus_positions:
-        priv[i] = -1
-    g_poly = [0] * n
-    g_plus = set(rng.sample(range(n), 12))
-    g_minus = set(rng.sample([i for i in range(n) if i not in g_plus], 12))
-    for i in g_plus:
-        g_poly[i] = 1
-    for i in g_minus:
-        g_poly[i] = -1
-    pub = [0] * n
-    for i in range(n):
-        for j in range(n):
-            pub[(i + j) % n] = (pub[(i + j) % n] + g_poly[i] * priv[j]) % q
-    return priv, repr(pub)
+    private, public_h = _generate_ntru_v2_keypair(n=n, q=q, p=3)
+    return private, repr(public_h)
 
 
 def _write_private_key_file(path, secret_text):
@@ -1714,7 +1704,128 @@ def auto_deploy_contract(rpc_url, explorer_url=None, private_key=None):
     print(f"    Contract: {contract_address}")
     print("    RPC endpoint configured (URL omitted because it may contain credentials)")
     return contract_address, rpc_url
-PHANTOM_NODE_JS = r"""
+_LICENSE_WORKER_COMMON_JS = r"""
+const NX_LICENSE_V2_SCHEME = "nx-ntru-v2";
+const NX_LICENSE_V2_N = 509;
+const NX_LICENSE_V2_P = 3;
+const NX_LICENSE_V2_Q = 2048;
+const NX_LICENSE_V2_MAGIC_BYTES = [110, 120, 45, 110, 116, 114, 117, 45, 118, 50];
+const NX_LICENSE_V2_REQUEST_AAD = "nx-ntru-v2-request";
+const NX_LICENSE_V2_RESPONSE_AAD = "nx-ntru-v2-response";
+
+function nxLicenseV2Mod(value, modulus) {
+  return ((value % modulus) + modulus) % modulus;
+}
+
+function nxLicenseV2Convolution(a, b, modulus) {
+  // JavaScript numbers are exact integers only through 2^53.  The largest
+  // possible f*e coefficient here is bounded even if every one of the N
+  // positions contributes: 509 * 2047 = 1,041,923, because f is validated
+  // trinary and e is validated canonical mod 2048.  The fp multiplication is
+  // smaller still (509 * 2 * 2 = 2,036).  Accumulating the complete sum in a
+  // Number is therefore exact; no BigInt or progressive reduction is needed,
+  // and the single final centred reduction below is mathematically exact.
+  const out = new Array(NX_LICENSE_V2_N).fill(0);
+  for (let i = 0; i < NX_LICENSE_V2_N; i++) {
+    if (a[i] === 0) continue;
+    for (let j = 0; j < NX_LICENSE_V2_N; j++) {
+      if (b[j] === 0) continue;
+      out[(i + j) % NX_LICENSE_V2_N] += a[i] * b[j];
+    }
+  }
+  for (let i = 0; i < NX_LICENSE_V2_N; i++) out[i] = nxLicenseV2Mod(out[i], modulus);
+  return out;
+}
+
+function nxLicenseV2ValidKeyMaterial(keyMaterial) {
+  if (!keyMaterial || typeof keyMaterial !== "object" || Array.isArray(keyMaterial)) return false;
+  if (keyMaterial.scheme !== NX_LICENSE_V2_SCHEME) return false;
+  if (keyMaterial.n !== NX_LICENSE_V2_N || keyMaterial.p !== NX_LICENSE_V2_P ||
+      keyMaterial.q !== NX_LICENSE_V2_Q) return false;
+  if (!Array.isArray(keyMaterial.f) || keyMaterial.f.length !== NX_LICENSE_V2_N ||
+      !Array.isArray(keyMaterial.fp) || keyMaterial.fp.length !== NX_LICENSE_V2_N) return false;
+  let plus = 0;
+  let minus = 0;
+  for (const coeff of keyMaterial.f) {
+    if (coeff === 1) plus++;
+    else if (coeff === -1) minus++;
+    else if (coeff !== 0) return false;
+  }
+  // v2 uses T(127,126): the odd weight and coefficient sum 1 are required
+  // for invertibility modulo the power-of-two q.  Legacy T(15,15) keys are
+  // not merely old syntax; modulo 2 they are never invertible at all.
+  if (plus !== 127 || minus !== 126) return false;
+  for (const coeff of keyMaterial.fp) {
+    if (!Number.isInteger(coeff) || coeff < 0 || coeff >= NX_LICENSE_V2_P) return false;
+  }
+  const fModP = keyMaterial.f.map((v) => nxLicenseV2Mod(v, NX_LICENSE_V2_P));
+  const check = nxLicenseV2Convolution(fModP, keyMaterial.fp, NX_LICENSE_V2_P);
+  if (check[0] !== 1) return false;
+  for (let i = 1; i < NX_LICENSE_V2_N; i++) if (check[i] !== 0) return false;
+  return true;
+}
+
+function nxLicenseV2ParseEnvelope(data) {
+  const magicLength = NX_LICENSE_V2_MAGIC_BYTES.length;
+  const blobLength = NX_LICENSE_V2_N * 2;
+  if (data.length < magicLength + 2 + blobLength + 12 + 16) return null;
+  for (let i = 0; i < magicLength; i++) {
+    if (data[i] !== NX_LICENSE_V2_MAGIC_BYTES[i]) return null;
+  }
+  const ntruLen = (data[magicLength] << 8) | data[magicLength + 1];
+  if (ntruLen !== blobLength) return null;
+  const blobStart = magicLength + 2;
+  const blobEnd = blobStart + ntruLen;
+  if (data.length < blobEnd + 12 + 16) return null;
+  const ntruBlob = data.slice(blobStart, blobEnd);
+  const iv = data.slice(blobEnd, blobEnd + 12);
+  const aesBlob = data.slice(blobEnd + 12);
+  const cPoly = new Array(NX_LICENSE_V2_N);
+  for (let i = 0; i < NX_LICENSE_V2_N; i++) {
+    cPoly[i] = (ntruBlob[i * 2] << 8) | ntruBlob[i * 2 + 1];
+    if (cPoly[i] >= NX_LICENSE_V2_Q) return null;
+  }
+  return {cPoly, ntruBlob, iv, aesBlob};
+}
+
+function nxLicenseV2Aad(label, ntruBlob) {
+  const labelBytes = new TextEncoder().encode(label);
+  const out = new Uint8Array(labelBytes.length + ntruBlob.length);
+  out.set(labelBytes);
+  out.set(ntruBlob, labelBytes.length);
+  return out;
+}
+
+export function nxLicenseV2DecryptSession(cPoly, keyMaterial) {
+  // a = f*e mod q; centre-lift; reduce mod p; multiply by f_p^-1.  The
+  // correctness bound (1015 < q/2 = 1024 for the v2 weights) makes the
+  // centre-lift exact for every valid encryption, so this is deterministic
+  // recovery rather than the retired threshold guess.
+  if (!Array.isArray(cPoly) || cPoly.length !== NX_LICENSE_V2_N) return null;
+  for (const coeff of cPoly) {
+    if (!Number.isInteger(coeff) || coeff < 0 || coeff >= NX_LICENSE_V2_Q) return null;
+  }
+  if (!nxLicenseV2ValidKeyMaterial(keyMaterial)) return null;
+  const product = nxLicenseV2Convolution(keyMaterial.f, cPoly, NX_LICENSE_V2_Q);
+  const reduced = new Array(NX_LICENSE_V2_N);
+  for (let i = 0; i < NX_LICENSE_V2_N; i++) {
+    let centred = product[i];
+    if (centred > NX_LICENSE_V2_Q / 2) centred -= NX_LICENSE_V2_Q;
+    reduced[i] = nxLicenseV2Mod(centred, NX_LICENSE_V2_P);
+  }
+  const message = nxLicenseV2Convolution(keyMaterial.fp, reduced, NX_LICENSE_V2_P);
+  const sessionToken = new Uint8Array(32);
+  for (let bitIndex = 0; bitIndex < 256; bitIndex++) {
+    const coeff = message[bitIndex];
+    if (coeff === 1) sessionToken[bitIndex >> 3] |= 1 << (bitIndex & 7);
+    else if (coeff !== 0) return null;
+  }
+  for (let i = 256; i < NX_LICENSE_V2_N; i++) {
+    if (message[i] !== 0) return null;
+  }
+  return sessionToken;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "POST") return new Response("Not Found", { status: 404 });
@@ -1723,77 +1834,88 @@ export default {
       const dec = new TextDecoder();
       const enc = new TextEncoder();
       const data = new Uint8Array(raw);
-      const ntruLen = (data[0] << 8) | data[1];
-      const ntruBlob = data.slice(2, 2 + ntruLen);
-      const iv = data.slice(2 + ntruLen, 2 + ntruLen + 12); 
-      const encryptedPayload = data.slice(2 + ntruLen + 12);
-      const privKey = JSON.parse(env.NTRU_PRIV);
-      const N = 509; const Q = 2048;
-      let c_poly = [];
-      for(let i=0; i<ntruBlob.length/2; i++) {
-          c_poly.push((ntruBlob[i*2] << 8) | ntruBlob[i*2+1]);
-      }
-      let a_poly = new Array(N).fill(0);
-      for(let i=0; i<N; i++) {
-        if(privKey[i] === 0) continue;
-        for(let j=0; j<N; j++) {
-            let idx = (i + j) % N;
-            let term = (c_poly[j] * privKey[i]) % Q;
-            a_poly[idx] = (a_poly[idx] + term) % Q;
-        }
-      }
-      let recoveredBits = "";
-      for(let i=0; i<N; i++) {
-          let val = a_poly[i];
-          if (val > Q/2) val = val - Q;
-          recoveredBits += (Math.abs(val) < Q/4) ? "0" : "1";
-      }
-      let sessionBytes = [];
-      for(let i=0; i<recoveredBits.length; i+=8) {
-          sessionBytes.push(parseInt(recoveredBits.substr(i, 8).split("").reverse().join(""), 2));
-      }
-      const sessionToken = new Uint8Array(sessionBytes.slice(0, 32));
+      /* NX_LICENSE_RATE_LIMIT */
+      const envelope = nxLicenseV2ParseEnvelope(data);
+      if (!envelope) return new Response("Unsupported license envelope", {status: 403});
+      let keyMaterial = null;
+      try { keyMaterial = JSON.parse(env.NTRU_PRIV || "null"); } catch (keyError) { keyMaterial = null; }
+      const sessionToken = nxLicenseV2DecryptSession(envelope.cPoly, keyMaterial);
+      if (sessionToken === null) return new Response("Invalid license envelope", {status: 403});
       let decryptedBuffer;
       try {
-          const cryptoKey = await crypto.subtle.importKey(
-              "raw", sessionToken, {name: "AES-GCM"}, false, ["decrypt"]
-          );
-          decryptedBuffer = await crypto.subtle.decrypt(
-              {name: "AES-GCM", iv: iv}, cryptoKey, encryptedPayload
-          );
+        const cryptoKey = await crypto.subtle.importKey(
+          "raw", sessionToken, {name: "AES-GCM"}, false, ["decrypt"]
+        );
+        decryptedBuffer = await crypto.subtle.decrypt(
+          {name: "AES-GCM", iv: envelope.iv,
+           additionalData: nxLicenseV2Aad(NX_LICENSE_V2_REQUEST_AAD, envelope.ntruBlob)},
+          cryptoKey, envelope.aesBlob
+        );
       } catch (aesError) {
-          // Authentication failure is final. Falling back to unauthenticated
-          // XOR here let a forged payload reach the license lookup and receive
-          // a valid encrypted response.
-          return new Response("Invalid encrypted payload", {status: 403});
+        // Authentication failure is final.  In particular there is no XOR or
+        // plaintext fallback after a wrong NTRU key or a tampered ciphertext.
+        return new Response("Invalid encrypted payload", {status: 403});
       }
-      const jsonStr = dec.decode(decryptedBuffer);
       let validBody = null;
-      try { validBody = JSON.parse(jsonStr); } 
+      try { validBody = JSON.parse(dec.decode(decryptedBuffer)); }
       catch(e) { return new Response("Invalid JSON", {status: 403}); }
-      const hwid = validBody.hw || validBody.data; 
+      if (!validBody || validBody.v !== NX_LICENSE_V2_SCHEME ||
+          typeof validBody.hw !== "string" || validBody.hw.length === 0) {
+        return new Response("Invalid license plaintext", {status: 403});
+      }
+      const hwid = validBody.hw;
       const secretHashBuffer = await crypto.subtle.digest("SHA-256", enc.encode(hwid));
       const secretHashHex = Array.from(new Uint8Array(secretHashBuffer))
           .map(b => b.toString(16).padStart(2, '0')).join('');
       const finalKey = await env.LICENSES.get(secretHashHex);
       if (finalKey) {
-          const respIv = crypto.getRandomValues(new Uint8Array(12));
-          const respKey = await crypto.subtle.importKey(
-              "raw", sessionToken, {name: "AES-GCM"}, false, ["encrypt"]
-          );
-          const encKey = await crypto.subtle.encrypt(
-              {name: "AES-GCM", iv: respIv}, respKey, enc.encode(finalKey)
-          );
-          const finalResp = new Uint8Array(12 + encKey.byteLength);
-          finalResp.set(respIv);
-          finalResp.set(new Uint8Array(encKey), 12);
-          return new Response(finalResp, {headers: {"Content-Type": "application/octet-stream"}});
+        const respIv = crypto.getRandomValues(new Uint8Array(12));
+        const respKey = await crypto.subtle.importKey(
+          "raw", sessionToken, {name: "AES-GCM"}, false, ["encrypt"]
+        );
+        const encKey = await crypto.subtle.encrypt(
+          {name: "AES-GCM", iv: respIv,
+           additionalData: nxLicenseV2Aad(NX_LICENSE_V2_RESPONSE_AAD, envelope.ntruBlob)},
+          respKey, enc.encode(finalKey)
+        );
+        const finalResp = new Uint8Array(12 + encKey.byteLength);
+        finalResp.set(respIv);
+        finalResp.set(new Uint8Array(encKey), 12);
+        return new Response(finalResp, {headers: {"Content-Type": "application/octet-stream"}});
       }
       return new Response("Invalid License", {status: 403});
-    } catch(e) { return new Response(e.toString(), {status: 500}); }
+    } catch(e) { return new Response("Licensing request rejected", {status: 500}); }
   }
 };
 """
+
+_LICENSE_WORKER_RATE_LIMIT_JS = r"""
+      if (env.LICENSES) {
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const rateKey = `rate_${ip.replace(/[^a-f0-9:]/g, "")}`;
+        const current = await env.LICENSES.get(rateKey);
+        if (current && parseInt(current) > 50) return new Response("Rate Limit", {status: 429});
+        await env.LICENSES.put(rateKey, (parseInt(current)||0)+1, {expirationTtl: 60});
+      }
+"""
+
+
+def _license_worker_js(rate_limited=False):
+    """Render the single-sourced Cloudflare licence worker.
+
+    PHANTOM_NODE_JS and the deployment path used to carry two diverging text
+    copies of the broken NTRU algebra.  Both now come from this one renderer;
+    the only operational difference is whether the IP rate-limit block is
+    present.  Cryptographic parsing, decryption, plaintext validation, and
+    AES-GCM domain separation are byte-identical across the two consumers.
+    """
+    rate_block = _LICENSE_WORKER_RATE_LIMIT_JS if rate_limited else ""
+    return _LICENSE_WORKER_COMMON_JS.replace("/* NX_LICENSE_RATE_LIMIT */", rate_block.rstrip())
+
+
+PHANTOM_NODE_JS = _license_worker_js(rate_limited=False)
+
+
 class CloudflareDeployer:
     def __init__(self, api_token, account_id):
         self.api_token = api_token
@@ -1875,75 +1997,16 @@ class CloudflareDeployer:
         # silent no-op on a security boundary.
         kv_id=self.get_kv_id()
         if not kv_id:return None
-        worker_js=r"""
-export default {
-  async fetch(request, env) {
-    if (request.method !== "POST") return new Response("Not Found", { status: 404 });
-    try {
-      const raw = await request.arrayBuffer();
-      const dec = new TextDecoder();
-      const enc = new TextEncoder();
-      const data = new Uint8Array(raw);
-      const ntruLen = (data[0] << 8) | data[1];
-      const ntruBlob = data.slice(2, 2 + ntruLen);
-      const aesIv = data.slice(2 + ntruLen, 2 + ntruLen + 12);
-      const aesBlob = data.slice(2 + ntruLen + 12);
-      const privKey = JSON.parse(env.NTRU_PRIV);
-      const N = 509; const Q = 2048;
-      if (env.LICENSES) {
-          const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-          const rateKey = `rate_${ip.replace(/[^a-f0-9:]/g, "")}`;
-          const current = await env.LICENSES.get(rateKey);
-          if (current && parseInt(current) > 50) return new Response("Rate Limit", {status: 429});
-          await env.LICENSES.put(rateKey, (parseInt(current)||0)+1, {expirationTtl: 60});
-      }
-      let c_poly = [];
-      for(let i=0; i<ntruBlob.length/2; i++) {
-          c_poly.push((ntruBlob[i*2] << 8) | ntruBlob[i*2+1]);
-      }
-      let a_poly = new Array(N).fill(0);
-      for(let i=0; i<N; i++) {
-        if(privKey[i] === 0) continue;
-        for(let j=0; j<N; j++) {
-            let idx = (i + j) % N;
-            let coeff = privKey[i];
-            let term = (c_poly[j] * coeff) % Q;
-            a_poly[idx] = (a_poly[idx] + term) % Q;
-        }
-      }
-      let recoveredBits = "";
-      for(let i=0; i<N; i++) {
-          let val = a_poly[i];
-          if (val > Q/2) val = val - Q;
-          recoveredBits += (Math.abs(val) < Q/4) ? "0" : "1";
-      }
-      let sessionBytes = [];
-      for(let i=0; i<recoveredBits.length; i+=8) {
-          sessionBytes.push(parseInt(recoveredBits.substr(i, 8).split("").reverse().join(""), 2));
-      }
-      const sessionToken = new Uint8Array(sessionBytes.slice(0, 32));
-      const cryptoKey = await crypto.subtle.importKey("raw", sessionToken, {name: "AES-GCM"}, false, ["decrypt"]);
-      const decryptedBuffer = await crypto.subtle.decrypt({name: "AES-GCM", iv: aesIv}, cryptoKey, aesBlob);
-      const secretCode = dec.decode(decryptedBuffer);
-      const secretHashBuffer = await crypto.subtle.digest("SHA-256", enc.encode(secretCode));
-      const secretHashArr = Array.from(new Uint8Array(secretHashBuffer));
-      const secretHashHex = secretHashArr.map(b => b.toString(16).padStart(2, '0')).join('');
-      const finalKey = await env.LICENSES.get(secretHashHex);
-      if (finalKey) {
-          const respIv = crypto.getRandomValues(new Uint8Array(12));
-          const respKey = await crypto.subtle.importKey("raw", sessionToken, {name: "AES-GCM"}, false, ["encrypt"]);
-          const encKey = await crypto.subtle.encrypt({name: "AES-GCM", iv: respIv}, respKey, enc.encode(finalKey));
-          const finalResp = new Uint8Array(12 + encKey.byteLength);
-          finalResp.set(respIv);
-          finalResp.set(new Uint8Array(encKey), 12);
-          return new Response(finalResp, {headers: {"Content-Type": "application/octet-stream"}});
-      }
-      return new Response("Invalid", {status: 403});
-    } catch(e) { return new Response(e.toString(), {status: 500}); }
-  }
-};
-"""
-        bindings=[{"type":"kv_namespace","name":"LICENSES","namespace_id":kv_id},{"type":"secret_text","name":"SECRET_KEY","text":hmac_key},{"type":"secret_text","name":"NTRU_PRIV","text":json.dumps(ntru_priv)if ntru_priv else"[]"}]
+        if not _validate_ntru_v2_private_key(ntru_priv):
+            # A worker without the complete v2 secret (including fp) is not a
+            # degraded deployment; it is a permanently broken licensing edge.
+            # Refuse before uploading rather than leaving clients to fail
+            # authentication in ways the operator cannot diagnose.
+            UI.warn("Cloudflare worker deployment requires a complete nx-ntru-v2 private key")
+            return None
+        worker_js = _license_worker_js(rate_limited=True)
+
+        bindings=[{"type":"kv_namespace","name":"LICENSES","namespace_id":kv_id},{"type":"secret_text","name":"SECRET_KEY","text":hmac_key},{"type":"secret_text","name":"NTRU_PRIV","text":json.dumps(ntru_priv, separators=(",", ":"))}]
         metadata={"main_module":"worker.js","compatibility_date":"2023-10-25","bindings":bindings}
         boundary=f"----WebKitFormBoundary{secrets.token_hex(8)}"
         body=f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n{json.dumps(metadata)}\r\n--{boundary}\r\nContent-Disposition: form-data; name="worker.js"; filename="worker.js"\r\nContent-Type: application/javascript+module\r\n\r\n{worker_js}\r\n--{boundary}--\r\n'
@@ -6745,8 +6808,15 @@ def build_project(args):
             args._cf_hmac_key = secrets.token_hex(32)
             _write_private_key_file(key_file, args._cf_hmac_key)
             UI.dot_item("Master Key", "Generated new HMAC Key", "SAVED")
-        deployed_url = deployer.deploy_master(hmac_key=args._cf_hmac_key)
+        # This legacy direct-credentials path must carry the same v2 keypair
+        # as the --auto cloud path.  Deploying the worker without fp (the
+        # previous behaviour here) produced an edge that could never decrypt
+        # a correct client envelope.
+        ntru_priv_key, ntru_pub_key = _generate_sparse_ntru_keypair()
+        deployed_url = deployer.deploy_master(hmac_key=args._cf_hmac_key,
+                                              ntru_priv=ntru_priv_key)
         if deployed_url:
+            args._ntru_pub = ntru_pub_key
             deployed_rpc = deployed_url
             CRITICAL_PAYLOAD = f"""
 global _RUNTIME_KEY, _VERIFY_INTEGRITY, _RUNTIME_DIGEST
@@ -7728,6 +7798,7 @@ def _VERIFY_INTEGRITY():
                 'dead_code': dead_code,
                 'VAR_NET_URL': VARS["NET_URL"],
                 'net_url_Nixon_Enc': net_url_Nixon_Enc,
+                'license_network_source': LICENSE_NETWORK_CRYPTO_SOURCE,
                 'VAR_NATIVE_BLOB': VARS["NATIVE_BLOB"],
                 'native_blobs_json': repr(native_blobs),
                 'VAR_TOTAL_PARTS': VARS["TOTAL_PARTS"],
@@ -7863,12 +7934,10 @@ def _VERIFY_INTEGRITY():
                 'VAR_WATERMARK_CLS': VARS["WATERMARK_CLS"],
                 'VAR_TRAITOR_TRACE_CLS': VARS["TRAITOR_TRACE_CLS"],
                 'enhanced_env_keying_source': ENHANCED_ENV_KEYING_SOURCE,
-                'quantum_crypto_source': QUANTUM_CRYPTO_SOURCE,
                 'secure_enclave_source': SECURE_ENCLAVE_SOURCE,
                 'integrity_monitor_source': INTEGRITY_MONITOR_SOURCE,
                 'anti_emulator_source': ANTI_EMULATOR_SOURCE,
                 'VAR_ENV_KEYING_CLS': VARS["ENV_KEYING_CLS"],
-                'VAR_QUANTUM_CRYPTO_CLS': VARS["QUANTUM_CRYPTO_CLS"],
                 'VAR_SECURE_ENCLAVE_CLS': VARS["SECURE_ENCLAVE_CLS"],
                 'VAR_INTEGRITY_MON_CLS': VARS["INTEGRITY_MON_CLS"],
                 'VAR_ANTI_EMULATOR_CLS': VARS["ANTI_EMULATOR_CLS"],
@@ -9035,12 +9104,6 @@ def build_parser():
     obfuscate.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     obfuscate.add_argument('source', help='Python script path')
     obfuscate.add_argument('-o', '--output', help='Output file path (default: stdout)')
-    obfuscate.add_argument('--cfg-flatten', action='store_true', help='Control-flow flattening')
-    obfuscate.add_argument('--opaque-predicates', action='store_true', help='Insert opaque predicates')
-    obfuscate.add_argument('--bogus-exceptions', action='store_true', help='Inject fake exception handlers')
-    obfuscate.add_argument('--mba-subs', action='store_true', help='MBA expression substitution')
-    obfuscate.add_argument('--unicode-ids', action='store_true', help='Rename symbols to Unicode')
-    obfuscate.add_argument('--fragment-strings', action='store_true', help='Fragment string constants')
     obfuscate.add_argument('--rename-internal', dest='rename_internal', action='store_true',
                            help='Rename proven-internal public methods/attributes (opt-in, default: off)')
     obfuscate.add_argument('--opt-level', dest='opt_level', type=int, default=None,
@@ -9800,15 +9863,15 @@ def main():
             }
             if getattr(args, 'opt_level', None) is not None:
                 opts['opt_level'] = args.opt_level
-            else:
-                opts.update({
-                    'cfg_flatten': args.cfg_flatten,
-                    'opaque_predicates': args.opaque_predicates,
-                    'bogus_exceptions': args.bogus_exceptions,
-                    'mba_subs': args.mba_subs,
-                    'unicode_ids': args.unicode_ids,
-                    'fragment_strings': args.fragment_strings,
-                })
+            # else: nothing.  2026-12-08 -- the six transform flags are
+            # deleted because the transforms are unconditional (the
+            # transformer defaults already pin them on).  Before the fix
+            # the bare `obfuscate` invocation wrote False for each of them
+            # into opts, explicitly overriding the secure defaults: the
+            # weakest posture in the product lived behind the command that
+            # looked like the safe one.
+            # The explicit --opt-level tier still decides the canonical
+            # flags when given (the documented informed-choice mechanism).
             # Route through build_pipeline so this CLI and
             # scripts/build.py use ONE obfuscation implementation (the
             # residue pass and the opt-level ladder included).

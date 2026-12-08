@@ -128,7 +128,10 @@ class TestWiredDetection:
     build.py and reported eight genuinely wired flags as unwired.
     """
 
-    WIRED = ("--fragment-strings", "--unicode-ids", "--include-original",
+    # 2026-12-08: --fragment-strings/--unicode-ids were the obfuscate
+    # subcommand's positive opt-in spellings; they are deleted because the
+    # transforms are unconditional (protection is not optional).
+    WIRED = ("--opt-level", "--access", "--include-original",
              "--watermark", "--lowering")
 
     def test_known_wired_flags_are_wired(self):
