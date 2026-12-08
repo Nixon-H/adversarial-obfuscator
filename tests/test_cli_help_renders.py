@@ -92,9 +92,15 @@ def test_no_help_string_contains_a_bare_percent():
             for i, line in enumerate(src.splitlines(), 1):
                 if "help=" not in line:
                     continue
-                for m in re.finditer(r"%(?![%sdfrxo])", line):
-                    # %s/%d/%r/%f are argparse's own placeholders and are
-                    # fine; anything else is a literal percent.
+                # %% is the escaped literal percent, %s/%d/%r/%f are
+                # argparse's own placeholders, and %(key)s is the
+                # legitimate mapping-key form (e.g. %(default)s);
+                # test_every_cli_help_renders executes --help
+                # behaviorally, so a well-formed but unknown mapping key
+                # fails there, while a malformed one is still caught
+                # here as a bare percent.
+                scan = re.sub(r"%\(\w+\)s", "", line.replace("%%", ""))
+                for m in re.finditer(r"%(?![sdfrxo])", scan):
                     offenders.append("%s:%d: %s" % (path, i, line.strip()[:100]))
     assert not offenders, ("a help string contains a bare %%, which makes "
                            "--help crash: %r" % (offenders[:10],))
