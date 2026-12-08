@@ -238,6 +238,72 @@ class _LoweringRewriter(ast.NodeTransformer):
         return sorted(o for o in self.op_set if "." in o
                       and o.rsplit(".", 1)[-1] == meth)
 
+    def _frame_independent(self, op: str, node: ast.Call) -> bool:
+        """Whether rewriting this bare-builtin call preserves exact semantics.
+
+        Root fix (2026-12 campaign, measured on stress payloads): a handful
+        of service/import ops are FRAME-DEPENDENT in their default argument
+        forms.  Routing them through a ``_nxk_*`` shim moves the actual
+        builtin invocation into the shim's frame, and the implicit
+        namespace/frame capture then observes the wrong frame:
+
+          * ``eval(expr)`` / ``exec(obj)`` with no explicit namespace use
+            the *calling* frame's globals/locals -- inside the shim that is
+            the shim frame, so ``eval("x + y")`` inside a function raised
+            NameError and module-level ``exec`` mutated nothing the module
+            could see.  When ``globals`` is bound explicitly (second
+            positional or keyword, not a None literal), the namespace is
+            fully determined by the arguments and the rewrite is exact.
+          * ``globals()`` / ``locals()`` only exist in the bare,
+            frame-dependent form: never rewritten.
+          * ``vars()`` / ``dir()`` bare capture the calling frame; the
+            one-argument forms are context-independent and may rewrite.
+          * ``__import__`` with a nonzero ``level`` resolves the relative
+            import against the calling frame's package context; the
+            absolute form (no level, or a literal zero) is exact.
+
+        Forms the rule cannot prove exact stay plaintext -- the same
+        eligibility posture the VM dispatch lane uses.
+        """
+        def _none_lit(expr: ast.AST) -> bool:
+            return isinstance(expr, ast.Constant) and expr.value is None
+
+        def _kw(name: str):
+            for keyword in node.keywords:
+                if keyword.arg == name:
+                    return keyword
+            return None
+
+        if op in ("eval", "exec"):
+            # Exact only when globals is bound explicitly (positional slot
+            # 2 or the keyword) to something other than a None literal --
+            # then locals defaults derive from the explicit namespace and
+            # no frame capture remains.
+            if len(node.args) >= 2 and not _none_lit(node.args[1]):
+                return True
+            g = _kw("globals")
+            if g is not None and not _none_lit(g.value):
+                return True
+            return False
+        if op in ("globals", "locals"):
+            return False
+        if op in ("vars", "dir"):
+            return bool(node.args) or bool(node.keywords)
+        if op == "__import__":
+            level = None
+            if len(node.args) >= 5:
+                level = node.args[4]
+            klv = _kw("level")
+            if klv is not None:
+                level = klv.value
+            if level is None:
+                return True
+            return (isinstance(level, ast.Constant)
+                    and isinstance(level.value, int)
+                    and not isinstance(level.value, bool)
+                    and level.value == 0)
+        return True
+
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
         dotted = self._dotted(node.func)
@@ -255,6 +321,8 @@ class _LoweringRewriter(ast.NodeTransformer):
         if dotted in self.op_set:
             root = dotted.split(".", 1)[0]
             if "." in dotted and root in self.shadowed:
+                return node
+            if "." not in dotted and not self._frame_independent(dotted, node):
                 return node
             node.func = ast.Name(id=_op_token(dotted, self.prefix), ctx=ast.Load())
             self.rewrites += 1

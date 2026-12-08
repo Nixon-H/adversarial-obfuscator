@@ -334,7 +334,11 @@ CASES = [
     ("globals", "", "isinstance(globals(), dict)"),
     ("locals", "", "isinstance(locals(), dict)"),
     ("compile", "", "isinstance(compile('40+2', '<t>', 'eval'), object)"),
-    ("eval", "", "eval('40+2')"),
+    # eval rewrites only in the explicit-namespace form: the bare form
+    # captures the calling frame, which a shim cannot reproduce (root fix
+    # 2026-12 -- the rewrite used to fire and the lowered artifact raised
+    # NameError on eval of function locals).
+    ("eval", "", "eval('40+2', {})"),
     ("exec", "ns = {}\n", "exec('z = 41', ns)"),
     ("memoryview", "b = b'ab'\n", "bytes(memoryview(b))"),
     ("ascii", "", "ascii('h\u00e9')"),
@@ -522,3 +526,65 @@ def test_str_decode_removed_bytes_decode_kept():
     # canonical bytes spelling still routes through the kernel helper
     out2, n2 = lowering.lower_source("b = b'hi'\nout = b.decode()\n", "all")
     assert n2 >= 1 and "_nxk_bytes_decode" in out2
+
+
+def test_frame_dependent_forms_are_never_rewritten():
+    """Root-fix regression pin (2026-12): eval/exec without an explicit
+    namespace, bare globals()/locals()/vars()/dir(), and relative
+    __import__ capture the calling frame.  Routing them through the shim
+    moved the capture into the shim's frame -- lowered artifacts raised
+    NameError on function-local eval and module-level exec mutated the
+    wrong namespace.  These forms must stay plaintext; only the exact
+    context-independent forms may route."""
+    frame_dependent = [
+        "out = eval('x + y')\n",
+        "exec('z = 1')\n",
+        "out = globals()\n",
+        "out = locals()\n",
+        "out = vars()\n",
+        "out = dir()\n",
+        "out = eval('1', None)\n",
+        "out = __import__('pkg', globals(), locals(), [], 1)\n",
+    ]
+    for src in frame_dependent:
+        lowered, n = lowering.lower_source(src, "all")
+        assert "_nxk_" not in lowered, (src, lowered)
+
+    exact_independent = [
+        ("out = eval('40+2', {})\n", "_nxk_eval"),
+        ("ns = {}\nexec('z = 41', ns)\n", "_nxk_exec"),
+        ("out = eval('1', globals=globals())\n", "_nxk_eval"),
+        ("class A:\n x = 1\na = A()\nout = vars(a)\n", "_nxk_vars"),
+        ("out = dir([])\n", "_nxk_dir"),
+        ("out = __import__('math')\n", "_nxk_import"),
+    ]
+    for src, token in exact_independent:
+        lowered, n = lowering.lower_source(src, "all")
+        assert token in lowered or "_nxk___import__" in lowered, (src, lowered)
+
+
+def test_frame_dependent_eval_exec_semantics_preserved_end_to_end():
+    """Lowered output executes identically when the payload relies on
+    caller-frame eval/exec capture -- the defect class that broke
+    lowered artifacts before the root fix."""
+    src = (
+        "def probe():\n"
+        "    x = 11\n"
+        "    y = 31\n"
+        "    return eval('x + y')\n"
+        "def exec_probe():\n"
+        "    acc = []\n"
+        "    exec('acc.append(7)')\n"
+        "    return acc[0]\n"
+        "out = (probe(), exec_probe())\n"
+    )
+    plain_ns: dict = {}
+    _run(src, plain_ns)
+    lowered, _n = lowering.lower_source(src, "all")
+    names = sorted(
+        node.id for node in ast.walk(ast.parse(lowered))
+        if isinstance(node, ast.Name) and node.id.startswith("_nxk_")
+    )
+    lowered_ns = {token: getattr(shim, token) for token in names}
+    _run(lowered, lowered_ns)
+    assert plain_ns["out"] == lowered_ns["out"] == (42, 7)
