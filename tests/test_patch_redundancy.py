@@ -57,7 +57,12 @@ SYNTH = textwrap.dedent('''
             sys.stderr.write("Self-check error: merkle\\n")
             sys.exit(137)
         tag = hmac.new(_NX_SELF_HK, body, hashlib.sha256).hexdigest()
-        if not constant_time_compare(tag, _NX_SELF_HM):
+        # Mirror the shipped loader's independent comparison primitive.  The
+        # merkle arm uses the script-local constant_time_compare helper, but
+        # the HMAC arm uses hmac.compare_digest; modelling both arms with the
+        # same helper made one textual compare patch unrealistically neutralise
+        # two anchors at once.
+        if not hmac.compare_digest(tag, _NX_SELF_HM):
             sys.stderr.write("Self-check error: hmac\\n")
             sys.exit(137)
 
@@ -65,7 +70,13 @@ SYNTH = textwrap.dedent('''
         sys.stderr.write("BLOCKED identity\\n")
         sys.exit(2)
 
-    _nx_self_check()
+    # Mirror the shipped loader's early verification shape: the first call is
+    # assignment-shaped, while the probe's patch operation models removal of a
+    # bare standalone invocation.  This distinction matters: the synthetic used
+    # two bare calls, so LA-1096's all-occurrences replacement treated "remove
+    # every call" as one logical patch and the fixture no longer represented
+    # the production artefact it claimed to measure.
+    _NX_SELF_OK = _nx_self_check()
     # SECOND invocation at the point of use, exactly as the loader now does
     # before executing the payload. Measured 2026-11-18: with only the early
     # call, replacing it with a constant let the payload run; adding this
