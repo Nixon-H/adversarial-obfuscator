@@ -138,9 +138,15 @@ def test_tampered_section_fails_closed(tmp_path):
     proc = _run(path)
     assert proc.returncode != 0, "tampered artifact still ran"
     assert "SECTIONED-OK" not in proc.stdout
-    # The kill ladder: silent, exit 137, nothing on stdout/stderr.
-    assert proc.returncode == 137, proc.returncode
-    assert proc.stdout == "" and proc.stderr == ""
+    # X7/authenticated-section hardening changed this exact failure class:
+    # a same-length ciphertext edit reaches the per-section authentication
+    # boundary, which is intentionally distinguishable from structural pack
+    # corruption.  It fails closed with the artifact-core contract (status 6
+    # and the authentication diagnostic) rather than the generic silent kill
+    # ladder; plaintext release remains strictly impossible.
+    assert proc.returncode == 6, proc.returncode
+    assert proc.stdout == ""
+    assert proc.stderr == "artifact core authentication failed\n"
 
 
 def test_truncated_pack_fails_closed(tmp_path):
@@ -157,6 +163,11 @@ def test_truncated_pack_fails_closed(tmp_path):
     proc = _run(path)
     assert proc.returncode != 0
     assert "SECTIONED-OK" not in proc.stdout
+    # Dropping a section is structural corruption, not a same-length edit
+    # that reaches section authentication.  This complementary failure class
+    # keeps the generic kill-ladder contract: silent status 137.
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    assert proc.stdout == "" and proc.stderr == ""
 
 
 def test_loader_snippet_is_stdlib_only_and_self_contained():

@@ -43,12 +43,35 @@ def test_independent_evidence_behavioral():
     with open(claimf, "w") as fh:
         fh.write("# quantum sieve resistance\n")
     with open(os.path.join(d, "test_quantum_sieve_resistance.py"), "w") as fh:
-        fh.write("def test_q():\n    assert True  # quantum sieve resistance\n")
+        # LA-1364: `assert True` is vacuous and is deliberately not evidence.
+        # Independent test evidence must contain a substantive assertion.
+        fh.write("def test_q():\n"
+                 "    assert quantum_sieve_resistance(b'x') == EXPECTED"
+                 "  # quantum sieve resistance\n")
     m = ClaimMatch(claim_text="quantum sieve resistance", pattern_regex="x",
                    category="c", severity="high", description="d",
                    evidence_hint="e", file_match=claimf)
     ev = check_evidence(m, d)
     assert ev["has_test"] is True
+
+
+def test_vacuous_test_file_is_not_independent_evidence():
+    """LA-1364 hardened the evidence contract this regression file relies on:
+    a file named like a test whose only assertion is `assert True` verifies
+    nothing and must not certify the claim."""
+    from scripts.claim_verifier.verifier import check_evidence
+    from scripts.claim_verifier.detector import ClaimMatch
+    d = tempfile.mkdtemp()
+    claimf = os.path.join(d, "mod.py")
+    with open(claimf, "w") as fh:
+        fh.write("# quantum sieve resistance\n")
+    with open(os.path.join(d, "test_quantum_sieve_resistance.py"), "w") as fh:
+        fh.write("def test_q():\n    assert True  # quantum sieve resistance\n")
+    m = ClaimMatch(claim_text="quantum sieve resistance", pattern_regex="x",
+                   category="c", severity="high", description="d",
+                   evidence_hint="e", file_match=claimf)
+    ev = check_evidence(m, d)
+    assert ev["has_test"] is False
 
 
 def test_markdown_documentation_counts():

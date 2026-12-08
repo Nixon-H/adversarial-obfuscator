@@ -2,18 +2,21 @@
 
 .. note::
 
-   **Wired into the hybrid loader** (``obfuscator/core/pipeline.py``)
-   as the opt-in ``--section-split`` / ``--section-count`` flags.  The
-   payload then travels as N independently sealed sections instead of one
-   blob, so the whole encrypted payload is never resident in a single
-   buffer and a partial dump yields no complete code object.  The
-   sections are sealed with the same effective key the loader already
-   derives at runtime, so no second key is introduced.  A tampered,
-   truncated or mis-keyed pack fails closed through the kill ladder
-   (silent, exit 137).
+   **Wired into the hybrid loader** (``obfuscator/core/pipeline.py``).
+   Production portable artifacts carry the payload as N independently
+   sealed sections instead of one blob, so the whole encrypted payload is
+   never resident in a single buffer and a partial dump yields no complete
+   code object.  The sections are sealed with the same effective key the
+   loader already derives at runtime, so no second key is introduced.  A
+   same-length tamper that reaches per-section authentication fails closed
+   through the artifact-core contract (status 6 with the authentication
+   diagnostic); truncation, framing corruption, or a mis-keyed pack uses
+   the generic kill ladder (silent, exit 137).
 
    The loader-side half is :func:`emit_loader_snippet`; the build-side
-   half is :func:`pack_json`.  Without the flag the loader is unchanged.
+   half is :func:`pack_json`.  Direct generator use can still emit an
+   unsectioned fixture for contract tests, but production builds arm
+   sectioning unconditionally.
 
 Splits a payload blob into N individually-sealed sections that the loader
 streams back one at a time, so the FULL code object is never resident in

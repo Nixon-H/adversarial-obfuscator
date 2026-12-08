@@ -12,12 +12,26 @@ import scripts.evaluation.deobf_models as dm  # noqa: E402
 # ---- LA-494 ----
 
 def test_score_clamped_to_advertised_scale():
-    # maximal positive rubric: everything hits
-    original = "exec( marshal base64 zlib __import__ ü\n" + "x" * 1000
-    deobf = "# explanation\nimport os\nx = 1\n"
+    # LA-493 replaced the additive substring rubric with behavioral semantic
+    # scoring.  The advertised scale remains 0..10, but there is no longer a
+    # meaningful unclamped additive `raw_score`: quality is the verdict
+    # lattice mapped to 0/2/5/10.  A behaviorally equivalent, simplified
+    # deobfuscation must reach the top of that advertised scale.
+    original = ("_x = [104 ^ 3, 105 ^ 3]\n"
+                "print(''.join(chr(v ^ 3) for v in _x))\n")
+    deobf = "print('hi')\n"
     out = dm.score_deobfuscation(original, deobf)
+    assert out["score"] == 10
     assert 0 <= out["score"] <= 10
-    assert "raw_score" in out
+    assert out["verdict"] == "deobfuscated"
+    assert out["behaviorally_equivalent"] is True
+    assert out["evidence_type"] == "behavioral_comparison"
+    assert "raw_score" not in out
+
+    partial = dm.score_deobfuscation(original, original)
+    assert partial["score"] == 5
+    assert partial["verdict"] == "partial"
+    assert partial["behaviorally_equivalent"] is True
 
 
 def test_score_never_negative():
