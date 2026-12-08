@@ -44,7 +44,7 @@ def test_la970_environment_provenance_and_cross_environment_gate():
     from scripts.transfer import const_attack as K
     src = "def f():\n    return (10, 20, 'aa')\n"
     a = K.extract(src)
-    b = K.extract(src)
+    K.extract(src)
     assert a["environment"]["profile_format"] == K.CONST_PROFILE_FORMAT
     assert a["environment"]["compile_optimize"] == 0
     assert a["uncertainty_reporting"]["cross_version_comparisons_valid"] is False
