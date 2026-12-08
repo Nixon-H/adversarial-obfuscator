@@ -1,5 +1,16 @@
 # Maximum Security Configuration
 
+> **2026-12-08 control-surface caveat.** Commands and flag spellings in the
+> measured matrices below are the commands that produced those historical
+> measurements. The first security-default increment later removed the
+> individual `--no-<transform>` opt-outs and the protection tokens under
+> `--transforms`, made the protection passes default-on, defaulted `--lowering`
+> to `all`, and raised the source-emitter default to O5. Do not copy pre-change
+> spellings verbatim as current CLI; use [`CLI.md`](CLI.md) for spelling and
+> [`FEATURES.md`](FEATURES.md) for the current implementation catalog. The
+> campaign-hardening architecture in §14 is independent of those spelling
+> changes.
+
 **Status:** current investigation, 2026-11-10; **commands and addendum
 updated 2026-11-20** (§5.3 below and the 2026-11-20 addendum at the end of
 this file). The title is a question, not a claim: this document establishes

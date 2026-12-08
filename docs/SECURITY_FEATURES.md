@@ -1,6 +1,17 @@
 # Security Features, Objectives, and Wiring
 
-**Status:** current audit, 2026-11-10. It classifies what the CLI options are
+**Status:** current audit, 2026-11-10, with a control-surface caveat.
+
+> **2026-12-08 control-surface caveat.** The first security-default increment
+> landed after this audit: protection passes are default-on, the individual
+> `--no-<transform>` opt-outs and the protection tokens under `--transforms`
+> were removed, `--lowering` defaults to `all`, and the source emitter defaults
+> to O5. Sections below that enumerate pre-increment flag spellings are still
+> useful for objective classification but are **not** the live control reference.
+> [`FEATURES.md`](FEATURES.md) records the corrected implementation catalog;
+> [`CLI.md`](CLI.md) is the generated spelling authority. A full rewrite of the
+> audit's default-posture tables is deliberately a follow-up pass.
+ It classifies what the CLI options are
 *for*, whether they reach the build, and what evidence exists. It deliberately
 separates **IP protection** from **licensing**, **provenance**, **anti-analysis**,
 and **runtime integrity**, because those are different objectives and a flag in

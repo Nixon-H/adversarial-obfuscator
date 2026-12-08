@@ -7,12 +7,13 @@ evidence supports it. It complements rather than replaces
 [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md),
 [`TRANSFORMS.md`](TRANSFORMS.md), and [`MODULE_REFERENCE.md`](MODULE_REFERENCE.md).
 
-**Non-final default posture.** A concurrent flag-consolidation pass is changing
-which protections are default-on. This catalog therefore documents control
-surface and implementation wiring, not a final recommendation matrix. Where a
-default is mentioned it describes the tree at the time of writing and is marked
-*current, non-final*. [`CLI.md`](CLI.md) remains the generated spelling
-reference.
+**Default posture.** The first 2026-12-08 security-default increment has
+landed: protection passes are default-on, the individual `--no-<transform>`
+opt-outs and the protection tokens under `--transforms` were removed, semantic
+lowering defaults to `all`, and the source emitter defaults to O5. Further
+consolidation may follow, so default statements here are current as of this
+document date but still non-final. [`CLI.md`](CLI.md) remains the generated
+spelling reference.
 
 **Citation convention.** Code citations use stable repo-relative
 repo-relative file path plus `::` plus a symbol name and are validated with
@@ -80,22 +81,22 @@ cryptographic boundary.
 | `obfuscator/core/transforms.py::BuiltinAliaser` | Introduces aliases for builtins so direct builtin names no longer dominate call sites. | `builtin_alias` option | wired opt-in (off unless requested) |
 | `obfuscator/core/transforms.py::VariableCapture` | Implements capture/closure-style variable indirection. | no current production call site in `apply_ast_mutation` | implemented, currently unwired |
 | `obfuscator/core/transforms.py::ASTMutator` | Applies small grammar-level rewrites that diversify the shape of equivalent code. | mutation/diversification controls | wired/research depending on path |
-| `obfuscator/core/transforms.py::OpaquePredicateInjector` | Inserts branches guarded by predicates whose value is invariant to the implementation but not obvious syntactically. | `--no-opaque-predicates` can disable in current non-final posture | wired; control-flow noise only |
-| `obfuscator/core/transforms.py::InstructionSubstitutor` | Substitutes arithmetic/bitwise expressions with mixed Boolean-arithmetic identities at leveled intensity. | `--no-mba-subs` in current non-final posture | wired; regression-pinned MBA boolean correctness |
+| `obfuscator/core/transforms.py::OpaquePredicateInjector` | Inserts branches guarded by predicates whose value is invariant to the implementation but not obvious syntactically. | canonical ladder posture; individual `--no-opaque-predicates` opt-out removed 2026-12-08 | wired; control-flow noise only |
+| `obfuscator/core/transforms.py::InstructionSubstitutor` | Substitutes arithmetic/bitwise expressions with mixed Boolean-arithmetic identities at leveled intensity. | canonical ladder posture; individual `--no-mba-subs` opt-out removed 2026-12-08 | wired; regression-pinned MBA boolean correctness |
 | `obfuscator/core/transforms.py::CallGraphObfuscator` | Rewrites portions of the call graph so direct caller/callee structure is less legible. | transform pipeline | wired; structural noise |
-| `obfuscator/core/transforms.py::BogusExceptionHandler` | Adds exception-handling structure intended to mislead linear or decompiler reconstruction while preserving live behavior. | `--no-bogus-exceptions` in current non-final posture | wired; structural noise |
+| `obfuscator/core/transforms.py::BogusExceptionHandler` | Adds exception-handling structure intended to mislead linear or decompiler reconstruction while preserving live behavior. | canonical ladder posture; individual `--no-bogus-exceptions` opt-out removed 2026-12-08 | wired; structural noise |
 | `obfuscator/core/transforms.py::UnsafeCollector` | Implements collection of constructs that must not be aggressively rewritten. | no direct production call site found | implemented safety-support code, currently unwired |
 | `obfuscator/core/transforms.py::VariableSplitter` | Splits selected values or variables into multiple pieces that are recombined at use sites. | data-transform family | wired |
 | `obfuscator/core/transforms.py::ConstantUnfolder` | Rewrites small integer constants as arithmetic expressions, increasing the work needed to recover immediate constants. | transform pipeline | wired |
 | `obfuscator/core/transforms.py::MetadataStripper` | Removes or rewrites metadata-bearing nodes/comments/doc surface where safe. | transform pipeline | wired |
-| `obfuscator/core/transforms.py::UnicodeIdentifierEncoder` | Uses Unicode identifier confusability/encoding to reduce casual readability. | `--no-unicode-ids` in current non-final posture | wired; readability impact only |
+| `obfuscator/core/transforms.py::UnicodeIdentifierEncoder` | Uses Unicode identifier confusability/encoding to reduce casual readability. | canonical ladder posture; individual `--no-unicode-ids` opt-out removed 2026-12-08 | wired; readability impact only |
 | `obfuscator/core/transforms.py::DependencyScanner` | Implements import/dependency scanning. | no direct production call site found | implemented analysis utility, currently unwired |
 | `obfuscator/core/transforms.py::CodeChecksumInjector` | Emits runtime checks that detect post-import replacement or mutation of protected functions. | integrity controls | runtime gate; client-side, not a trust boundary |
 | `obfuscator/core/transforms.py::DynamicCodeGenerator` | Constructs portions of code dynamically rather than exposing the final source shape statically. | transform pipeline | evidence-capped; generated code must still exist at run time |
 | `obfuscator/core/transforms.py::EnhancedJunkInserter` | Inserts junk/dead computation around real code paths. | anti-analysis controls | wired; cost-raising noise, no proof of analyst delay |
 | `obfuscator/core/transforms.py::FunctionTransformer` | Implements function-level transformation scaffolding. | no direct production call site found | implemented support/experimental pass, currently unwired |
 | `obfuscator/core/transforms.py::ReflectionObfuscator` | Implements replacement of direct access with reflective indirection. | no current production call site in `apply_ast_mutation` | implemented, currently unwired |
-| `obfuscator/core/transforms.py::ControlFlowFlattener` | Reorganizes straight-line control flow into dispatcher-like flattened structure. | `--no-cfg-flatten` in current non-final posture | wired; measured syntax/CFG change, not dynamic-analysis resistance proof |
+| `obfuscator/core/transforms.py::ControlFlowFlattener` | Reorganizes straight-line control flow into dispatcher-like flattened structure. | canonical ladder posture; individual `--no-cfg-flatten` opt-out removed 2026-12-08 | wired; measured syntax/CFG change, not dynamic-analysis resistance proof |
 | `obfuscator/core/transforms.py::ExtendedArgBreaker` | Emits decompiler-hostile argument/call constructs designed to preserve runtime semantics while breaking naive recovery. | advanced transform path | implemented; evidence-capped |
 | `obfuscator/core/transforms.py::TemporalRedundancyWrapper` | Wraps provably pure module-level functions in repeated-call consistency checks. | `temporal_redundancy` option (enabled unless explicitly disabled in the current non-final posture) | implemented; limited by the purity analysis in `obfuscator/core/transforms.py::is_pure_function` |
 
@@ -142,6 +143,14 @@ names into the pipeline option vocabulary, but a bit in the ladder is not by
 itself executable evidence that the corresponding downstream subsystem fired.
 Reachability and runtime-truth lanes exist for exactly that distinction.
 
+
+As of the 2026-12-08 posture increment the source emitter defaults to O5 and
+the six per-transform `--no-*` spellings no longer exist. The ladder level is
+therefore the remaining posture selector for those canonical transform bits;
+"unconditional" in the implementation means no per-transform weakening flag,
+not that an explicit minimal O0 debug build unknowingly receives the full O5
+surface.
+
 ---
 
 ## 4. Semantic lowering and native kernels
@@ -151,10 +160,12 @@ registry contains 20 families and 140 verified operations in
 `obfuscator/lowering.py::resolve_families`; `obfuscator/lowering.py::lower_source` is
 the AST rewrite, `obfuscator/lowering.py::emit_shim_import` emits the Python
 kernel import, and `obfuscator/lowering.py::lower_source_self_contained` is the
-self-contained variant. The pure-Python behavioral reference is the lowering
-shim; native code generation for the C path is in
-`obfuscator/kernel_gen.py`, with the hand-optimized tier in
-`obfuscator/kernel_fast.py`.
+self-contained variant used by the packed/source mutation path. The pure-Python
+behavioral reference is the lowering shim; native code generation for the C path
+is in `obfuscator/kernel_gen.py`, with the hand-optimized tier in
+`obfuscator/kernel_fast.py`. In the current non-final posture `--lowering`
+defaults to `all`; `none` disables lowering and `-family` drops one family as
+the documented performance tradeoff.
 
 Measured Python-shim overhead is documented in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) §3.2 as **1.46×–3.84×** per family. That
@@ -438,8 +449,13 @@ specific models/configurations only.
 | Speculation-resistant coding patterns | rewrites selected code into speculation-conscious forms | `obfuscator/speculation_obfuscation.py::SpeculationObfuscator` |
 | Adaptive rewrite machinery | feedback-directed rewrite/diversification support | `obfuscator/adaptive_rewriter.py` |
 
-These passes are generally representation/cost features. They must not be
-counted as cryptographic confidentiality or proof of semantic preservation.
+In the current non-final posture data-layout obfuscation (level 3),
+function-intent renaming, and speculation-resistant rewriting are unconditional
+protection passes rather than `--transforms` tokens. Structure randomization is
+explicitly not part of that protection set because its output is a build sidecar
+with no artifact consumer; it remains a research lane. These passes are
+generally representation/cost features. They must not be counted as
+cryptographic confidentiality or proof of semantic preservation.
 
 ---
 

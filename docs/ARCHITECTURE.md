@@ -126,13 +126,13 @@ makes the stdlib-only quick start possible.
 ### 3.1 AST ladder
 
 `obfuscator/opt_levels.py` defines 17 canonical flags across six levels.
-Level 0 disables all 17 ladder transforms; level 4 is the default and enables
-14 of 17. **Level 0 is not a byte-identical copy through the CLI**: always-on
-passes (symbol rename, integrity checksums, string sealing, adversarial
-injection) still run. A byte-identical copy is `--skip obfuscate` (verified on
-a 2,635-byte payload: 2,635 bytes out, `diff` clean). The transformer-level AST
-equality holds only when the always-on passes are also switched off, as
-`tests/test_opt_enforcement.py` does.
+Level 0 disables all 17 ladder transforms; in the post-2026-12-08 posture the
+source emitter defaults to level 5. **Level 0 is not a byte-identical copy
+through the CLI**: always-on passes (symbol rename, integrity checksums, string
+sealing, adversarial injection) still run. A byte-identical copy is
+`--skip obfuscate` (verified on a 2,635-byte payload: 2,635 bytes out, `diff`
+clean). The transformer-level AST equality holds only when the always-on passes
+are also switched off, as `tests/test_opt_enforcement.py` does.
 
 | Level | Name | Enabled |
 |---|---|---|
@@ -143,10 +143,11 @@ equality holds only when the always-on passes are also switched off, as
 | 4 | O4 (recommended) | 14/17 |
 | 5 | O5 (aggressive) | 17/17 |
 
-The ladder is the only way to switch a transform **on**. Individual transforms
-are switched **off** with `--no-<name>`; there is no `--mba-subs` because the
-ladder owns enablement. Level 0 is asserted by
-`tests/test_pipeline_wiring.py` and `tests/test_opt_enforcement.py`.
+The ladder is the remaining posture selector for the canonical transform bits.
+The individual `--no-<transform>` opt-out spellings were removed in the
+2026-12-08 security-default increment; there is no per-transform weakening
+flag. Level 0 is asserted by `tests/test_pipeline_wiring.py` and
+`tests/test_opt_enforcement.py`.
 
 ### 3.2 Semantic lowering
 
@@ -154,9 +155,12 @@ ladder owns enablement. Level 0 is asserted by
 families and a verified 140 operations. The registry is in
 `obfuscator/lowering.py`; the pure-Python reference kernel is
 `obfuscator/lowering_shim.py`; the native kernel is emitted on the
-`--package pytoc`
-path (`obfuscator/kernel_gen.py`). Lowered artefacts require the shim on
-`PYTHONPATH`; the default build does not.
+`--package pytoc` path (`obfuscator/kernel_gen.py`). In the current posture
+`--lowering` defaults to `all`; `none` disables lowering and `-family` drops
+one family as the documented cost tradeoff. The source-emitter path emits a
+shim import unless the native-kernel swap or the self-contained packed-path
+variant applies; `obfuscator/lowering.py::lower_source_self_contained` inlines
+the shim for artifacts that must not depend on a top-level shim module.
 
 Measured overhead of the Python shim is **1.46×–3.84×** per family
 (`obfuscator/lowering_DESIGN.md`; reproduce with
@@ -640,7 +644,7 @@ product feature would be a false claim.
 | `obfuscator/llm_fingerprint.py` | Embed per-model detectable AST signatures | wired via build.py |
 | `obfuscator/timing_traps.py` | Timing-based analysis traps | wired via stage06 |
 | `obfuscator/flow_entangle.py` | Whitebox-flow entanglement of crypto lookups with control flow | wired via build.py |
-| `obfuscator/speculation_obfuscation.py` | Speculation-resistant coding patterns (`--transforms speculation`) | wired |
+| `obfuscator/speculation_obfuscation.py` | Speculation-resistant coding patterns | wired unconditionally in the current non-final posture |
 | `obfuscator/adaptive_rewriter.py`, `adversarial.py`, `nyser.py`, `reorder_pack.py`, `rep_diversify.py`, `residue_random.py`, `macros.py` | Diversification and rewrite machinery | wired via ladder/anti-rea |
 | `obfuscator/anti_rea.py` | Counter-REA shields: poison, exhaust and muddle automated LLM/decompiler analysis | on by default at maximum |
 | `obfuscator/adversarial.py` | Adversarial dead code and prompt-injection module | wired |
