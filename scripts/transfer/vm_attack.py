@@ -589,29 +589,67 @@ def _op_test_number(test):
 
 
 def _code_table_of(func_node):
-    """Emission-number sequence of the function's _code table, or None.
+    """Dispatcher-bound emission-number sequence, or None.
 
-    Scanned in the unit's own scope only: nested VM units (`_vmd_N`)
-    carry their own `_code` literal deeper in the tree and must not be
-    merged in.
+    LA-952: the pre-fix accepted the first tuple assignment to ``_code`` or
+    ``_c`` in scope, so a decoy table could shadow the stream the dispatcher
+    actually executes.  Candidate tables are now validated against observed
+    dispatcher use (indexed by ``_pc`` or the VM-B program-counter slot).
+    Ambiguous, duplicate, or unreferenced tables fail closed as unparseable
+    rather than being misdecoded.
     """
-    for sub in _own_scope_nodes(func_node):
-        if (isinstance(sub, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id in ("_code", "_c")
-                        for t in sub.targets)
-                and isinstance(sub.value, ast.Tuple)):
-            nums = []
-            for elt in sub.value.elts:
-                if (isinstance(elt, ast.Tuple) and len(elt.elts) == 2
-                        and isinstance(elt.elts[0], ast.Constant)
-                        and isinstance(elt.elts[0].value, int)):
-                    nums.append(elt.elts[0].value)
-                else:
-                    return None
-            if nums:
-                return nums
-    return None
+    own = list(_own_scope_nodes(func_node))
 
+    def _tuple_nums(assign):
+        nums = []
+        for elt in assign.value.elts:
+            if (isinstance(elt, ast.Tuple) and len(elt.elts) == 2
+                    and isinstance(elt.elts[0], ast.Constant)
+                    and isinstance(elt.elts[0].value, int)):
+                nums.append(elt.elts[0].value)
+            else:
+                return None
+        return nums or None
+
+    candidates = []
+    for sub in own:
+        if not (isinstance(sub, ast.Assign)
+                and isinstance(sub.value, ast.Tuple)):
+            continue
+        for target in sub.targets:
+            if isinstance(target, ast.Name) and target.id in ("_code", "_c"):
+                nums = _tuple_nums(sub)
+                if nums:
+                    candidates.append({"name": target.id, "nums": nums,
+                                       "lineno": getattr(sub, "lineno", 0)})
+    if not candidates:
+        return None
+    names = [c["name"] for c in candidates]
+    if len(set(names)) != len(names):
+        return None  # rebinding/duplicate tables: ambiguity is invalid evidence
+
+    def _dispatcher_index(node):
+        if isinstance(node, ast.Name) and node.id == "_pc":
+            return True
+        return (isinstance(node, ast.Subscript)
+                and isinstance(node.value, ast.Name) and node.value.id == "_st"
+                and isinstance(node.slice, ast.Constant)
+                and node.slice.value == 3)
+
+    scores = {c["name"]: 0 for c in candidates}
+    for node in own:
+        if (isinstance(node, ast.Subscript)
+                and isinstance(node.value, ast.Name)
+                and node.value.id in scores
+                and _dispatcher_index(node.slice)):
+            scores[node.value.id] += 1
+    best_score = max(scores.values())
+    if best_score <= 0:
+        return None
+    best = [c for c in candidates if scores[c["name"]] == best_score]
+    if len(best) != 1:
+        return None
+    return best[0]["nums"]
 
 def _parse_a(func_node, source):
     """VM-A function -> (emit_numbers, num2op, unmatched)."""
@@ -730,8 +768,44 @@ def _parse_b(func_node, source):
 
 
 def detect_family(func_seg):
-    has_a = all(m in func_seg for m in _VM_A_MARKS)
-    has_b = all(m in func_seg for m in _VM_B_MARKS)
+    """Detect VM family from executable AST structure, not raw substrings.
+
+    LA-952: lexical marker checks were spoofed by comments/strings and
+    silently preferred VM-A whenever both marker families occurred.  The
+    result is now structural and ``both`` is explicit ambiguous evidence.
+    """
+    try:
+        tree = ast.parse(func_seg)
+    except (SyntaxError, ValueError):
+        return None
+    has_a_loop = has_a_branch = False
+    has_b_binding = has_b_dispatch = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.While):
+            if any(isinstance(n, ast.Name) and n.id == "_pc"
+                   for n in ast.walk(node.test)):
+                has_a_loop = True
+        elif isinstance(node, ast.If):
+            if any(isinstance(n, ast.Name) and n.id == "_op"
+                   for n in ast.walk(node.test)):
+                has_a_branch = True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "_handlers" for t in targets):
+                has_b_binding = True
+        if (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "_handlers"):
+            has_b_dispatch = True
+        elif (isinstance(node, ast.Subscript)
+              and isinstance(node.value, ast.Name)
+              and node.value.id == "_handlers"):
+            has_b_dispatch = True
+    has_a = has_a_loop and has_a_branch
+    has_b = has_b_binding and has_b_dispatch
+    if has_a and has_b:
+        return "both"
     if has_a:
         return "a"
     if has_b:
@@ -796,8 +870,11 @@ def extract(source):
         return {"ok": False, "reason": "unparseable: %s" % e}
     funcs = {}
     for qual, node, fam in _vm_units(tree, source):
-        parsed = _parse_a(node, source) if fam == "a" else _parse_b(
-            node, source)
+        if fam == "both":
+            return {"ok": False,
+                    "reason": "ambiguous-vm-family-markers: %s" % qual}
+        parsed = (_parse_a(node, source) if fam == "a"
+                  else _parse_b(node, source) if fam == "b" else None)
         if parsed is None:
             return {"ok": False,
                     "reason": "unparseable-vm-func: %s" % qual}
