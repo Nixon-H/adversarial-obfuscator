@@ -2289,3 +2289,208 @@ structural properties of deployment, not implementation defects.
   expect chosen-input reconstruction in proportion to approved query count.
 
 
+
+
+---
+
+## 14. Campaign-hardening architecture after the December remediation series
+
+The 2026-12-02 matrix and four adversarial rounds remain the benchmark record,
+but hundreds of root-cause remediations landed after them. This section is the
+current architectural interpretation of those changes. It does **not** restate
+flag defaults: the security-default consolidation is in flux, and the generated
+CLI reference remains the spelling authority. The hardening meaning is
+independent of any one default: the implementation now separates evidence,
+authentication failure, behavioral equivalence, and client-side cost raising
+instead of letting one plausible-looking signal stand in for all of them.
+
+### 14.1 Authenticated containers are a separate boundary, not another kill
+
+The packed artifact core is sealed by
+`obfuscator/core/artifact_aead.py::seal_core_payload` and opened by
+`obfuscator/core/artifact_aead.py::open_core_envelope_cryptography`. Sections
+are independently keyed and streamed by
+`obfuscator/section_split.py::split_sealed`,
+`obfuscator/section_split.py::stream_join_sealed`, and the moving-decryption
+loader emitted by `obfuscator/core/pipeline.py::generate_hybrid_loader_script`.
+The important post-remediation property is the **exit-6 authentication
+boundary**: if section ciphertext or its tag is tampered with, the loader prints
+`artifact core authentication failed` and terminates with status 6 before
+plaintext release. That is deliberately different from
+`obfuscator/kill_ladder.py::nx_kill`, the silent uncatchable exit-137 ladder used
+for ordinary client-side gate failure.
+
+The distinction is security-relevant in both directions. Cryptographic
+authentication failure is not "just another hostile-environment signal"; it is a
+container-integrity fact and may be visible without helping an attacker identify
+which heuristic gate fired. Conversely, ordinary gate failure must remain
+indistinguishable unless `NIXON_LADDER_DEBUG=1` is deliberately set. A maximum
+build should therefore be evaluated on two separate questions:
+
+1. does modified ciphertext fail authentication before plaintext release; and
+2. do client-side environmental gates fail closed without disclosing which one
+   fired?
+
+A pass on either question is not evidence for the other.
+
+### 14.2 Plaintext confinement is architectural, not a cosmetic mprotect
+
+The memory hierarchy remains: `obfuscator/memguard.py::emit_snippet` clears
+dumpability/core limits, `obfuscator/memguard.py::emit_fork_guard` creates the
+pivot/worker process separation, and `obfuscator/memlock.py::emit_snippet` adds
+swap resistance where supported. The worker is the only plaintext-bearing
+process; the stage-0 loader never reconstructs plaintext before the pivot.
+
+The post-campaign correction is negative but important: the former
+read-only-after-load `mprotect` claim was removed as unsound. The loader records
+that payload read-only protection is not in force rather than silently claiming
+it. Maximum-security analysis must therefore treat memory protection as:
+
+- dumpability and core-limit confinement;
+- process boundary confinement;
+- swap/page-lock best effort; and
+- moving decryption reducing contiguous plaintext exposure.
+
+It must **not** count a uniform read-only payload page as present. The exact
+kernel reasons are in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) §§3.3a–b.
+
+### 14.3 Behavioral equivalence is a verdict vector, not a green checkmark
+
+`scripts/transfer/artefact_gate.py::check_one` is the release-relevant gate:
+compile, import, and exercise generated artifacts rather than accepting a build
+that merely completes. Three properties matter:
+
+- `_verdict_vectors` records per-property outcomes, including explicit false
+  votes (`F`); a false result is evidence, not a missing observation.
+- `_props_are_vacuous` inspects properties for vacuity so a property that cannot
+  exercise behavior is labelled vacuous instead of counted as support.
+- `docs/research/gate-count.json` is persisted atomically with provenance, so
+  count files are attributable artifacts rather than mutable prose.
+
+The isolated evaluator `scripts/transfer/isolated_eval.py::evaluate_cell` runs
+reference and artifact behavior in fresh short-lived subprocesses. Only inert
+JSON crosses the boundary; timeout and kill outcomes are preserved as honest
+error evidence; exception type is part of behavior. Candidate generation in
+`scripts/transfer/candidate_universe.py::enumerate_universe` is restricted to
+artifact-defined functions, deduplicates aliases by code-object identity, and
+uses `scripts/transfer/candidate_universe.py::mutate_eval_inputs` for bounded
+deterministic boundary mutants.
+
+This does not prove universal equivalence. It does eliminate the much weaker
+and previously misleading claim form "the artifact built, therefore the
+transformation is behavior-preserving."
+
+### 14.4 Runtime truth is executed-stage evidence only
+
+`scripts/runtime_truth/monitor.py::StageTracer` uses `sys.settrace` to record
+executed events such as stage entry, assertion evaluation, validation firing,
+exceptions, and stage exit. Static source shape is only a map of possible sites;
+it is never affirmative evidence that validation executed. The monitor's data
+model (`scripts/runtime_truth/monitor.py::RuntimeTruthEvent` and
+`scripts/runtime_truth/monitor.py::GapAnalysis`) separates intended execution,
+actual evidence, and gaps.
+
+For maximum-security use this changes release procedure: a feature being present
+in emitted source is a hypothesis. The acceptable evidence hierarchy is:
+
+1. executed-stage trace or subprocess behavioral observation;
+2. artifact-gate outcome tied to a concrete artifact identity;
+3. static reachability or source-shape evidence, labelled as such;
+4. prose/configuration intent, never accepted as protection evidence by itself.
+
+### 14.5 Leakage scores no longer masquerade as proof
+
+`scripts/leakage/metrics.py::digraphs_isomorphic` performs exact VF2 digraph
+isomorphism only inside explicit node and step budgets. Insertion-order and
+WL-refinement paths are graded heuristics; their divergence is capped below the
+reserved proven-equivalence value. Beyond budget the result is unverified, not a
+silent pass. `scripts/leakage/metrics.py::compute_cfg_similarity_detailed` is
+therefore suitable for measuring structural divergence, but only within the
+semantics of its labels.
+
+This matters for interpretation of maximum configurations: a high leakage score
+or low similarity score is a measurement under a named model. It is not proof
+that two programs are inequivalent, and a perfect score is reserved for exact
+verified isomorphism.
+
+### 14.6 Retirement and false-confidence controls are evidence governance
+
+`scripts/feature_retirement/analyzer.py::RetirementAnalyzer` classifies features
+using evidence-basis labels. Deprecation requires complete measured evidence of
+ineffectiveness; partial evidence or integration proxies can at most justify
+monitoring. Unknown feature names fail closed instead of being ignored. This is
+how the project prevents unused or harmful surface from surviving because a
+report once looked favorable.
+
+`scripts/false_confidence/detector.py::FalseConfidenceDetector` scans for
+semantic false-confidence patterns: always-true checks, empty verifiers,
+hardcoded proofs, skipped tests, and mock-security structures. Strings and
+comments are masked in a position-preserving way so prose cannot trigger code
+patterns; mock-security requires confession semantics rather than a bare keyword.
+The lane is a guard against the specific failure mode of the remediation era:
+software and documentation that sounded stronger than the executable evidence.
+
+### 14.7 VM hardening is structural correctness before resistance claims
+
+The VM dispatcher families (`obfuscator/vm_dispatch.py::emit_vm_a` and
+`obfuscator/vm_dispatch.py::emit_vm_b`) now carry several correctness and
+anti-confusion fixes that are prerequisites for any security claim:
+
+- tagged global/attribute operands prevent renamed payload strings from being
+  interpreted as symbolic references;
+- the builtins-carrier rewrite uses a collision-free alias rather than a fixed
+  guessable name;
+- module globals are captured in the correct module namespace rather than
+  through an indirect frame-sensitive form;
+- strict consumers force eager generator-expression conversion while
+  short-circuiting consumers remain lazy;
+- generators, `yield from`, nested closures, and class-body `super()` have
+  explicit semantics-preserving handling;
+- opcode permutation and constant masking are per-build seeded.
+
+These are hardening properties because incorrect virtualization is not merely
+weak — it changes behavior or leaks renames. They still do not turn the client
+artifact into a trust boundary; they raise analysis cost inside the honest
+client-side model.
+
+### 14.8 Cryptographic validation is narrower and stronger
+
+The ZK-state research lane uses real Schnorr sigma-protocol mechanics in
+`scripts/zk_state/sigma_protocol.py::SigmaProver` and
+`scripts/zk_state/sigma_protocol.py::SigmaVerifier`. RFC 3526 safe-prime groups
+are validated fail-closed, subgroup membership is checked, challenge derivation
+is transcript-bound, and identity-sensitive verification requires the expected
+public key. This is stronger than the earlier parameter-generation failure mode,
+but it remains honest-verifier zero-knowledge research, not post-quantum or UC
+security and not a production artifact boundary.
+
+Licence cryptography remains separate: `obfuscator/licensing.py::issue` and
+`obfuscator/licensing.py::verify` provide Ed25519-signed licence mechanics;
+`obfuscator/key_lifecycle.py::rotate_keys` and
+`obfuscator/licence_replay.py::ReplayLedger` govern rotation/revocation/replay.
+The maximum operational posture is unchanged in principle: use token-as-key when
+possible, keep operator secrets out of artifacts, and move truly valuable
+decision logic server-side.
+
+### 14.9 Post-remediation release checklist
+
+A maximum-security release should now carry all of the following as separate
+evidence items:
+
+| Evidence item | Acceptable form | Not acceptable |
+|---|---|---|
+| artifact authentication | tampered ciphertext/tag exits through the authentication boundary before plaintext release | generic build success |
+| behavioral equivalence | verdict-vector artifact-gate output with non-vacuous properties | import-only success or green summary |
+| runtime validation | executed-stage runtime-truth trace | source presence of a check |
+| gate behavior | subprocess-observed fail-closed outcome | absence of output |
+| structural leakage | correctly labelled exact/heuristic leakage measurement | uncapped heuristic presented as proof |
+| benchmark resistance | real target execution records in an authorized lane | provider/harness/malformed-answer/tool-limit records |
+| feature posture | measured evidence and reachability/wiring status | documentation intent or flag existence |
+| provenance | signed manifest/artifact chain verified at load | unsigned artifact plus release prose |
+
+The central lesson of the campaign is not that one new layer made the artifact
+unbreakable. It is that every claim now has to survive the correct evidentiary
+shape: cryptographic failure as authentication, client-side detection as
+cost-raising, behavior as measured execution, and security resistance as
+lane-specific adversarial evidence. Any configuration described as "maximum"
+that cannot produce those artifacts is only a configuration guess.

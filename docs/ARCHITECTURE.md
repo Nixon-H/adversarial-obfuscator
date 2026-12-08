@@ -370,7 +370,7 @@ research programme depends on it.
 
 | Subsystem | What it checks | Where |
 |---|---|---|
-| Test suite | Contracts and behaviour | `tests/` (462 test files) |
+| Test suite | Contracts and behaviour | `tests/` (1,182 test files at the 2026-12-08 count) |
 | End-to-end | Every build produces an artefact that **runs** | `make e2e` |
 | Artefact gate | Compile, import, run over a corpus, seeds, variants | `scripts/transfer/artefact_gate.py` |
 | Reproduction | The paper's ten tables | `scripts/transfer/reproduce.py` |
@@ -382,6 +382,143 @@ research programme depends on it.
 `make lint` runs `ruff` plus `scripts/lint/check_undefined_globals.py`. The
 latter resolves every global read in the live tree at runtime; it caught
 `NameError`s that static analysis could not.
+
+
+### 6.1 The stage plane (81 Python files, 80 functional stage modules)
+
+`scripts/stages/` currently contains **81 Python files**: 80 functional stage
+modules plus the package initializer. They are not one flat list of product protections. Architecturally they fall into six planes:
+
+| Plane | Examples | Architectural role |
+|---|---|---|
+| Core source/native pipeline | `scripts/stages/stage01_obfuscate.py::stage_obfuscate`, `scripts/stages/stage02_config.py::stage_generate_config`, `scripts/stages/stage03_compile.py::stage_ir_compile`, `scripts/stages/stage04_encrypt.py::stage_encrypt_binary`, `scripts/stages/stage05_payload_h.py::stage_generate_payload_h`, `scripts/stages/stage06_package.py::stage_package` | build the artifact through source transformation, IR/native compilation, encryption, payload header, and packaging |
+| Advanced/research protection mechanisms | `scripts/stages/stage07_advanced_protection.py::stage_variant_pool`, `scripts/stages/stage08_rop.py::stage_rop_compile`, `scripts/stages/stage11_cfg_mutation.py::stage_cfg_mutation`, `scripts/stages/stage13_ssa_mutation.py::stage_ssa_mutation`, `scripts/stages/stage16_code_genome.py::stage_code_genome`, `scripts/stages/stage17_struct_random.py::stage_struct_randomization` | implement or prototype structural diversity and experimental protection mechanisms |
+| Distribution/fragmentation research | `scripts/stages/stage30_micro_fragment.py::stage_micro_fragment`, `scripts/stages/stage32_temporal_keys.py::stage_temporal_keys`, `scripts/stages/stage33_payload_dispersal.py::stage_payload_dispersal`, `scripts/stages/stage_rolling_keys.py::stage_rolling_keys` | explore fragmented, time-bound, or dispersed deployment shapes |
+| Platform and execution research | `scripts/stages/stage_fhe_vm.py::stage_fhe_vm`, `scripts/stages/stage_io_research.py::stage_io_research`, `scripts/stages/stage_kernel_assist.py::stage_kernel_assist`, `scripts/stages/stage_zk_state.py::stage_zk_state`, `scripts/stages/stage25_tee.py::stage_tee`, `scripts/stages/stage26_sgx.py::stage_sgx` | measure or prototype execution-model mechanisms; these are not default product guarantees |
+| Adversarial and behavioral evidence | `scripts/stages/stage_adversarial_bench.py::stage_adversarial_bench`, `scripts/stages/stage_redteam.py::stage_redteam`, `scripts/stages/stage_attack_replay.py::stage_attack_replay`, `scripts/stages/stage_attack_corpus.py::stage_attack_corpus`, `scripts/stages/stage_leakage.py::stage_leakage`, `scripts/stages/stage_exposure.py::stage_exposure` | execute attacks, replay campaigns, measure leakage/exposure, and preserve adversarial evidence |
+| Verification and governance | `scripts/stages/stage_self_check.py::stage_self_check`, `scripts/stages/stage_independent_review.py::stage_independent_review`, `scripts/stages/stage_claim_verifier.py::stage_claim_verification`, `scripts/stages/stage_runtime_truth.py::stage_runtime_truth`, `scripts/stages/stage_retirement.py::stage_retirement`, `scripts/stages/stage_false_confidence.py::stage_false_confidence`, `scripts/stages/stage_reachability.py::stage_reachability`, `scripts/stages/stage_evidence.py::stage_evidence` | validate wiring, claims, evidence shape, execution truth, and feature posture |
+
+The structural naming convention is deliberate: modules are
+`stageNN_<what-it-does>.py` or descriptive `stage_<what-it-does>.py`, and the
+entry functions are `stage_*`. Vague umbrella names such as phase-numbered
+modules are banned by the naming-convention tests. A stage module's existence
+does not mean it is wired into a default build; wiring is decided by
+`scripts/build.py::main`, the skip logic, and the two report namespaces.
+
+### 6.2 Namespace orchestration
+
+`scripts/build.py::main` constructs the parser exposing two consolidated namespaces:
+
+- `--verify` names are registered in `scripts/build.py::_VERIFY_CATALOG` (64
+  lanes) and produce measurement, validation, reports, or release evidence;
+- `--research` names are registered in `scripts/build.py::_RESEARCH_CATALOG`
+  (57 lanes) and activate experimental mechanisms or research measurements.
+
+Both are interpreted by `scripts/build.py::_run_report_namespace` and merged
+into the main configuration by `scripts/build.py::_apply_build_namespaces`.
+The namespace implementation is order-sensitive by design: `all` expands at the
+position where it appears, `no-<name>` negates entries that expansion actually
+produced, and mutating lanes such as `update-baseline` are excluded from `all`.
+Unknown names fail rather than being ignored.
+
+A small subset of research lanes is currently default-on because it is
+non-destructive, cheap, and consumed by the evidence chain; the authoritative
+set is `scripts/build.py::_RESEARCH_DEFAULT_ON`. This posture is operational
+and non-final while the security-default consolidation is in progress. The
+architectural rule is more important than the current membership: default-on
+research must not mutate the shipped artifact or silently turn an experimental
+protection claim into a product claim.
+
+`scripts/stages/stage_conflicts.py::stage_check_conflicts` is the conflict and
+dependency gate. Explicitly requested lanes must not be silently dropped when
+their dependencies are absent; default-on evidence lanes may degrade gracefully
+only when the degradation is visible in logs/evidence.
+
+### 6.3 Evidence chain after artifact production
+
+The artifact evidence chain has four layers. They answer different questions
+and cannot substitute for one another:
+
+1. **Build and provenance identity.** `obfuscator/build_manifest.py::build_manifest`
+   and `obfuscator/build_manifest.py::verify_manifest` define the signed build
+   manifest; `obfuscator/attestation.py::sign_artefact` and
+   `obfuscator/attestation.py::stamp_artefact` provide artifact provenance
+   signatures/stamps. This layer answers "what artifact and inputs are we
+   talking about?"
+2. **Behavioral execution.** `scripts/transfer/artefact_gate.py::check_one`
+   compiles/imports/exercises artifacts and records verdict vectors;
+   `scripts/transfer/isolated_eval.py::evaluate_cell` executes reference and
+   artifact cells in isolated subprocesses;
+   `scripts/transfer/candidate_universe.py::enumerate_universe` keeps the input
+   universe artifact-defined and bounded. This layer answers "did this exact
+   artifact preserve measured behavior?"
+3. **Runtime validation truth.** `scripts/runtime_truth/monitor.py::StageTracer`
+   records executed-stage events. This layer answers "did validation logic
+   actually run?", which static presence cannot answer.
+4. **Adversarial resistance.** `scripts/adversarial_bench/generator.py::AdversarialBenchGenerator`
+   and `scripts/adversarial_bench/targets.py::RealAdversarialTargetRunner` manage
+   benchmark/test execution against real targets; invalid provider, timeout,
+   malformed-answer, harness, and tool-limit outcomes are not resistance
+   evidence. This layer answers "how did a named attacker lane perform against
+   a named artifact?"
+
+The evidence collector and ledger (`scripts/evidence/collector.py::EvidenceCollector`,
+`scripts/evidence/ledger.py::ClaimEntry`) persist these outputs so downstream
+gates evaluate recorded evidence rather than memory or prose. Release-facing
+aggregation is split across `scripts/release_confidence/scorer.py::PerFactorScore`,
+`scripts/security_debt/scorer.py::SecurityDebtReport`, and verification-bundle
+generation under `scripts/artifacts/bundler.py::ReproducibilityBundle`.
+
+### 6.4 Self-check, independent review, and claim verification
+
+These three lanes are deliberately separate because they defend against
+different forms of self-deception:
+
+- **Self-check** (`scripts/self_check/checker.py::SelfChecker`) is an internal
+  ten-category consistency audit: source quality, tests, reachability, proof
+  certificates, benchmark thresholds, evidence claims, resilience metrics,
+  technical debt, assumptions, and reality scores. Report generation is in
+  `scripts/self_check/reporter.py::write_reports`.
+- **Independent review** (`scripts/independent_review/reviewer.py::IndependentReviewer`)
+  re-reads reachability, proofs, benchmark results, evidence, and claims as a
+  second reviewer. It is independent in process and evidentiary role, not in
+  the cryptographic or third-party-audit sense.
+- **Claim verification** (`scripts/claim_verifier/detector.py::ClaimDetector`,
+  `scripts/claim_verifier/verifier.py::check_evidence`) scans for unsupported
+  security-claim language and searches the tree for evidence-bearing files.
+  It is a guard against documentation or source comments asserting protection
+  without artifacts.
+
+The architectural rule is that a claim must survive all three lenses: internal
+consistency, independent rereading, and evidence cross-reference. Passing one
+is not transitive evidence for the others.
+
+### 6.5 Measurement honesty subsystems
+
+Several verification modules exist specifically to prevent weak evidence from
+being promoted:
+
+- `scripts/leakage/metrics.py::digraphs_isomorphic` uses exact graph isomorphism
+  only inside explicit budgets; heuristic similarity is capped and labelled so
+  it cannot pose as proven equivalence.
+- `scripts/feature_retirement/analyzer.py::RetirementAnalyzer` permits measured
+  deprecation decisions only when evidence is complete; partial or proxy
+  evidence caps the outcome at monitoring.
+- `scripts/false_confidence/detector.py::FalseConfidenceDetector` detects
+  semantic patterns such as always-true validators, empty verifiers, hardcoded
+  proofs, skipped tests, and mock-security confessions while masking strings
+  and comments position-preservingly.
+- `scripts/silent_fallback/detector.py::Classification` marks fallback-path classifications that erase a
+  security property without surfacing failure.
+- `scripts/reachability/analyzer.py::ReachabilityStatus` records whether controls reach live code;
+  this is wiring evidence, not runtime proof.
+- `scripts/verification_diversity/diversity.py::VerificationDiversityAnalyzer`
+  checks that verification is not resting on a single oracle or duplicated
+  measurement.
+
+The resulting model is intentionally conservative: unknown, unmeasured, and
+heuristic states must remain visible. They may still be useful engineering
+signals, but they are not affirmative security evidence.
 
 ---
 
@@ -410,6 +547,24 @@ constraints, not suggestions:
    plaintext materialises only in the worker, a process that was never
    memory-readable at any moment of its existence (`tests/test_memguard.py`;
    kernel mechanics in `SECURITY_FEATURES.md` §3.3a/§3.3b).
+9. **Authenticated-container failure is not the generic kill ladder.**
+   Tampered ciphertext or tags fail through the loader authentication boundary
+   before plaintext release; ordinary runtime-gate failure remains the silent
+   uncatchable ladder unless debug output is explicitly enabled.
+10. **Static presence is not execution evidence.** Source shape can map where
+    a validation site should be, but affirmative validation evidence requires
+    an executed trace or subprocess-observed behavior
+    (`scripts/runtime_truth/monitor.py::StageTracer`).
+11. **Negative evidence must be preserved.** Explicit false verdicts,
+    exceptions, timeouts, and process kills are evidence records, not missing
+    passes (`scripts/transfer/isolated_eval.py::evaluate_cell`,
+    `scripts/transfer/artefact_gate.py::check_one`).
+12. **Heuristics must not pose as proof.** Exact isomorphism/proof labels are
+    reserved for verified results; bounded or heuristic outcomes remain
+    labelled and capped (`scripts/leakage/metrics.py::digraphs_isomorphic`).
+13. **Feature retirement requires measured evidence.** Integration proxies and
+    unmeasured claims can justify monitoring at most, not deprecation
+    (`scripts/feature_retirement/analyzer.py::RetirementAnalyzer`).
 
 ---
 
@@ -427,7 +582,7 @@ runtime/ relay/        Rust runtime and launcher
 native/                C/C++ core, SIMD VM, platform stubs
 scripts/               build.py + stages/, verify/, benchmark/, evaluation/, transfer/
 scripts/transfer/      research benchmark, attacker, gates, reproduction
-tests/                 462 test files
+tests/                 1,182 test files at the 2026-12-08 count
 docs/                  current docs, ADRs, audits, research record
 archive/               superseded native/relay/Rust material
 ```
@@ -463,7 +618,7 @@ product feature would be a false claim.
 |---|---|---|
 | `scripts/build.py` | Source-emitter orchestration; the 30-option CLI | entry point |
 | `obfuscator/core/pipeline.py` | Packed-loader emitter; the 38-option CLI | entry point |
-| `scripts/stages/` (40+ stage modules) | Per-stage build steps: obfuscate, config, compile, encrypt, payload-h, package, advanced-protection, ROP, adversarial, provenance, cfg-mutation, history-bound, ssa-mutation, per-exec-recompile, self-healing, code-genome, struct-random, hpc | invoked by build.py per `--skip`/`--research` |
+| `scripts/stages/` (81 Python files; 80 functional stage modules) | Per-stage build steps: obfuscate, config, compile, encrypt, payload-h, package, advanced-protection, ROP, adversarial, provenance, cfg-mutation, history-bound, ssa-mutation, per-exec-recompile, self-healing, code-genome, struct-random, hpc | invoked by build.py per `--skip`/`--research` |
 | `obfuscator/core/sources.py`, `transforms.py` | Loader source templates and AST transform implementations | core of both emitters |
 | `obfuscator/core/np_safe.py` | numpy-optional import shim — numpy absence must never crash a build | used by research stages |
 | `obfuscator/build_manifest.py` | Build manifest emission | wired |
