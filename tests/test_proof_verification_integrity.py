@@ -359,31 +359,33 @@ def test_semantic_prover_rejects_identical_invalid_python_source():
     assert proof.error is not None
 
 
-def test_safe_prime_generation_skips_composite_q(monkeypatch):
+def test_safe_prime_generation_skips_composite_q():
+    """Pin the hardened safe-prime contract for standardised parameters.
+
+    This regression originally exercised the incremental runtime search and
+    mocked a composite-q rejection branch.  That search was computationally
+    infeasible at security-relevant sizes; covered sizes now use the public
+    RFC 3526 safe-prime groups.  The composite-q protection therefore lives
+    in verification of those embedded constants: both group constants must
+    have their exact standardized sizes, satisfy p = 2q + 1, have prime p
+    and q, and use a generator whose order-q subgroup contract verifies.
+    """
     import scripts.zk_state.sigma_protocol as sigma
 
-    bits = 512
-    initial = (1 << (bits - 2)) + 1
-    accepted_q = initial + 2
-    accepted_p = 2 * accepted_q + 1
-    rejected_p = 2 * initial + 1
+    assert sigma._RFC3526_GROUP14_P.bit_length() == 2048
+    assert sigma._RFC3526_GROUP15_P.bit_length() == 3072
 
-    def fake_prime(n):
-        if n in (accepted_q, accepted_p, rejected_p):
-            return True
-        return False
+    for bits, expected_bits in ((2048, 2048), (3072, 3072)):
+        params = sigma.generate_parameters(bits)
 
-    monkeypatch.setattr(sigma.secrets, "randbits", lambda _bits: 0)
-    monkeypatch.setattr(sigma, "_is_probable_prime", fake_prime)
-    # The synthetic integers are labels for the branch test, not real primes;
-    # make the generator's subgroup-membership gate pass once both primality
-    # predicates accept the second candidate.
-    monkeypatch.setattr(sigma, "pow", lambda *_args: 1, raising=False)
-
-    params = sigma.generate_parameters(bits)
-
-    assert params.q == accepted_q
-    assert params.p == accepted_p
+        assert params.p.bit_length() == expected_bits
+        assert params.q.bit_length() == expected_bits - 1
+        assert params.p == 2 * params.q + 1
+        assert sigma._is_probable_prime(params.p)
+        assert sigma._is_probable_prime(params.q)
+        assert params.g == 4
+        assert pow(params.g, params.q, params.p) == 1
+        assert pow(params.g, 2, params.p) != 1, "generator must not be low-order"
 
 
 def test_overall_proof_coverage_scales_with_covered_function_fraction():

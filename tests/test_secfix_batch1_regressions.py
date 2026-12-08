@@ -17,11 +17,31 @@ def test_f3_mba_consumer_uses_bool_not_equivalent_attr():
     assert '-> bool' in sig
 
 
-def test_f6_gate_propagates_false_property_votes():
-    """The artefact gate must record explicit False property results."""
-    src = (ROOT / 'scripts/transfer/artefact_gate.py').read_text()
-    assert 'prop_result = prop(fn)' in src
-    assert 'if prop_result is False:' in src
+def test_f6_gate_propagates_false_property_votes(tmp_path):
+    """The artefact gate must record explicit False property results.
+
+    The original pin scanned for one pre-refactor implementation.  The gate
+    now records property outcomes as verdict-vector entries ('F' for an
+    explicit False) and compares those vectors against the original module;
+    pin that stronger behaviour directly instead of pinning local variable
+    names.  A False vote must both appear in the vector and make a corrupted
+    target fail end-to-end when the original target voted pass.
+    """
+    from scripts.transfer.artefact_gate import _modules, _verdict_vectors, check_one
+
+    def candidate():
+        return None
+
+    assert _verdict_vectors([candidate], [lambda fn: False]) == [("candidate", ("F",))]
+
+    module_src = {label: src for label, src, _props in _modules()}["synthetic/sumselected"]
+    corrupted = module_src.replace("total += v", "total += v + 1", 1)
+    assert corrupted != module_src
+    failures = check_one("synthetic/sumselected", corrupted, None, 0, str(tmp_path))
+    assert any(
+        "target-corruption" in failure or "verdict vector" in failure
+        for failure in failures
+    ), failures
 
 
 def test_f10_shamir_coefficients_use_csprng():

@@ -256,7 +256,10 @@ def _rfc3526_group(p: int) -> GroupParameters:
     q = (p - 1) // 2
     # g = 4 generates the order-q subgroup (see note above); verify
     # rather than assume, since a malformed constant must never ship.
-    assert pow(4, q, p) == 1, "RFC 3526 constant corrupted: g not order-q"
+    # This invariant is security-critical and must survive python -O, so
+    # it is an explicit fail-closed check rather than a strippable assert.
+    if pow(4, q, p) != 1:
+        raise ValueError("RFC 3526 constant corrupted: g not order-q")
     return GroupParameters(p=p, q=q, g=4)
 
 
