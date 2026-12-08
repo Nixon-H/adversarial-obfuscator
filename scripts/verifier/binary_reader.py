@@ -153,7 +153,19 @@ class BinaryReader:
         start = data.find(self.PROOF_START)
         end = data.find(self.PROOF_END)
         if start >= 0 and end > start:
-            proof_b64 = data[start + len(self.PROOF_START):end].strip(b" :\n")
+            proof_b64 = data[start + len(self.PROOF_START):end].strip(b" :\r\n")
+            # Legacy text artefacts put the END marker on the next COMMENTED
+            # line: ``# __NIXON_PROOF_BEGIN__:<b64>\n# __NIXON_PROOF_END__``.
+            # The slice therefore ends in the end-line introducer ``\n#`` (or
+            # ``\r\n#``).  Permissive base64 used to discard those bytes; with
+            # strict validation they must be removed as part of the documented
+            # wrapper shape, or every legacy wrapped proof is rejected before
+            # deserialization.  Any other non-alphabet byte still fails closed.
+            if proof_b64.endswith(b"\r\n#"):
+                proof_b64 = proof_b64[:-3]
+            elif proof_b64.endswith(b"\n#"):
+                proof_b64 = proof_b64[:-2]
+            proof_b64 = proof_b64.strip(b" :\r\n")
             return _strict_b64(proof_b64)
         start = data.find(self.PROOF_MARKER)
         if start >= 0:

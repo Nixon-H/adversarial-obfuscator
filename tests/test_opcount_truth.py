@@ -176,6 +176,20 @@ def test_no_bare_141_claim_in_code():
                   # fragments); "141" appears inside hex by coincidence,
                   # never as an op-count claim.
                   "mistral.md"}
+    # The claim lock governs version-controlled source and docs, not arbitrary
+    # untracked scratch/build artefacts a concurrent experiment happened to
+    # leave in the worktree (for example generated sched_k*.py payloads).  In
+    # a VCS-less source export there is no tracked inventory, so fall back to
+    # the filesystem walk below.
+    tracked = None
+    try:
+        out = subprocess.run(["git", "-C", REPO_ROOT, "ls-files", "-z"],
+                             capture_output=True, timeout=30)
+        if out.returncode == 0:
+            tracked = {os.path.join(REPO_ROOT, rel)
+                       for rel in out.stdout.decode("utf-8", "surrogateescape").split("\0") if rel}
+    except (OSError, subprocess.SubprocessError):
+        tracked = None
     for root, dirs, files in os.walk(REPO_ROOT):
         dirs[:] = [d for d in dirs if d not in skip_dirs]
         for fn in files:
@@ -191,6 +205,8 @@ def test_no_bare_141_claim_in_code():
                    for part in ("external", "bulk", "pkg")):
                 continue
             p = os.path.join(root, fn)
+            if tracked is not None and p not in tracked:
+                continue
             # audit/ holds dated audit notes: line numbers such as jit.rs:141
             # are locations, not op-count claims about the current source.
             if os.sep + "audit" + os.sep in p:
@@ -221,6 +237,10 @@ def test_no_bare_141_claim_in_code():
                 # inside 10.3390/app14125056.  That is a citation, not an
                 # op-count claim, so strip DOIs before looking.
                 _nodoiline = re.sub(r"10\.\d{4,}/[^\s)\]}]*", "<DOI>", line)
+                # LA-141 is an audit-finding identifier, not a claim that the
+                # lowering kernel has 141 operations.  Strip audit identifiers
+                # before evaluating the numeric claim surface.
+                _nodoiline = re.sub(r"\bLA-\d+\b", "<AUDIT-ID>", _nodoiline)
                 # STANDALONE 141 ONLY. A substring test matches any number
                 # containing those digits: measured 2026-11-19, a report line
                 # reading "time_to_recovery_s: 22.141" was flagged as an

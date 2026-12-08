@@ -29,10 +29,34 @@ def test_positive_control_scripts_compile():
     for f in ("re-bench/tools/run_profile_matrix.py", "re-bench/tools/build_absolute.py"):
         compile(open(ROOT + "/" + f).read(), f, 'exec')
 
-def test_1207_redactor_oversize_reported():
+def test_1207_oversize_files_streamed_not_skipped(tmp_path):
     src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
-    assert "oversize_files_skipped" in src and "oversize_skipped_paths" in src, \
-        "silent skipping left large files unredacted and invisible (LA-1207)"
+    # LA-1207's hardened contract is stronger than reporting skipped files:
+    # oversize evidence is redacted through a bounded-memory streaming path
+    # and accounted as streamed.  A skip counter would mean the old silent
+    # coverage gap had been reintroduced.
+    assert "redact_large_file" in src
+    assert "large_files_streamed" in src
+    assert "oversize_files_skipped" not in src
+    assert "oversize_skipped_paths" not in src
+
+    # Behavioral positive control of the same streaming implementation (the
+    # size branch itself is pinned statically above; mmap streaming must not
+    # depend on the input being small).
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import redact_benchmark_credentials as redactor
+    secret = "unit-test-credential-value-32-bytes"
+    rx, mapping = redactor.compile_secret_matcher([("UNIT_TEST_KEY", secret)])
+    target = tmp_path / "large-evidence.log"
+    target.write_bytes(b"prefix\n" + secret.encode() + b"\nsuffix\n")
+    stats = {"files_changed": 0, "replacements": {}, "changed_files": []}
+    redactor.redact_large_file(target, rx, mapping, frozenset(), stats)
+    data = target.read_bytes()
+    assert secret.encode() not in data
+    assert b"<redacted-env-UNIT_TEST_KEY>" in data
+    assert stats["files_changed"] == 1
+    assert stats["replacements"]["UNIT_TEST_KEY"] == 1
 
 
 def test_1196_runtime_smoke_validation():

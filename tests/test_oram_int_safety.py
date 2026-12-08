@@ -1,17 +1,17 @@
-"""Regression tests for the ORAM pass's integer-only slot contract.
+"""Regression tests for the ORAM pass's conservative integer slot contract.
 
-The pass stores a virtualized value as ``struct.pack('<q', value)``, which
-raises "required argument is not an integer" for anything that is not an int.
-It used to virtualize every name whose spelling looked sensitive, so
-``key = b"..."`` and ``blob_key = None`` both emitted a struct.pack call that
-killed the artefact at import.  That is what broke the native build's Python
-fallback: ``_nx_sb_activate`` assigns a bytes key and ``_load_native`` assigns
-``blob_key = None``, and both died before the payload ran.
+The transform historically serialized virtualized integers as fixed-width
+``struct.pack('<q', value)``.  LA-375 replaced that with direct object storage
+because fixed-width serialization miscompiled arbitrary-precision Python ints
+wider than 64 bits.  The pass nevertheless remains conservative about which
+names it moves into slots: bytes/None/other unproven right-hand sides stay
+ordinary locals rather than risking semantic drift.
 
 These tests pin three things:
   * non-int right-hand sides are left as ordinary locals,
   * int right-hand sides are still virtualized (the feature is preserved),
-  * the emitted code actually executes, including the read path.
+  * the emitted direct-object write/read path actually executes, including
+    arbitrary-precision ints.
 """
 
 import ast
@@ -71,8 +71,12 @@ def test_mixed_int_then_bytes_is_not_virtualized():
 
 def test_int_rhs_is_still_virtualized():
     out = _oram("def f():\n    hash_count = 0\n    return hash_count\n")
-    assert "struct.pack" in out
     assert "_nx_oram" in out
+    assert ".write(" in out
+    assert ".read(" in out
+    # LA-375: direct object storage replaced the fixed-width serializer; a
+    # struct.pack spelling here would reintroduce the int64 miscompilation.
+    assert "struct.pack" not in out
 
 
 def test_int_counter_round_trips():
@@ -113,10 +117,12 @@ def test_int_and_bytes_in_same_function():
     assert _exec(src, "f") == (1, b"zzz")
 
 
-def test_read_path_slices_the_eight_byte_payload():
-    """The slot is 32 bytes wide; struct.unpack('<q', ...) needs exactly 8."""
+def test_read_path_uses_direct_object_slot_read():
+    """LA-375: reads pair with direct writes; there is no 8-byte fixed-width slice."""
     out = _oram("def f():\n    hash_count = 1\n    return hash_count\n")
-    assert "[0:8]" in out
+    assert ".read(" in out
+    assert "[0:8]" not in out
+    assert "struct.unpack" not in out
 
 
 # ── the predicate itself ────────────────────────────────────────────────
@@ -229,13 +235,14 @@ def test_argument_used_outside_bitwise_is_not_virtualized():
     assert _exec(src, "encrypt", b"bytes-are-fine") == b"bytes-are-fine"
 
 
-def test_unwritten_slot_reads_as_zero_not_none():
-    """read() returns None for an empty slot; the unpack must not raise."""
-    out = _oram("def f():\n    hash_count = 1\n    return hash_count\n")
-    # bytes(8) rather than the equivalent b"\\x00" * 8: the read
-    # substitution can land inside an f-string expression, where a
-    # backslash spelling is unparseable on Python < 3.12 (pre-PEP-701).
-    assert "or bytes(8)" in out
+def test_direct_slot_storage_preserves_arbitrary_precision_ints():
+    """The LA-375 positive control fixed-width serialization could not satisfy."""
+    wide = (1 << 100) + 23
+    src = "def f():\n    hash_count = %d\n    return hash_count\n" % wide
+    out = _oram(src)
+    assert "struct.pack" not in out
+    assert "or bytes(8)" not in out
+    assert _exec(src, "f") == wide
 
 
 # ── slot allocation must be collision-free (measured 2026-11-20) ─────────
