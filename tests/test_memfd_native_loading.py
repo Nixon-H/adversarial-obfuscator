@@ -213,3 +213,40 @@ def test_generated_native_only_loader_leaves_no_filesystem_blob_for_hardlink_att
     assert events == [], "hardlink watcher observed filesystem blob artifacts: %r" % events
     assert list(captures.iterdir()) == []
     assert list(watch.iterdir()) == []
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux memfd test")
+def test_memfd_unavailable_fails_closed_without_tempfile_fallback(tmp_path):
+    """Deleting os.memfd_create before interpreter startup must not re-open the hole."""
+    blob = _compile_probe(tmp_path)
+    artefact = tmp_path / "artifact_no_memfd.py"
+    artefact.write_text(_loader_with_native_blob(blob), encoding="utf-8")
+    site = tmp_path / "site"
+    watch = tmp_path / "watch-no-memfd"
+    home = tmp_path / "home-no-memfd"
+    for path in (site, watch, home):
+        path.mkdir()
+    # A startup-file deletion is correctly blocked by the artefact's
+    # interpreter-integrity gate, so use an ordinary wrapper process instead.
+    wrapper = site / "without_memfd.py"
+    wrapper.write_text(
+        "import os, runpy, sys\n"
+        "if hasattr(os, 'memfd_create'):\n"
+        "    delattr(os, 'memfd_create')\n"
+        "target = sys.argv[1]\n"
+        "sys.argv = [target]\n"
+        "runpy.run_path(target, run_name='__main__')\n",
+        encoding="utf-8")
+    env = {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "HOME": str(home), "TMPDIR": str(watch),
+        "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+        "NIXON_LOG_REDIRECT": "0", "NIXON_TRACEBACKS": "1",
+    }
+    proc = subprocess.run([sys.executable, str(wrapper), str(artefact)], cwd=str(home), env=env,
+                          capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 78
+    assert "native-only artefact" in proc.stderr
+    assert "memfd staging failed" in proc.stderr
+    assert "MEMFD_PROBE_OK" not in proc.stdout
+    assert list(watch.iterdir()) == []
+
