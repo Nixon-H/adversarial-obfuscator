@@ -1,15 +1,20 @@
 # Maximum Security Configuration
 
-> **2026-12-08 control-surface caveat.** Commands and flag spellings in the
-> measured matrices below are the commands that produced those historical
-> measurements. The first security-default increment later removed the
+> **2026-12-08 control-surface note.** The **operational commands in §5.3 and
+> the split-execution runbook are normalized to the post-increment CLI** — they
+> can be copied today. Everything dated is a snapshot, not a spelling reference:
+> the measured matrices (§2), the interaction analyses that mention pre-removal
+> flags (§4, §5.7, §6), the bounded attack measurement (§7), the 2026-11-24
+> flag/environment inventory, and the dated addenda record what was measured or
+> accepted *on those dates*. The first security-default increment removed the
 > individual `--no-<transform>` opt-outs and the protection tokens under
 > `--transforms`, made the protection passes default-on, defaulted `--lowering`
-> to `all`, and raised the source-emitter default to O5. Do not copy pre-change
-> spellings verbatim as current CLI; use [`CLI.md`](CLI.md) for spelling and
-> [`FEATURES.md`](FEATURES.md) for the current implementation catalog. The
-> campaign-hardening architecture in §14 is independent of those spelling
-> changes.
+> to `all`, and raised the source-emitter default to O5 — so several rows in the
+> dated tables reference spellings that no longer parse, which is exactly why
+> they are retained as history rather than edited in place. Use [`CLI.md`](CLI.md)
+> for spelling and [`FEATURES.md`](FEATURES.md) for the current implementation
+> catalog. The campaign-hardening architecture in §14 is independent of those
+> spelling changes.
 
 **Status:** current investigation, 2026-11-10; **commands and addendum
 updated 2026-11-20** (§5.3 below and the 2026-11-20 addendum at the end of
@@ -397,7 +402,8 @@ Cython → the C transform layer → the platform compiler — and embed all
 the blobs, so the payload runs natively on every OS. **ABSOLUTE
 native-only** (2026-11-20) is ABSOLUTE's gate set with the Python fallback
 removed entirely: the blob is the only payload path. Nuitka was removed
-2026-11-17; `--package compile` no longer exists.
+2026-11-17. (`--package compile` still parses but has no consumer — inert; the
+cloud compile path is `cloud`/`platform=github`.)
 
 All four need the string-seal shard. Keep it out of the artefact: without
 it the artefact ships its own seal key and an analyst — or an LLM — can
@@ -444,6 +450,20 @@ export NIXON_PROVENANCE_PUBKEY   # RUN time only
 export NIXON_VM_DISPATCH=alternate
 ```
 
+> **Operator note — the licence worker is `nx-ntru-v2` since 2026-12-08.**
+> The Cloudflare licence worker's envelope encryption was rebuilt as a proper
+> sparse-trinary NTRU round trip (`N = 509`, `q = 2048`, `p = 3`, commits
+> `342b3b60`/`420a5001`; implementation `obfuscator/core/license_ntru.py`) after
+> the audit found the v1 algebra could not round-trip at all. Legacy v1
+> envelopes and legacy array-shaped worker keys are rejected explicitly — the
+> worker answers 403 rather than falling back. Migration is therefore
+> all-or-nothing per deployment: **redeploy the worker** (the normal cloud
+> build path does this, validating the complete v2 key including `fp` before
+> upload) **and reissue the artifacts** — a v1 artifact cannot authenticate
+> against a v2 worker or the reverse, and there is deliberately no
+> compatibility shim, because silent fallback was the failure mode the redesign
+> removed.
+
 #### LOCAL maximum — runs on this machine
 
 ```bash
@@ -453,7 +473,7 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --anti-rea-level maximum \
   --section-count 8 \
   --watermark NX-MAX-001 \
-  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+  --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
            hwid=$(python3 -c "import sys; sys.path.insert(0,'.'); \
                   from obfuscator.trial_bind import fallback_fingerprint; \
@@ -468,14 +488,17 @@ python3 -m obfuscator.core.pipeline build payload.py \
 locally (Cython -> the C transform layer -> clang/gcc, with
 `nx_apply_protections()` compiled in — the anti-dump syscalls live in the
 stripped blob, applied BEFORE the payload's module init runs), section
-count 8, the payload transforms are named explicitly, and the access set
+count 8, and the access set
 adds expiry, host binding (`hwid`+`hwid-lock`; the value above is this
 machine's composite fingerprint — compute yours the same way), and the
 kod/driver-check/name-gate kill gates. `NIXON_VM_DISPATCH` and
 `NIXON_ARTEFACT_SIGN_KEY` come from the one-time setup exports.
 
-Output: `<dirname(payload)>/dist/`. The `_Packed` and `_Stego` variants are
-written beside the payload, not in `dist/` — ship `dist/`.
+Output: staged to `<dirname(payload)>/dist-staging/<name>-<time>/` by default
+(`dist/` beside the payload with `--in-place`). The stego feature was removed
+entirely on 2026-12-06; pre-removal builds also wrote `_Packed`/`_Stego`
+intermediates beside the payload — if any survive from an old build, do not
+ship them.
 
 Native scope: **current OS only** (`--skip-cloud` keeps the build local,
 and Python extensions cannot be cross-compiled without the target
@@ -488,7 +511,7 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
   --section-count 8 \
   --watermark NX-001 \
-  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+  --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
            block-countries=RU,KP vm-threshold=65 \
   --licence token=acme.licence env-only bootstrap-encrypted chain \
@@ -519,17 +542,21 @@ retention escape hatch entirely.
 > `block-countries`, `allow-regions`, `block-regions`, `webhook`, `net-url`,
 > `vm-threshold`.
 >
-> **Operator note — `--lowering` is not optional here.** Leaving it out still
-> builds, but the command below is the one that was verified end to end
-> (rc=0, artefact runs 19/19 with its shard, fails closed without it).
+> **Operator note — `--lowering` needs no argument here.** Since 2026-12-08
+> it defaults to `all` on both pipelines, so the long explicit family list
+> this command used to carry is redundant (and five of its entries were
+> forward Phase-2 tokens that are still no-ops). The command below is the
+> verified end-to-end form (rc=0, artefact runs 19/19 with its shard, fails
+> closed without it); omit `--lowering` entirely unless you are deliberately
+> buying performance back with `none` or `-family`.
 
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
   --section-count 8 \
   --watermark NX-001 \
-  --lowering io,scalar,string,container,service,protocol,function,import,fusion,arithmetic,truth,slice,format,augassign \
-  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+  --lowering all \
+  --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 hwid=<machine-hwid> hwid-lock kod driver-check \
            name-gate rename-internal bind-mac webhook=https://alerts.example/hook \
            block-countries=RU,KP vm-threshold=65 \
@@ -552,7 +579,7 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
   --package native-only \
   --watermark NX-ABS-001 \
-  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+  --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 hwid=<machine-hwid> hwid-lock kod driver-check \
            name-gate block-countries=RU,KP vm-threshold=65 \
   --licence token=acme.licence env-only bootstrap-encrypted chain
@@ -566,7 +593,7 @@ only form that escapes the limitation moves the secret functions off the
 client entirely. Add the split-execution transforms to the ABSOLUTE command:
 
 ```bash
-  --transforms data function-intent speculation string-key-env=NX_SEAL_SHARD \
+  --transforms string-key-env=NX_SEAL_SHARD \
                remote remote-bundle=operator_bundle/ remote-cloudflare=cf_worker/
 ```
 
@@ -630,7 +657,9 @@ run — breaks re-runs, add only for burn-after-use payloads), `--exclude …`
 (nothing: every shield family is on), `--fast` (removed 2026-12-02: strict enforcement is unconditional) / `--public` /
 `--debug-dump-raw` / `--pin-structure` (weaken or debug — never in a max
 build), `--tor`/`--tor-proxy` (build-host privacy, not artifact security),
-`--resume`/`--exclude-android`/`--python` (farm ops), (removed)
+`--resume`/`--python` (farm ops; the `--exclude-android` spelling was
+removed with the Nuitka farm 2026-11-29), the farm-repo retention escape
+(removed 2026-12-07)
 (debug only: retains the disposable farm repository, which contains the
 uploaded payload source — never use it for a release build). `--package
 native-only` is NO LONGER in the excluded list (2026-11-20): it has its
@@ -638,8 +667,8 @@ own measured command above.
 
 Measured on the 2,635-byte payload: **69–99 s**, **1.46–8.25 MB**, runs with
 the token, exits 1 without it. Do not add `--opt-level 5` (the ladder is already at its
-maximum on this path) or (removed: sections unconditional) (sectioned sealing is now the
-default; (removed: section splitting is unconditional) is the opt-out).
+maximum on this path). Sectioned sealing is default-on and has no opt-out
+spelling at all — there is nothing to add and nothing to accidentally disable.
 
 ## Already ON by default (2026-11-12 consolidation)
 
@@ -674,9 +703,13 @@ dropped; these run in every normal build without a flag:
   prints its reason before the fail-closed kill. `--licence salt=` is
   documented as a per-customer differ, not a secret.
 
-**Native path (`scripts/build.py`) maximum additions:** the opt-in passes
-`--transforms data function-intent speculation struct`, `--validate fail`,
-and the packaging options `--package pytoc pyinstaller cross=TARGETS`.
+**Native path (`scripts/build.py`) maximum additions:** `--validate fail`
+(validation is already on non-fatally by default since 2026-12-08; `fail`
+strengthens it to abort-on-refutation) and the packaging options
+`--package pytoc pyinstaller cross=TARGETS`. There is no `--transforms` on
+the native path at all: the data-layout, function-intent, and speculation
+passes are unconditional since 2026-12-08, so nothing remains for such a
+flag to select.
 **Loader path maximum additions:** `--package layers=25`, the access
 gates (`--access trial=7d expire=… hwid=…`), the licence gate
 (`--licence token=… env-only bootstrap-encrypted chain`), and assurance
@@ -684,8 +717,9 @@ reports (`--verify all` — reports do not change the artefact).
 
 **One-flag maximum:** `--package all` (alias `everything`) means "package
 with everything else". On the native path it expands to `pytoc pyinstaller
-cross=win,linux,macos,linux-arm` plus every opt-in `--transforms` pass and
-`--validate fail`. On the loader path it expands to `layers=25 zips=3`
+cross=win,linux,macos,linux-arm` plus fail-strict validation — the protection
+passes need no expansion because they are already unconditional. On the
+loader path it expands to `layers=25 zips=3`
 on top of the protections that are already on by default. Everything else
 above still applies as documented.
 
@@ -1873,7 +1907,7 @@ request-bound phone approval.
 # Mark functions @remote in the payload, then:
 python3 -m obfuscator.core.pipeline build payload.py \
   --anti-rea-level maximum --section-count 8 --watermark NX-MAX-001 \
-  --transforms data function-intent speculation remote \
+  --transforms remote \
       remote-bundle=/secure/operator/acme-remote-bundle.json \
       remote-cloudflare=/secure/operator/acme-worker \
       string-key-env=NX_SEAL_SHARD \
