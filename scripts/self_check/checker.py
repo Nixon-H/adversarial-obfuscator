@@ -548,23 +548,67 @@ class SelfChecker:
             rp = os.path.join(self.build_dir, "reachability_report.json")
             if os.path.isfile(rp):
                 try:
+                    # LA-880: read the atomically-produced artifact once and
+                    # validate the parsed document itself.  The old two-read
+                    # hash sample proved nothing about concurrent modification
+                    # and still consumed the inconsistent parse.  Production
+                    # writes this report with atomic_write(), so one open sees
+                    # one complete generation; foreign partial/mixed writes are
+                    # rejected by schema/count consistency below.
                     with open(rp, "rb") as f:
                         raw = f.read()
-                    hash_before = hashlib.sha256(raw).hexdigest()
                     reachability_report = json.loads(raw)
-                    with open(rp, "rb") as f:
-                        raw_after = f.read()
-                    hash_after = hashlib.sha256(raw_after).hexdigest()
-                    if hash_before != hash_after:
-                        findings.append(VerificationFinding(
-                            category="reachability", severity="critical",
-                            title="Reachability report modified during audit",
-                            description="File content changed between reads (SHA-256 mismatch)",
-                            recommendation="Ensure no concurrent writes to reachability_report.json",
-                            file=rp,
-                        ))
-                except (json.JSONDecodeError, OSError):
-                    pass
+                except (json.JSONDecodeError, OSError) as exc:
+                    findings.append(VerificationFinding(
+                        category="reachability", severity="critical",
+                        title="Unreadable reachability report",
+                        description="Report could not be read as one JSON document: %s" % exc,
+                        recommendation="Regenerate reachability_report.json through the pipeline",
+                        file=rp,
+                    ))
+                    reachability_report = None
+
+        consistency_error = None
+        if isinstance(reachability_report, dict):
+            features_probe = reachability_report.get("features")
+            for key in ("total_features", "reachable_count",
+                        "partially_reachable_count", "unreachable_count"):
+                value = reachability_report.get(key)
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    consistency_error = "count field %s is missing, negative, or non-integer" % key
+                    break
+            if consistency_error is None and not isinstance(features_probe, dict):
+                consistency_error = "features field is missing or not an object"
+            if consistency_error is None:
+                total = reachability_report["total_features"]
+                if total != len(features_probe):
+                    consistency_error = "total_features does not equal the feature row count"
+                status_counts = {"reachable": 0, "partially_reachable": 0, "unreachable": 0}
+                for name, row in features_probe.items():
+                    if not isinstance(row, dict) or row.get("status") not in status_counts:
+                        consistency_error = "feature row %r is malformed or has unknown status" % name
+                        break
+                    status_counts[row["status"]] += 1
+                if consistency_error is None and (
+                        status_counts["reachable"] != reachability_report["reachable_count"]
+                        or status_counts["partially_reachable"] != reachability_report["partially_reachable_count"]
+                        or status_counts["unreachable"] != reachability_report["unreachable_count"]):
+                    consistency_error = "status counts contradict the feature rows"
+        elif reachability_report is not None:
+            consistency_error = "report root is not an object"
+        if consistency_error:
+            findings.append(VerificationFinding(
+                category="reachability", severity="critical",
+                title="Internally inconsistent reachability report",
+                description=consistency_error + "; refusing to audit mixed/partial content",
+                recommendation="Regenerate the report atomically; do not edit it in place",
+                file=locals().get("rp") if reachability_report is not None else None,
+            ))
+            cat.max_score = 30
+            cat.score = 0.0
+            cat.findings = findings
+            self.findings.extend(findings)
+            return cat
 
         if not reachability_report:
             findings.append(VerificationFinding(

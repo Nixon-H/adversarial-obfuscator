@@ -157,16 +157,11 @@ def score_to_grade(score: float) -> str:
 
 # Re-exported names: listed explicitly so the intent is
 # unambiguous and the unused-import check does not flag them.
+# LA-881: the public API is the audit data model, not implementation
+# imports.  Star-import consumers must receive the documented names.
 __all__ = [
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "annotations",
-    "dataclass",
-    "field",
-    "json",
-    "os",
-    "sys",
-    "time",
+    "VerificationFinding",
+    "VerificationCategory",
+    "VerificationReport",
+    "score_to_grade",
 ]

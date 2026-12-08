@@ -198,20 +198,33 @@ class SilentFallbackDetector:
         findings — list to append results to
         """
 
+        def _dotted_name(node):
+            parts = []
+            while isinstance(node, ast.Attribute):
+                parts.append(node.attr)
+                node = node.value
+            if isinstance(node, ast.Name):
+                parts.append(node.id)
+                return ".".join(reversed(parts))
+            return None
+
         except_type = None
         if handler.type is None:
             except_type = "bare"
         elif isinstance(handler.type, ast.Name):
             except_type = handler.type.id
         elif isinstance(handler.type, ast.Attribute):
-            except_type = f"{handler.type.value.id}.{handler.type.attr}"
+            # LA-889: nested exception attributes such as
+            # ``pkg.exceptions.ValidationError`` have another Attribute in
+            # ``.value``; assuming ``.value.id`` crashed the whole scan.
+            except_type = _dotted_name(handler.type) or ast.unparse(handler.type)
         elif isinstance(handler.type, ast.Tuple):
             types = []
             for elt in handler.type.elts:
                 if isinstance(elt, ast.Name):
                     types.append(elt.id)
                 elif isinstance(elt, ast.Attribute):
-                    types.append(f"{elt.value.id}.{elt.attr}")
+                    types.append(_dotted_name(elt) or ast.unparse(elt))
             except_type = "(" + ", ".join(types) + ")"
 
         downgrade = self._is_security_downgrade(try_node, handler)

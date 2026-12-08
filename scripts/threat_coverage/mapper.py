@@ -2,7 +2,7 @@
 threat_coverage/mapper.py
 
 Purpose:
-Maps security features, metrics, and verifications to a formal threat taxonomy.
+Maps security features, metrics, and verifications to a versioned project-local threat baseline.
 Each threat (reverse engineering, code tampering, debugging, etc.) is checked
 for corresponding features, metrics, and verifications in the codebase.
 
@@ -72,7 +72,13 @@ class CoverageEntry:
         return d
 
 
-# The formal threat taxonomy: 10 threat categories with descriptions.
+# LA-901: this is NOT a formal or complete threat taxonomy.  It is a
+# versioned project-local baseline expanded after the audit found major
+# omissions.  Consumers may use it as a checklist denominator for this
+# repository only; absence of a threat class outside this list is not evidence
+# of coverage, and coverage inside it remains textual-presence evidence.
+THREAT_BASELINE_VERSION = "project-local-threat-baseline-v2-2026-12"
+THREAT_COMPLETENESS = "non_exhaustive_project_baseline_not_formal_completeness_evidence"
 THREAT_TAXONOMY: list[ThreatDef] = [
     ThreatDef("reverse_engineering", "Reverse engineering of obfuscated code"),
     ThreatDef("code_tampering", "Unauthorized modification of protected code"),
@@ -84,6 +90,12 @@ THREAT_TAXONOMY: list[ThreatDef] = [
     ThreatDef("proof_system_attacks", "Attacks on proof-carrying code"),
     ThreatDef("network_attacks", "Network-based interception and tampering"),
     ThreatDef("supply_chain", "Supply chain attacks on build artifacts"),
+    ThreatDef("dependency_compromise", "Compromise or malicious substitution of third-party dependencies"),
+    ThreatDef("insider_misuse", "Misuse of trusted access, signing keys, or operator privileges"),
+    ThreatDef("runtime_injection", "Injection of unauthorized code or objects into the running process"),
+    ThreatDef("cryptographic_misuse", "Incorrect cryptographic construction, key handling, or mode use"),
+    ThreatDef("provenance_forgery", "Forged or misattributed build/evidence provenance"),
+    ThreatDef("host_compromise", "Compromised operating system, interpreter, or execution host"),
 ]
 
 
@@ -143,6 +155,12 @@ FEATURE_KEYWORDS: dict[str, list[str]] = {
         "remote",
     ],
     "supply_chain": ["artifact", "bundle", "manifest", "reproduc", "packag"],
+    "dependency_compromise": ["dependency", "requirements", "lockfile", "sbom", "vulnerab"],
+    "insider_misuse": ["permission", "privilege", "signing_key", "operator", "access_control"],
+    "runtime_injection": ["injection", "import_hook", "audit_hook", "ctypes", "codecs"],
+    "cryptographic_misuse": ["nonce", "key_deriv", "cipher", "aes", "chacha", "constant_time"],
+    "provenance_forgery": ["provenance", "attest", "certificate", "signature", "ledger"],
+    "host_compromise": ["hostguard", "rootkit", "driver", "debugger", "kernel"],
 }
 
 # Keywords in source code that indicate a metric measuring protection against a threat.
@@ -170,6 +188,12 @@ METRIC_KEYWORDS: dict[str, list[str]] = {
     ],
     "network_attacks": ["network", "remote"],
     "supply_chain": ["reproduc", "artifact"],
+    "dependency_compromise": ["dependency", "sbom", "vulnerab"],
+    "insider_misuse": ["privilege", "access_control", "signing"],
+    "runtime_injection": ["injection", "hook", "ctypes"],
+    "cryptographic_misuse": ["nonce", "key", "cipher", "constant_time"],
+    "provenance_forgery": ["provenance", "attest", "signature"],
+    "host_compromise": ["host", "driver", "rootkit"],
 }
 
 # Keywords in test files that indicate verification of protection against a threat.
@@ -202,6 +226,12 @@ VERIFICATION_KEYWORDS: dict[str, list[str]] = {
         "test.*artifact",
         "test.*bundle",
     ],
+    "dependency_compromise": ["test.*dependency", "test.*sbom", "test.*vulnerab"],
+    "insider_misuse": ["test.*privilege", "test.*access", "test.*signing"],
+    "runtime_injection": ["test.*injection", "test.*hook", "test.*ctypes"],
+    "cryptographic_misuse": ["test.*nonce", "test.*key", "test.*cipher", "test.*constant_time"],
+    "provenance_forgery": ["test.*provenance", "test.*attest", "test.*signature"],
+    "host_compromise": ["test.*host", "test.*driver", "test.*rootkit"],
 }
 
 
@@ -273,8 +303,8 @@ class ThreatCoverageMapper:
     ThreatCoverageMapper
 
     Purpose:
-    Maps codebase features, metrics, and pytest test verifications to a formal
-    threat taxonomy, producing a coverage matrix.
+    Maps codebase features, metrics, and pytest test verifications to a
+    versioned project-local threat baseline, producing a coverage matrix.
 
     Lifecycle:
     Created on demand; build_coverage() drives all three scans.
@@ -483,6 +513,8 @@ class ThreatCoverageMapper:
         """
         return {
             "coverage_score": self.coverage_score(),
+            "taxonomy_version": THREAT_BASELINE_VERSION,
+            "taxonomy_completeness": THREAT_COMPLETENESS,
             "coverage_matrix": self.coverage_matrix(),
             "uncovered_threats": self.get_uncovered_threats(),
             "threat_map": [e.to_dict() for e in self.coverage],
@@ -513,4 +545,6 @@ def map_threat_coverage(root: str = "") -> dict:
         "coverage_matrix": mapper.coverage_matrix(),
         "uncovered_threats": mapper.get_uncovered_threats(),
         "coverage_score": mapper.coverage_score(),
+        "taxonomy_version": THREAT_BASELINE_VERSION,
+        "taxonomy_completeness": THREAT_COMPLETENESS,
     }

@@ -105,7 +105,8 @@ class TestThreatCoverageMapper:
                 f.write("# angr test\n")
             mapper = ThreatCoverageMapper(td)
             cov = mapper.build_coverage()
-            assert len(cov) == 10
+            from scripts.threat_coverage.mapper import THREAT_TAXONOMY
+            assert len(cov) == len(THREAT_TAXONOMY)
 
     def test_get_uncovered_threats(self):
         from scripts.threat_coverage.mapper import ThreatCoverageMapper
@@ -144,7 +145,8 @@ class TestThreatCoverageMapper:
             mapper = ThreatCoverageMapper(td)
             mapper.build_coverage()
             matrix = mapper.coverage_matrix()
-            assert len(matrix) == 10
+            from scripts.threat_coverage.mapper import THREAT_TAXONOMY
+            assert len(matrix) == len(THREAT_TAXONOMY)
 
     def test_map_threat_coverage_function(self):
         from scripts.threat_coverage.mapper import map_threat_coverage
@@ -178,7 +180,8 @@ class TestThreatCoverageNegative:
         with tempfile.TemporaryDirectory() as td:
             mapper = ThreatCoverageMapper(td)
             cov = mapper.build_coverage()
-            assert len(cov) == 10
+            from scripts.threat_coverage.mapper import THREAT_TAXONOMY
+            assert len(cov) == len(THREAT_TAXONOMY)
             assert all(not e.is_covered() for e in cov)
 
     def test_no_tests_dir(self):

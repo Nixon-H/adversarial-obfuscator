@@ -2859,3 +2859,159 @@ def test_la658_no_categorical_effectiveness_claim():
     assert "not certification of effectiveness" in src
     # fully inconclusive reports must strip the false low-leakage line
     assert 'r.startswith("Low measured leakage")' in src
+
+
+def test_la_batch2_core_reconciliation_regressions(tmp_path):
+    """Behavioral pins for medium/low reconciliation batch 2 core fixes."""
+    import json
+    import math
+    import os
+    import sys
+    import xml.etree.ElementTree as ET
+    sys.path.insert(0, ROOT)
+
+    # LA-831/832: deterministic default indirection shuffle and no dead hex logic.
+    src = open(ROOT + "/scripts/rop/rop_compiler.py", encoding="utf-8").read()
+    assert "hashlib.sha256(material)" in src
+    assert "random.Random(None)" not in src
+    runtime_fn = src.split("def generate_runtime_source", 1)[1].split("def save_runtime_source", 1)[0]
+    assert "encrypted.hex()" not in runtime_fn and "key.hex()" not in runtime_fn
+
+    # LA-838: JUnit XML counts are structured and aggregate suites.
+    from scripts.run_test_partitions import _junit_counts
+    junit = tmp_path / "x.xml"
+    junit.write_text('<testsuite tests="5" failures="1" errors="1" skipped="1"></testsuite>')
+    counts, err = _junit_counts(junit)
+    assert err is None and counts["passed"] == 2 and counts["failures"] == 1
+
+    # LA-846/849: documentation now matches the empty runtime package and
+    # whole-file runtime baseline rather than stale exports/PT_LOAD text.
+    runtime_init = open(ROOT + "/scripts/runtime/__init__.py", encoding="utf-8").read()
+    assert "intentionally empty" in runtime_init and "NOT re-exported" in runtime_init
+    rc_src = open(ROOT + "/scripts/runtime_config.py", encoding="utf-8").read()
+    assert "whole binary file" in rc_src and "not the runtime integrity baseline" in rc_src
+
+    # LA-858: extras are distinct SBOM requirement identities.
+    from scripts.sbom import build_sbom
+    req = tmp_path / "requirements.txt"
+    req.write_text("demo[a]==1.0\ndemo[b]==1.0\ndemo==1.0\n")
+    bom = build_sbom(str(req))
+    assert len(bom["packages"]) == 3
+    assert sorted(tuple(p.get("extras", [])) for p in bom["packages"]) == [(), ("a",), ("b",)]
+
+    # LA-861: zero-pass cleanup is refused and incomplete cleanup raises.
+    from scripts.secure_cleanup import SecureCleanupError, secure_cleanup_tree
+    import pytest
+    with pytest.raises(ValueError):
+        secure_cleanup_tree(str(tmp_path), passes=0)
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "x").write_text("x")
+    os.symlink(tmp_path / "x-target", victim / "link")
+    with pytest.raises(SecureCleanupError):
+        secure_cleanup_tree(str(victim), passes=1)
+
+    # LA-864: severity/impact are hash identity and exact duplicates suppress.
+    from scripts.security_debt.tracker import DebtCategory, DebtSeverity, SecurityDebtItem, SecurityDebtTracker
+    a = SecurityDebtItem(DebtCategory.WEAK_PROTECTION, DebtSeverity.HIGH, "d", "l", "f", 2.0)
+    b = SecurityDebtItem(DebtCategory.WEAK_PROTECTION, DebtSeverity.LOW, "d", "l", "f", 2.0)
+    c = SecurityDebtItem(DebtCategory.WEAK_PROTECTION, DebtSeverity.HIGH, "d", "l", "f", 3.0)
+    assert len({a.item_hash, b.item_hash, c.item_hash}) == 3
+    tracker = SecurityDebtTracker()
+    tracker.record_item(a)
+    tracker.record_item(SecurityDebtItem(DebtCategory.WEAK_PROTECTION, DebtSeverity.HIGH, "d", "l", "f", 2.0))
+    assert tracker.count() == 1 and tracker.duplicates_suppressed == 1
+
+    # LA-872: malformed metrics fail closed and baselines reject nonfinite input.
+    from scripts.security_regression.checker import RegressionChecker, update_baseline, valid_gate_metric
+    assert not valid_gate_metric("ai_resistance", math.nan)
+    assert not valid_gate_metric("ai_resistance", 1.2)
+    checker = RegressionChecker(baseline_path=str(tmp_path / "absent.json"))
+    res = next(r for r in checker.check_all_gates({"ai_resistance": math.nan})
+               if r.metric_name == "ai_resistance")
+    assert not res.passed and "malformed" in res.message
+    with pytest.raises(ValueError):
+        update_baseline(str(tmp_path / "baseline.json"), {"ai_resistance": math.inf})
+
+    # LA-880/881: inconsistent reachability input is refused; package star API is public.
+    from scripts.self_check import VerificationCategory, VerificationFinding, VerificationReport, score_to_grade
+    assert score_to_grade(91) == "A"
+    from scripts.self_check.checker import SelfChecker
+    bad_report = {"total_features": 2, "reachable_count": 0, "partially_reachable_count": 0,
+                  "unreachable_count": 0, "features": {}}
+    cat = SelfChecker(build_dir=str(tmp_path)).check_reachability(bad_report)
+    assert cat.score == 0.0 and "inconsistent" in cat.findings[0].title.lower()
+
+    # LA-889/890: nested exception attributes do not crash scans and parse errors are visible.
+    from scripts.silent_fallback.detector import SilentFallbackDetector
+    scan = tmp_path / "scan"
+    scan.mkdir()
+    (scan / "x.py").write_text("try:\n    x()\nexcept (pkg.exceptions.ValidationError, Exception):\n    pass\n")
+    (scan / "bad.py").write_text("def broken(:\n")
+    report = SilentFallbackDetector(str(scan)).detect_silent_fallbacks()
+    assert report["scan_errors"]
+    rows = [row for rows in report["findings"].values() for row in rows]
+    assert rows and rows[0]["exception_type"] == "(pkg.exceptions.ValidationError, Exception)"
+
+    # LA-897: greedy target semantics stop once the requested target is met.
+    from scripts.synthesis.engine import ProtectionCost, SynthesisEngine
+    engine = SynthesisEngine()
+    engine._base_protections = []
+    engine.load_protection_costs({
+        "first": ProtectionCost("first", security_gain=60, overhead_percent=1, size_multiplier=1.0),
+        "extra": ProtectionCost("extra", security_gain=30, overhead_percent=99, size_multiplier=1.0),
+    })
+    plan = engine.solve_optimization(50.0, 100.0, 2.0)
+    assert "first" in plan.protections and "extra" not in plan.protections
+
+    # LA-901: taxonomy is versioned, expanded, and honestly non-exhaustive.
+    threat_src = open(ROOT + "/scripts/threat_coverage/mapper.py", encoding="utf-8").read()
+    for threat in ("dependency_compromise", "runtime_injection", "provenance_forgery", "host_compromise"):
+        assert threat in threat_src
+    assert "non_exhaustive_project_baseline" in threat_src
+
+
+def test_la989_controlled_candidate_universe():
+    src = open(ROOT + "/scripts/transfer/candidate_universe.py", encoding="utf-8").read()
+    assert "def enumerate_universe" in src
+    assert "def compatible_with_arities" in src
+    assert "arity_excluded" in src
+    # the shared construction is used by both sides, not copied per consumer
+    atk = open(ROOT + "/scripts/transfer/accumulating_attack.py", encoding="utf-8").read()
+    iso = open(ROOT + "/scripts/transfer/isolated_eval.py", encoding="utf-8").read()
+    assert "enumerate_universe" in atk
+    assert "enumerate_universe" in iso
+
+
+def test_la990_vendored_source_not_execed_in_process():
+    for rel in ("scripts/transfer/external_tasks.py", "scripts/transfer/blind_tasks.py"):
+        src = open(ROOT + "/" + rel, encoding="utf-8").read()
+        assert "def functions(" not in src, rel
+        assert "exec(compile" not in src, rel
+
+
+def test_la992_ambiguous_cells_not_in_hit_rate():
+    src = open(ROOT + "/scripts/transfer/evaluate_tasks.py", encoding="utf-8").read()
+    assert "hit_rate_unique_cells" in src
+    assert "hit_rate_ambiguous_cells" in src
+    assert "ambiguous_cell_hits_are_identification_evidence" in src
+    assert "measurement_failed_cells" in src
+
+
+def test_la993_evaluation_is_subprocess_isolated():
+    iso = open(ROOT + "/scripts/transfer/isolated_eval.py", encoding="utf-8").read()
+    assert "subprocess.run" in iso
+    assert "TimeoutExpired" in iso
+    for rel in ("scripts/transfer/evaluate_tasks.py", "scripts/transfer/evaluate_blind.py",
+                "scripts/transfer/evaluate_external.py"):
+        src = open(ROOT + "/" + rel, encoding="utf-8").read()
+        assert "exec_module" not in src, rel
+        assert "exec(compile" not in src, rel
+
+
+def test_la996_strengthened_pointwise_evidence():
+    src = open(ROOT + "/scripts/transfer/isolated_eval.py", encoding="utf-8").read()
+    assert "finite-pointwise-equality" in src
+    assert "supplementary_eliminated" in src
+    cu = open(ROOT + "/scripts/transfer/candidate_universe.py", encoding="utf-8").read()
+    assert "def mutate_eval_inputs" in cu

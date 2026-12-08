@@ -161,6 +161,12 @@ class SynthesisEngine:
         changed = True
         while changed:
             changed = False
+            # LA-897: target semantics are target semantics.  Once the
+            # requested security score is satisfied, continuing to consume
+            # overhead/size budget turns the solver into a maximum-cost
+            # packing pass rather than a minimum greedy plan for the target.
+            if self.compute_security_score(plan) >= target_security:
+                break
             for name, cost in candidates:
                 if name in added:
                     continue
