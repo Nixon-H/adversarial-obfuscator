@@ -49,9 +49,12 @@ class TestAngrSimulator:
 
     def test_composite_score(self):
         sim = AngrSimulator()
-        scores = {'bb_recovery': 100, 'path_exploration': 100, 'cfg_accuracy': 100}
-        composite = sim.composite_score(scores)
-        assert composite == 100.0
+        # Input keys are attacker recovery; the composite published as
+        # angr_resistance_score is their complement.  Total attacker recovery
+        # means zero resistance, and zero attacker recovery means maximum
+        # estimated resistance.
+        assert sim.composite_score({'bb_recovery': 100, 'path_exploration': 100, 'cfg_accuracy': 100}) == 0.0
+        assert sim.composite_score({'bb_recovery': 0, 'path_exploration': 0, 'cfg_accuracy': 0}) == 100.0
 
 
 class TestAngrBenchmark:

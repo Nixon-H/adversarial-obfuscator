@@ -21,9 +21,14 @@ class AngrSimulator:
         if isinstance(complexity_metrics.get('symbolic_resistance'), dict):
             opaque_preds = complexity_metrics['symbolic_resistance'].get('protected_opaque_predicates', opaque_preds)
 
-        bb = self._score_component(cfg_blocks, 50, 1.5)
-        pe = self._score_component(opaque_preds, 20, 2.0)
-        cfg = self._score_component(mba_depth, 5, 3.0)
+        # The public keys are attacker-recovery rates.  Keep the scored
+        # ladder itself in resistance units (zero protection -> no resistance)
+        # and invert exactly once at the recovery-key boundary; publishing the
+        # resistance value directly made more protection look like a more
+        # successful attack.
+        bb = 100 - self._score_component(cfg_blocks, 50, 1.5)
+        pe = 100 - self._score_component(opaque_preds, 20, 2.0)
+        cfg = 100 - self._score_component(mba_depth, 5, 3.0)
 
         return {
             'bb_recovery': bb,
@@ -32,40 +37,39 @@ class AngrSimulator:
         }
 
     def _score_component(self, value: int, threshold: int, slope: float) -> int:
-        """Attacker-recovery estimate (higher = more the attacker
-        recovers) as a monotone DEcreasing function of measured
-        protection evidence.
+        """Internal resistance estimate (higher = harder for the attacker)
+        as a monotone increasing function of measured protection evidence.
 
-        The output keys -- bb_recovery, path_exploration, cfg_accuracy --
-        and every downstream consumer (multi_tool accuracy aggregation,
-        the complexity-regression tests) read these as attacker-success
-        rates.  LA-489 correctly spotted that zero protection must not
-        yield near-zero analysis success, but misdiagnosed the semantics
-        as resistance and re-inverted the ladder, desynchronising every
-        consumer.  Coherent recovery semantics: zero protection means
-        the attacker recovers almost everything (95); increasing
-        protection monotonically decreases recovery, saturating at 5.
-        These remain simulation estimates over measured input signals.
+        LA-489/LA-semantic reconciliation: this ladder is deliberately in
+        resistance units, so zero measured protection yields near-zero
+        resistance.  ``simulate`` complements it at the public boundary
+        because keys such as ``bb_recovery`` describe attacker success.
         """
         if value <= 0:
-            return 95
+            return 5
         if value <= threshold // 4:
-            return 70
+            return 25
         if value <= threshold // 2:
             return 50
         if value <= threshold:
-            return 25
+            return 70
         ratio = value / threshold
-        penalty = int(min(ratio - 1.0, 1.0) * slope * 10)
-        return max(5, 25 - penalty)
+        score = 70 + int(min(ratio - 1.0, 1.0) * slope * 17)
+        return min(95, score)
 
     def composite_score(self, scores: dict) -> float:
-        return round(
+        """Composite RESISTANCE estimate for angr_resistance_score.
+
+        The inputs are attacker-recovery percentages; averaging them directly
+        and publishing the result as resistance inverted the security signal.
+        Complement the weighted recovery mean at this boundary instead.
+        """
+        recovery = (
             scores['bb_recovery'] * 0.35
             + scores['path_exploration'] * 0.35
-            + scores['cfg_accuracy'] * 0.30,
-            2,
+            + scores['cfg_accuracy'] * 0.30
         )
+        return round(100.0 - recovery, 2)
 
 
 class AngrBenchmark:
