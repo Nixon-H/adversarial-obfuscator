@@ -93,3 +93,17 @@ def test_la921_arm_labels_are_truthful_not_hetero_seed():
     assert v["second_label"] == "H0"
     assert "median_hetero" not in v
     assert "median_seed" not in v
+
+
+def test_la911_taxonomy_survives_toolchain_invalid_matrix_and_gates_claims():
+    from scripts.transfer.measure import taxonomy_transfer
+    recoveries = {
+        ("hetero:0", "hetero:0"): {"status": "skipped", "reason": "ghidra-not-found"},
+        ("seed:0", "seed:0"): {"status": "skipped", "reason": "compile-failed"},
+    }
+    gt = {"functions": [{"name": "f"}], "constants": []}
+    out = taxonomy_transfer(recoveries, gt, [])
+    semantic = out["semantic"]["falsification"]
+    assert semantic["evidence_gate"] == "invalid_incomplete_evidence"
+    assert semantic["claim_transfer_resistance"] is False
+    assert "INVALID-INCOMPLETE-EVIDENCE" in semantic["verdict"]

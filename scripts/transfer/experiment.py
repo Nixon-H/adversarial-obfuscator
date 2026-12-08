@@ -168,19 +168,39 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
             e["attack_time_s"] = rec.get("attack_time_s", 0.0)
             e["rec_status"] = rec.get("status", "?")
         # Falsification per arm vs H0 (frozen definition, H0 as control).
-        h0_t = [e["T"] for e in entries
-                if e["dev"].startswith("H0") and e["target"].startswith("H0")]
+        # LA-911: None is invalid/missing evidence, never a neutral numeric
+        # outcome.  Toolchain skips/failures are completeness evidence and
+        # hard-gate every transfer-resistance claim in this matrix.
+        evidence = measure_mod.recovery_evidence_summary(recoveries)
+        h0_rows = [e for e in entries
+                   if e["dev"].startswith("H0") and e["target"].startswith("H0")]
+        h0_t = [e["T"] for e in h0_rows if e.get("T") is not None]
+        invalid_inference_cells = sum(1 for e in h0_rows if e.get("T") is None)
         arm_data = {}
         for arm_id in arms_mod.ARM_ORDER:
-            t_arm = [e["T"] for e in entries
-                     if e["dev"].startswith(arm_id + ":")
-                     and e["target"].startswith(arm_id + ":")]
+            rows = [e for e in entries
+                    if e["dev"].startswith(arm_id + ":")
+                    and e["target"].startswith(arm_id + ":")]
+            t_arm = [e["T"] for e in rows if e.get("T") is not None]
+            if arm_id != "H0":
+                invalid_inference_cells += sum(1 for e in rows if e.get("T") is None)
+            verdict = (measure_mod.falsification_verdict(
+                t_arm, h0_t, labels=(arm_id, "H0"))
+                if arm_id != "H0" else None)
             arm_data[arm_id] = {
                 "T": t_arm,
                 "T_ci": list(measure_mod.bootstrap_ci(t_arm, seed=seed)),
-                "vs_H0": measure_mod.falsification_verdict(t_arm, h0_t, labels=(arm_id, "H0"))
-                if arm_id != "H0" else None,
+                "vs_H0": verdict,
             }
+        evidence["invalid_inference_cells"] = invalid_inference_cells
+        if invalid_inference_cells and evidence.get("complete"):
+            evidence["complete"] = False
+            evidence["invalid_cells"] = evidence.get("invalid_cells", 0) + invalid_inference_cells
+        for arm_id in arms_mod.ARM_ORDER:
+            verdict = arm_data[arm_id].get("vs_H0")
+            if verdict is not None:
+                arm_data[arm_id]["vs_H0"] = measure_mod.apply_invalid_evidence_gate(
+                    verdict, evidence)
         unprot = {"path": orig_path, "arm": protocol.ARM_UNPROTECTED,
                   "ground_truth": gt, "vectors": vectors}
         sanity = {}
@@ -195,6 +215,9 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
         rep["arms"][arm_name] = {
             "entries": entries, "per_arm": arm_data,
             "taxonomy": measure_mod.taxonomy_transfer(recoveries, gt, vectors),
+            "evidence_completeness": evidence,
+            "inference_validity": ("degraded_invalid_incomplete_evidence_exploratory_only"
+                                   if not evidence.get("complete") else "complete_evidence"),
             "sanity_unprotected": sanity,
             "skipped": sum(1 for r in recoveries.values()
                            if r.get("status") == "skipped"),

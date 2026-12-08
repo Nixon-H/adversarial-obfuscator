@@ -97,13 +97,26 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                 rec = recoveries.get((e["dev"], e["target"]), {})
                 e["attack_time_s"] = rec.get("attack_time_s", 0.0)
                 e["rec_status"] = rec.get("status", "?")
-            h_t = [e["T"] for e in entries
-                   if e["dev"].startswith(protocol.ARM_HETERO)
-                   and e["target"].startswith(protocol.ARM_HETERO)]
-            s_t = [e["T"] for e in entries
-                   if e["dev"].startswith(protocol.ARM_SEED_ONLY)
-                   and e["target"].startswith(protocol.ARM_SEED_ONLY)]
-            verdict = measure_mod.falsification_verdict(h_t, s_t)
+            hetero_rows = [e for e in entries
+                           if e["dev"].startswith(protocol.ARM_HETERO)
+                           and e["target"].startswith(protocol.ARM_HETERO)]
+            seed_rows = [e for e in entries
+                         if e["dev"].startswith(protocol.ARM_SEED_ONLY)
+                         and e["target"].startswith(protocol.ARM_SEED_ONLY)]
+            # LA-911: None is invalid/missing evidence, not a numeric
+            # neutral value.  It is excluded from rank inference and the
+            # incomplete matrix hard-gates any resistance claim below.
+            h_t = [e["T"] for e in hetero_rows if e.get("T") is not None]
+            s_t = [e["T"] for e in seed_rows if e.get("T") is not None]
+            invalid_inference_cells = sum(
+                1 for e in hetero_rows + seed_rows if e.get("T") is None)
+            evidence = measure_mod.recovery_evidence_summary(recoveries)
+            evidence["invalid_inference_cells"] = invalid_inference_cells
+            if invalid_inference_cells and evidence.get("complete"):
+                evidence["complete"] = False
+                evidence["invalid_cells"] = evidence.get("invalid_cells", 0) + invalid_inference_cells
+            verdict = measure_mod.apply_invalid_evidence_gate(
+                measure_mod.falsification_verdict(h_t, s_t), evidence)
             # Control 1 (unprotected): every artifact applied to the
             # original must score HIGH S_cfg — if the attack cannot recover
             # the plain program, cross-build numbers are uninterpretable
@@ -144,12 +157,17 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                                    "builds": n_seed_builds,
                                    "minimum": min_arm})
             inference_degraded = bool(undersized)
+            evidence_degraded = not evidence.get("complete")
+            inference_validity = (
+                "degraded_invalid_incomplete_evidence_exploratory_only"
+                if evidence_degraded else
+                "degraded_small_sample_exploratory_only"
+                if inference_degraded else "adequate")
             report["arms"][arm_name] = {
                 "entries": entries,
                 "T_hetero": h_t, "T_seed": s_t,
-                "inference_validity": (
-                    "degraded_small_sample_exploratory_only"
-                    if inference_degraded else "adequate"),
+                "inference_validity": inference_validity,
+                "evidence_completeness": evidence,
                 "undersized_arms": undersized,
                 "T_hetero_ci": list(measure_mod.bootstrap_ci(h_t, seed=seed)),
                 "T_seed_ci": list(measure_mod.bootstrap_ci(s_t, seed=seed + 1)),

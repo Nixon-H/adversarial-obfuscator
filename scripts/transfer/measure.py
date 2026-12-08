@@ -52,6 +52,60 @@ TRANSFER_TYPES = (
 )
 
 
+def recovery_evidence_summary(recoveries):
+    """Machine-readable completeness accounting for attack recoveries.
+
+    LA-911: toolchain availability and measurement failures are invalid
+    evidence, never neutral missingness.  Every non-ok recovery is counted
+    with its reason so downstream inference cannot silently substitute
+    environment availability for attack resistance.
+    """
+    total = len(recoveries)
+    by_status = {}
+    by_reason = {}
+    invalid = []
+    for (dev, target), rec in sorted(recoveries.items()):
+        status = rec.get("status", "missing")
+        by_status[status] = by_status.get(status, 0) + 1
+        if status == "ok":
+            continue
+        reason = str(rec.get("reason", "no reason recorded"))[:160]
+        by_reason[reason] = by_reason.get(reason, 0) + 1
+        invalid.append({"dev": dev, "target": target, "status": status,
+                        "reason": reason})
+    return {
+        "total_cells": total,
+        "valid_cells": total - len(invalid),
+        "invalid_cells": len(invalid),
+        "complete": not invalid,
+        "status_counts": by_status,
+        "invalid_reason_counts": by_reason,
+        "invalid_cell_detail": invalid[:25],
+        "invalid_detail_truncated": len(invalid) > 25,
+    }
+
+
+def apply_invalid_evidence_gate(verdict, evidence_summary):
+    """Hard-gate transfer-resistance claims on incomplete evidence.
+
+    Complete-case analysis cannot rescue a resistance claim when failed or
+    skipped cells are systematically toolchain/environment dependent.  The
+    verdict remains visible for exploratory inspection, but the claim bit is
+    forced false and the verdict string says the evidence is invalid.
+    """
+    if evidence_summary.get("complete"):
+        verdict["evidence_gate"] = "complete"
+        return verdict
+    verdict.update({
+        "claim_transfer_resistance": False,
+        "verdict": "INVALID-INCOMPLETE-EVIDENCE — do not claim transfer resistance",
+        "evidence_gate": "invalid_incomplete_evidence",
+        "invalid_evidence_cells": evidence_summary.get("invalid_cells", 0),
+        "total_evidence_cells": evidence_summary.get("total_cells", 0),
+    })
+    return verdict
+
+
 def _holm_adjusted(pvalues):
     """Holm-Bonferroni adjusted p-values in input order."""
     m = len(pvalues)
@@ -83,7 +137,12 @@ def apply_endpoint_multiplicity_correction(taxonomy):
         raw_p = fals["p"]
         direction = fals.get("median_first", 1.0) < fals.get("median_second", 1.0)
         attainable = fals.get("min_attainable_p", 0.0) < 0.05
-        claim = bool(adj < 0.05 and attainable and direction)
+        invalid_gate = fals.get("evidence_gate") == "invalid_incomplete_evidence"
+        claim = bool(adj < 0.05 and attainable and direction and not invalid_gate)
+        verdict_text = ("INVALID-INCOMPLETE-EVIDENCE — do not claim transfer resistance"
+                        if invalid_gate else
+                        "SUPPORTS-H1" if claim else
+                        "FAIL-TO-DISTINGUISH — do not claim transfer resistance")
         fals.update({
             "p_raw": raw_p,
             "p_holm_adjusted": adj,
@@ -91,8 +150,7 @@ def apply_endpoint_multiplicity_correction(taxonomy):
             "multiplicity_family": "covered-transfer-endpoints",
             "multiplicity_family_size": len(covered),
             "claim_transfer_resistance": claim,
-            "verdict": ("SUPPORTS-H1" if claim else
-                        "FAIL-TO-DISTINGUISH — do not claim transfer resistance"),
+            "verdict": verdict_text,
         })
     return taxonomy
 
@@ -106,6 +164,7 @@ def taxonomy_transfer(recoveries, ground_truth, vectors):
     T=None — an explicit gap, not a zero.
     """
     out = {}
+    evidence = recovery_evidence_summary(recoveries)
     for tname, endpoint, note in TRANSFER_TYPES:
         if endpoint is None:
             out[tname] = {"status": "uncovered", "reason": note,
@@ -115,13 +174,16 @@ def taxonomy_transfer(recoveries, ground_truth, vectors):
                                   endpoint=endpoint)
         h_t = [e["T"] for e in entries
                if e["dev"].startswith(protocol.ARM_HETERO)
-               and e["target"].startswith(protocol.ARM_HETERO)]
+               and e["target"].startswith(protocol.ARM_HETERO)
+               and e.get("T") is not None]
         s_t = [e["T"] for e in entries
                if e["dev"].startswith(protocol.ARM_SEED_ONLY)
-               and e["target"].startswith(protocol.ARM_SEED_ONLY)]
+               and e["target"].startswith(protocol.ARM_SEED_ONLY)
+               and e.get("T") is not None]
         out[tname] = {"status": "covered", "reason": note,
                       "entries": entries, "T_hetero": h_t, "T_seed": s_t,
-                      "falsification": falsification_verdict(h_t, s_t)}
+                      "falsification": apply_invalid_evidence_gate(
+                          falsification_verdict(h_t, s_t), evidence)}
     return apply_endpoint_multiplicity_correction(out)
 
 
