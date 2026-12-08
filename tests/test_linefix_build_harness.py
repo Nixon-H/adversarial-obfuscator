@@ -3035,3 +3035,49 @@ def test_la_batch2_transfer_matrix_hygiene_regressions(tmp_path):
     report = open(ROOT + "/scripts/transfer/report.py", encoding="utf-8").read()
     assert "per_arm_next" in report and "control_variants" in report
     assert "artifact_write_failures" in report and "size_measurement_failures" in report
+
+
+def test_posture_20261208_protection_unconditional_native():
+    """2026-12-08 security-posture redesign pins (native pipeline): the
+    protection passes are unconditional, the weakening opt-out spellings
+    are deleted, and validation/lowering are default-on."""
+    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    # passes pinned unconditional
+    assert "opts.data_obfuscation = True" in src
+    assert "opts.function_intent = True" in src
+    assert "opts.speculation_obfuscation = True" in src
+    # opt-out flags deleted entirely
+    for dead in ('"--no-cfg-flatten"', '"--no-opaque-predicates"', '"--no-bogus-exceptions"',
+                 '"--no-mba-subs"', '"--no-fragment-strings"', '"--no-unicode-ids"',
+                 '"--transforms"'):
+        assert dead not in src, dead
+    # weakening exclusion families deleted
+    assert '"advanced-protection"\n' not in src
+    assert 'family.startswith("transforms.")' not in src
+    # lowering defaults to every implemented family
+    assert '"--lowering", type=str, default="all"' in src
+    # protection ladder defaults to its maximum
+    assert '"--opt-level", type=int, default=5' in src
+
+
+def test_posture_20261208_protection_unconditional_loader():
+    """2026-12-08 security-posture redesign pins (packed loader pipeline)."""
+    src = open(ROOT + "/obfuscator/core/pipeline.py", encoding="utf-8").read()
+    assert "args.tx_data = True" in src
+    assert "args.tx_function_intent = True" in src
+    assert "args.tx_speculation = True" in src
+    # the protection tokens are gone from the loader transform tables
+    tables = src.split("_LOADER_TX_FIELDS = {")[1].split("}")[0]
+    for dead in ('"data"', '"data-level"', '"function-intent"', '"speculation"'):
+        assert dead not in tables, dead
+    assert "'--lowering', default='all'" in src
+
+
+def test_posture_20261208_struct_is_research_sidecar():
+    """struct randomization has zero artifact consumers (verified: nothing
+    reads struct_randomization_config.json), so it must stay scoped as a
+    research sidecar phase rather than masquerade as a protection pass."""
+    src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
+    assert "'struct-random': 'struct_randomization'" in src
+    fmp = open(ROOT + "/scripts/reachability/feature_map.py", encoding="utf-8").read()
+    assert '"--research struct-random"' in fmp

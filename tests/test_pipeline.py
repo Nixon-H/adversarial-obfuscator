@@ -25,9 +25,7 @@ def test_pipeline_obfuscate_only():
         [sys.executable, PIPELINE, "--payload", payload,
          "--skip", "relay", "llvmgen", "encrypt",
          # hermetic: the counter-REA shields call LLM APIs; no network here
-         "--exclude", "rea",
-         "--no-cfg-flatten", "--no-opaque-predicates", "--no-bogus-exceptions",
-         "--no-mba-subs", "--no-fragment-strings", "--no-unicode-ids"],
+         "--exclude", "rea"],
         capture_output=True, text=True, timeout=300,
     )
     os.unlink(payload)

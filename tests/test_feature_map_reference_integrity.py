@@ -28,9 +28,11 @@ def test_retired_positive_transform_spellings_do_not_resolve():
     assert analyzer.trace_cli_flag("--cfg-flatten") == []
     assert analyzer.trace_cli_flag("--opaque-predicates") == []
     assert analyzer.trace_cli_flag("--mba-subs") == []
-    assert analyzer.trace_cli_flag("--no-cfg-flatten")
-    assert analyzer.trace_cli_flag("--no-opaque-predicates")
-    assert analyzer.trace_cli_flag("--no-mba-subs")
+    # 2026-12-08: the negative opt-out spellings are themselves retired --
+    # the transforms are unconditional and the controls no longer exist.
+    assert analyzer.trace_cli_flag("--no-cfg-flatten") == []
+    assert analyzer.trace_cli_flag("--no-opaque-predicates") == []
+    assert analyzer.trace_cli_flag("--no-mba-subs") == []
 
 
 def test_namespaced_cli_controls_resolve_exactly():
@@ -42,9 +44,13 @@ def test_namespaced_cli_controls_resolve_exactly():
         "--research diversity=N",
         "--verify proof-carrying",
         "--package cross=TARGETS",
-        "--transforms struct",
+        "--research struct-random",
         "--exclude rea.traps",
-        "--exclude transforms.cfg-flatten",
+        # NOTE: no --transforms invocation can be positive here -- the
+        # analyzer models the native build.py CLI, where the flag was
+        # deleted 2026-12-08.  The loader pipeline still accepts the
+        # operational tokens; that surface is pinned in
+        # test_loader_controls_wired.py instead.
     ]
     for invocation in positive:
         assert analyzer.trace_cli_flag(invocation), invocation
@@ -56,6 +62,14 @@ def test_namespaced_cli_controls_resolve_exactly():
         "--package not-a-package",
         "--transforms not-a-transform",
         "--exclude rea.not-a-family",
+        # retired 2026-12-08: the protection passes are unconditional, so
+        # their tokens no longer exist; struct moved to --research.
+        "--transforms struct",
+        "--transforms data",
+        "--transforms speculation",
+        "--transforms function-intent",
+        "--exclude transforms.cfg-flatten",
+        "--exclude advanced-protection",
     ]
     for invocation in negative:
         assert analyzer.trace_cli_flag(invocation) == [], invocation

@@ -159,7 +159,10 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     # runtime tests reference the protected path.
     licence_sha=hashlib.sha256((token+'\n').encode()).hexdigest()
 
-    transforms=['data','data-level=3','function-intent','speculation','string-key-env=NX_SEAL_SHARD']
+    # The protection passes (data/data-level/function-intent/speculation)
+    # are unconditional since 2026-12-08 and no longer exist as tokens;
+    # what remains parameterized here is key management and split shaping.
+    transforms=['string-key-env=NX_SEAL_SHARD']
     if remote_split:
         transforms.extend(['remote','remote-bundle='+str(sec/'operator_bundle.py')])
     common=[

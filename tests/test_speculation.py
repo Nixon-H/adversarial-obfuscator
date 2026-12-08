@@ -111,7 +111,8 @@ class TestSpeculationPipeline:
         with open(os.path.join(_REPO_ROOT, "scripts", "build.py")) as f:
             content = f.read()
         assert "speculation_obfuscation" in content
-        assert "transforms" in content  # --transforms speculation
+        # unconditional since 2026-12-08 (pinned True in _apply_build_namespaces)
+        assert "opts.speculation_obfuscation = True" in content
 
     def test_spec_flag_wired_in_phase01(self):
         with open(os.path.join(_REPO_ROOT, "scripts", "stages", "stage01_obfuscate.py")) as f:

@@ -90,7 +90,6 @@ seconds.
 |---|---|
 | `--research temporal-keys` | **Inert.** ~19 s of hashing to produce metadata nothing reads. |
 | `--research crypto-binding` | **Build-time only.** Nothing decrypts at run time. |
-| `--transforms seed=N` / `SEED` | Seeds part of the pipeline; does **not** make builds byte-reproducible. |
 | `--research code-genome` | Real but expensive: 50 × 30 = 1,500 evaluations by default. Use `genome-generations=N 2 genome-population=N 4`. |
 
 The generated tables below carry the long-form notes next to each affected
@@ -110,7 +109,7 @@ Every option `scripts/build.py` accepts, generated from its own `--help` by
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**31 options.**
+**24 options.**
 
 ### Input, output and build control
 
@@ -129,19 +128,12 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--exclude FAMILY [FAMILY ...]` | Skip shield families. 'rea' turns every counter-REA layer off; namespaced entries skip one: rea.poison, rea.honey, rea.decoy, rea.attention, rea.traps, rea.storyline, rea.llm-resilient, rea.red-team, rea.self-critique, rea.manipulation, rea.prompt, rea.false-confidence, rea.multi-agent, rea.adversarial |
-| `--lowering LOWERING` | Semantic-lowering families CSV (io,scalar,string,conta iner,service,protocol,function,import,fusion + opt-in: arithmetic,truth,slice,format,augassign); default '' = disabled |
-| `--no-bogus-exceptions` | Disable fake exception handlers (default: on) |
-| `--no-cfg-flatten` | Disable control-flow flattening (default: on) |
-| `--no-fragment-strings` | Disable string fragmentation (default: on) |
-| `--no-mba-subs` | Disable MBA expression substitution (default: on) |
-| `--no-opaque-predicates` | Disable opaque-predicate insertion (default: on) |
-| `--no-unicode-ids` | Disable Unicode symbol renaming (default: on) |
-| `--opt-level {0,1,2,3,4,5}` | Optimization/protection ladder O0-O5 (default: 4, recommended) |
+| `--exclude FAMILY [FAMILY ...]` | Skip counter-REA shield families (the transforms.* and advanced-protection families were removed 2026-12-08: they existed purely to weaken security posture). 'rea' turns every counter-REA layer off; namespaced entries skip one: rea.poison, rea.honey, rea.decoy, rea.attention, rea.traps, rea.storyline, rea.llm- resilient, rea.red-team, rea.self-critique, rea.manipulation, rea.prompt, rea.false-confidence, rea.multi-agent, rea.adversarial |
+| `--lowering LOWERING` | Semantic-lowering families CSV; default 'all' since 2026-12-08 (every implemented family on in every build -- protection is not optional). The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the accepted cost tradeoff: 'none' disables lowering, '-family' drops one family |
+| `--opt-level {0,1,2,3,4,5}` | Optimization/protection ladder O0-O5 (default: 5, maximum; the benchmark maximum-posture lanes build at 5) |
 | `--optimize` | Enable cost-aware protection optimizer |
 | `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
-| `--transforms OPT [OPT ...]` | Extra protection passes (off by default). Options: data = obfuscate data layout, data-level=3 = 1-3 intensity; function-intent = rename functions by what they do; speculation = speculation-resistant code; struct = randomise stack/heap/register layout, struct- level=3 = 1-3 intensitypin the pass RNG for reproducible builds |
-| `--validate [[fail]]` | Run SMT semantic validation (non-fatal when bare); 'fail' also aborts the build when validation fails |
+| `--validate [[fail]]` | SMT semantic validation is ON by default (non-fatal) since 2026-12-08; 'fail' also aborts the build when validation fails, false/no/0 opts out of the cost |
 
 ### Anti-analysis, counter-REA and deception
 
@@ -161,7 +153,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--package OPT [OPT ...]` | Packaging. All options: pytoc = compile the result to a Cython .so; pytoc-out=PATH = where that .so goes; pyinstaller = write a PyInstaller spec; python- dll=PATH = embed a Python DLL in the payload header; rust-exe=PATH = embed a Rust EXE in the payload header; cross=TARGETS = cross-compile for win,linux,macos,linux-arm; all (or everything) = package with everything else: pytoc pyinstaller cross=all targets plus every --transforms pass and --validate fail |
+| `--package OPT [OPT ...]` | Packaging. All options: pytoc = compile the result to a Cython .so; pytoc-out=PATH = where that .so goes; pyinstaller = write a PyInstaller spec; python- dll=PATH = embed a Python DLL in the payload header; rust-exe=PATH = embed a Rust EXE in the payload header; cross=TARGETS = cross-compile for win,linux,macos,linux-arm; all (or everything) = package with everything else: pytoc pyinstaller cross=all targets plus fail-strict validation |
 | `--vm-dispatch {a,b,alternate}` | Function-level virtualisation: compile eligible functions to a per-seed stack VM (a=switch dispatcher, b=threaded handlers, alternate=pick per build). Default ON at 'alternate' in the native pipeline; NO opt-out (2026-12-12): a\|b\|alternate select the family, anything else fails closed. Coverage spans the widened ISA; ineligible shapes skip as plaintext. |
 
 ### Verification, proofs and formal checking
@@ -207,9 +199,9 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--exclude FAMILY [FAMILY ...]` | Skip shield families: "rea" turns every bait layer off; "rea.compliance", "rea.cognitive", "rea.bio" skip one; "integrity.snapshot", "integrity.stdlib-audit", "integrity.audit-hook" omit one default-on integrity gate |
-| `--lowering LOWERING` | Semantic-lowering families CSV (default: disabled) |
+| `--lowering LOWERING` | Semantic-lowering families CSV (default 'all' since 2026-12-08: every implemented family is on in every build -- protection is not optional. The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the one accepted cost tradeoff: 'none' disables lowering and '-family' drops one family for performance-critical payloads. The node-kind families arithmetic/truth/slice/format/augassign are forward Phase-2 tokens: accepted, currently no-ops) |
 | `--opt-level OPT_LEVEL` | Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set |
-| `--transforms OPT [OPT ...]` | Extra protection passes on the payload before packing (off by default). Options: data = data-layout obfuscation, data-level=N (1-3), function-intent = rename functions by what they do, speculation = speculation-resistant code, remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. struct stays native-pipeline only (it configures the LLVM/IR flow). string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
+| `--transforms OPT [OPT ...]` | Operational transform options on the payload before packing. The protection passes (data-layout obfuscation at level 3, function-intent renaming, speculation-resistant code) are UNCONDITIONAL since 2026-12-08 -- they no longer exist as tokens because protection is not optional. Options: remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
 
 ### Anti-analysis, counter-REA and deception
 

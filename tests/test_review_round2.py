@@ -392,18 +392,23 @@ def test_kill_snippet_without_alert_name_still_kills():
 # ── key leaks ───────────────────────────────────────────────────────────
 
 def test_loader_transforms_parse_and_default():
+    """2026-12-08 posture: the protection passes are unconditional, their
+    tokens are deleted, and only the operational tokens still parse."""
     from obfuscator.core.pipeline import apply_unified_specs, build_parser
     parser, _ = build_parser()
     a = apply_unified_specs(parser.parse_args(["build", "x.py"]))
-    assert a.tx_data is False and a.tx_data_level == 3
-    a = apply_unified_specs(parser.parse_args(
-        ["build", "x.py", "--transforms", "data", "data-level=2",
-         "function-intent", "speculation"]))
-    assert a.tx_data is True and a.tx_data_level == 2
+    assert a.tx_data is True and a.tx_data_level == 3
     assert a.tx_function_intent is True and a.tx_speculation is True
-    with pytest.raises(SystemExit):
-        apply_unified_specs(parser.parse_args(
-            ["build", "x.py", "--transforms", "nope"]))
+    # the protection tokens are gone -- they must be refused like any
+    # unknown option rather than silently ignored
+    for dead in ("data", "data-level=2", "function-intent", "speculation", "nope"):
+        with pytest.raises(SystemExit):
+            apply_unified_specs(parser.parse_args(
+                ["build", "x.py", "--transforms", dead]))
+    # the operational tokens still parse
+    a = apply_unified_specs(parser.parse_args(
+        ["build", "x.py", "--transforms", "string-key-env=NX_SHARD"]))
+    assert a.tx_string_key_env == "NX_SHARD"
 
 
 def test_loader_transforms_runner_changes_and_preserves():

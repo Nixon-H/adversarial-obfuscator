@@ -578,7 +578,7 @@ def _apply_rea_shields(opts):
 
 _VERIFY_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assumptions_report', 'attack-corpus': 'attack_corpus', 'attack-surface': 'attack_surface', 'drift-check': 'drift_check', 'benchmark': 'benchmark', 'benchmark-integrity': 'benchmark_integrity', 'benchmark-report': 'benchmark_report', 'capture-attacks': 'capture_attacks', 'claim-verification': 'claim_verification', 'classify': 'classify', 'classify-features': 'classify_features', 'confidence-interval': 'confidence_interval', 'context-saturation': 'context_saturation', 'cost-model': 'cost_model', 'coverage-map': 'coverage_map', 'dependency-graph': 'dependency_graph', 'embed-proof': 'embed_proof', 'emit-certificates': 'emit_certificates', 'eval-summary': 'eval_summary', 'evaluate': 'evaluate', 'evidence-completeness': 'evidence_completeness', 'evidence-ledger': 'evidence_ledger', 'feature-effectiveness': 'feature_effectiveness', 'generate-artifacts': 'generate_artifacts', 'independent-review': 'independent_review', 'invariant-engine': 'invariant_engine', 'knowledge-base': 'knowledge_base', 'knowledge-graph': 'knowledge_graph', 'longitudinal-tracking': 'longitudinal_tracking', 'metrics': 'metrics', 'multi-tool': 'multi_tool', 'plaintext-exposure': 'plaintext_exposure', 'proof-carrying': 'proof_carrying', 'proof-coverage': 'proof_coverage', 'proof-soundness': 'proof_soundness', 'protection-roi': 'protection_roi', 'prove-fragments': 'prove_fragments', 'prove-vm': 'prove_vm', 'reachability-report': 'reachability_report', 'reality-score': 'reality_score', 'release-confidence': 'release_confidence', 'replay-attacks': 'replay_attacks', 'reproducibility-score': 'reproducibility_score', 'retirement-report': 'retirement_report', 'runtime-truth': 'runtime_truth', 'security-debt': 'security_debt', 'security-gates': 'security_gates', 'semantic-leakage': 'semantic_leakage', 'silent-fallback': 'silent_fallback', 'survivability': 'survivability', 'threat-coverage': 'threat_coverage', 'trust-boundary': 'trust_boundary', 'update-baseline': 'update_baseline', 'verification-bundle': 'verification_bundle', 'verification-diversity': 'verification_diversity', 'verify-jit': 'verify_jit', 'verify-mba': 'verify_mba', 'verify-mutations': 'verify_mutations', 'verify-preservation': 'verify_preservation', 'verify-preservation-formal': 'verify_preservation_formal', 'verify-watermark': 'verify_watermark', 'verify-watermark-survivability': 'verify_watermark_survivability', 'self-check': 'self_check'}
 _VERIFY_PARAMS = {'attack-store': os.path.join(BUILD_DIR, 'attacks'), 'artifacts-output': os.path.join(BUILD_DIR, 'artifacts'), 'benchmark-model': None, 'confidence-level': 0.95, 'coverage-output': None, 'gate-threshold': None, 'knowledge-graph-output': None, 'max-cpu-overhead': 20.0, 'max-size-mult': 3.0, 'min-resilience': None, 'min-security': 0.5, 'require-live-features': None, 'verification-bundle-output': None}
-_RESEARCH_CATALOG = {'adaptive': 'adaptive', 'adaptive-adversarial': 'adaptive_adversarial', 'adaptive-classifier-loop': 'adaptive_classifier_loop', 'adversarial-bench': 'adversarial_bench', 'adversarial-loop': 'adversarial_loop', 'ai-guided-diversity': 'ai_guided_diversity', 'apply-synthesis': 'apply_synthesis', 'attestation': 'attestation', 'cfg-mutation': 'cfg_mutation', 'challenge-response': 'challenge_response', 'class-dispatch': 'class_dispatch', 'code-genome': 'code_genome', 'cpu-port': 'cpu_port', 'cross-process': 'cross_process', 'crypto-binding': 'crypto_binding', 'dist-attestation': 'dist_attestation', 'dist-diversity': 'dist_diversity', 'dist-watermark': 'dist_watermark', 'distributed-vm': 'distributed_vm', 'ephemeral-isa': 'ephemeral_isa', 'fhe-vm': 'fhe_vm', 'flow-entangle': 'flow_entangle', 'fragment': 'fragment', 'fragment-migration': 'fragment_migration', 'gpu-execution': 'gpu_execution', 'gpu-hybrid': 'gpu_hybrid', 'history-bound-decryption': 'history_bound_decryption', 'hpc': 'hpc', 'hpc-key': 'hpc_key', 'io-research': 'io_research', 'kernel-assist': 'kernel_assist', 'llm-fingerprint': 'llm_fingerprint', 'micro-fragment': 'micro_fragment', 'microjit': 'microjit', 'multi-binary': 'multi_binary', 'multi-host': 'multi_host', 'oram': 'oram', 'payload-dispersal': 'payload_dispersal', 'per-exec-recompile': 'per_exec_recompile', 'poly-engine': 'poly_engine', 'recovery-prevention': 'recovery_prevention', 'remote-unlock': 'remote_unlock', 'rolling-keys': 'rolling_keys', 'rop': 'rop', 'self-healing': 'self_healing', 'sgx': 'sgx', 'simd-vm': 'simd_vm', 'ssa-mutation': 'ssa_mutation', 'state-isa': 'state_isa', 'synthesis': 'synthesis', 'tee': 'tee', 'temporal-keys': 'temporal_keys', 'uarch-diversity': 'uarch_diversity', 'uarch-watermark': 'uarch_watermark', 'zk-state': 'zk_state', 'proof-aware-optimizer': 'proof_aware_optimizer'}
+_RESEARCH_CATALOG = {'adaptive': 'adaptive', 'adaptive-adversarial': 'adaptive_adversarial', 'adaptive-classifier-loop': 'adaptive_classifier_loop', 'adversarial-bench': 'adversarial_bench', 'adversarial-loop': 'adversarial_loop', 'ai-guided-diversity': 'ai_guided_diversity', 'apply-synthesis': 'apply_synthesis', 'attestation': 'attestation', 'cfg-mutation': 'cfg_mutation', 'challenge-response': 'challenge_response', 'class-dispatch': 'class_dispatch', 'code-genome': 'code_genome', 'cpu-port': 'cpu_port', 'cross-process': 'cross_process', 'crypto-binding': 'crypto_binding', 'dist-attestation': 'dist_attestation', 'dist-diversity': 'dist_diversity', 'dist-watermark': 'dist_watermark', 'distributed-vm': 'distributed_vm', 'ephemeral-isa': 'ephemeral_isa', 'fhe-vm': 'fhe_vm', 'flow-entangle': 'flow_entangle', 'fragment': 'fragment', 'fragment-migration': 'fragment_migration', 'gpu-execution': 'gpu_execution', 'gpu-hybrid': 'gpu_hybrid', 'history-bound-decryption': 'history_bound_decryption', 'hpc': 'hpc', 'hpc-key': 'hpc_key', 'io-research': 'io_research', 'kernel-assist': 'kernel_assist', 'llm-fingerprint': 'llm_fingerprint', 'micro-fragment': 'micro_fragment', 'microjit': 'microjit', 'multi-binary': 'multi_binary', 'multi-host': 'multi_host', 'oram': 'oram', 'payload-dispersal': 'payload_dispersal', 'per-exec-recompile': 'per_exec_recompile', 'poly-engine': 'poly_engine', 'recovery-prevention': 'recovery_prevention', 'remote-unlock': 'remote_unlock', 'rolling-keys': 'rolling_keys', 'rop': 'rop', 'self-healing': 'self_healing', 'sgx': 'sgx', 'simd-vm': 'simd_vm', 'ssa-mutation': 'ssa_mutation', 'state-isa': 'state_isa', 'struct-random': 'struct_randomization', 'synthesis': 'synthesis', 'tee': 'tee', 'temporal-keys': 'temporal_keys', 'uarch-diversity': 'uarch_diversity', 'uarch-watermark': 'uarch_watermark', 'zk-state': 'zk_state', 'proof-aware-optimizer': 'proof_aware_optimizer'}
 _RESEARCH_PARAMS = {'adversarial-bench-count': 20, 'cfg-mutation-variants': 4, 'class-dispatch-count': 4, 'deobfuscation-threshold': 0.7, 'dispersal-slices': 3, 'dist-attestation-nodes': 5, 'dist-diversity-nodes': 4, 'dist-diversity-rotation': 3600.0, 'dist-diversity-variants': 8, 'dist-watermark-shares': 5, 'distributed-mode': 'simulation', 'diversity': 0, 'diversity-dir': os.path.join(BUILD_DIR, 'variants'), 'diversity-threshold': 0.3, 'evolution-generations': 3, 'evolution-iterations': 1, 'fingerprint-model': 'gpt', 'fhe-vm-functions': None, 'fragment-functions': None, 'fragment-size': 5, 'genome-generations': 50, 'genome-population': 30, 'io-research-functions': None, 'kernel-assist-features': None, 'micro-fragment-size': 64, 'multi-binary-num': 4, 'multi-host-count': 3, 'recovery-prevention-nodes': 5, 'remote-unlock-ttl': 30.0, 'ssa-variants': 4, 'state-isa-history-len': 8, 'synthesis-max-overhead': 50.0, 'synthesis-max-size': 3.0, 'synthesis-output': None, 'synthesis-target-security': 70.0, 'tee-type': 'software', 'temporal-window': 60.0, 'zk-state-config': None, 'diversity-report': None}
 _SKIP_CATALOG = {'conflict': 'skip_conflict_check', 'obfuscate': 'skip_obfuscate', 'irgen': 'skip_irgen', 'llvmgen': 'skip_llvmgen', 'encrypt': 'skip_encrypt', 'relay': 'skip_relay', 'extras': 'skip_extras'}
 _REA_FAMILIES = ("poison", "honey", "decoy", "attention", "traps",
@@ -802,20 +802,11 @@ def _apply_build_namespaces(opts):
             raise SystemExit("--skip: unknown stage %r" % (stage,))
     for family in _split_ns_tokens(getattr(opts, "exclude", None)):
         family = str(family).strip().lower()
-        if family == "advanced-protection":
-            opts.advanced_protection = False
-            opts._advanced_protection_excluded = True
-        elif family.startswith("transforms."):
-            dest = {"cfg-flatten": "cfg_flatten",
-                    "opaque-predicates": "opaque_predicates",
-                    "bogus-exceptions": "bogus_exceptions",
-                    "mba-subs": "mba_subs",
-                    "fragment-strings": "fragment_strings",
-                    "unicode-ids": "unicode_ids"}.get(family[11:])
-            if dest is None:
-                raise SystemExit("--exclude: unknown transform %r" % (family,))
-            setattr(opts, dest, False)
-        elif family == "rea":
+        # 2026-12-08: the advanced-protection and transforms.* exclusion
+        # families are gone -- they existed purely to weaken security
+        # posture, and protection is not optional.  The rea families are
+        # the remaining selective-control channel (see --help).
+        if family == "rea":
             opts._rea_excluded.update(_REA_FAMILIES)
         elif family.startswith("rea.") and family[4:] in _REA_FAMILIES:
             opts._rea_excluded.add(family[4:])
@@ -826,10 +817,10 @@ def _apply_build_namespaces(opts):
     _run_report_namespace(opts, getattr(opts, "research", None),
                           _RESEARCH_CATALOG, _RESEARCH_PARAMS, "research")
     _degrade_unsupported_defaults(opts)
-    # Advanced protection is a security feature: ON by default. Disable it
-    # through the one exclusion flag: --exclude advanced-protection.
-    if not getattr(opts, "_advanced_protection_excluded", False):
-        opts.advanced_protection = True
+    # Advanced protection is a security feature: unconditional.  The
+    # --exclude advanced-protection escape hatch was removed 2026-12-08
+    # (protection is not optional).
+    opts.advanced_protection = True
     # --vm-dispatch: the native pipeline reads NIXON_VM_DISPATCH (the one
     # control channel, documented in the flag help).  The CLI value must
     # not override an explicit operator env setting.
@@ -868,32 +859,25 @@ def _apply_build_namespaces(opts):
         else:
             raise SystemExit("--package: unknown option %r" % (item,))
 
-    # --transforms: opt-in AST passes onto their destinations.
-    for dest, default in {
-        "data_obfuscation": False, "data_obf_level": 3,
-        "function_intent": False, "speculation_obfuscation": False,
-        "struct_randomization": False, "randomization_level": 3,
-        "randomization_seed": None,
-    }.items():
-        if not hasattr(opts, dest):
-            setattr(opts, dest, default)
-    for item in (getattr(opts, "transforms", None) or []):
-        item = str(item).strip()
-        low = item.lower()
-        if low == "data":
-            opts.data_obfuscation = True
-        elif low.startswith("data-level="):
-            opts.data_obf_level = int(item.split("=", 1)[1])
-        elif low == "function-intent":
-            opts.function_intent = True
-        elif low == "speculation":
-            opts.speculation_obfuscation = True
-        elif low == "struct":
-            opts.struct_randomization = True
-        elif low.startswith("struct-level="):
-            opts.randomization_level = int(item.split("=", 1)[1])
-        else:
-            raise SystemExit("--transforms: unknown option %r" % (item,))
+    # The protection passes are unconditional (2026-12-08): protection is
+    # not optional, so they are pinned here rather than resolved from any
+    # user-writable spelling.  data-layout obfuscation and structure-level
+    # intensity sit at their maximum measured level (3 of 1-3).
+    # struct_randomization is NOT pinned: it produces only a build/ sidecar
+    # with zero artifact consumers (verified: nothing reads
+    # struct_randomization_config.json), so it is honestly scoped as a
+    # research-sidecar phase (--research struct-random), not a protection
+    # pass.
+    opts.data_obfuscation = True
+    opts.data_obf_level = 3
+    opts.function_intent = True
+    opts.speculation_obfuscation = True
+    if not hasattr(opts, "struct_randomization"):
+        opts.struct_randomization = False
+    if not hasattr(opts, "randomization_level"):
+        opts.randomization_level = 3
+    if not hasattr(opts, "randomization_seed"):
+        opts.randomization_seed = None
 
     if getattr(opts, "randomization_seed", None) is None and getattr(opts, "seed", None) is not None:
         opts.randomization_seed = getattr(opts, "seed")
@@ -905,9 +889,14 @@ def _apply_build_namespaces(opts):
     # one, and the only non-fatal spelling was the undocumented
     # `--validate true`.  The bare form is now non-fatal validation as
     # documented; fatal validation is exactly and only `--validate fail`.
+    # 2026-12-08: SMT semantic validation is default-ON in the non-fatal
+    # mode -- correctness assurance is not optional either.  The build-time
+    # cost is bounded by the validator timeout, so the only remaining
+    # spellings are 'fail' (strengthen to abort-on-refutation) and
+    # false/no/0 (opt out of the assurance cost).
     value = getattr(opts, "validate", None)
     if value is None:
-        opts.validate = False
+        opts.validate = True
         opts.validate_fail = False
     else:
         low = str(value).strip().lower()
@@ -922,14 +911,11 @@ def _apply_build_namespaces(opts):
                 "--validate: expected no value, 'fail', or a boolean "
                 "(true/yes/1/false/no/0)")
 
-    # --package all also pulls in everything else: the opt-in transform
-    # passes and fail-strict validation. (Anti-REA is already at maximum
-    # by default and the six AST transforms are on unless excluded.)
+    # --package all also pulls in everything else: fail-strict validation.
+    # (Anti-REA is already at maximum by default, the six AST transforms
+    # are unconditional, and the data/function-intent/speculation passes
+    # are unconditional since 2026-12-08 -- nothing left to opt into.)
     if getattr(opts, "_package_all", False):
-        opts.data_obfuscation = True
-        opts.function_intent = True
-        opts.speculation_obfuscation = True
-        opts.struct_randomization = True
         opts.validate = True
         opts.validate_fail = True
 
@@ -1040,7 +1026,6 @@ Examples:
   python3 build.py --payload myscript.py --skip obfuscate,relay
   python3 build.py --payload myscript.py --skip irgen,llvmgen
   python3 build.py --payload myscript.py --package cross=win,linux,linux-arm
-  python3 build.py --payload myscript.py --transforms data speculation
   python3 build.py --payload myscript.py --verify all
   python3 build.py --payload myscript.py --research cfg-mutation
 
@@ -1061,18 +1046,6 @@ in config/default.json.
                         help="Allow -o/--output outside the repo build dir "
                              "(default: refuse absolute/escaping paths)")
     parser.add_argument("--include-original", action="store_true", help="Include original payload in build/")
-    parser.add_argument("--no-cfg-flatten", action="store_false", default=True, dest="cfg_flatten",
-                        help="Disable control-flow flattening (default: on)")
-    parser.add_argument("--no-opaque-predicates", action="store_false", default=True, dest="opaque_predicates",
-                        help="Disable opaque-predicate insertion (default: on)")
-    parser.add_argument("--no-bogus-exceptions", action="store_false", default=True, dest="bogus_exceptions",
-                        help="Disable fake exception handlers (default: on)")
-    parser.add_argument("--no-mba-subs", action="store_false", default=True, dest="mba_subs",
-                        help="Disable MBA expression substitution (default: on)")
-    parser.add_argument("--no-fragment-strings", action="store_false", default=True, dest="fragment_strings",
-                        help="Disable string fragmentation (default: on)")
-    parser.add_argument("--no-unicode-ids", action="store_false", default=True, dest="unicode_ids",
-                        help="Disable Unicode symbol renaming (default: on)")
 
     # §9 FUNCTION-LEVEL VIRTUALISATION (audit 2026-11-19). The VM transformer
     # existed, was tested (12 tests), and was wired in sources.py — but NO
@@ -1304,8 +1277,9 @@ in config/default.json.
     # Security Confidence Interval (Feature 179)
 
     # Phase-2 delivery: optimization ladder + PyTOC placeholder
-    parser.add_argument("--opt-level", type=int, default=4, choices=range(0, 6),
-                        help="Optimization/protection ladder O0-O5 (default: 4, recommended)")
+    parser.add_argument("--opt-level", type=int, default=5, choices=range(0, 6),
+                        help="Optimization/protection ladder O0-O5 (default: 5, maximum; "
+                             "the benchmark maximum-posture lanes build at 5)")
 
     # Loader-emission features.  They are applied by the LOADER build
     # path (python3 -m obfuscator.core.pipeline build), which emits the
@@ -1330,20 +1304,12 @@ in config/default.json.
                              "payload header; cross=TARGETS = cross-compile for "
                              "win,linux,macos,linux-arm; all (or everything) = "
                              "package with everything else: pytoc pyinstaller "
-                             "cross=all targets plus every --transforms pass and "
-                             "--validate fail")
-    parser.add_argument("--transforms", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
-                        help="Extra protection passes (off by default). Options: "
-                             "data = obfuscate data layout, data-level=3 = 1-3 "
-                             "intensity; function-intent = rename functions by "
-                             "what they do; speculation = speculation-resistant "
-                             "code; struct = randomise stack/heap/register "
-                             "layout, struct-level=3 = 1-3 intensity"
-                             "pin the pass RNG for reproducible builds")
+                             "cross=all targets plus fail-strict validation")
     parser.add_argument("--validate", nargs="?", const="true", default=None,
                         metavar="[fail]",
-                        help="Run SMT semantic validation (non-fatal when bare); "
-                             "'fail' also aborts the build when validation fails")
+                        help="SMT semantic validation is ON by default (non-fatal) "
+                             "since 2026-12-08; 'fail' also aborts the build when "
+                             "validation fails, false/no/0 opts out of the cost")
     parser.add_argument("--access", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Loader-only access gates (hwid, trial, kod, ...). This "
                              "native pipeline emits no packed loader, so --access is "
@@ -1369,16 +1335,22 @@ in config/default.json.
                         help="Skip build stages: conflict, obfuscate, irgen, "
                              "llvmgen, encrypt, relay, extras, generate-payload-h")
     parser.add_argument("--exclude", nargs="+", action=_AccumulateOpts, default=None, metavar="FAMILY",
-                        help="Skip shield families. 'rea' turns every counter-REA "
-                             "layer off; namespaced entries skip one: rea.poison, "
-                             "rea.honey, rea.decoy, rea.attention, rea.traps, "
-                             "rea.storyline, rea.llm-resilient, rea.red-team, "
+                        help="Skip counter-REA shield families (the transforms.* and "
+                             "advanced-protection families were removed 2026-12-08: "
+                             "they existed purely to weaken security posture). 'rea' "
+                             "turns every counter-REA layer off; namespaced entries "
+                             "skip one: rea.poison, rea.honey, rea.decoy, rea.attention, "
+                             "rea.traps, rea.storyline, rea.llm-resilient, rea.red-team, "
                              "rea.self-critique, rea.manipulation, rea.prompt, "
                              "rea.false-confidence, rea.multi-agent, rea.adversarial")
     parser.add_argument("--sign-key-env", type=str, default="",
                         help="Env var name holding hex key for artifact signing sidecars (.sig.json; default: '' = disabled)")
-    parser.add_argument("--lowering", type=str, default="",
-                        help="Semantic-lowering families CSV (io,scalar,string,container,service,protocol,function,import,fusion + opt-in: arithmetic,truth,slice,format,augassign); default '' = disabled")
+    parser.add_argument("--lowering", type=str, default="all",
+                        help="Semantic-lowering families CSV; default 'all' since 2026-12-08 "
+                             "(every implemented family on in every build -- protection is not "
+                             "optional). The measured per-op overhead (1.46x-3.84x, "
+                             "scripts/benchmark/lowering_perf.py) is the accepted cost tradeoff: "
+                             "'none' disables lowering, '-family' drops one family")
     parser.add_argument("--diagnostic", action="store_true", default=False,
                         help="Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker")
     parser.add_argument("--build-id", dest="build_id", type=str, default="",
@@ -2120,7 +2092,7 @@ in config/default.json.
             except Exception as e:
                 log("ERROR", f"Function intent obfuscation failed: {e}")
         else:
-            log("SKIP", "Function intent obfuscation not enabled (use --transforms function-intent)")
+            log("SKIP", "Function intent obfuscation disabled internally")
 
     # =========================================================================
     # Stage 2: Advanced Protection — Classification Pass

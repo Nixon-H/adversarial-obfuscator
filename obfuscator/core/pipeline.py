@@ -7257,7 +7257,8 @@ def _VERIFY_INTEGRITY():
                         out_name if getattr(args, "debug_dump_raw", False)
                         else None)
                     mutated_source, secure_map = apply_ast_mutation(decoded_source, cur_opts, strict=True)
-                    # Opt-in extra passes (--transforms) run on the payload
+                    # The protection passes (data-layout, function-intent,
+                    # speculation) are unconditional and run on the payload
                     # BEFORE the native-blob placeholders are injected, so a
                     # data-layout pass cannot eat a placeholder marker. If a
                     # marker IS present and a pass consumes it, fail closed.
@@ -7265,15 +7266,12 @@ def _VERIFY_INTEGRITY():
                         "_NX_PART_NATIVE_DICT_PLACEHOLDER",
                         "_NX_PART_FALLBACK_BLOB_PLACEHOLDER")
                         if m in mutated_source]
-                    if getattr(args, "tx_data", False) or \
-                            getattr(args, "tx_function_intent", False) or \
-                            getattr(args, "tx_speculation", False):
-                        mutated_source = _run_loader_transforms(mutated_source, args)
-                        for _m in _tx_markers:
-                            if _m not in mutated_source:
-                                raise SystemExit(
-                                    "--transforms pass consumed the %s marker; "
-                                    "refusing to build" % (_m,))
+                    mutated_source = _run_loader_transforms(mutated_source, args)
+                    for _m in _tx_markers:
+                        if _m not in mutated_source:
+                            raise SystemExit(
+                                "protection pass consumed the %s marker; "
+                                "refusing to build" % (_m,))
                     if hasattr(args, '_real_native_blobs') and hasattr(args, '_real_fallback_blob'):
                          print("    [+] Injecting Real Encrypted Blobs into Obfuscated Source...")
                          mutated_source = mutated_source.replace("'_NX_PART_NATIVE_DICT_PLACEHOLDER'", repr(args._real_native_blobs))
@@ -8482,14 +8480,15 @@ def _make_farm(args, gh_token):
                      % (platform,))
 
 
-# ── loader-side opt-in transform passes (--transforms) ──────────────────
-# The native pipeline has --transforms; the loader path gets the same
-# three AST->AST passes wired BEFORE packing. `struct` stays native-only
-# (it generates config for the LLVM/IR flow; there is no AST pass to run
-# here). Failure of an opt-in pass fails the build (fail closed).
+# ── loader-side operational transform options (--transforms) ────────────
+# The protection passes (data-layout obfuscation, function-intent renaming,
+# speculation-resistant code) are UNCONDITIONAL since 2026-12-08 -- protection
+# is not optional, so they no longer exist as tokens: the passes run in every
+# build through _run_loader_transforms at maximum intensity (data level 3).
+# What remains here is operational/parameterized: split-execution shaping
+# (remote*) and key management (string-key-env). Failure of a protection
+# pass fails the build (fail closed).
 _LOADER_TX_FIELDS = {
-    "data": "tx_data", "data-level": "tx_data_level",
-    "function-intent": "tx_function_intent", "speculation": "tx_speculation",
     "remote": "tx_remote", "remote-bundle": "tx_remote_bundle",
     "remote-cloudflare": "tx_remote_cloudflare",
     "remote-cloudflare-name": "tx_remote_cloudflare_name",
@@ -8499,7 +8498,7 @@ _LOADER_TX_FIELDS = {
     # consolidation rule that per-knob spellings are rejected on `build`.
     "string-key-env": "tx_string_key_env",
 }
-_LOADER_TX_BOOLEAN = {"data", "function-intent", "speculation", "remote"}
+_LOADER_TX_BOOLEAN = {"remote"}
 
 
 def _payload_uses_remote_marker(source_text: str) -> bool:
@@ -8836,20 +8835,18 @@ def apply_unified_specs(args):
         parsed = _parse_unified_spec(tx, _LOADER_TX_FIELDS,
                                      _LOADER_TX_BOOLEAN, "transforms")
         for key, value in parsed.items():
-            if key == "data-level":
-                try:
-                    value = int(value)
-                except ValueError:
-                    raise SystemExit(
-                        "--transforms data-level=%r: expected an integer"
-                        % (value,))
             setattr(args, _LOADER_TX_FIELDS[key], value)
-    for dest, default in (("tx_data", False), ("tx_data_level", 3),
-                          ("tx_function_intent", False),
-                          ("tx_speculation", False),
-                          ("tx_string_key_env", None)):
-        if not hasattr(args, dest):
-            setattr(args, dest, default)
+    # The protection passes are unconditional (2026-12-08): the attrs are
+    # pinned here rather than resolved from anything a user can write, so
+    # no spelling -- present or future -- can turn them off.  They are kept
+    # as attributes because _run_loader_transforms and the wiring tests
+    # read them; a constant value is the honest resolution.
+    args.tx_data = True
+    args.tx_data_level = 3
+    args.tx_function_intent = True
+    args.tx_speculation = True
+    if not hasattr(args, "tx_string_key_env"):
+        args.tx_string_key_env = None
     # Direct readers (args.bind_mac, args.expire, ...) need the dests to
     # exist even when --access is absent: fill the defaults once here.
     for dest, default in _ACCESS_DEFAULTS.items():
@@ -8981,11 +8978,13 @@ def build_parser():
                             'structure. Debugging aid; key material is not '
                             'pinned, so artefacts are not byte-identical.')
     build.add_argument('--transforms', nargs='+', action=_AccumulateOpts, default=None, metavar='OPT',
-                       help='Extra protection passes on the payload before '
-                            'packing (off by default). Options: data = data-'
-                            'layout obfuscation, data-level=N (1-3), function-'
-                            'intent = rename functions by what they do, '
-                            'speculation = speculation-resistant code, '
+                       help='Operational transform options on the payload '
+                            'before packing. The protection passes (data-'
+                            'layout obfuscation at level 3, function-intent '
+                            'renaming, speculation-resistant code) are '
+                            'UNCONDITIONAL since 2026-12-08 -- they no longer '
+                            'exist as tokens because protection is not '
+                            'optional. Options: '
                             'remote = remove every module-level @remote function '
                             'from the client artefact, remote-bundle=PATH = write '
                             'the operator-side implementations required by remote '
@@ -8993,9 +8992,7 @@ def build_parser():
                             'remote-cloudflare=DIR = also write a deployable '
                             'customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, '
                             'remote-cloudflare-name=NAME = override its worker '
-                            'name. struct '
-                            'stays native-pipeline only (it configures the '
-                            'LLVM/IR flow). string-key-env=NAME = derive the '
+                            'name. string-key-env=NAME = derive the '
                             'string-seal key from environment variable NAME '
                             '(hex shard) instead of shipping it in the '
                             'artefact, so the artefact alone cannot be '
@@ -9021,7 +9018,7 @@ def build_parser():
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
-    build.add_argument('--lowering', default='', help='Semantic-lowering families CSV (default: disabled)')
+    build.add_argument('--lowering', default='all', help="Semantic-lowering families CSV (default 'all' since 2026-12-08: every implemented family is on in every build -- protection is not optional. The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the one accepted cost tradeoff: 'none' disables lowering and '-family' drops one family for performance-critical payloads. The node-kind families arithmetic/truth/slice/format/augassign are forward Phase-2 tokens: accepted, currently no-ops)")
     build.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions (Defaults to local)')
     auth_desc = "Registers a Target Machine Hardware ID (HWID) to the Cloudflare licensing system.\nUses the Cloudflare API Key configured in the setup wizard."
     auth = subparsers.add_parser('auth', help='Authorize a hardware ID (Cloudflare)', description=auth_desc, formatter_class=custom_fmt, add_help=False)

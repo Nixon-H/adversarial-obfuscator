@@ -112,42 +112,42 @@ ALL_FEATURES = {
         "test_file": None,
     },
     "cfg_flatten": {
-        "cli_flag": "--no-cfg-flatten",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
         "test_file": "test_flatten_entry.py",
     },
     "opaque_predicates": {
-        "cli_flag": "--no-opaque-predicates",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
         "test_file": "test_opaque_predicates_are_true.py",
     },
     "bogus_exceptions": {
-        "cli_flag": "--no-bogus-exceptions",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
         "test_file": "test_linefix_bogus_except_docstring.py",
     },
     "mba_substitutions": {
-        "cli_flag": "--no-mba-subs",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.pipeline",
         "runtime_file": None,
         "test_file": "test_mba_validator.py",
     },
     "string_fragmentation": {
-        "cli_flag": "--no-fragment-strings",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
         "test_file": "test_chacha20_strings.py",
     },
     "unicode_identifiers": {
-        "cli_flag": "--no-unicode-ids",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.core.transforms",
         "runtime_file": None,
@@ -238,7 +238,7 @@ ALL_FEATURES = {
         "test_file": "test_code_genome.py",
     },
     "struct_randomization": {
-        "cli_flag": "--transforms struct",
+        "cli_flag": "--research struct-random",  # sidecar re-scoped 2026-12-08
         "stage_name": "stage_struct_randomization",
         "impl_module": "scripts.stages.stage17_struct_random",
         "runtime_file": "struct_random.rs",
@@ -457,7 +457,7 @@ ALL_FEATURES = {
         "test_file": "test_uarch_watermark.py",
     },
     "data_obfuscation": {
-        "cli_flag": "--transforms data",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "scripts.data_obfuscation",
         "runtime_file": None,
@@ -527,7 +527,7 @@ ALL_FEATURES = {
         "test_file": "test_microjit.py",
     },
     "speculation_obfuscation": {
-        "cli_flag": "--transforms speculation",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.speculation_obfuscation",
         "runtime_file": "speculative.rs",
@@ -678,7 +678,7 @@ ALL_FEATURES = {
         "test_file": "test_reasoning_traps.py",
     },
     "function_intent": {
-        "cli_flag": "--transforms function-intent",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.function_intent",
         "runtime_file": None,

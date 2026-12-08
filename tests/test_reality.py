@@ -223,14 +223,18 @@ class TestComputeFeatureReality:
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:
             build_py = f.read()
         pipeline_state = {"build_py_source": build_py}
-        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "--no-cfg-flatten", "phase": "stage01_obfuscate"}
+        # 2026-12-08: the opt-out flag is gone -- CFG flattening is
+        # unconditional, so there is no control surface to evidence.  The
+        # cli_flag/cli_wired channels are legitimately absent and the count
+        # floor drops to the implementation/reachability pair.
+        feat = {"name": "CFG Flattening", "module": "obfuscator.core", "class": None, "cli_flag": "", "phase": "stage01_obfuscate"}
         fr = compute_feature_reality(feat, pipeline_state)
         assert fr.implemented_score > 0
         assert fr.reachability_score > 0
         # Textual implementation/reachability evidence is not execution.
         assert fr.runtime_execution_score == 0
         assert "manifest_entry" in fr.missing_evidence
-        assert fr.evidence_count >= 3
+        assert fr.evidence_count >= 2
 
     def test_real_feature_rop(self):
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")) as f:

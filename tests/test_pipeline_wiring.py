@@ -29,7 +29,9 @@ def test_build_help_shows_new_flags():
     )
     assert r.returncode == 0, r.stderr[-2000:]
     out = r.stdout + r.stderr
-    for flag in ("--access", "--package", "--transforms", "--verify",
+    # --transforms was deleted from the native pipeline 2026-12-08: its
+    # protection passes are unconditional and struct moved to --research.
+    for flag in ("--access", "--package", "--verify",
                  "--research", "--exclude", "--anti-rea-level"):
         assert flag in out, flag
 
@@ -41,7 +43,7 @@ def test_build_help_defaults():
     )
     assert r.returncode == 0
     out = r.stdout + r.stderr
-    assert "--opt-level" in out  # pre-existing default-4 ladder untouched
+    assert "--opt-level" in out  # ladder present (default 5 since 2026-12-08)
 
 
 def test_loader_signature_defaults():

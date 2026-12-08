@@ -23,7 +23,7 @@ class _Opts:
 
 def _namespaced(**kw):
     base = dict(skip=None, exclude=None, audit=None, research=None,
-                package=None, transforms=None, validate=None, access=None)
+                package=None, validate=None, access=None)
     base.update(kw)
     return build_mod._apply_build_namespaces(_Opts(**base))
 
@@ -36,7 +36,6 @@ def test_package_all_pulls_in_everything():
     assert opts.data_obfuscation is True
     assert opts.function_intent is True
     assert opts.speculation_obfuscation is True
-    assert opts.struct_randomization is True
     assert opts.validate is True
     assert opts.validate_fail is True
 
@@ -56,13 +55,16 @@ def test_unknown_package_option_is_still_refused():
         _namespaced(package=["everything-else"])
 
 
-def test_default_build_has_no_packaging_and_no_extra_transforms():
+def test_default_build_pins_protection_unconditional():
+    """2026-12-08 posture: the protection passes are on in EVERY build,
+    validation is on non-fatal, and struct randomization stays a research
+    sidecar (it has zero artifact consumers)."""
     opts = _namespaced()
     assert opts.pytoc is False
     assert opts.pyinstaller_spec is False
     assert opts.cross is None
-    assert opts.data_obfuscation is False
-    assert opts.function_intent is False
-    assert opts.speculation_obfuscation is False
+    assert opts.data_obfuscation is True
+    assert opts.function_intent is True
+    assert opts.speculation_obfuscation is True
     assert opts.struct_randomization is False
-    assert opts.validate is False and opts.validate_fail is False
+    assert opts.validate is True and opts.validate_fail is False
