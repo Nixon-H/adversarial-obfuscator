@@ -689,6 +689,19 @@ product feature would be a false claim.
 | `obfuscator/wrapper_jit.py` | Per-wrapper JIT compile+eval emit convention | research |
 | `obfuscator/__init__.py`, `obfuscator/core/__init__.py` | Package roots; `core/__init__` exposes the pipeline public surface | — |
 
+### CI native-build acquisition and operator infrastructure
+
+| Module | Role | Wiring |
+|---|---|---|
+| `obfuscator/cibuild/providers.py` | Provider-independent GitHub/GitLab CI interface for native binary workflows | used by cibuild orchestration |
+| `obfuscator/cibuild/auth.py`, `bootstrap.py` | Credential discovery and pinned/digest-verified provider CLI bootstrap | operator/CI path |
+| `obfuscator/cibuild/orchestrate.py` | Workflow deployment, triggering, monitoring, attestation/provenance verification, artifact retrieval | CI-native path |
+| `obfuscator/cibuild/manifest.py`, `cache.py` | Native compatibility manifests and provenance-bearing local binary cache | CI-native path |
+| `obfuscator/cibuild/selection.py`, `integrate.py` | Fail-type-specific verified binary selection; merge verified blobs into the native pipeline without silent downgrade | wired when CI-native acquisition is used |
+| `obfuscator/farm_attest_gate.py` | Controller-side gate for farm attestation evidence | wired into farm acceptance path |
+| `obfuscator/init_wizard.py` | First-run onboarding for provider auth, TOTP, web3 and Docker state | operator tooling, not a protection feature |
+| `obfuscator/post_build_attack.py`, `bench_layers.py` | Post-build static/model probe and measurement-driven layer recommendation feedback loop | wired via pipeline/research tooling |
+
 ### Licensing, access control and key management
 
 | Module | Role | Wiring |

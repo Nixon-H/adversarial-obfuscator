@@ -217,6 +217,15 @@ primitive layer used where native cryptography is unavailable;
 The implementation is a compatibility primitive, not a claim that pure-Python
 cryptography is desirable when audited native cryptography is available.
 
+String encryption is a separate scoped layer:
+`obfuscator/string_crypto.py::encrypt_string` and
+`obfuscator/string_crypto.py::decrypt_string` implement ChaCha20 string sealing
+with an explicit allowlist, `obfuscator/string_crypto.py::make_session` binds a
+session, and `obfuscator/string_crypto.py::emit_decoder_source` emits the
+loader decoder. The allowlist exists because not every string is safe to
+transform; encrypted strings are representation protection, not a secret
+boundary from the client that must decode them.
+
 ### 6.2 Section splitting, moving decryption, and compression envelopes
 
 `obfuscator/section_split.py::split_sealed` divides payload material into
@@ -294,6 +303,7 @@ misleading generic kill.
 | Hostguard | bind-once host state plus HMAC builtin check and isolated execution | `obfuscator/hostguard.py::emit_hostguard_snippet`; opt-in runtime gate |
 | Driver blocklist | read-only hostile-driver/BYOVD enumeration; never loads drivers or IOCTLs | `obfuscator/driver_blocklist.py::emit_driver_snippet`; runtime gate |
 | VM confidence score | scores virtualization indicators and can feed kill-on-detect policy | `obfuscator/vm_score.py::emit_loader_snippet`; report-only unless gated |
+| Clock-interrupt bias | measures timing side-channel bias as a hostile-instrumentation signal | `obfuscator/clock_bias.py::clock_bias_check`; runtime/research signal |
 | Pack-state validation | validates state digest for section packs | `obfuscator/pack_state.py::emit_state_check_snippet` |
 | CFI checkpoints | emits expected-order checkpoint chain | `obfuscator/cfi.py::emit_snippet` and `obfuscator/cfi.py::mark_call` |
 | Rollback support | stores/checks signed rollback marks for update failure recovery | `obfuscator/rollback.py::emit_rollback_snippet` |
@@ -316,6 +326,8 @@ the attacker classes against which they do and do not hold.
 | Key rotation/revocation | issuer-controlled Ed25519-signed key lifecycle policy | `obfuscator/key_lifecycle.py::rotate_keys`, `obfuscator/key_lifecycle.py::check_revoked` |
 | Replay protection | token identity ledger and key-version checks | `obfuscator/licence_replay.py::ReplayLedger`, `obfuscator/licence_replay.py::check_key_version` |
 | Hardware fingerprint/lock | derives static HWID key material and encrypts/unlocks payload binding | `obfuscator/hwid_lock.py::derive_hwid_key`, `obfuscator/hwid_lock.py::lock_payload` |
+| Hardware identity probe | stable machine fingerprint components without shelling out or random fallback identity | `obfuscator/hwid.py::machine_fingerprint_part` |
+| Loader Ed25519 fallback | pure-stdlib verification when the loader cannot import external crypto | `obfuscator/ed25519_verify.py::verify` |
 | Trial binding | MAC-bound deadline token, rollback detection, hardened state file | `obfuscator/trial_bind.py::check_and_update` |
 | Name gate | artifact/name mapping and call rewrite gate | `obfuscator/name_gate.py::emit_gate_snippet` |
 | Watermark refuse-to-run gate | verifies embedded watermark tag before execution | `obfuscator/watermark_gate.py::check_watermark` |
@@ -389,6 +401,8 @@ injector/orchestrator. Individual families include:
 | `obfuscator/llm_fingerprint.py::LLMFingerprinter` | embeds model-detectable AST signatures for fingerprint experiments |
 | `obfuscator/function_intent.py::FunctionIntentObfuscator` | renames/shapes functions according to inferred intent |
 | `obfuscator/timing_traps.py::inject_timing_checks` | timing-analysis traps |
+| `obfuscator/replay_poison.py::inject_entropy_branches` | entropy/branch structures intended to poison replay and analysis assumptions |
+| `obfuscator/replay_poison.py::inject_cfg_poisoning` | CFG-poisoning structures for replay/decompilation confusion |
 | `obfuscator/adversarial.py::inject_adversarial_code` | adversarial dead code and prompt-injection material |
 
 Evidence posture: implemented and on part of the maximum/counter-REA surface in
@@ -477,52 +491,52 @@ results. They are not runtime protections.
 |---|---|---|
 | `analyst-time` | estimates analyst effort using calibrated model inputs | evidence-capped estimate; `scripts/evaluation/analyst_time.py::AnalystTimeEstimator` |
 | `assumptions-report` | reports registered security assumptions and whether they are checked | assumption inventory; `scripts/assumptions/tracker.py::Assumption` |
-| `attack-corpus` | records/generated attack corpus entries for reuse | attack evidence store; `scripts/build.py::_VERIFY_CATALOG` |
+| `attack-corpus` | records/generated attack corpus entries for reuse | attack evidence store; `scripts/attack_corpus/corpus.py::AttackCorpus` |
 | `attack-surface` | enumerates exposed artifact/build attack surface entries | inventory; `scripts/attack_surface/enumerator.py::AttackSurfaceEntry` |
 | `benchmark` | runs configured benchmark evaluation lane | measured only for executed configuration; `scripts/benchmark/llm_api.py::LLMEvaluator` |
 | `benchmark-integrity` | validates benchmark evidence integrity and invalid-record separation | evidence hygiene; `scripts/build.py::_VERIFY_CATALOG` |
 | `benchmark-report` | formats benchmark outcomes into report artifacts | report generation; `scripts/benchmark/report.py::BenchmarkReport` |
-| `capture-attacks` | captures attack attempts/results for later replay | evidence collection; `scripts/build.py::_VERIFY_CATALOG` |
+| `capture-attacks` | captures attack attempts/results for later replay | evidence collection; `scripts/attack_replay/capture.py::capture_attack` |
 | `claim-verification` | scans claims and cross-references evidence | claim hygiene; `scripts/claim_verifier/verifier.py::check_evidence` |
 | `classify` | classifies functions for protection strategy selection | analysis input; `scripts/classification/function_classifier.py::FunctionClassifier` |
 | `classify-features` | classifies feature/protection coverage and wiring | inventory; `scripts/build.py::_VERIFY_CATALOG` |
 | `confidence-interval` | computes uncertainty intervals for security metrics | statistical reporting; `scripts/confidence/interval.py::SecurityConfidenceInterval` |
-| `context-saturation` | measures context saturation effects for model analysis | benchmark/measurement; `scripts/build.py::_VERIFY_CATALOG` |
+| `context-saturation` | measures context saturation effects for model analysis | benchmark/measurement; `scripts/metrics/context_saturation.py::ContextSaturationMetrics` |
 | `cost-model` | evaluates economic cost model assumptions | modelled estimate; `scripts/evaluation/economic_model.py::EconomicAttackModel` |
 | `coverage-map` | maps protection coverage across functions/IR | coverage evidence; `scripts/coverage/coverage_map.py::FunctionCoverage` |
 | `dependency-graph` | validates dependency structure and build graph consistency | structural validation; `scripts/dependency_graph/validator.py::DependencyReport` |
-| `drift-check` | checks for documentation/config/evidence drift | consistency check; `scripts/build.py::_VERIFY_CATALOG` |
+| `drift-check` | checks for documentation/config/evidence drift | consistency check; `scripts/drift/detector.py::detect_drift` |
 | `embed-proof` | embeds generated proof certificate metadata where supported | proof artifact plumbing; `scripts/proofs/proof_carrying.py::ProofCertificate` |
 | `emit-certificates` | emits proof/verification certificates | certificate generation; `scripts/proofs/proof_carrying.py::ProofCertificate` |
 | `eval-summary` | summarizes evaluation outputs | report aggregation; `scripts/evaluation/summary_report.py::EvaluationSummary` |
 | `evaluate` | runs unified evaluation report collection | multi-metric report; `scripts/evaluation/unified_report.py::collect_cfg_entropy` |
 | `evidence-completeness` | scores whether claims have required evidence categories | evidence completeness; `scripts/evidence_completeness/scorer.py::ClaimEvidence` |
 | `evidence-ledger` | persists claim/evidence entries in a ledger | evidence chain; `scripts/evidence/ledger.py::ClaimEntry` |
-| `feature-effectiveness` | measures or aggregates per-feature effectiveness | measured only where execution data exists; `scripts/feature_retirement/analyzer.py::RetirementStatus` |
+| `feature-effectiveness` | measures or aggregates per-feature effectiveness | measured only where execution data exists; `scripts/feature_effectiveness/scorer.py::FeatureEffectivenessScorer` |
 | `generate-artifacts` | generates verification/reproducibility artifacts and tables | artifact production; `scripts/artifacts/builder.py::ArtifactBuilder` |
 | `independent-review` | runs independent reviewer over generated evidence | second-pass review; `scripts/independent_review/reviewer.py::IndependentReviewer` |
 | `invariant-engine` | checks architectural invariants | invariant validation; `scripts/invariant_engine/engine.py::InvariantViolation` |
 | `knowledge-base` | records/query reusable security knowledge entries | knowledge store; `scripts/knowledge_base/database.py::KnowledgeEntry` |
 | `knowledge-graph` | builds feature/evidence knowledge graph | relational evidence; `scripts/knowledge_graph/builder.py::build_knowledge_graph` |
-| `longitudinal-tracking` | compares measurements across time/campaigns | trend evidence; `scripts/build.py::_VERIFY_CATALOG` |
-| `metrics` | computes resilience/security metrics for a build | measurement/report; `scripts/build.py::_VERIFY_CATALOG` |
+| `longitudinal-tracking` | compares measurements across time/campaigns | trend evidence; `scripts/longitudinal_tracking/tracker.py::LongitudinalTracker` |
+| `metrics` | computes resilience/security metrics for a build | measurement/report; `scripts/metrics/resilience.py::ResilienceMetrics` |
 | `multi-tool` | evaluates/resimulates resistance across multiple reverse-engineering tool profiles | evidence-capped, partly simulated; `scripts/evaluation/multi_tool.py::MultiToolEvaluator` |
 | `plaintext-exposure` | measures windows/amount of plaintext exposure | exposure measurement; `scripts/exposure/metric.py::ExposureReport` |
 | `proof-carrying` | attaches proof-carrying metadata to transformations | proof artifact plumbing; `scripts/proofs/proof_carrying.py::ProofCertificate` |
 | `proof-coverage` | scans/aggregates which transformations carry proof evidence | coverage, not proof itself; `scripts/proof_coverage/scanner.py::ProofCoverageScanner` |
 | `proof-soundness` | mutates code/proofs to test whether proof machinery detects invalid claims | soundness harness; `scripts/proof_soundness/harness.py::SoundnessTest` |
-| `protection-roi` | computes cost/benefit estimates for protections | modelled estimate; `scripts/protection_roi/engine.py` |
+| `protection-roi` | computes cost/benefit estimates for protections | modelled estimate; `scripts/protection_roi/engine.py::ProtectionROIEngine` |
 | `prove-fragments` | generates/checks fragment safety proof artifacts | scoped proof support; `scripts/proofs/fragment_safety.py::FragmentProof` |
 | `prove-vm` | generates/checks VM correctness proof artifacts | scoped proof support; `scripts/proofs/vm_correctness.py::VmProof` |
 | `reachability-report` | verifies whether feature implementations are reachable from controls | wiring evidence; `scripts/reachability/analyzer.py::ReachabilityStatus` |
 | `reality-score` | scores implemented reality vs claim surface | evidence discipline; `scripts/reality/scorer.py::FeatureReality` |
 | `release-confidence` | aggregates release confidence factors | release gate evidence; `scripts/release_confidence/scorer.py::PerFactorScore` |
-| `replay-attacks` | replays captured attacks against current artifacts | adversarial regression evidence; `scripts/build.py::_VERIFY_CATALOG` |
+| `replay-attacks` | replays captured attacks against current artifacts | adversarial regression evidence; `scripts/attack_replay/replay.py::replay_attack` |
 | `reproducibility-score` | checks and scores rebuild equivalence | reproducibility evidence; `scripts/reproducibility/checker.py::verify_rebuild_equivalence` |
 | `retirement-report` | classifies features for keep/monitor/deprecate/retire using measured evidence only | measured-evidence governance; `scripts/feature_retirement/analyzer.py::RetirementStatus` |
 | `runtime-truth` | records executed-stage runtime traces through `sys.settrace`; static shape is only a site map | strongest runtime evidence model; `scripts/runtime_truth/monitor.py::StageTracer` |
 | `security-debt` | computes security debt index and tracked debt items | governance metric; `scripts/security_debt/scorer.py::SecurityDebtReport` |
-| `security-gates` | evaluates configured release/security gates | enforcement report; `scripts/build.py::_VERIFY_CATALOG` |
+| `security-gates` | evaluates configured release/security gates | enforcement report; `scripts/security_regression/gate.py::SecurityGate` |
 | `self-check` | runs the ten-category self-checker | internal consistency/evidence audit; `scripts/self_check/checker.py::SelfChecker` |
 | `semantic-leakage` | computes structural/semantic leakage metrics, including exact bounded graph isomorphism where applicable | measurement; `scripts/leakage/metrics.py::digraphs_isomorphic` |
 | `silent-fallback` | detects silent fallback/downgrade patterns | fail-closed hygiene; `scripts/silent_fallback/detector.py::Classification` |
@@ -533,11 +547,11 @@ results. They are not runtime protections.
 | `verification-bundle` | emits bundled verification evidence | report bundle; `scripts/artifacts/bundler.py::ReproducibilityBundle` |
 | `verification-diversity` | checks diversity/independence of verification evidence | anti-single-oracle control; `scripts/verification_diversity/diversity.py::VerificationDiversityAnalyzer` |
 | `verify-jit` | checks JIT/reassembly claims where implemented | scoped validation; `scripts/proofs/jit_reassembly.py::JITProof` |
-| `verify-mba` | validates MBA substitution correctness | focused correctness validation; `scripts/build.py::_VERIFY_CATALOG` |
+| `verify-mba` | validates MBA substitution correctness | focused correctness validation; `scripts/build.py::_VERIFY_CATALOG` (lane registration; validator is pipeline-local) |
 | `verify-mutations` | validates mutation safety/correctness | mutation validation; `scripts/proofs/mutation_safety.py::MutationProof` |
 | `verify-preservation` | checks semantic preservation for pipeline outputs | behavioral/scoped preservation evidence; `scripts/proofs/semantic_preservation.py::PreservationProof` |
 | `verify-preservation-formal` | runs formal/SMT-backed preservation checks where encodable | scoped formal evidence; `scripts/proofs/ir_smt.py::IRParseError` |
-| `verify-watermark` | verifies watermark presence/integrity | watermark validation; `scripts/build.py::_VERIFY_CATALOG` |
+| `verify-watermark` | verifies watermark presence/integrity | watermark validation; `scripts/watermark/semantic_watermark.py::extract_ssa_phi_watermark` |
 | `verify-watermark-survivability` | evaluates watermark survival claims | scoped survivability evidence; `scripts/proofs/watermark_survivability.py::WatermarkProof` |
 
 ---
@@ -703,7 +717,52 @@ build degradation and must be labelled accordingly.
 
 ---
 
-## 18. What is deliberately not claimed
+
+## 18. Build-service infrastructure, safety rails, and feedback loops
+
+Not every important implementation is a transformation. The following systems
+decide whether a build can be reproduced, whether a native carrier is genuine,
+whether operator mistakes are visible, and whether measurements feed back into
+subsequent builds.
+
+| Feature | Mechanism | Evidence posture / implementation |
+|---|---|---|
+| CI-native provider abstraction | provider-independent GitHub/GitLab orchestration interface with typed run/artifact metadata | `obfuscator/cibuild/providers.py::CIProvider` |
+| CI credential discovery | discovers `gh`/`glab` authentication without embedding credentials in artifacts | `obfuscator/cibuild/auth.py::discover_all` |
+| CLI bootstrap | installs or locates provider CLIs using pinned, digest-verified, fail-closed bootstrap logic | `obfuscator/cibuild/bootstrap.py::ensure_cli` |
+| CI workflow orchestration | deploys, triggers, monitors remote native-build workflows and retrieves artifacts | `obfuscator/cibuild/orchestrate.py::trigger_native_build`, `obfuscator/cibuild/orchestrate.py::retrieve_artifacts` |
+| Remote artifact attestation verification | verifies attestation and sidecar provenance for downloaded native artifacts | `obfuscator/cibuild/orchestrate.py::verify_attestation`, `obfuscator/cibuild/orchestrate.py::verify_sidecar_provenance` |
+| Native compatibility manifest | records OS/architecture/ABI/libc/build identity and validates artifact integrity | `obfuscator/cibuild/manifest.py::check_integrity` |
+| Native-binary cache | local cache with explicit provenance rather than opaque reuse | `obfuscator/cibuild/cache.py::store`, `obfuscator/cibuild/cache.py::find` |
+| Verified binary selection | distinguishes unavailable, incompatible, corrupted, authentication, workflow, and download failure types; `native-only` never silently downgrades | `obfuscator/cibuild/selection.py::acquire` |
+| Pipeline cache integration | merges verified CI/cache blobs into the native-blob set | `obfuscator/cibuild/integrate.py::resolve_blobs_for_targets` |
+| First-run onboarding | walks CLI bootstrap, provider authentication, TOTP, web3, and Docker state | `obfuscator/init_wizard.py::run_wizard`; operator convenience, not protection |
+| Farm-attestation gate | controller-side gate that evaluates farm attestation evidence before accepting farm output | `obfuscator/farm_attest_gate.py::enforce_farm_attestation` |
+| Secure temporary files | restrictive temporary writes, stale purge, and loader snippet support | `obfuscator/secure_temp.py::secure_write_temp` |
+| Archive confinement | zip/tar member extraction confined against path traversal | `obfuscator/core/archive_safety.py::extract_zip_confined` |
+| Per-build marker names | renames fixed runtime marker vocabulary and asserts no markers survive | `obfuscator/marker_names.py::rename_markers`, `obfuscator/marker_names.py::assert_markers_renamed` |
+| `__all__` preservation | detects export lists that transforms must preserve | `obfuscator/all_preserve.py::extract_all_names`; correctness rail |
+| Python-version matrix | gates code-object feature use by CPython version and emits version checks | `obfuscator/py_matrix.py::emit_version_gate` |
+| NYSER code-object serialization | deterministic-ish code-object serializer with explicit roundtrip support check | `obfuscator/nyser.py::roundtrip_supported`; serialization substrate |
+| Native core build helper | builds `nixon_core.so` and reports missing loader symbols | `obfuscator/core/c_core_build.py::build_c_core` |
+| User macro expansion | AST-position-safe build-time expansion of `IS_OBFUSCATED`/`GET_HWID()`; destructive/runtime macros are runtime-only helpers | `obfuscator/macros.py::apply_macros`, `obfuscator/macros.py::emit_runtime_helpers` |
+| Trial-spec parser | parses composite trial durations such as `1w2d` with minute/month disambiguation | `obfuscator/macros.py::parse_trial` |
+| Function classification | classifies functions as standard/crown-jewel/JIT targets for selective protection | `obfuscator/classification.py::classify_functions` |
+| Variant pools | generates multiple function variants and selects/injects seeded variants | `irgen/variant_pool.py::generate_variants`, `irgen/variant_pool.py::select_variant` |
+| JIT templates | generates/encrypts JIT compilation templates for target functions | `irgen/jit_template.py::jit_pipeline`; research/evidence-capped |
+| Post-build static attack | deterministic local probe detects re-leaked names/constants/markers in the exact artifact just built | `obfuscator/post_build_attack.py::static_probe` |
+| Post-build feedback scoring | records post-build attack cells and feeds them into layer recommendations | `obfuscator/post_build_attack.py::score_artifact`, `obfuscator/bench_layers.py::recommend` |
+| Honey/decoy algorithm templates | shared real algorithm bodies used by honey functions and semantic decoys | `obfuscator/algo_templates.py`; support library |
+
+The cibuild taxonomy is deliberate: an unavailable native binary, an
+incompatible binary, a corrupted binary, and a remote-build failure require
+different operator actions. Collapsing them into "use Python instead" would be
+a silent downgrade, so the selection layer makes the fallback decision explicit
+at the caller.
+
+---
+
+## 19. What is deliberately not claimed
 
 1. **No client-side gate is a trust boundary.** A host controlling execution can
    patch checks; gates raise cost and catch opportunistic tampering.
@@ -726,10 +785,10 @@ build degradation and must be labelled accordingly.
 
 ---
 
-## 19. Coverage accounting
+## 20. Coverage accounting
 
-This catalog contains **249 feature/control/implementation rows**: all 121
-registered `--verify`/`--research` lanes (64 + 57) plus 128 additional rows for
+This catalog contains **280 feature/control/implementation rows**: all 121
+registered `--verify`/`--research` lanes (64 + 57) plus 159 additional rows for
 transform implementations, ladder controls, runtime/packaging/crypto domains,
 counter-REA families, split execution, attestation, and native/IR/LLVM backends.
 The count is row-level coverage, not a claim that every row is a disjoint

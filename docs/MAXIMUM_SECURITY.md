@@ -2472,7 +2472,26 @@ The maximum operational posture is unchanged in principle: use token-as-key when
 possible, keep operator secrets out of artifacts, and move truly valuable
 decision logic server-side.
 
-### 14.9 Post-remediation release checklist
+### 14.9 Supply-chain acceptance and runtime path evidence
+
+Farm/CI output is not accepted as trusted merely because a remote runner
+completed. `obfuscator/farm_attest_gate.py::enforce_farm_attestation` is the
+controller-side acceptance gate for farm attestation evidence, while the
+cibuild acquisition layer verifies compatibility manifests, artifact integrity,
+attestation, and sidecar provenance before selection
+(`obfuscator/cibuild/orchestrate.py::verify_attestation`,
+`obfuscator/cibuild/manifest.py::check_integrity`). Selection failures are
+typed differently — unavailable, incompatible, corrupted, authentication,
+workflow, and download failure — because silently collapsing them into a
+Python fallback would hide exactly the supply-chain signal the operator needs
+(`obfuscator/cibuild/selection.py::acquire`).
+
+For sectioned artifacts, `NIXON_PATH_MARKER` is an opt-in runtime evidence
+marker: when it names a file, the moving-decryption loader records that the
+section-stream path executed before decryption. It is diagnostic evidence for a
+run, not a security boundary and not proof for any other artifact or execution.
+
+### 14.10 Post-remediation release checklist
 
 A maximum-security release should now carry all of the following as separate
 evidence items:
