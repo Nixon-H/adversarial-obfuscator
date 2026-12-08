@@ -33,3 +33,21 @@ def test_la986_candidate_semantics_declared():
     from scripts.transfer.real_tasks import CANDIDATE_SET_SEMANTICS
     assert CANDIDATE_SET_SEMANTICS["siblings_are_same_specification_adversaries"] is False
     assert CANDIDATE_SET_SEMANTICS["comparable_to_synthetic_sibling_suite"] is False
+
+
+def test_la987_real_task_function_inventory_is_static_and_side_effect_free(tmp_path):
+    from scripts.transfer.real_tasks import module_function_names
+    marker = tmp_path / "side-effect"
+    src = (
+        "open(%r, 'w').write('executed')\n"
+        "def f():\n    return 1\n"
+        "async def af():\n    return 2\n"
+        "class C:\n    pass\n" % str(marker)
+    )
+    assert module_function_names(src) == ["f", "af"]
+    assert not marker.exists()
+
+
+def test_la987_raw_exec_helper_removed():
+    import scripts.transfer.real_tasks as rt
+    assert not hasattr(rt, "functions")

@@ -42,8 +42,8 @@ CANDIDATE_SET_SEMANTICS = {
     "comparable_to_synthetic_sibling_suite": False,
 }
 
+import ast
 import os
-import types
 
 CORPUS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus")
 
@@ -175,7 +175,16 @@ def module_source(task_name):
     return _module_source(TASKS[task_name]["module"])
 
 
-def functions(src):
-    ns = {}
-    exec(src, ns)
-    return {n: v for n, v in ns.items() if isinstance(v, types.FunctionType)}
+def module_function_names(src):
+    """Names of module-level functions WITHOUT executing corpus source.
+
+    LA-987: the former ``functions(src)`` helper raw-executed arbitrary
+    corpus code in the caller's namespace to return live function objects.
+    That API cannot be made safe while returning live objects, so it was
+    removed.  Static callers use these names; behavioral callers must use
+    ``scripts.transfer.isolated_eval.evaluate_cell`` or the attack isolation
+    boundary, where corpus code executes only in a bounded subprocess.
+    """
+    tree = ast.parse(src)
+    return [n.name for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
