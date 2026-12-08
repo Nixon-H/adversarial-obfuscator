@@ -3015,3 +3015,25 @@ def test_la996_strengthened_pointwise_evidence():
     assert "supplementary_eliminated" in src
     cu = open(ROOT + "/scripts/transfer/candidate_universe.py", encoding="utf-8").read()
     assert "def mutate_eval_inputs" in cu
+
+
+def test_la_batch2_transfer_matrix_hygiene_regressions(tmp_path):
+    """Pins for LA-905/924/928/933/936/937 transfer matrix fixes."""
+    import sys
+    sys.path.insert(0, ROOT)
+
+    src = open(ROOT + "/scripts/transfer/artefact_gate.py", encoding="utf-8").read()
+    assert "gate-count persistence failed" in src and "os.replace" in src
+    assert "except Exception:\n        pass" not in src[src.index("gate count record"):]
+
+    cost = open(ROOT + "/scripts/transfer/cost_curve.py", encoding="utf-8").read()
+    assert '"candidates": list(hits)' in cost and '"candidate_status"' in cost
+
+    ext = open(ROOT + "/scripts/transfer/extended.py", encoding="utf-8").read()
+    assert "eligibility-classifier-error" in ext
+
+    builds = open(ROOT + "/scripts/transfer/builds.py", encoding="utf-8").read()
+    assert '"role": "unprotected-control"' in builds
+    report = open(ROOT + "/scripts/transfer/report.py", encoding="utf-8").read()
+    assert "per_arm_next" in report and "control_variants" in report
+    assert "artifact_write_failures" in report and "size_measurement_failures" in report

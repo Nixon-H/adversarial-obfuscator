@@ -223,7 +223,10 @@ def main():
             rows.append({
                 "k": k,
                 "identifiable": len(hits) == 1,
-                "candidates": None,
+                "candidates": list(hits),
+                "candidate_count": len(hits),
+                "candidate_status": ("unique" if len(hits) == 1 else
+                                     "missing" if not hits else "ambiguous"),
                 "probes": probes,
                 "apply_s": round(apply_s, 4),
                 "cpu_s": round(cpu, 4),

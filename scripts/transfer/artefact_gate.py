@@ -398,24 +398,36 @@ def main():
                     failures.extend(check_one(label, code, props, k, workdir, seed))
 
     # Write the count so the document guards can check it without re-running the
-    # gate. A static read of this file cannot derive the number (it depends on
-    # --variants and on conditionals), which is why round 227's AST-based guard
-    # reported 21 against a real 38.
+    # gate. LA-905: this persistence is an explicit archival output of running
+    # the gate, never hidden best-effort mutation.  It is atomic, reported on
+    # stdout, carries provenance, and any write failure is itself a gate failure
+    # rather than leaving stale evidence indistinguishable from a current run.
+    import json
+    import time as _time
+    _out = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "..", "..", "docs", "research", "gate-count.json"))
+    record = {"schema_version": 1,
+              "recorded_at": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+              "producer": "scripts/transfer/artefact_gate.py",
+              "artefacts": checked, "failures": len(failures),
+              "invalid_fixtures": len(invalid_inputs),
+              "import_only_labels": sorted(import_only_labels),
+              "property_exercised_labels": sorted(property_exercised_labels),
+              "evidence_note": "import_only labels have vacuous properties (LA-903): compile+import evidence only, no correctness exercise",
+              "variants": args.variants,
+              "seeds": seeds}
     try:
-        import json
-        _out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "..", "..", "docs", "research", "gate-count.json")
-        with open(os.path.normpath(_out), "w", encoding="utf-8") as _f:
-            json.dump({"artefacts": checked, "failures": len(failures),
-                       "import_only_labels": sorted(import_only_labels),
-                       "property_exercised_labels": sorted(property_exercised_labels),
-                       "evidence_note": "import_only labels have vacuous properties (LA-903): compile+import evidence only, no correctness exercise",
-                       "variants": args.variants,
-                       "seeds": [int(x) for x in args.seeds.split(",") if x.strip()]},
-                      _f, indent=2)
+        os.makedirs(os.path.dirname(_out), exist_ok=True)
+        _tmp = _out + ".tmp"
+        with open(_tmp, "w", encoding="utf-8") as _f:
+            json.dump(record, _f, indent=2)
             _f.write("\n")
-    except Exception:
-        pass
+        os.replace(_tmp, _out)
+        print("gate count record: wrote %s" % _out)
+    except Exception as exc:
+        msg = "gate-count persistence failed: %s: %s" % (type(exc).__name__, exc)
+        failures.append(msg)
+        print("gate count record: FAILED %s" % msg)
     print("seeds: %s" % ",".join(str(x) for x in seeds))
     print("artefacts checked: %d" % checked)
     print("invalid fixtures: %d" % len(invalid_inputs))

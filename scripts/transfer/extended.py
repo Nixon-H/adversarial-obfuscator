@@ -207,8 +207,9 @@ def vm_coverage(original_source, variant_path):
         try:
             if _eligible(fn):
                 eligible.append(fn.name)
-        except Exception:
-            continue
+        except Exception as exc:
+            return None, ("eligibility-classifier-error on %s: %s: %s" %
+                          (fn.name, type(exc).__name__, str(exc)[:120]))
     try:
         with open(variant_path, encoding="utf-8") as f:
             vsrc = f.read()

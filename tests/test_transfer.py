@@ -126,7 +126,8 @@ def test_static_arm_end_to_end_small():
     with tempfile.TemporaryDirectory(prefix="nxk_g2test_") as td:
         m = B.build_matrix(p, td, n_hetero=1, n_seed=1)
         assert m["config_freeze_hash"]
-        assert len(m["variants"]) + len(m["excluded"]) == 2
+        assert len(m["variants"]) + len(m["excluded"]) == 3  # unprotected control + two protected builds
+        assert any(r.get("role") == "unprotected-control" for r in m["variants"])
         # LA-1465: zero surviving variants means nothing was measured --
         # the attack was never developed or applied, so a green result
         # would be evidence of nothing.  Total exclusion is a failure.
@@ -135,7 +136,8 @@ def test_static_arm_end_to_end_small():
             "applied, so there is no transfer evidence: %s"
             % (m["excluded"],))
         arm = A.StaticRecoveryAttack()
-        b = {"path": m["variants"][0]["path"], "arm": "hetero",
+        protected = [r for r in m["variants"] if r.get("role") != "unprotected-control"]
+        b = {"path": protected[0]["path"], "arm": "hetero",
              "ground_truth": m["ground_truth"], "vectors": m["vectors"]}
         art = arm.develop(b, td, m["original_source"])
         assert set(art["weights"]) == {"stmts", "struct", "shape", "var"}

@@ -27,8 +27,16 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
         matrix = builds_mod.build_matrix(prog_entry, out_root, n_hetero, n_seed)
         gt, vectors = matrix["ground_truth"], matrix["vectors"]
         builds = {}
-        for i, rec in enumerate(matrix["variants"]):
-            builds[_build_key(rec["arm"], i)] = {
+        per_arm_next = {}
+        control_variants = []
+        for rec in matrix["variants"]:
+            if rec.get("arm") == protocol.ARM_UNPROTECTED or rec.get("role") == "unprotected-control":
+                control_variants.append(rec)
+                continue
+            # LA-936: dense zero-based indices within each arm.
+            idx = per_arm_next.get(rec["arm"], 0)
+            per_arm_next[rec["arm"]] = idx + 1
+            builds[_build_key(rec["arm"], idx)] = {
                 "path": rec["path"], "arm": rec["arm"],
                 "ground_truth": gt, "vectors": vectors}
         report = {"spec": protocol.SPEC_VERSION,
@@ -37,6 +45,9 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                   "config_freeze_hash": matrix["config_freeze_hash"],
                   "n_hetero": n_hetero, "n_seed": n_seed,
                   "excluded": matrix["excluded"],
+                  "control_variants": control_variants,
+                  "artifact_write_failures": [],
+                  "size_measurement_failures": [],
                   "arms": {}}
         try:
             from scripts.diversity import metrics as div_metrics
@@ -68,8 +79,10 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
                 try:
                     with open(ap, "w", encoding="utf-8") as f:
                         json.dump(art, f, indent=2, sort_keys=True)
-                except Exception:
-                    pass
+                except Exception as wexc:
+                    report["artifact_write_failures"].append(
+                        {"key": dk, "path": ap,
+                         "error": "%s: %s" % (type(wexc).__name__, str(wexc)[:160])})
             for dk in dev_keys:
                 for tk in dev_keys:
                     try:
@@ -188,8 +201,10 @@ def run_experiment(prog_entry, out_root, n_hetero=3, n_seed=3,
         for k, b in builds.items():
             try:
                 sizes[k] = os.path.getsize(b["path"])
-            except Exception:
-                pass
+            except Exception as size_exc:
+                report["size_measurement_failures"].append(
+                    {"key": k, "path": b.get("path"),
+                     "error": "%s: %s" % (type(size_exc).__name__, str(size_exc)[:160])})
         report["build_sizes"] = sizes
     return report
 

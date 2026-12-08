@@ -96,6 +96,15 @@ def build_matrix(prog_entry, out_root, n_hetero=3, n_seed=3):
 
     records, excluded = [], []
 
+    # LA-924: the advertised unprotected control is a real matrix record,
+    # not merely a detached path.  It is explicitly role-marked so protected
+    # arm consumers can filter it rather than confusing it with a variant.
+    ok0, detail0 = semantic_gate(orig_path, orig_path, name)
+    control_rec = {"path": orig_path, "arm": protocol.ARM_UNPROTECTED,
+                   "pass_set": [], "seed": None, "gate_passed": ok0,
+                   "gate_detail": detail0, "role": "unprotected-control"}
+    (records if ok0 else excluded).append(control_rec)
+
     def _add_variant(path, arm, pass_set, seed):
         ok, detail = semantic_gate(orig_path, path, name)
         rec = {"path": path, "arm": arm, "pass_set": list(pass_set),
