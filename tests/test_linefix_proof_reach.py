@@ -1,5 +1,4 @@
 """LA-721/LA-743/LA-772/LA-777/LA-791/LA-794 regression pins."""
-import os
 
 from scripts.proof_coverage.coverage import ProofCoverage
 from scripts.reachability.feature_map import control_polarity, ALL_FEATURES
@@ -126,7 +125,6 @@ def test_feature_map_entries_expose_polarity():
 
 def test_stage_defined_ignores_comments(tmp_path):
     # a stage name appearing only in a comment/string is not wiring
-    import scripts.reachability.validation as v
     real_defined = _stage_defined("stage_obfuscate")
     assert real_defined  # sanity: real wiring still resolves
     assert not _stage_defined("stage_nonexistent_xyz"), (
