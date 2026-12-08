@@ -435,6 +435,12 @@ class TestASTCorpusPrecisionRecall:
             "def test_security(mock_verify):\n"
             "    mock_verify.return_value = True\n    mock_verify(\"x\")\n",
             {"mock all"}),
+        "mock_security_comment_confession": (
+            "# mock: this is not real security\n",
+            {"mock security"}),
+        "simulation_mode_enabled": (
+            "SIMULATION = True\n",
+            {"mock security"}),
         "empty_except": (
             "def parse(data):\n    try:\n        return int(data)\n"
             "    except ValueError:\n        pass\n",
@@ -493,6 +499,12 @@ class TestASTCorpusPrecisionRecall:
         "pass_in_non_empty_loop":
             "def consume(items):\n    for item in items:\n        pass\n"
             "    return len(items)\n",
+        "mock_mechanics_documentation":
+            "# File-level mock evidence: mocking is legitimate unit-test machinery.\n"
+            "# It becomes false-confidence evidence only when mock patching replaces\n"
+            "# the security boundary AND the file contains no assertion or mock-call\n",
+        "simulation_name_substrings":
+            "SIMULATION = False\nSIMULATION_KERNELS = {}\n",
     }
 
     @classmethod
