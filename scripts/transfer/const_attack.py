@@ -38,6 +38,10 @@ recovery -- ``C`` split as ``C ^ m`` and ``m`` is algebraically
 recoverable by an analyst who models the rule. A positive T here
 supports "hides literals from search", never "hides values".
 """
+import ast
+import importlib.util
+import platform
+import sys
 import types
 
 #: Type tags keep equal-comparing values of different types apart.
@@ -158,6 +162,72 @@ def _inline_or_const_walk(code, flatten, stats=None):
                      if isinstance(c, types.CodeType))
 
 
+CONST_PROFILE_FORMAT = "cpython-constant-pool-canonical-v1"
+
+
+def interpreter_metadata():
+    """Compatibility provenance for compiler-dependent constant profiles."""
+    return {
+        "profile_format": CONST_PROFILE_FORMAT,
+        "implementation": platform.python_implementation(),
+        "python_version": sys.version.split()[0],
+        "python_version_major_minor": list(sys.version_info[:2]),
+        "bytecode_magic_hex": importlib.util.MAGIC_NUMBER.hex(),
+        "compile_optimize": 0,
+        "valid_comparison_scope": ("same Python implementation, major.minor "
+                                   "version, bytecode magic, optimization, and profile format"),
+    }
+
+
+def profiles_compatible(p_i, b_j):
+    """Whether two extracted profiles may validly be compared."""
+    ea = (p_i or {}).get("environment") or {}
+    eb = (b_j or {}).get("environment") or {}
+    if not ea or not eb:
+        return False
+    keys = ("profile_format", "implementation", "python_version_major_minor",
+            "bytecode_magic_hex", "compile_optimize")
+    return all(ea.get(k) == eb.get(k) for k in keys)
+
+
+def independent_literal_validation(source, flatten=None):
+    """Non-circular comparison against AST-visible program literals.
+
+    The bytecode self-score is tautological and cannot detect extraction
+    loss.  This independent AST view is not the same representation (the
+    compiler folds, drops, and rewrites literals), so equality is not
+    demanded; the count deltas are quantitative uncertainty evidence.
+    """
+    prof = extract(source, flatten=flatten)
+    if not prof.get("ok"):
+        return {"ok": False, "reason": prof.get("reason")}
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError) as exc:
+        return {"ok": False, "reason": "ast-unparseable: %s" % exc}
+    ast_values = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant):
+            tag = _tag(node.value)
+            if tag is not None:
+                ast_values.add((tag, node.value))
+    compiler_values = set(prof["values"])
+    missing = ast_values - compiler_values
+    extra = compiler_values - ast_values
+    return {
+        "ok": True,
+        "method": "independent-ast-cross-check",
+        "ast_literal_count": len(ast_values),
+        "compiler_profile_count": len(compiler_values),
+        "ast_literals_missing_from_compiler_count": len(missing),
+        "compiler_only_constants_count": len(extra),
+        "qualname_suppressed_count": prof.get("qualname_suppressed_count", 0),
+        "interpretation": ("quantified representation uncertainty; differences "
+                           "include legitimate compiler folding/dropping and are "
+                           "not automatic extraction errors"),
+    }
+
+
 def extract(source, flatten=None):
     """Extract the literal-constant profile of one build.
 
@@ -170,7 +240,7 @@ def extract(source, flatten=None):
     if not isinstance(source, str):
         return {"ok": False, "reason": "not-source"}
     try:
-        top = compile(source, "<nxk-const>", "exec")
+        top = compile(source, "<nxk-const>", "exec", optimize=0)
     except SyntaxError as exc:
         return {"ok": False, "reason": "uncompilable: %s" % (exc,)}
     except Exception as exc:                                  # pragma: no cover
@@ -206,7 +276,13 @@ def extract(source, flatten=None):
                                    "folding, and inline literal opcodes vary by "
                                    "interpreter version; cross-version comparisons "
                                    "carry unquantified uncertainty"),
-            "qualname_suppressed_count": stats.get("qualname_suppressed", 0)}
+            "qualname_suppressed_count": stats.get("qualname_suppressed", 0),
+            "environment": interpreter_metadata(),
+            "uncertainty_reporting": {
+                "cross_version_comparisons_valid": False,
+                "qualname_suppressed_count": stats.get("qualname_suppressed", 0),
+                "independent_validation_method": "independent_literal_validation",
+            }}
 
 
 def score(p_i, b_j, tag=None):
@@ -219,6 +295,8 @@ def score(p_i, b_j, tag=None):
     nothing of that class (nothing to measure, caller excludes).
     """
     if not p_i.get("ok") or not b_j.get("ok"):
+        return None, 0, 0
+    if not profiles_compatible(p_i, b_j):
         return None, 0, 0
     if tag is None:
         wanted, found = p_i["values"], b_j["values"]
@@ -238,7 +316,9 @@ def self_score(source, flatten=None):
     if not prof["ok"]:
         return None, 0, 0, prof["reason"]
     s, total, hits = score(prof, prof)
-    return s, total, hits, "ok"
+    # LA-971: self-overlap is definitional.  It is not instrument
+    # validation and must never be consumed as a denominator gate.
+    return s, total, hits, "tautological-self-comparison-not-validation"
 
 
 def transfer(p_i_source, b_j_source, tag=None, flatten=None):

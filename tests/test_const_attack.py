@@ -108,7 +108,7 @@ def test_flatten_is_recursive_and_excludes_container_itself():
 
 def test_self_score_is_one():
     s, total, hits, status = K.self_score(_fixture_source())
-    assert status == "ok"
+    assert status == "tautological-self-comparison-not-validation"
     assert total == len(PRIMES) + 1        # 60 ints + one string
     assert hits == total
     assert abs(s - 1.0) < 1e-12

@@ -38,3 +38,29 @@ def test_la968_extraction_still_functional():
     from scripts.transfer.const_attack import extract
     r = extract("x = 42\ny = \"hello\"\n")
     assert r["ok"] and r["n"] > 0
+
+
+def test_la970_environment_provenance_and_cross_environment_gate():
+    from scripts.transfer import const_attack as K
+    src = "def f():\n    return (10, 20, 'aa')\n"
+    a = K.extract(src)
+    b = K.extract(src)
+    assert a["environment"]["profile_format"] == K.CONST_PROFILE_FORMAT
+    assert a["environment"]["compile_optimize"] == 0
+    assert a["uncertainty_reporting"]["cross_version_comparisons_valid"] is False
+    foreign = K.extract(src)
+    foreign["environment"] = dict(foreign["environment"], bytecode_magic_hex="00")
+    assert K.profiles_compatible(a, foreign) is False
+    assert K.score(a, foreign) == (None, 0, 0)
+
+
+def test_la971_independent_validation_and_self_score_not_gate():
+    from scripts.transfer import const_attack as K
+    src = "def f():\n    return (10, 20, 'aa')\n"
+    validation = K.independent_literal_validation(src)
+    assert validation["ok"] is True
+    assert validation["method"] == "independent-ast-cross-check"
+    assert "ast_literals_missing_from_compiler_count" in validation
+    s, total, hits, status = K.self_score(src)
+    assert s == 1.0
+    assert status == "tautological-self-comparison-not-validation"
