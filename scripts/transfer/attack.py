@@ -128,15 +128,70 @@ def run_vectors(module_path, vectors, timeout=60, name_map=None):
 
 
 def module_functions(source):
-    """Module-level function defs: (name, node). Static only, safe."""
+    """All function defs as (identity, node), including methods and nesting.
+
+    LA-910: the pre-fix inventory silently dropped class methods and nested
+    implementations.  Identities are qualified AST paths (``Class.method``,
+    ``outer.inner``) while ordinary module-level functions retain their
+    simple historical names.  Duplicate qualified definitions receive a
+    line suffix rather than collapsing into one candidate.  The nodes are
+    annotated with ``_nx_transfer_scope``/``_nx_transfer_qualname`` for
+    downstream accounting.  This is static extraction only; it does not
+    assert that a non-module-local function is directly importable by name.
+    """
     tree = ast.parse(source)
-    return [(n.name, n) for n in tree.body if isinstance(n, ast.FunctionDef)]
+    parent = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parent[id(child)] = node
+
+    def qualification(node):
+        parts = [node.name]
+        cur = node
+        while id(cur) in parent:
+            cur = parent[id(cur)]
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                parts.append(cur.name)
+        return ".".join(reversed(parts))
+
+    def scope_of(node):
+        cur = node
+        while id(cur) in parent:
+            cur = parent[id(cur)]
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return "nested"
+            if isinstance(cur, ast.ClassDef):
+                return "class"
+        return "module"
+
+    out = []
+    used = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        qual = qualification(node)
+        key = qual
+        if key in used:
+            key = "%s@L%d" % (qual, node.lineno)
+        used.add(key)
+        node._nx_transfer_scope = scope_of(node)
+        node._nx_transfer_qualname = qual
+        out.append((key, node))
+    return out
 
 
 def structural_features(func_node):
-    """Cheap structural signature of one function (arity, size, shapes)."""
+    """Cheap structural signature of one function (arity, size, shapes).
+
+    LA-910: parameter-shape information is represented as finite numeric
+    features rather than a binary exact-arity gate.  ``positional_min`` and
+    ``positional_max`` describe the calling domain so wrappers with a
+    compatible wider domain can be compared instead of disappearing behind
+    an infinite distance.
+    """
     args = func_node.args
-    arity = len(args.args) + len(args.kwonlyargs)
+    positional = len(getattr(args, "posonlyargs", ())) + len(args.args)
+    arity = positional + len(args.kwonlyargs)
     has_var = args.vararg is not None or args.kwarg is not None
     n_stmts = len(func_node.body)
     hist = {}
@@ -151,15 +206,53 @@ def structural_features(func_node):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             n_str += 1
     return {"arity": arity, "has_var": has_var, "n_stmts": n_stmts,
+            "positional_min": positional - len(args.defaults),
+            "positional_max": (None if args.vararg is not None else positional),
+            "default_count": len(args.defaults),
+            "kwonly_count": len(args.kwonlyargs),
+            "scope": getattr(func_node, "_nx_transfer_scope", "unknown"),
+            "qualname": getattr(func_node, "_nx_transfer_qualname", func_node.name),
             "hist": hist, "n_loops": n_loops, "n_try": n_try, "n_str": n_str}
 
 
+def _positional_domains_overlap(fa, fb):
+    """Whether two positional calling domains share at least one arity.
+
+    Legacy synthetic feature dicts in tests may lack the detailed fields;
+    for those, exact arity equality is the only overlap evidence.  Real
+    structural_features output carries min/max and can recognize wrapper
+    domains such as ``*args`` as overlapping the wrapped function's domain.
+    """
+    amin, amax = fa.get("positional_min"), fa.get("positional_max")
+    bmin, bmax = fb.get("positional_min"), fb.get("positional_max")
+    if None in (amin, bmin) or "positional_max" not in fa or "positional_max" not in fb:
+        return fa.get("arity") == fb.get("arity")
+    lo = max(amin, bmin)
+    hi = None if amax is None or bmax is None else min(amax, bmax)
+    return hi is None or lo <= hi
+
+
 def _feat_distance(fa, fb, weights):
+    """Finite structural distance between two feature signatures.
+
+    LA-910: arity/parameter-shape transformations are penalties, not an
+    infinite binary exclusion.  Incompatible calling domains receive a
+    large finite penalty (normally still outside MAX_MAP_DISTANCE), while
+    overlapping wrapper-style domains receive a smaller shape penalty that
+    can be outweighed by strong structural similarity.  This removes the
+    systematic blind spot without resurrecting forced recovery: the
+    distance threshold remains the honesty gate.
+    """
     score = 0.0
-    if fa["arity"] != fb["arity"]:
-        return float("inf")
+    arity_delta = abs(fa["arity"] - fb["arity"])
+    if _positional_domains_overlap(fa, fb):
+        score += 0.25 * arity_delta
+    else:
+        score += 4.0 + arity_delta
+    score += 0.15 * abs(fa.get("default_count", 0) - fb.get("default_count", 0))
+    score += 0.25 * abs(fa.get("kwonly_count", 0) - fb.get("kwonly_count", 0))
     if fa["has_var"] != fb["has_var"]:
-        score += weights["var"] * 10.0
+        score += weights["var"] * 0.5
     score += weights["stmts"] * abs(fa["n_stmts"] - fb["n_stmts"])
     keys = set(fa["hist"]) | set(fb["hist"])
     score += weights["struct"] * sum(abs(fa["hist"].get(k, 0) - fb["hist"].get(k, 0)) for k in keys)
