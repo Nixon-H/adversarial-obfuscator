@@ -89,6 +89,10 @@ class ReleaseConfidenceScorer:
     def __init__(self, build_dir: str) -> None:
         self.build_dir = build_dir
         self.factors: list[PerFactorScore] = []
+        # LA-812: the report records which concrete artifact each factor
+        # score was actually computed from, instead of a synthetic
+        # "<build_dir>/<factor>_report" placeholder that never existed.
+        self._factor_sources: dict[str, str] = {}
 
     def score_proof_coverage(self) -> float:
         """
@@ -107,11 +111,14 @@ class ReleaseConfidenceScorer:
         path = os.path.join(self.build_dir, "proof_coverage_report.json")
         if not os.path.isfile(path):
             return 0.0
+        self._factor_sources["proof_coverage"] = path
         try:
             with open(path) as f:
                 data = json.load(f)
+            # LA-811: float() of a malformed field raises ValueError /
+            # TypeError, which used to crash this release-gating step.
             return float(data.get("overall_coverage", 0)) / 100.0
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
             return 0.0
 
     def score_evidence_completeness(self) -> float:
@@ -133,13 +140,14 @@ class ReleaseConfidenceScorer:
             path = os.path.join(self.build_dir, "evidence_ledger.json")
         if not os.path.isfile(path):
             return 0.0
+        self._factor_sources["evidence"] = path
         try:
             with open(path) as f:
                 data = json.load(f)
             claim_cov = float(data.get("claim_coverage_pct", 0))
             ev_cov = float(data.get("coverage_pct", 0))
             return (claim_cov + ev_cov) / 200.0
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
             return 0.0
 
     def score_attack_results(self) -> float:
@@ -158,6 +166,7 @@ class ReleaseConfidenceScorer:
         """
         path = os.path.join(self.build_dir, "attack_corpus_report.json")
         if os.path.isfile(path):
+            self._factor_sources["attack_results"] = path
             try:
                 with open(path) as f:
                     data = json.load(f)
@@ -207,8 +216,13 @@ class ReleaseConfidenceScorer:
             return max(0.0, 1.0 - min(worst + depth, 1.0))
         alt = os.path.join(self.build_dir, "attack_report.md")
         if os.path.isfile(alt):
-            with open(alt) as f:
-                content = f.read()
+            self._factor_sources["attack_results"] = alt
+            try:
+                with open(alt) as f:
+                    content = f.read()
+            except OSError:
+                # LA-811: an unreadable report is not evidence.
+                return 0.0
             criticals = len(re.findall(r"\*\*CRITICAL\*\*", content))
             highs = len(re.findall(r"\*\*HIGH\*\*", content))
             mediums = len(re.findall(r"\*\*MEDIUM\*\*", content))
@@ -238,8 +252,12 @@ class ReleaseConfidenceScorer:
         """
         path = os.path.join(self.build_dir, "regression_report.md")
         if os.path.isfile(path):
-            with open(path) as f:
-                content = f.read()
+            self._factor_sources["regression"] = path
+            try:
+                with open(path) as f:
+                    content = f.read()
+            except OSError:
+                return 0.0  # LA-811: unreadable evidence is no evidence
             passes = len(re.findall(r"✅ PASS", content))
             fails = len(re.findall(r"❌ FAIL|❌ MISSING", content))
             total = passes + fails
@@ -249,6 +267,7 @@ class ReleaseConfidenceScorer:
             return passes / total
         path = os.path.join(self.build_dir, "security_gate_report.json")
         if os.path.isfile(path):
+            self._factor_sources["regression"] = path
             try:
                 with open(path) as f:
                     data = json.load(f)
@@ -278,12 +297,15 @@ class ReleaseConfidenceScorer:
         """
         path = os.path.join(self.build_dir, "security_audit.json")
         if os.path.isfile(path):
+            self._factor_sources["audit"] = path
             try:
                 with open(path) as f:
                     data = json.load(f)
                 score = float(data.get("overall_score", 50))
                 return score / 100.0
-            except (json.JSONDecodeError, OSError):
+            except (json.JSONDecodeError, OSError, ValueError, TypeError):
+                # LA-811: malformed audit json is no audit evidence; the
+                # markdown fallback below is not parseable evidence either.
                 pass
         path = os.path.join(self.build_dir, "security_audit.md")
         if os.path.isfile(path):
@@ -334,7 +356,9 @@ class ReleaseConfidenceScorer:
                     raw_score=round(raw, 4),
                     weight=weights[name],
                     weighted_score=round(weighted, 4),
-                    source_file=os.path.join(self.build_dir, f"{name}_report"),
+                    # LA-812: the concrete artifact actually read (or empty
+                    # when no evidence file existed -- honest absence).
+                    source_file=self._factor_sources.get(name, ""),
                 )
             )
 

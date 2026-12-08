@@ -139,9 +139,23 @@ def snapshot_environment() -> Dict[str, str]:
     return env
 
 
+#: Keys that describe WHEN/WHERE the snapshot was taken rather than the
+#: toolchain and dependency state that can influence artifact bytes.
+#: LA-818: hostname is machine identity, not a nondeterminism factor --
+#: building the same commit on two machines scored a reproducibility
+#: penalty purely because the hostnames differed, even though hostname
+#: alone does not imply artifact nondeterminism.  Timestamp is the
+#: capture instant.  Both remain recorded in snapshots as evidence;
+#: they are simply not differences.
+NON_DETERMINISM_KEYS = frozenset({"timestamp", "hostname"})
+
+
 def environment_fingerprint(env: Dict[str, str]) -> str:
-    """Compute a SHA-256 fingerprint of an environment dict (excluding the timestamp key)."""
-    raw = "|".join(f"{k}={v}" for k, v in sorted(env.items()) if k != "timestamp")
+    """Compute a SHA-256 fingerprint of an environment dict (excluding
+    capture-time keys: timestamp and hostname -- see NON_DETERMINISM_KEYS)."""
+    raw = "|".join(
+        f"{k}={v}" for k, v in sorted(env.items())
+        if k not in NON_DETERMINISM_KEYS)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -150,7 +164,8 @@ def compare_environments(env_a: Dict[str, str], env_b: Dict[str, str]) -> Tuple[
     differences: Dict[str, Tuple[Any, Any]] = {}
     all_keys = set(env_a.keys()) | set(env_b.keys())
     for key in sorted(all_keys):
-        if key == "timestamp":
+        if key in NON_DETERMINISM_KEYS:
+            # LA-818: capture-time keys are not reproducibility evidence.
             continue
         va = env_a.get(key)
         vb = env_b.get(key)

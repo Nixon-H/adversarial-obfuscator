@@ -290,10 +290,41 @@ def check_test_reproducibility(
         pass
 
     try:
+        import re as _re
         with open(test_results, encoding="utf-8") as f:
             content = f.read()
-        passed = content.count("PASS") + content.count("passed") + content.count("ok")
-        failed = content.count("FAIL") + content.count("failed") + content.count("ERROR")
+        # LA-815: the pre-fix counted raw substrings anywhere in the file --
+        # "ok" inside "broken", "error" inside prose, and repeated log
+        # fragments all distorted the pass rate.  Results are now extracted
+        # structurally: the numeric pytest-style summary line when present,
+        # otherwise line-terminal whole-word status tokens only.
+        passed = 0
+        failed = 0
+        summary = _re.search(
+            r"(?m)^=+\s+(.+?)\s+in\s+[\d.]+s(?:\s+\(.+?\))?\s*=+\s*$",
+            content)
+        if summary is not None:
+            text = summary.group(1)
+            passed = sum(int(n) for n in _re.findall(r"(\d+)\s+passed", text))
+            failed = (
+                sum(int(n) for n in _re.findall(r"(\d+)\s+failed", text))
+                + sum(int(n) for n in _re.findall(r"(\d+)\s+errors?", text)))
+        else:
+            for line in content.splitlines():
+                tokens = line.split()
+                if len(tokens) < 2:
+                    continue
+                # exact bare tokens only -- a trailing period or any
+                # punctuation means prose, not a test status line.
+                last = tokens[-1]
+                if last in ("PASS", "PASSED"):
+                    passed += 1
+                elif last in ("FAIL", "FAILED"):
+                    failed += 1
+                elif tokens[0] == "ok" and tokens[1].isdigit():
+                    passed += 1  # TAP: "ok 3 - description"
+                elif tokens[0] == "not" and tokens[1] == "ok":
+                    failed += 1  # TAP: "not ok 4 - description"
         total = passed + failed
         if total > 0:
             result.notes.append(f"{passed}/{total} tests passed")
