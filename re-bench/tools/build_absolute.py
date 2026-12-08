@@ -23,12 +23,12 @@ BUILDS=ROOT/'re-bench/builds'
 # form of ABSOLUTE.  Cloud profiles fail loudly without a GitHub farm token;
 # they are never silently converted into local artifacts.
 PROFILE_CONFIG={
- 'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':['--lowering','all'],'skip_cloud':True},
+ 'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':True},
  'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True},
- 'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3','stego'],'extra':[],'skip_cloud':True},
- 'maximum-packed':{'pkg':['--section-count','6','--package','layers=25','stego'],'extra':[],'skip_cloud':True},
+ 'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
+ 'maximum-packed':{'pkg':['--section-count','6','--package','layers=25'],'extra':[],'skip_cloud':True},
  'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
- 'absolute-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3','stego'],'extra':['--lowering','all'],'skip_cloud':False},
+ 'absolute-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':False},
 }
 
 
