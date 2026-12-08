@@ -2074,29 +2074,15 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
             # fail-open transform). Any failure is fatal.
             raise RuntimeError(
                 f"name_gate transform failed (explicitly enabled): {_ng_exc}") from _ng_exc
-    # V10 semantic lowering (opt-in via --lowering CSV): rewrite covered
-    # call sites to _nxk_* kernel calls + prepend the shim import. The
-    # --pytoc path later swaps the shim import for the native kernel
-    # module (same call shapes, per-build renamed impl symbols).
-    _low_spec = str(ast_opts.get('lowering', '') or '')
-    if _low_spec:
-        try:
-            from obfuscator.lowering import (
-                emit_shim_import as _low_import,
-                lower_source as _low_src,
-                resolve_families as _low_resolve,
-            )
-            _low_active = _low_resolve(_low_spec)
-            if _low_active:
-                _low_body, _low_n = _low_src(source_code, _low_active)
-                _low_imp = _low_import(_low_active)
-                if _low_n:
-                    source_code = (_low_imp + _low_body) if _low_imp else _low_body
-        except Exception as _low_exc:
-            # Opt-in semantic lowering: failing open ships the unlowered
-            # source (audit: fail-open transform). Any failure is fatal.
-            raise RuntimeError(
-                f"semantic lowering failed (explicitly enabled): {_low_exc}") from _low_exc
+    # Semantic lowering is applied by the mutation layer below (ast_opts
+    # carries the spec): lower_source_self_contained inlines the kernel
+    # shim so the artifact stays self-contained, and failure propagates
+    # fatally.  A manual import-form pre-pass used to run here: it was
+    # redundant (the mutation lowers the same sites) and its
+    # `from lowering_shim import` line survived into the artifact whenever
+    # the second pass found no remaining sites to rewrite -- the
+    # early-return in the self-contained form then skipped the
+    # import-strip step, leaving a dangling import in the shipped blob.
     print("    [+] Pre-obfuscating source for native build...")
     protected_code, _ = apply_ast_mutation(source_code, options=ast_opts, strict=True)
     return protected_code
