@@ -44,3 +44,52 @@ def test_la915_attacker_model_declared():
     out = score_recovery(rec, gt, [])
     assert out["attacker_model"] == "oracle_assisted_not_artifact_only"
     assert "oracle" in out["endpoint_caveat"]
+
+
+def test_la916_small_sample_exact_inference_gates_impossible_claim():
+    from scripts.transfer.measure import falsification_verdict
+
+    tiny = falsification_verdict([0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    assert tiny["method"] == "exact-permutation"
+    assert tiny["p"] == tiny["min_attainable_p"] == 0.1
+    assert tiny["claim_transfer_resistance"] is False
+    assert "do not claim" in tiny["verdict"]
+
+    adequate = falsification_verdict([0.0] * 6, [1.0] * 6)
+    assert adequate["method"] == "exact-permutation"
+    assert adequate["p"] < 0.05
+    assert adequate["claim_transfer_resistance"] is True
+
+
+def test_la916_endpoint_family_uses_holm_correction():
+    from scripts.transfer.measure import apply_endpoint_multiplicity_correction
+
+    def fv(p, first=0.0, second=1.0):
+        return {"p": p, "median_first": first, "median_second": second,
+                "min_attainable_p": 0.0, "claim_transfer_resistance": True,
+                "verdict": "SUPPORTS-H1"}
+
+    tax = {
+        "function": {"status": "covered", "falsification": fv(0.04)},
+        "semantic": {"status": "covered", "falsification": fv(0.02)},
+        "constant": {"status": "covered", "falsification": fv(0.01)},
+        "name": {"status": "covered", "falsification": fv(0.03)},
+        "cfg": {"status": "uncovered"},
+    }
+    out = apply_endpoint_multiplicity_correction(tax)
+    assert out["constant"]["falsification"]["p_holm_adjusted"] == 0.04
+    assert out["constant"]["falsification"]["claim_transfer_resistance"] is True
+    assert out["semantic"]["falsification"]["p_holm_adjusted"] == 0.06
+    assert out["semantic"]["falsification"]["claim_transfer_resistance"] is False
+    assert out["function"]["falsification"]["multiplicity_correction"] == "holm"
+    assert out["cfg"].get("falsification") is None
+
+
+def test_la921_arm_labels_are_truthful_not_hetero_seed():
+    from scripts.transfer.measure import falsification_verdict
+
+    v = falsification_verdict([0.0] * 6, [1.0] * 6, labels=("H3", "H0"))
+    assert v["first_label"] == "H3"
+    assert v["second_label"] == "H0"
+    assert "median_hetero" not in v
+    assert "median_seed" not in v

@@ -17,9 +17,12 @@ denom 0 and numer>0 -> T=+inf, capped at CAP_RATIO and flagged
 
 Uncertainty: bootstrap percentile CIs over ground-truth functions
 (resample function indices, B=BOOTSTRAP_B, seeded) + two-sided
-Mann-Whitney U (normal approx, tie-corrected) for hetero-vs-seed.
-Small-n caveat: with 3 builds/arm the rank-sum floor is p~0.10 —
-protocol recommends >=6/arm for inference; smoke runs report CIs only.
+Mann-Whitney U for hetero-vs-seed. Small samples use exact permutation
+inference over the fixed pooled ranks; large samples use the tie-corrected
+normal approximation. Claims are gated by the attainable exact tail and,
+when several transfer endpoints are tested as a family, by Holm correction.
+With 3 builds/arm the exact rank floor is p=0.10, so smoke runs cannot
+support p<0.05 no matter how clean the separation looks.
 """
 import math
 import random
@@ -49,6 +52,51 @@ TRANSFER_TYPES = (
 )
 
 
+def _holm_adjusted(pvalues):
+    """Holm-Bonferroni adjusted p-values in input order."""
+    m = len(pvalues)
+    order = sorted(range(m), key=lambda i: (pvalues[i], i))
+    adjusted = [1.0] * m
+    running = 0.0
+    for rank, idx in enumerate(order):
+        val = min(1.0, (m - rank) * pvalues[idx])
+        running = max(running, val)
+        adjusted[idx] = min(1.0, running)
+    return adjusted
+
+
+def apply_endpoint_multiplicity_correction(taxonomy):
+    """Apply Holm correction across covered transfer endpoints.
+
+    LA-916: function/semantic/constant/name endpoints were each subjected
+    to an uncorrected 0.05 claim test.  A family of endpoint tests needs a
+    family-wise gate; raw p-values remain visible, but claims and verdicts
+    are controlled by the Holm-adjusted values.
+    """
+    covered = [(name, data.get("falsification"))
+               for name, data in taxonomy.items()
+               if data.get("status") == "covered" and data.get("falsification")]
+    if not covered:
+        return taxonomy
+    adjusted = _holm_adjusted([f["p"] for _, f in covered])
+    for (name, fals), adj in zip(covered, adjusted):
+        raw_p = fals["p"]
+        direction = fals.get("median_first", 1.0) < fals.get("median_second", 1.0)
+        attainable = fals.get("min_attainable_p", 0.0) < 0.05
+        claim = bool(adj < 0.05 and attainable and direction)
+        fals.update({
+            "p_raw": raw_p,
+            "p_holm_adjusted": adj,
+            "multiplicity_correction": "holm",
+            "multiplicity_family": "covered-transfer-endpoints",
+            "multiplicity_family_size": len(covered),
+            "claim_transfer_resistance": claim,
+            "verdict": ("SUPPORTS-H1" if claim else
+                        "FAIL-TO-DISTINGUISH — do not claim transfer resistance"),
+        })
+    return taxonomy
+
+
 def taxonomy_transfer(recoveries, ground_truth, vectors):
     """Per-type T vectors. Returns {type: {...}}.
 
@@ -74,7 +122,7 @@ def taxonomy_transfer(recoveries, ground_truth, vectors):
         out[tname] = {"status": "covered", "reason": note,
                       "entries": entries, "T_hetero": h_t, "T_seed": s_t,
                       "falsification": falsification_verdict(h_t, s_t)}
-    return out
+    return apply_endpoint_multiplicity_correction(out)
 
 
 def score_recovery(recovery, ground_truth, vectors):
@@ -197,18 +245,11 @@ def bootstrap_ci(values, b=None, seed=0):
     return (means[int(0.025 * b)], means[min(int(0.975 * b), b - 1)])
 
 
-def mann_whitney_u(x, y):
-    """Two-sided Mann-Whitney U (normal approx, tie-corrected).
-
-    Returns (U, p). Small-n caveat documented in module docstring.
-    """
-    n1, n2 = len(x), len(y)
-    if n1 == 0 or n2 == 0:
-        return 0.0, 1.0
+def _rank_pooled(x, y):
     pooled = sorted([(v, 0) for v in x] + [(v, 1) for v in y])
-    i = 0
-    n = n1 + n2
+    n = len(pooled)
     rank_of = [0.0] * n
+    i = 0
     while i < n:
         j = i
         while j < n and pooled[j][0] == pooled[i][0]:
@@ -217,11 +258,46 @@ def mann_whitney_u(x, y):
         for k in range(i, j):
             rank_of[k] = avg
         i = j
-    r1 = sum(rank_of[k] for k in range(n) if pooled[k][1] == 0)
+    return pooled, rank_of
+
+
+def _mann_whitney_details(x, y):
+    """Mann-Whitney U with exact small-sample permutation inference.
+
+    LA-916: the normal approximation is invalid at the tiny build counts
+    used in smoke experiments.  Exact permutation over the fixed pooled
+    ranks is used whenever the assignment space is bounded; larger samples
+    retain the tie-corrected normal approximation.  The minimum attainable
+    exact two-sided p-value is reported so impossible claims are visibly
+    blocked rather than hidden in a textual caveat.
+    """
+    import itertools
+    n1, n2 = len(x), len(y)
+    if n1 == 0 or n2 == 0:
+        return {"U": 0.0, "p": 1.0, "method": "empty", "min_attainable_p": 1.0}
+    pooled, rank_of = _rank_pooled(x, y)
+    r1 = sum(rank_of[k] for k in range(n1 + n2) if pooled[k][1] == 0)
     u1 = r1 - n1 * (n1 + 1) / 2.0
     u = min(u1, n1 * n2 - u1)
+    n = n1 + n2
+    assignments = math.comb(n, n1)
+    if assignments <= 200000:
+        # Exact permutation distribution of U over assignments of group-0
+        # labels to the fixed pooled ranks.  Ties are therefore handled by
+        # the same averaged ranks used for the observed statistic.
+        counts = {}
+        for positions in itertools.combinations(range(n), n1):
+            ru = sum(rank_of[pos] for pos in positions) - n1 * (n1 + 1) / 2.0
+            uu = min(ru, n1 * n2 - ru)
+            counts[uu] = counts.get(uu, 0) + 1
+        # two-sided exact: probability of a U at least as extreme (small)
+        tail = sum(cnt for val, cnt in counts.items() if val <= u)
+        p = min(1.0, tail / assignments)
+        min_u = min(counts)
+        return {"U": u, "p": p, "method": "exact-permutation",
+                "min_attainable_p": min(1.0, counts[min_u] / assignments),
+                "assignments": assignments}
     mu = n1 * n2 / 2.0
-    # Tie correction over rank groups.
     t_sum = 0.0
     i = 0
     vals = sorted(v for v, _ in pooled)
@@ -234,30 +310,47 @@ def mann_whitney_u(x, y):
         i = j
     var = n1 * n2 / 12.0 * ((n + 1) - t_sum / (n * (n - 1)) if n > 1 else 0.0)
     if var <= 0:
-        return u, 1.0
-    if u < mu:
-        z = (u - mu + 0.5) / math.sqrt(var)
-    elif u > mu:
-        z = (u - mu - 0.5) / math.sqrt(var)
+        p = 1.0
     else:
-        z = 0.0
-    p = math.erfc(abs(z) / math.sqrt(2.0))
-    return u, min(max(p, 0.0), 1.0)
+        if u < mu:
+            z = (u - mu + 0.5) / math.sqrt(var)
+        elif u > mu:
+            z = (u - mu - 0.5) / math.sqrt(var)
+        else:
+            z = 0.0
+        p = math.erfc(abs(z) / math.sqrt(2.0))
+    return {"U": u, "p": min(max(p, 0.0), 1.0),
+            "method": "normal-approximation-large-sample",
+            "min_attainable_p": 0.0, "assignments": assignments}
 
 
-def falsification_verdict(t_hetero, t_seed):
-    """H1/H0 verdict. Returns dict with U, p, direction, verdict string.
+def mann_whitney_u(x, y):
+    """Two-sided Mann-Whitney U. Returns (U, p)."""
+    d = _mann_whitney_details(x, y)
+    return d["U"], d["p"]
 
-    Verdict CLAIM only if p < 0.05 AND median(hetero) < median(seed).
-    Otherwise: "no-distinguishable-difference — do not claim transfer
-    resistance" (protocol falsification rule).
+
+def falsification_verdict(t_hetero, t_seed, labels=("hetero", "seed")):
+    """H1/H0 verdict with exact small-sample inference where applicable.
+
+    LA-921: labels identify the actual first/second distributions instead
+    of misdescribing every comparison as hetero/seed.  Legacy hetero/seed
+    keys are retained only for the default comparison they truthfully name.
     """
     import statistics
-    u, p = mann_whitney_u(t_hetero, t_seed)
-    med_h = statistics.median(t_hetero) if t_hetero else 1.0
-    med_s = statistics.median(t_seed) if t_seed else 1.0
-    claim = bool(p < 0.05 and med_h < med_s)
-    return {"U": u, "p": p, "median_hetero": med_h, "median_seed": med_s,
-            "claim_transfer_resistance": claim,
-            "verdict": ("SUPPORTS-H1" if claim
-                        else "FAIL-TO-DISTINGUISH — do not claim transfer resistance")}
+    d = _mann_whitney_details(t_hetero, t_seed)
+    med_first = statistics.median(t_hetero) if t_hetero else 1.0
+    med_second = statistics.median(t_seed) if t_seed else 1.0
+    possible = d["p"] < 0.05 and d["min_attainable_p"] < 0.05
+    claim = bool(possible and med_first < med_second)
+    out = {"U": d["U"], "p": d["p"], "method": d["method"],
+           "min_attainable_p": d["min_attainable_p"],
+           "first_label": labels[0], "second_label": labels[1],
+           "median_first": med_first, "median_second": med_second,
+           "claim_transfer_resistance": claim,
+           "verdict": ("SUPPORTS-H1" if claim
+                       else "FAIL-TO-DISTINGUISH — do not claim transfer resistance")}
+    if labels == ("hetero", "seed"):
+        out["median_hetero"] = med_first
+        out["median_seed"] = med_second
+    return out

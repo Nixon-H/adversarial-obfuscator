@@ -186,7 +186,8 @@ def test_transfer_matrix_direct():
     by = {(e["dev"], e["target"]): e for e in entries}
     assert by[("h:0", "h:0")]["T"] == 1.0
     assert by[("h:1", "h:0")]["T"] == 0.5
-    assert ("bad", "h:0") not in by  # failed recoveries excluded
+    assert by[("bad", "h:0")]["T"] is None  # LA-914: explicit invalid evidence
+    assert by[("bad", "h:0")]["flag"] == "dropped_recovery"
     assert ("h:0", "h:1") not in by  # missing target entries skipped
 
 

@@ -178,7 +178,7 @@ def run_program(prog_entry, out_dir, n_per_arm, attack_arms=("static",),
             arm_data[arm_id] = {
                 "T": t_arm,
                 "T_ci": list(measure_mod.bootstrap_ci(t_arm, seed=seed)),
-                "vs_H0": measure_mod.falsification_verdict(t_arm, h0_t)
+                "vs_H0": measure_mod.falsification_verdict(t_arm, h0_t, labels=(arm_id, "H0"))
                 if arm_id != "H0" else None,
             }
         unprot = {"path": orig_path, "arm": protocol.ARM_UNPROTECTED,
@@ -274,9 +274,13 @@ def render_experiment_markdown(rep):
                 L.append("- %s: T=%s (control)" % (
                     aid, ["%.2f" % x for x in ad["T"]]))
             else:
-                L.append("- %s vs H0: p=%.4f med=%.3f/%.3f → %s" % (
-                    aid, v["p"], v["median_hetero"], v["median_seed"],
-                    v["verdict"]))
+                first_label = v.get("first_label", aid)
+                second_label = v.get("second_label", "H0")
+                L.append("- %s vs H0: p=%.4f med(%s)=%.3f med(%s)=%.3f → %s" % (
+                    aid, v["p"], first_label,
+                    v.get("median_first", v.get("median_hetero")),
+                    second_label,
+                    v.get("median_second", v.get("median_seed")), v["verdict"]))
         L.append("taxonomy:")
         for tname, tdata in data.get("taxonomy", {}).items():
             if tdata.get("status") == "uncovered":
