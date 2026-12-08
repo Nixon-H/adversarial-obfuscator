@@ -648,7 +648,7 @@ product feature would be a false claim.
 | `obfuscator/decoy_apis.py` | Semantic decoy APIs | wired |
 | `obfuscator/algo_templates.py` | Shared algorithm templates for honey-functions and decoys | library |
 | `obfuscator/cfi.py` | Control-flow integrity checkpoints in expected order | wired |
-| `obfuscator/vm_dispatch.py` | Function-level virtualization, two dispatcher organizations | research/opt-in |
+| `obfuscator/vm_dispatch.py` | Function-level virtualization, two dispatcher organizations | wired in the current non-final default posture; explicit minimal level-0 remains the debug/minimal tier |
 | `obfuscator/rep_diversify.py` | Representation diversification transforms | research family |
 | `obfuscator/residue_random.py` | Randomized fixed-literal residue pass | wired |
 | `obfuscator/all_preserve.py` | Module-level `__all__` preservation pass | wired |

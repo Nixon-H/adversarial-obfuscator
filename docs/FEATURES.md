@@ -47,7 +47,7 @@ as safety.
 | AST/source obfuscation | `obfuscator/core/transforms.py`, `obfuscator/core/sources.py` | source emitter and packed-loader pipeline |
 | Optimization ladder | `obfuscator/opt_levels.py::ALL_FLAGS` | user-facing compilation posture |
 | Semantic lowering | `obfuscator/lowering.py::resolve_families` | opt-in lowering path |
-| Function virtualization | `obfuscator/vm_dispatch.py::VMDispatchTransformer` | opt-in/research hardening path |
+| Function virtualization | `obfuscator/vm_dispatch.py::VMDispatchTransformer` | wired hardening path in the current non-final default posture |
 | Packed artifact cryptography | `obfuscator/core/artifact_aead.py`, `obfuscator/section_split.py`, `obfuscator/split_bootstrap.py` | packed-loader artifact production |
 | Runtime integrity and access gates | `obfuscator/memguard.py`, `obfuscator/kill_ladder.py`, `obfuscator/licensing.py`, `obfuscator/hostguard.py` | emitted into generated loaders where enabled |
 | Counter-REA/deception | `obfuscator/anti_rea.py::AntiReaInjector` plus focused modules | source-level counter-analysis families |
@@ -72,32 +72,32 @@ cryptographic boundary.
 | Implementation | What it does mechanically | Control / wiring | Evidence posture |
 |---|---|---|---|
 | `obfuscator/core/transforms.py::TypeHintStripper` | Removes type annotations and related typing-only surface so annotation-driven intent recovery is unavailable. | transform pipeline | wired; representation change only |
-| `obfuscator/core/transforms.py::ModuleConstSinking` | Moves eligible module-level string/bytes constants into the function bodies that use them, reducing a single module-level constant inventory. | transform pipeline | wired; representation change only |
+| `obfuscator/core/transforms.py::ModuleConstSinking` | Moves eligible module-level string/bytes constants into the function bodies that use them, reducing a single module-level constant inventory. | opt-level-gated (`opt_level > 0` unless explicitly disabled) | wired; representation change only |
 | `obfuscator/core/transforms.py::FStringLowering` | Rewrites f-string surface syntax into lower-level concatenation/format forms so high-level intent is less direct. | transform pipeline | wired |
 | `obfuscator/core/transforms.py::ScopeAnalyzer` | Builds scope/binding information consumed by safe renaming and capture passes. | internal analysis pass | infrastructure |
 | `obfuscator/core/transforms.py::SymbolRenamer` | Renames local/module-internal identifiers using scope analysis while preserving public and externally constrained names. | ladder / rename controls | wired; measured syntax transformation, not semantic proof |
 | `obfuscator/core/transforms.py::StringLiteralObfuscator` | Replaces eligible string literals with decoded or encrypted representations rather than plaintext literals. | string transform controls | wired; confidentiality is limited because decoding machinery ships with the artifact |
-| `obfuscator/core/transforms.py::BuiltinAliaser` | Introduces aliases for builtins so direct builtin names no longer dominate call sites. | transform pipeline | wired |
-| `obfuscator/core/transforms.py::VariableCapture` | Rewrites selected variable accesses through captured/closure-like indirection where semantics permit. | transform pipeline | wired |
+| `obfuscator/core/transforms.py::BuiltinAliaser` | Introduces aliases for builtins so direct builtin names no longer dominate call sites. | `builtin_alias` option | wired opt-in (off unless requested) |
+| `obfuscator/core/transforms.py::VariableCapture` | Implements capture/closure-style variable indirection. | no current production call site in `apply_ast_mutation` | implemented, currently unwired |
 | `obfuscator/core/transforms.py::ASTMutator` | Applies small grammar-level rewrites that diversify the shape of equivalent code. | mutation/diversification controls | wired/research depending on path |
 | `obfuscator/core/transforms.py::OpaquePredicateInjector` | Inserts branches guarded by predicates whose value is invariant to the implementation but not obvious syntactically. | `--no-opaque-predicates` can disable in current non-final posture | wired; control-flow noise only |
 | `obfuscator/core/transforms.py::InstructionSubstitutor` | Substitutes arithmetic/bitwise expressions with mixed Boolean-arithmetic identities at leveled intensity. | `--no-mba-subs` in current non-final posture | wired; regression-pinned MBA boolean correctness |
 | `obfuscator/core/transforms.py::CallGraphObfuscator` | Rewrites portions of the call graph so direct caller/callee structure is less legible. | transform pipeline | wired; structural noise |
 | `obfuscator/core/transforms.py::BogusExceptionHandler` | Adds exception-handling structure intended to mislead linear or decompiler reconstruction while preserving live behavior. | `--no-bogus-exceptions` in current non-final posture | wired; structural noise |
-| `obfuscator/core/transforms.py::UnsafeCollector` | Identifies constructs that must not be aggressively rewritten; it is a safety gate for other passes rather than a protection feature itself. | internal | correctness infrastructure |
+| `obfuscator/core/transforms.py::UnsafeCollector` | Implements collection of constructs that must not be aggressively rewritten. | no direct production call site found | implemented safety-support code, currently unwired |
 | `obfuscator/core/transforms.py::VariableSplitter` | Splits selected values or variables into multiple pieces that are recombined at use sites. | data-transform family | wired |
 | `obfuscator/core/transforms.py::ConstantUnfolder` | Rewrites small integer constants as arithmetic expressions, increasing the work needed to recover immediate constants. | transform pipeline | wired |
 | `obfuscator/core/transforms.py::MetadataStripper` | Removes or rewrites metadata-bearing nodes/comments/doc surface where safe. | transform pipeline | wired |
 | `obfuscator/core/transforms.py::UnicodeIdentifierEncoder` | Uses Unicode identifier confusability/encoding to reduce casual readability. | `--no-unicode-ids` in current non-final posture | wired; readability impact only |
-| `obfuscator/core/transforms.py::DependencyScanner` | Scans import/dependency structure so generated artifacts and transforms preserve required imports. | internal analysis | correctness infrastructure |
+| `obfuscator/core/transforms.py::DependencyScanner` | Implements import/dependency scanning. | no direct production call site found | implemented analysis utility, currently unwired |
 | `obfuscator/core/transforms.py::CodeChecksumInjector` | Emits runtime checks that detect post-import replacement or mutation of protected functions. | integrity controls | runtime gate; client-side, not a trust boundary |
 | `obfuscator/core/transforms.py::DynamicCodeGenerator` | Constructs portions of code dynamically rather than exposing the final source shape statically. | transform pipeline | evidence-capped; generated code must still exist at run time |
 | `obfuscator/core/transforms.py::EnhancedJunkInserter` | Inserts junk/dead computation around real code paths. | anti-analysis controls | wired; cost-raising noise, no proof of analyst delay |
-| `obfuscator/core/transforms.py::FunctionTransformer` | Applies function-level wrapping/restructuring used by downstream hardening families. | transform infrastructure | wired |
-| `obfuscator/core/transforms.py::ReflectionObfuscator` | Replaces direct attribute/function access with reflective indirection where safe. | transform pipeline | wired |
+| `obfuscator/core/transforms.py::FunctionTransformer` | Implements function-level transformation scaffolding. | no direct production call site found | implemented support/experimental pass, currently unwired |
+| `obfuscator/core/transforms.py::ReflectionObfuscator` | Implements replacement of direct access with reflective indirection. | no current production call site in `apply_ast_mutation` | implemented, currently unwired |
 | `obfuscator/core/transforms.py::ControlFlowFlattener` | Reorganizes straight-line control flow into dispatcher-like flattened structure. | `--no-cfg-flatten` in current non-final posture | wired; measured syntax/CFG change, not dynamic-analysis resistance proof |
 | `obfuscator/core/transforms.py::ExtendedArgBreaker` | Emits decompiler-hostile argument/call constructs designed to preserve runtime semantics while breaking naive recovery. | advanced transform path | implemented; evidence-capped |
-| `obfuscator/core/transforms.py::TemporalRedundancyWrapper` | Wraps provably pure module-level functions in repeated-call consistency checks. | advanced transform path | implemented; limited by the purity analysis in `obfuscator/core/transforms.py::is_pure_function` |
+| `obfuscator/core/transforms.py::TemporalRedundancyWrapper` | Wraps provably pure module-level functions in repeated-call consistency checks. | `temporal_redundancy` option (enabled unless explicitly disabled in the current non-final posture) | implemented; limited by the purity analysis in `obfuscator/core/transforms.py::is_pure_function` |
 
 ### 3.1 The 17-flag ladder
 
@@ -119,20 +119,28 @@ cost, not cryptographic secrecy.
 | `unicode_ids` | Unicode identifier surface | `obfuscator/core/transforms.py::UnicodeIdentifierEncoder` |
 | `junk` | junk/dead-code insertion | `obfuscator/core/transforms.py::EnhancedJunkInserter` |
 | `decoys` | decoy/honey API and payload surface | `obfuscator/decoy_apis.py::SemanticDecoyApiInjector` |
-| `minify` | name/metadata minimization family | `obfuscator/core/transforms.py::SymbolRenamer` |
+| `minify` | metadata minimization family (`strip_meta` in the AST option vocabulary) | `obfuscator/core/transforms.py::MetadataStripper` |
 | `const_unfold` | constant unfolding | `obfuscator/core/transforms.py::ConstantUnfolder` |
 | `call_indirection` | call indirection/call-graph restructuring | `obfuscator/core/transforms.py::CallGraphObfuscator` |
-| `reflection` | reflective access indirection | `obfuscator/core/transforms.py::ReflectionObfuscator` |
+| `reflection` | dynamic-code/reflection family (`dynamic_code` in the AST option vocabulary) | `obfuscator/core/transforms.py::DynamicCodeGenerator` |
 | `dataflow` | affine/value/MBA data-flow encoding | `obfuscator/dataflow.py::obfuscate_dataflow` |
-| `watermark` | semantic watermark embedding family | `scripts/watermark/semantic_watermark.py::embed_ssa_phi_watermark` |
-| `variant_pool` | variant-pool diversification family | `obfuscator/reorder_pack.py::pack_container` |
-| `fragmentation` | payload/code fragmentation family | `scripts/fragment/fragment_compiler.py::FragmentCompiler` |
-| `provenance` | provenance removal/marking family | `obfuscator/provenance.py::verify_provenance` |
+| `watermark` | watermark feature family; independent watermark implementations exist, but ladder membership alone is not proof that this AST path emits one | `obfuscator/core/pipeline.py::OPT_LEVEL_TO_AST` |
+| `variant_pool` | variant-pool feature family; realization depends on the advanced-protection variant-pool stage, not mere ladder membership | `obfuscator/core/pipeline.py::OPT_LEVEL_TO_AST`, `irgen/variant_pool.py::generate_variants` |
+| `fragmentation` | fragmentation feature family; implementation is downstream/research fragmentation machinery, not an automatic effect of the AST ladder bit | `obfuscator/core/pipeline.py::OPT_LEVEL_TO_AST`, `scripts/fragment/fragment_compiler.py::FragmentCompiler` |
+| `provenance` | provenance feature family; realization depends on downstream provenance stages/gates, not mere ladder membership | `obfuscator/core/pipeline.py::OPT_LEVEL_TO_AST`, `obfuscator/provenance.py::verify_provenance` |
 
 Exact level membership is intentionally not duplicated here; the authoritative
 tables are `obfuscator/opt_levels.py::ALL_FLAGS` and
 `obfuscator/opt_levels.py::resolve`, with spellings generated into
 [`CLI.md`](CLI.md).
+
+
+The implementation-evidence column is deliberately conservative for the four
+high-level families (`watermark`, `variant_pool`, `fragmentation`,
+`provenance`). `obfuscator/core/pipeline.py::OPT_LEVEL_TO_AST` maps canonical
+names into the pipeline option vocabulary, but a bit in the ladder is not by
+itself executable evidence that the corresponding downstream subsystem fired.
+Reachability and runtime-truth lanes exist for exactly that distinction.
 
 ---
 
@@ -189,10 +197,14 @@ Important hardening mechanics verified in the implementation:
 - Opcode permutation and constant masking are seeded per build, so opcode
   numeric values are not a stable cross-build oracle.
 
-Evidence posture: implemented and heavily regression-tested, but still an
-opt-in/research hardening surface. Virtualization changes the static artifact
-and raises reverse-engineering cost; the interpreter and bytecode remain present
-in the client artifact.
+Evidence posture: implemented and heavily regression-tested. In the current,
+non-final default posture the packed/source pipeline enables function-level VM
+dispatch by default (`a`, `b`, or seeded `alternate`; explicit level-0/minimal
+configurations can still resolve it off), while the security-default
+consolidation pass may further change the user-facing controls. Regardless of
+that posture, virtualization changes the static artifact and raises reverse-
+engineering cost; the interpreter and bytecode remain present in the client
+artifact.
 
 ---
 
@@ -550,7 +562,7 @@ results. They are not runtime protections.
 | `verify-mba` | validates MBA substitution correctness | focused correctness validation; `scripts/build.py::_VERIFY_CATALOG` (lane registration; validator is pipeline-local) |
 | `verify-mutations` | validates mutation safety/correctness | mutation validation; `scripts/proofs/mutation_safety.py::MutationProof` |
 | `verify-preservation` | checks semantic preservation for pipeline outputs | behavioral/scoped preservation evidence; `scripts/proofs/semantic_preservation.py::PreservationProof` |
-| `verify-preservation-formal` | runs formal/SMT-backed preservation checks where encodable | scoped formal evidence; `scripts/proofs/ir_smt.py::IRParseError` |
+| `verify-preservation-formal` | runs formal/SMT-backed preservation checks where encodable | scoped formal evidence; `scripts/validation/equivalence.py::EquivalenceChecker`, `scripts/validation/ir_to_smt.py::IRToSMT` |
 | `verify-watermark` | verifies watermark presence/integrity | watermark validation; `scripts/watermark/semantic_watermark.py::extract_ssa_phi_watermark` |
 | `verify-watermark-survivability` | evaluates watermark survival claims | scoped survivability evidence; `scripts/proofs/watermark_survivability.py::WatermarkProof` |
 
