@@ -2823,3 +2823,39 @@ def test_la1480_research_count_guard_unit_provenance():
     assert "base_total * variants == variant_total" in src
     assert "claimed == base_total" in src
     assert "claimed == variant_total" in src
+
+
+def test_la656_structural_not_name_keyed():
+    src = open(ROOT + "/scripts/leakage/metrics.py", encoding="utf-8").read()
+    # genuine isomorphism machinery exists and is exact, not a degree-sequence proxy
+    assert "def digraphs_isomorphic" in src
+    assert "def _vf2_search" in src
+    assert "_VF2_STEP_BUDGET" in src, "exact search must be bounded so pathological input cannot hang the build"
+    # the banned overclaim: degree-sequence equality must not decide full structural preservation
+    assert "deg_a == deg_b" not in src
+    # graded heuristic is capped strictly below the exact-isomorphism score
+    assert "_GRADED_CAP" in src and "_GRADED_CAP = 99.0" in src
+    assert "min(_GRADED_CAP" in src
+
+
+def test_la656_collision_trap_pin_present():
+    tests = open(ROOT + "/tests/test_linefix_leakage_metrics.py", encoding="utf-8").read()
+    assert "test_la656_degree_sequence_collision_trap_distinguished" in tests
+    assert "test_la656_scrambled_order_isomorphism_still_exact" in tests
+    assert "test_la656_recycled_names_cannot_fabricate_similarity" in tests
+
+
+def test_la657_operand_extraction_defensive():
+    src = open(ROOT + "/scripts/leakage/analyzers.py", encoding="utf-8").read()
+    assert "_label_of" in src
+    assert "LA-657" in src
+    # the pre-fix interpolated raw operand objects into label keys
+    assert 'f"{func.name}::{block.terminator.operands[0]}"' not in src
+
+
+def test_la658_no_categorical_effectiveness_claim():
+    src = open(ROOT + "/scripts/leakage/scorer.py", encoding="utf-8").read()
+    assert 'recs.append("Low semantic leakage across all levels' not in src
+    assert "not certification of effectiveness" in src
+    # fully inconclusive reports must strip the false low-leakage line
+    assert 'r.startswith("Low measured leakage")' in src
