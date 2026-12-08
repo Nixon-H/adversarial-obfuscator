@@ -100,7 +100,14 @@ class SecurityDebtItem:
         if not self.timestamp_ns:
             self.timestamp_ns = time.monotonic_ns()
         if not self.item_hash:
-            raw = f"{self.category.value}:{self.description}:{self.location}:{self.feature}"
+            # LA-864: severity and impact are part of the debt identity.
+            # Omitting them made materially different producer records
+            # indistinguishable, so deduplication/change tracking could not
+            # trust the identifier.
+            raw = (
+                f"{self.category.value}:{self.severity.value}:{self.description}:"
+                f"{self.location}:{self.feature}:{self.impact_score:.12g}"
+            )
             self.item_hash = hashlib.sha256(raw.encode()).hexdigest()[:16]
 
     def to_dict(self) -> dict[str, Any]:
@@ -128,10 +135,22 @@ class SecurityDebtTracker:
         # shared-state accesses now hold the same lock.
         self._lock = threading.Lock()
         self._items: list[SecurityDebtItem] = []
+        self.duplicates_suppressed = 0
 
     def record_item(self, item: SecurityDebtItem) -> SecurityDebtItem:
-        """Add a pre-built SecurityDebtItem to the tracker."""
+        """Add a pre-built item, suppressing exact identity duplicates.
+
+        LA-864: hashes existed but were never enforced, so duplicate records
+        accumulated and the identifier was decorative.  Recording the same
+        identity twice returns the existing item and increments
+        ``duplicates_suppressed``; changed severity/impact hashes differently
+        and therefore remains visible instead of overwriting identity.
+        """
         with self._lock:
+            for existing in self._items:
+                if existing.item_hash == item.item_hash:
+                    self.duplicates_suppressed += 1
+                    return existing
             self._items.append(item)
         return item
 
@@ -155,8 +174,7 @@ class SecurityDebtTracker:
             impact_score=impact_score,
             effort_to_fix=effort_to_fix,
         )
-        self._items.append(item)
-        return item
+        return self.record_item(item)
 
     def get_items(self) -> list[SecurityDebtItem]:
         """Return a copy of all tracked items."""

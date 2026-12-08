@@ -25,6 +25,14 @@ import os
 import sys
 
 
+class SecureCleanupError(RuntimeError):
+    """Raised when entries survive a secure-cleanup invocation."""
+
+    def __init__(self, result: dict):
+        super().__init__("secure cleanup incomplete: " + "; ".join(result.get("errors", [])))
+        self.result = result
+
+
 def _overwrite_file(path: str, passes: int) -> None:
     size = os.path.getsize(path)
     if size <= 0:
@@ -47,10 +55,15 @@ def _overwrite_file(path: str, passes: int) -> None:
 def secure_cleanup_tree(root: str, passes: int = 3) -> dict:
     """Walk *root* bottom-up, overwrite+unlink files, then rmdir dirs.
 
-    Never follows symlinks: symlinked files/dirs are skipped and recorded
-    in ``errors``. Returns ``{'files': n, 'dirs': n, 'errors': [...]}``.
-    A missing *root* yields ``errors`` entry with zero counts (no raise).
+    Never follows symlinks.  LA-861: this is fail-closed API semantics,
+    not invitation-shaped structured output a caller can accidentally
+    ignore.  ``passes`` must be positive (zero passes is ordinary deletion,
+    never secure cleanup), and any skipped/unremoved entry raises
+    :class:`SecureCleanupError` after the best-effort walk with the full
+    result attached as ``.result``.
     """
+    if int(passes) <= 0:
+        raise ValueError("secure cleanup requires at least one overwrite pass")
     result: dict = {
         "files": 0,
         "dirs": 0,
@@ -66,10 +79,14 @@ def secure_cleanup_tree(root: str, passes: int = 3) -> dict:
     }
     if not os.path.lexists(root):
         result["errors"].append(f"missing dir: {root}")
-        return result
+        result["complete"] = False
+        result["security_status"] = "failed-incomplete-cleanup"
+        raise SecureCleanupError(result)
     if os.path.islink(root) or not os.path.isdir(root):
         result["errors"].append(f"not a directory: {root}")
-        return result
+        result["complete"] = False
+        result["security_status"] = "failed-incomplete-cleanup"
+        raise SecureCleanupError(result)
     try:
         for dirpath, dirnames, filenames in os.walk(
             root, topdown=False, followlinks=False
@@ -123,6 +140,10 @@ def secure_cleanup_tree(root: str, passes: int = 3) -> dict:
             result["errors"].append(f"rmdir failed {root}: {e}")
     except OSError as e:
         result["errors"].append(str(e))
+    result["complete"] = not result["errors"]
+    result["security_status"] = "complete" if result["complete"] else "failed-incomplete-cleanup"
+    if result["errors"]:
+        raise SecureCleanupError(result)
     return result
 
 
@@ -144,7 +165,10 @@ def main(argv: list[str] | None = None) -> int:
             print("Aborted.")
             return 1
 
-    result = secure_cleanup_tree(args.dir, passes=args.passes)
+    try:
+        result = secure_cleanup_tree(args.dir, passes=args.passes)
+    except SecureCleanupError as exc:
+        result = exc.result
     print(f"files={result['files']} dirs={result['dirs']} errors={len(result['errors'])}")
     for err in result["errors"]:
         print(f"  error: {err}", file=sys.stderr)

@@ -44,6 +44,7 @@ Maintenance Notes:
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Dict, List, Optional
 
@@ -71,6 +72,30 @@ DEFAULT_GATES: List[SecurityGate] = [
     SecurityGate("Symbolic Resistance", "symbolic_resistance", 0.85, GateSeverity.WARNING),
 ]
 
+# LA-872: gate metrics are numeric evidence, not arbitrary JSON atoms.
+# Normalized security scores live in [0, 1]; cfg_entropy is a ratio and is
+# given a wide operational sanity ceiling rather than pretending unbounded
+# values are meaningful.  NaN, infinity, booleans, negatives, and values
+# outside the metric envelope invalidate the measurement instead of being
+# copied into comparisons.
+GATE_METRIC_MAX = {
+    "cfg_entropy": 10.0,
+    "ai_resistance": 1.0,
+    "proof_coverage": 1.0,
+    "survivability": 1.0,
+    "plaintext_exposure": 1.0,
+    "semantic_leakage": 1.0,
+    "watermark_survival": 1.0,
+    "symbolic_resistance": 1.0,
+}
+
+
+def valid_gate_metric(metric_name: str, value) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    val = float(value)
+    return math.isfinite(val) and 0.0 <= val <= GATE_METRIC_MAX.get(metric_name, 1.0)
+
 
 def load_baseline(path: Optional[str] = None) -> Dict[str, float]:
     if path is None:
@@ -85,10 +110,11 @@ def load_baseline(path: Optional[str] = None) -> Dict[str, float]:
         data = json.load(f)
     metrics: Dict[str, float] = {}
     for k, v in data.items():
-        if isinstance(v, (int, float)):
+        # LA-872: malformed baseline values are absent evidence, not numbers.
+        # Dropping them here leaves the corresponding gate UNEVALUATED and
+        # fail-closed rather than letting NaN/infinity poison comparisons.
+        if k != "timestamp" and valid_gate_metric(k, v):
             metrics[k] = float(v)
-        elif isinstance(v, bool):
-            metrics[k] = 1.0 if v else 0.0
     return metrics
 
 
@@ -102,6 +128,11 @@ def update_baseline(path: str, metrics: Dict[str, float],
     refuses fabricated keys so no caller can poison the reference even
     by mistake.
     """
+    invalid = [k for k, v in metrics.items() if not valid_gate_metric(k, v)]
+    if invalid:
+        raise ValueError(
+            "refusing to institutionalize malformed/out-of-range gate metrics "
+            "into the baseline: %s" % sorted(invalid))
     data = dict(metrics)
     fab = set(fabricated or set()) & set(data)
     if fab:
@@ -189,7 +220,22 @@ class RegressionChecker:
                 ))
                 continue
             current_value = current_metrics[gate.metric_name]
-            result = self.check_gate(gate, current_value)
+            if not valid_gate_metric(gate.metric_name, current_value):
+                from .gate import GateResult as _GR
+                results.append(_GR(
+                    gate_name=gate.name,
+                    metric_name=gate.metric_name,
+                    baseline_value=self.baseline.get(gate.metric_name, 0.0),
+                    current_value=0.0,
+                    delta_ratio=0.0,
+                    threshold_ratio=gate.threshold_ratio,
+                    passed=False,
+                    severity=gate.severity,
+                    message=("FAIL (metric '%s' malformed or outside its "
+                             "documented range: %r)" % (gate.metric_name, current_value)),
+                ))
+                continue
+            result = self.check_gate(gate, float(current_value))
             results.append(result)
         return results
 

@@ -2,7 +2,9 @@
 
 import os
 
-from scripts.secure_cleanup import secure_cleanup_tree
+import pytest
+
+from scripts.secure_cleanup import SecureCleanupError, secure_cleanup_tree
 
 
 def test_files_removed(tmp_path):
@@ -34,7 +36,9 @@ def test_symlinks_skipped_not_followed(tmp_path):
     (d / "real.txt").write_bytes(b"wipe-me")
     os.symlink(str(outside), str(d / "link.txt"))
     os.symlink(str(tmp_path), str(d / "linkdir"))
-    result = secure_cleanup_tree(str(d), passes=1)
+    with pytest.raises(SecureCleanupError) as raised:
+        secure_cleanup_tree(str(d), passes=1)
+    result = raised.value.result
     # Outside target must survive; symlinks recorded as skipped.
     assert outside.exists()
     assert outside.read_bytes() == b"do-not-delete"
@@ -45,7 +49,9 @@ def test_symlinks_skipped_not_followed(tmp_path):
 
 def test_missing_dir_returns_errors_entry(tmp_path):
     missing = str(tmp_path / "no-such-dir")
-    result = secure_cleanup_tree(missing)
+    with pytest.raises(SecureCleanupError) as raised:
+        secure_cleanup_tree(missing)
+    result = raised.value.result
     assert result["files"] == 0
     assert result["dirs"] == 0
     assert len(result["errors"]) >= 1

@@ -11,8 +11,9 @@ def _stress():
     errors = []
 
     def writer():
+        ident = threading.current_thread().name
         for i in range(200):
-            t.record(DebtCategory.WEAK_PROTECTION, DebtSeverity.HIGH, f"item{i}", "x.py:1", "feat")
+            t.record(DebtCategory.WEAK_PROTECTION, DebtSeverity.HIGH, f"item-{ident}-{i}", "x.py:1", "feat")
 
     def reader():
         for _ in range(200):
