@@ -428,3 +428,55 @@ def test_hybrid_execute_multiprocess_large_output_no_deadlock():
     assert isinstance(cpu_result, int)
     assert len(gpu_result) > 0
     assert wall < 30
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
+def test_la932_timeout_kills_entire_process_group(tmp_path):
+    from scripts.transfer.extended import _spawn_timed
+    pid_file = tmp_path / "grandchild.pid"
+    child_src = (
+        "import subprocess,sys,time;"
+        "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(300)']);"
+        "open(%r,'w').write(str(p.pid));"
+        "time.sleep(300)" % str(pid_file)
+    )
+    t0 = time.perf_counter()
+    rc, dt, peak, out, err = _spawn_timed([sys.executable, "-c", child_src], 2)
+    wall = time.perf_counter() - t0
+    assert err == b"timeout"
+    assert rc is None and dt is None
+    assert wall < 12
+    assert pid_file.exists()
+    grandchild = int(pid_file.read_text())
+    # SIGKILL delivery is synchronous enough for process existence to be
+    # gone by the time wait4 reaps the direct child; if a kernel delay or
+    # implementation regression leaves it alive, clean it up before failing.
+    alive = True
+    try:
+        os.kill(grandchild, 0)
+    except ProcessLookupError:
+        alive = False
+    if alive:
+        try:
+            os.kill(grandchild, 9)
+        except ProcessLookupError:
+            alive = False
+    assert not alive, "timed-out direct child's grandchild survived the process-group boundary"
+
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="Linux procfs required for process-group RSS")
+def test_la932_peak_memory_includes_grandchildren():
+    from scripts.transfer.extended import _spawn_timed
+    child_src = (
+        "import subprocess,sys,time;"
+        "p=subprocess.Popen([sys.executable,'-c',"
+        "'import time; x=b\"x\"*(48*1024*1024); time.sleep(0.6)']);"
+        "time.sleep(1.0)"
+    )
+    rc, dt, peak, out, err = _spawn_timed([sys.executable, "-c", child_src], 5)
+    assert rc == 0
+    # Two Python interpreters alone are far below this threshold on the
+    # measurement host; crossing it requires the 48MiB grandchild to be
+    # included in the aggregate process-group sample.
+    assert peak is not None and peak > 35000

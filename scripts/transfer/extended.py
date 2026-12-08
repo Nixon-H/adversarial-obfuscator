@@ -268,29 +268,86 @@ _IMPORT_ONE_LINER = (
 )
 
 
+def _linux_process_group_rss_kb(pgid):
+    """Best-effort summed RSS (kB) of one Linux process group.
+
+    LA-932: wait4/ru_maxrss describes the direct child and is blind to
+    grandchildren still inside the artifact's process tree.  Scanning
+    /proc by process-group id measures the execution unit the timeout
+    actually enforces.  This is a Linux/procfs sampling approximation:
+    shared pages are counted once per process and short-lived processes
+    can be missed, so it is combined with the direct-child wait4 value
+    rather than treated as laboratory-perfect memory accounting.
+    """
+    proc_root = "/proc"
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return None
+    total = 0
+    seen = False
+    for pid_s in entries:
+        if not pid_s.isdigit():
+            continue
+        base = os.path.join(proc_root, pid_s)
+        try:
+            with open(os.path.join(base, "stat"), encoding="ascii",
+                      errors="replace") as fh:
+                stat = fh.read()
+            close = stat.rfind(")")
+            if close < 0:
+                continue
+            fields = stat[close + 2:].split()
+            # After comm: state, ppid, pgrp is fields[2] in this slice.
+            if len(fields) < 3 or int(fields[2]) != pgid:
+                continue
+            rss = 0
+            with open(os.path.join(base, "status"), encoding="ascii",
+                      errors="replace") as fh:
+                for line in fh:
+                    if line.startswith("VmRSS:"):
+                        rss = int(line.split()[1])
+                        break
+            total += rss
+            seen = True
+        except (OSError, ValueError, IndexError):
+            continue
+    return total if seen else 0
+
+
 def _spawn_timed(cmd, timeout):
     """Run cmd, return (rc, wall_s, peak_kb_or_None, stdout, stderr).
 
-    Peak RSS via os.wait4 rusage (ru_maxrss, KB on Linux) — practical,
-    documented approximation, not laboratory calorimetry.
+    LA-932 process-boundary contract: on POSIX the child is started in a
+    new session/process group and timeout enforcement kills the whole
+    group, not merely the direct child.  Peak memory is the maximum of
+    the direct child's wait4 ru_maxrss and the largest sampled aggregate
+    RSS of that process group (Linux /proc); the latter includes
+    grandchildren.  On platforms without process groups/procfs the
+    fallback remains direct-child measurement and is explicitly a lower
+    fidelity measurement.
 
     Timeout and deadlock discipline: stdout/stderr go to temporary
     files, not pipes — a child can write unlimited output without
     needing a reader, so the pipe-fill deadlock is impossible by
     construction. The blocking os.wait4 runs in a daemon reaper
-    thread; the parent joins it with the timeout. A child that never
-    exits is killed and reported as a timeout instead of hanging the
-    parent forever in wait4 (the previous version blocked in wait4
-    before any timeout logic ran, so timeout never fired).
+    thread; the parent samples/joins it with the timeout. A child that
+    never exits is killed and reported as a timeout instead of hanging
+    the parent forever in wait4.
     """
+    import signal
     import tempfile
     import threading
     import time as _t
     t0 = _t.perf_counter()
     out_f = tempfile.TemporaryFile()
     err_f = tempfile.TemporaryFile()
+    use_pgroup = hasattr(os, "killpg") and hasattr(os, "setsid")
     try:
-        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f)
+        kwargs = {"stdout": out_f, "stderr": err_f}
+        if use_pgroup:
+            kwargs["start_new_session"] = True
+        proc = subprocess.Popen(cmd, **kwargs)
     except Exception:
         out_f.close()
         err_f.close()
@@ -308,16 +365,33 @@ def _spawn_timed(cmd, timeout):
 
     reaper = threading.Thread(target=_reap, daemon=True)
     reaper.start()
-    reaper.join(timeout)
-    if reaper.is_alive():
-        # Child outlived the deadline: kill it, give the kernel a
-        # bounded moment to reap, then report the timeout regardless —
-        # a child stuck in uninterruptible sleep must not hang the
-        # measurement either (the daemon thread dies with the process).
-        try:
-            proc.kill()
-        except Exception:
-            pass
+    group_peak = 0
+    deadline = t0 + timeout
+    timed_out = False
+    while reaper.is_alive():
+        if use_pgroup:
+            sampled = _linux_process_group_rss_kb(proc.pid)
+            if sampled is not None:
+                group_peak = max(group_peak, sampled)
+        remaining = deadline - _t.perf_counter()
+        if remaining <= 0:
+            timed_out = True
+            break
+        reaper.join(min(0.05, remaining))
+    if timed_out:
+        # Child outlived the deadline: kill the execution unit.  The
+        # process-group kill is the security/measurement boundary; the
+        # direct-child kill is only the non-POSIX fallback.
+        if use_pgroup:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        else:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         reaper.join(min(5.0, max(timeout, 1.0)))
         out_f.close()
         err_f.close()
@@ -333,6 +407,8 @@ def _spawn_timed(cmd, timeout):
         peak = int(peak) if peak is not None else None
     except Exception:
         peak = None
+    if use_pgroup and group_peak:
+        peak = max(peak or 0, group_peak)
     out_f.seek(0)
     err_f.seek(0)
     out = out_f.read()
@@ -340,7 +416,6 @@ def _spawn_timed(cmd, timeout):
     out_f.close()
     err_f.close()
     return rc, dt, peak, out, err
-
 
 def perf_probe(module_path, demo_argv_sets, timeout=120, repeats=2):
     """Startup + runtime + peak-RSS probe (parent-side, name-agnostic).
