@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from scripts.diversity.generator import generate_variant  # noqa: E402
 import scripts.transfer.tasks as _tasks_mod  # noqa: E402
-from scripts.transfer.tasks import TASKS  # noqa: E402
+from scripts.transfer.tasks import TASKS, validate_suite_discrimination  # noqa: E402
 from scripts.transfer.isolated_eval import evaluate_cell  # noqa: E402
 
 # Evaluator inputs: DIFFERENT from the attacker's property inputs, so a
@@ -75,6 +75,18 @@ def evaluate(task_name, k, seed, timeout=120):
         "task_name": task_name,
     }, timeout=timeout)
     row.update({"task": task_name, "k": k, "seed": seed})
+    # LA-984: the finite attacker property suite is validated against the
+    # declared sibling universe.  A suite that cannot refute a declared
+    # wrong sibling makes identification evidence invalid rather than
+    # silently producing a tie; even when valid, finite evidence is not
+    # functional-identity proof.
+    suite_validation = validate_suite_discrimination(task_name)
+    row["property_suite_validation"] = suite_validation
+    row["suite_valid"] = bool(suite_validation.get("valid"))
+    row["functional_identity_established"] = False
+    row["identity_evidence_scope"] = (
+        "finite pointwise evidence over the declared candidate universe; "
+        "not proof of functional identity")
     if not row.get("ok"):
         # honest error evidence: the cell is neither a hit nor a miss, it is
         # measurement failure and aggregates must see it as such.
@@ -104,9 +116,9 @@ def evaluate(task_name, k, seed, timeout=120):
         # LA-992: evaluator ambiguity is a property of the cell, and hits on
         # ambiguous cells are not identification evidence.
         "unique": len(truth) == 1,
-        "identification_evidence_valid": len(truth) == 1,
+        "identification_evidence_valid": len(truth) == 1 and row["suite_valid"],
         # LA-991 identification-quality metrics:
-        "unique_identification": unique_identification,
+        "unique_identification": unique_identification and row["suite_valid"],
         "exact_match": exact_match,
         "precision": round(precision, 4),
         "false_positive_count": len(false_positives),

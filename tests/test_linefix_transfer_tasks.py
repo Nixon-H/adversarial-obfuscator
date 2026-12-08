@@ -51,3 +51,41 @@ def test_la987_real_task_function_inventory_is_static_and_side_effect_free(tmp_p
 def test_la987_raw_exec_helper_removed():
     import scripts.transfer.real_tasks as rt
     assert not hasattr(rt, "functions")
+
+
+def test_la984_finite_evidence_contract_declared():
+    from scripts.transfer.tasks import FINITE_EVIDENCE_CONTRACT
+    assert FINITE_EVIDENCE_CONTRACT["properties_are_identity_proof"] is False
+    assert FINITE_EVIDENCE_CONTRACT["functional_identity_established"] is False
+    assert FINITE_EVIDENCE_CONTRACT["passing_means"] == "unrefuted_by_finite_pointwise_suite"
+
+
+def test_la984_declared_suites_refute_all_declared_wrong_siblings():
+    from scripts.transfer.tasks import TASKS, validate_suite_discrimination
+    for name in TASKS:
+        result = validate_suite_discrimination(name)
+        assert result["valid"] is True, (name, result)
+        assert result["target_passes"] is True
+        assert result["tied_siblings"] == []
+        assert result["evidence_scope"] == "declared finite sibling universe only"
+
+
+def test_la984_tied_wrong_sibling_invalidates_suite(tmp_path):
+    from scripts.transfer.tasks import _validate_task_record
+    target = "def tie(x):\n    return x + 1\n"
+    sibling = "def wrong(x):\n    return x - 1\n"
+    mod = tmp_path / "tie_tasks.py"
+    mod.write_text(
+        "TASKS = {\n"
+        " 'tie': {\n"
+        "  'target': %r,\n"
+        "  'siblings': [%r],\n"
+        "  'props': [lambda f: True],\n"
+        " }\n"
+        "}\n" % (target, sibling)
+    )
+    task = {"target": target, "siblings": [sibling], "props": [lambda f: True]}
+    result = _validate_task_record("tie", task, module_path=str(mod))
+    assert result["valid"] is False
+    assert result["invalid_reason"] == "sibling-tie"
+    assert result["tied_siblings"] == ["wrong"]

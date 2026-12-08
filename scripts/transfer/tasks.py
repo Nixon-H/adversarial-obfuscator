@@ -31,6 +31,10 @@ minimal controlled condition, nothing more.  This boundary is part of the
 benchmark contract, not a footnote.
 """
 
+import ast
+import os
+from functools import lru_cache
+
 # Machine-readable attacker-model + validity declarations (LA-982/983).
 ATTACKER_MODEL = {
     "model": "oracle_assisted",
@@ -43,6 +47,20 @@ ECOLOGICAL_VALIDITY = {
                            "larger_modules", "real_dependencies",
                            "adversarial_edge_cases"],
     "role": "minimal controlled calibration condition",
+}
+
+
+# LA-984: finite properties are refutation filters, never identity proofs.
+# A candidate passing every property is merely unrefuted under the finite
+# suite.  Suite validation below mechanically checks that the declared
+# target passes and that none of the declared wrong siblings ties with it;
+# even a clean validation does not upgrade finite evidence to functional
+# identity.
+FINITE_EVIDENCE_CONTRACT = {
+    "properties_are_identity_proof": False,
+    "passing_means": "unrefuted_by_finite_pointwise_suite",
+    "functional_identity_established": False,
+    "suite_validation": "declared-target-passes-and-declared-siblings-are-refuted",
 }
 
 TASKS = {}
@@ -314,3 +332,70 @@ _task(
         lambda f: f([6], 5) == 1,
     ],
 )
+
+
+
+def _defined_function_name(source):
+    """First function name in one small task/sibling source snippet."""
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return node.name
+    raise ValueError("task snippet defines no module-level function")
+
+
+def _validate_task_record(task_name, task, module_path=None, timeout=30):
+    """Validate one task record; module_path must expose it for the child."""
+    target_name = _defined_function_name(task["target"])
+    sibling_names = [_defined_function_name(src) for src in task["siblings"]]
+    artifact = task["target"] + "\n" + "\n".join(task["siblings"])
+    from scripts.transfer.isolated_eval import evaluate_cell
+    row = evaluate_cell({
+        "artifact_source": artifact,
+        "reference_source": task["target"],
+        "reference_target": target_name,
+        "eval_inputs": [],
+        "supplementary": False,
+        "arity_controlled": False,
+        "with_attack": True,
+        "task_module_path": os.path.abspath(module_path or __file__),
+        "table_name": "TASKS",
+        "task_name": task_name,
+    }, timeout=timeout)
+    base = {
+        "task": task_name,
+        "target_name": target_name,
+        "sibling_names": sibling_names,
+        "finite_evidence_contract": dict(FINITE_EVIDENCE_CONTRACT),
+    }
+    if not row.get("ok"):
+        return dict(base, valid=False, target_passes=False,
+                    tied_siblings=sibling_names,
+                    invalid_reason="suite-validation-measurement-failed",
+                    error=row.get("error"))
+    attack = row.get("attack") or {}
+    passing = set(attack.get("passing") or [])
+    target_passes = target_name in passing
+    tied = [name for name in sibling_names if name in passing]
+    valid = bool(target_passes and not tied)
+    return dict(base, valid=valid, target_passes=target_passes,
+                tied_siblings=tied, passing=sorted(passing),
+                invalid_reason=None if valid else
+                ("target-refuted" if not target_passes else "sibling-tie"),
+                evidence_scope="declared finite sibling universe only")
+
+
+@lru_cache(maxsize=None)
+def validate_suite_discrimination(task_name, timeout=30):
+    """Validate one finite property suite against its declared siblings.
+
+    LA-984 root mechanism: the suite can never prove functional identity in
+    general, but it must at least separate the benchmark's declared wrong
+    siblings from the declared target.  The check executes in the standard
+    isolated cell boundary; results are data.  ``valid`` is false when the
+    target fails any property, a wrong sibling survives every property, or
+    the measurement itself fails.
+    """
+    if task_name not in TASKS:
+        raise KeyError(task_name)
+    return _validate_task_record(task_name, TASKS[task_name], timeout=timeout)
