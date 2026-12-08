@@ -25,6 +25,11 @@ BUILDS=ROOT/'re-bench/builds'
 PROFILE_CONFIG={
  'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':True},
  'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True},
+ # TOTP continuation lane: exactly the verified native-only maximal shape plus
+ # the artifact-local authenticator access gate.  Additive profile only; the
+ # prior absolute-native-only evidence lane remains byte-for-byte reproducible
+ # under its original token list.
+ 'absolute-native-only-totp':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True,'access_extra':['totp']},
  'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
  'maximum-packed':{'pkg':['--section-count','6','--package','layers=25'],'extra':[],'skip_cloud':True},
  'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
@@ -85,7 +90,8 @@ def _redact_build_output(text, env):
         return text
     secret_values = []
     for name in ('NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY',
-                 'NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET'):
+                 'NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET',
+                 'NX_TOTP_BUILD_SEED'):
         v = env.get(name)
         if v and len(v) >= 8:
             secret_values.append(v)
@@ -94,6 +100,12 @@ def _redact_build_output(text, env):
     return text
 
 def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False):
+    try:
+        profile=PROFILE_CONFIG[variant]
+    except KeyError:
+        raise SystemExit('unknown benchmark protection profile: '+variant)
+    access_extra=list(profile.get('access_extra',()))
+    totp_enabled='totp' in access_extra
     ws=BUILDS/variant/target
     if ws.exists() and overwrite:
         shutil.rmtree(ws)
@@ -128,6 +140,19 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         write_secret(sec/'nx_table_shard.hex',os.environ['NX_TABLE_SHARD']+'\n',overwrite=overwrite)
     write_secret(sec/'nx_seal_shard.hex',seal_shard+'\n',overwrite=overwrite)
     write_secret(sec/'honey.secret.hex',honey_secret+'\n',overwrite=overwrite)
+
+    # Artifact-local TOTP seed provisioning for the additive totp profile.  The
+    # seed is a fresh 160-bit authenticator secret per build.  The raw base32
+    # file stays in the 0600 secrets tree; the pipeline writes the matching
+    # enrolment JSON to NX_TOTP_ENROLLMENT_OUT after the artifact exists.  The
+    # seed value itself is never written to build logs or result manifests.
+    totp_seed=''
+    totp_enrollment_path=sec/'totp.enrollment.json'
+    if totp_enabled:
+        from obfuscator.totp import new_base32_secret
+        from obfuscator.totp_gate import canonical_seed
+        totp_seed=canonical_seed(new_base32_secret())
+        write_secret(sec/'totp.seed.b32',totp_seed+'\n',overwrite=overwrite)
 
     host_fp=fallback_fingerprint()
     static_hwid='HWID:'+hashlib.sha256(host_fp.encode()).hexdigest()
@@ -165,19 +190,16 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     transforms=['string-key-env=NX_SEAL_SHARD']
     if remote_split:
         transforms.extend(['remote','remote-bundle='+str(sec/'operator_bundle.py')])
+    access_tokens=['trial=45d','expire='+expire,'hwid='+static_hwid,'hwid-lock',
+                   'kod','hostguard','driver-check','name-gate','rename-internal','bind-mac',
+                   'vm-threshold=65']+access_extra
     common=[
         '--watermark','NX-ABS-MAX-CIPHER-001',
         '--opt-level','5',
         '--transforms']+transforms+[
-        '--access','trial=45d','expire='+expire,'hwid='+static_hwid,'hwid-lock',
-        'kod','hostguard','driver-check','name-gate','rename-internal','bind-mac',
-        'vm-threshold=65',
+        '--access']+access_tokens+[
         '--licence','token='+str(token_path),'env-only','bootstrap-encrypted','chain',
     ]
-    try:
-        profile=PROFILE_CONFIG[variant]
-    except KeyError:
-        raise SystemExit('unknown benchmark protection profile: '+variant)
     pkg=profile['pkg']
     common=common+profile['extra']
     skip=['--skip-cloud'] if profile['skip_cloud'] else []
@@ -196,6 +218,9 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'NX_HONEY_SECRET':honey_secret,
         'NX_BUILD_SEED':'20261125',
     })
+    if totp_enabled:
+        env['NX_TOTP_BUILD_SEED']=totp_seed
+        env['NX_TOTP_ENROLLMENT_OUT']=str(totp_enrollment_path)
     t0=time.perf_counter()
     # the outer ceiling must cover the WHOLE pipeline run — cython
     # generation plus compile plus the LTO links of every blob. On this
@@ -222,7 +247,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     # Redacted command/environment sidecar.
     (outdir/'build_command.json').write_text(json.dumps({
         'argv':cmd,'cwd':str(ws),'env_names_sorted':sorted(env),
-        'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET'],
+        'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET','NX_TOTP_BUILD_SEED'],
         'nonsecret_env_values':{'NIXON_LOG_REDIRECT':'0','NIXON_REQUIRE_PROVENANCE':'1','NIXON_VM_DISPATCH':'alternate','NX_BUILD_SEED':'20261125'},
         'licence_file':str(token_path),'licence_sha256':licence_sha,
     },indent=2))
@@ -287,6 +312,13 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'static_hwid_sha256':hashlib.sha256(static_hwid.encode()).hexdigest(),
         'expire_date':expire,
         'licence':{'sha256':licence_sha,'key_version':1,'chain':{k:v for k,v in lic.chain.items() if k!='owner'},'owner_sha256':hashlib.sha256(chain['customer'].encode()).hexdigest()},
+        'totp':{
+            'armed':totp_enabled,
+            'seed_sha256':hashlib.sha256((totp_seed+'\n').encode()).hexdigest() if totp_enabled else None,
+            'seed_file':str(sec/'totp.seed.b32') if totp_enabled else None,
+            'enrollment_file':str(totp_enrollment_path) if totp_enabled else None,
+            'enrollment_sha256':sha256_file(totp_enrollment_path) if (totp_enabled and totp_enrollment_path.exists()) else None,
+        },
         'public_keys':{'licence_verify_pub_sha256':hashlib.sha256(bytes.fromhex(issuer_pub)).hexdigest()},
         'build_stdout_sha256':sha256_file(outdir/'build.stdout.txt'),
         'build_stderr_sha256':sha256_file(outdir/'build.stderr.txt'),
@@ -306,11 +338,18 @@ def main():
     ap.add_argument('--source-file',help='override target payload source file')
     ap.add_argument('--remote-split',action='store_true',help='enable @remote server-side split execution')
     args=ap.parse_args()
-    if args.raw_root or args.secrets_root or args.build_root:
+    # Operator-facing environment aliases used by long-running continuation
+    # campaigns.  Explicit CLI values win; these variables avoid retyping the
+    # same evidence-root triple and, unlike new CLI flags, do not expand the
+    # artifact protection surface.
+    raw_root=args.raw_root or os.environ.get('ABSMAX_RAW_ROOT')
+    secrets_root=args.secrets_root or os.environ.get('ABSMAX_SECRETS_ROOT')
+    build_root=args.build_root or os.environ.get('ABSMAX_BUILD_ROOT')
+    if raw_root or secrets_root or build_root:
         global RAW, SECRETS, BUILDS
-        if args.raw_root: RAW=Path(args.raw_root).resolve()
-        if args.secrets_root: SECRETS=Path(args.secrets_root).resolve()
-        if args.build_root: BUILDS=Path(args.build_root).resolve()
+        if raw_root: RAW=Path(raw_root).resolve()
+        if secrets_root: SECRETS=Path(secrets_root).resolve()
+        if build_root: BUILDS=Path(build_root).resolve()
     _builder_lock=acquire_build_root_lock(BUILDS)
     chain_path=Path(args.chain_state).resolve() if args.chain_state else RAW/'evm/chain_state.json'
     chain=json.load(open(chain_path))

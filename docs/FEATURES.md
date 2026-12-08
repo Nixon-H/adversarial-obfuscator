@@ -354,6 +354,7 @@ the attacker classes against which they do and do not hold.
 | Trial binding | MAC-bound deadline token, rollback detection, hardened state file | `obfuscator/trial_bind.py::check_and_update` |
 | Name gate | artifact/name mapping and call rewrite gate | `obfuscator/name_gate.py::emit_gate_snippet` |
 | Watermark refuse-to-run gate | verifies embedded watermark tag before execution | `obfuscator/watermark_gate.py::check_watermark` |
+| Artifact TOTP access gate | RFC 6238 SHA-1/30-second/six-digit authenticator code, accepted in the current step plus/minus one step; missing, malformed, wrong, or stale input exits through the 137 kill ladder before licence lookup or payload-key recombination. Runtime input is `NX_TOTP_CODE`, with hidden interactive prompting on a TTY. | `--access totp`; `obfuscator/totp_gate.py::emit_totp_snippet`, `obfuscator/totp_gate.py::write_totp_enrollment`, primitive verification in `obfuscator/totp.py::verify_totp` |
 
 The important architectural distinction is documented in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.1: token-as-key is stronger than a

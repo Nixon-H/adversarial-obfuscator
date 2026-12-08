@@ -820,6 +820,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 '_NX_HWID_LOCK', '_NX_HWID_STATIC', '_NX_TRIAL_GATE', '_NX_TRIAL_SECONDS',
                 '_NX_TRIAL_KEY', '_NX_TRIAL_DEADLINE', '_NX_TRIAL_TOKEN',
                 '_NX_TRIAL_HWID_HINT', '_NX_KOD_ARMED', '_NX_VM_THRESHOLD',
+                '_nx_totp_seed_bytes', '_nx_totp_normalize_code',
+                '_nx_totp_code_at', '_nx_totp_verify', '_nx_totp_read_code',
+                '_nx_totp_gate', '_NX_TOTP_GATE', '_NX_TOTP_SEED_MASK',
+                '_NX_TOTP_SEED_ENC',
             })
             # V10 kernel-driver gate (SAFE read-only gate): helper + marker
             # names must survive whole-artifact renames (same shape as
@@ -959,6 +963,10 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 '_NX_HWID_LOCK', '_NX_HWID_STATIC', '_NX_TRIAL_GATE', '_NX_TRIAL_SECONDS',
                 '_NX_TRIAL_KEY', '_NX_TRIAL_DEADLINE', '_NX_TRIAL_TOKEN',
                 '_NX_TRIAL_HWID_HINT', '_NX_KOD_ARMED', '_NX_VM_THRESHOLD',
+                '_nx_totp_seed_bytes', '_nx_totp_normalize_code',
+                '_nx_totp_code_at', '_nx_totp_verify', '_nx_totp_read_code',
+                '_nx_totp_gate', '_NX_TOTP_GATE', '_NX_TOTP_SEED_MASK',
+                '_NX_TOTP_SEED_ENC',
             })
             # V10 kernel-driver gate: same helper/marker set for the
             # encoder path (unicode encoding must not touch the gate).

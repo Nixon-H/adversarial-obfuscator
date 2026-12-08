@@ -61,6 +61,8 @@ REASON_CODES = frozenset([
     "rollback-mark-unwritable",
     "watermark-tampered",
     "watermark-missing",
+    "totp-missing",
+    "totp-invalid",
     "integrity-snapshot",
     "stdlib-tamper",
     "hwid-mismatch",

@@ -2576,7 +2576,9 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    blocked_regions=None,
                                    seal_salt=None,
                                    licence_token_hash="",
-                                   protection_level=None):
+                                   protection_level=None,
+                                   totp=False,
+                                   totp_seed=None):
     # Phase-4 wiring: all new kwargs default to current behavior (no change
     # when absent). vm/secure-temp snippets are always appended (report-only,
     # safe); hostguard only when requested (changes exec semantics).
@@ -2664,6 +2666,28 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
         raise SystemExit(
             "memory-hardening emission failed: %s (mandatory protection "
             "snippet; a loader that cannot emit it must not ship)" % (_mg_exc,))
+    # Artifact-local TOTP access gate (opt-in through --access totp).  It is
+    # emitted into the PREFIX immediately after the memory/fork/hostguard
+    # bootstrap and before split-bootstrap fragments, licence lookup, XOR-share
+    # recombination, or any payload-key materialization.  The runtime input is
+    # NX_TOTP_CODE (or hidden interactive entry on a TTY); missing, malformed,
+    # wrong, and out-of-window codes all funnel through the same 137 kill
+    # ladder shape as the other access gates.
+    if bool(totp):
+        try:
+            from obfuscator.totp_gate import (
+                emit_totp_snippet as _emit_totp,
+                resolve_build_seed as _resolve_totp_seed,
+            )
+            _totp_seed_resolved = _resolve_totp_seed(totp_seed)
+            _phase4_prefix += _emit_totp(_totp_seed_resolved) + "\n"
+        except SystemExit:
+            raise
+        except Exception as _totp_exc:
+            # The operator armed this gate.  As with trial/watermark, silently
+            # shipping without it would be a protection downgrade, so emission
+            # failure is a build failure.
+            raise SystemExit("totp gate emission failed: %s" % (_totp_exc,))
     try:
         from obfuscator.vm_score import emit_loader_snippet as _emit_vm
         _phase4_suffix += _emit_vm(_vm_thr, bool(kod)) + "\n"
@@ -5932,6 +5956,32 @@ def native_ast_options(args):
     return _native_ast_opts
 
 
+def provision_totp_enrollment(args, out_dir, artifact_stem):
+    """Write the owner-only enrolment document for an armed TOTP gate.
+
+    Returns the written path, or None when the gate is not armed.  The seed is
+    never printed or included in the build report; the file itself is created
+    atomically with mode 0600 by ``obfuscator.totp_gate``.
+    """
+    if not bool(getattr(args, 'totp', False)):
+        return None
+    seed = str(getattr(args, '_totp_seed', '') or '')
+    if not seed:
+        raise SystemExit(
+            "--access totp is armed but no build seed was resolved; refusing "
+            "to finish an unusable artefact")
+    from obfuscator.totp_gate import (
+        TOTP_ENROLLMENT_OUT_ENV,
+        write_totp_enrollment,
+    )
+    target = os.environ.get(TOTP_ENROLLMENT_OUT_ENV, "").strip()
+    if not target:
+        target = os.path.join(out_dir, artifact_stem + "_totp_enrollment.json")
+    write_totp_enrollment(
+        target, seed, label=str(artifact_stem or "artifact") + "-totp")
+    return os.path.abspath(target)
+
+
 def build_project(args):
     source = args.source
     if bool(getattr(args, 'hwid_lock', False)) and not str(
@@ -6510,6 +6560,18 @@ def build_project(args):
             _w_hostguard = bool(getattr(args, 'hostguard', False))
             _w_hwid_lock = bool(getattr(args, 'hwid_lock', False))
             _w_driver_check = bool(getattr(args, 'driver_check', False))
+            _w_totp = bool(getattr(args, 'totp', False))
+            _w_totp_seed = None
+            if _w_totp:
+                try:
+                    from obfuscator.totp_gate import resolve_build_seed as _resolve_totp_seed
+                    _w_totp_seed = _resolve_totp_seed(None)
+                except Exception as _totp_seed_exc:
+                    raise SystemExit(
+                        "--access totp seed provisioning failed: %s" % (_totp_seed_exc,))
+                # Kept only in the build process for the enrolment-file write
+                # below; it is never printed, logged, or placed on the CLI.
+                args._totp_seed = _w_totp_seed
             _w_split_bootstrap = bool(getattr(args, 'split_bootstrap', True))
             _w_snapshot_off = bool(getattr(args, 'snapshot_off', False))
             _w_stdlib_verify_off = bool(getattr(args, 'stdlib_verify_off', False))
@@ -6642,6 +6704,8 @@ def build_project(args):
                 licence_env_only=_licence_env_only,
                 licence_chain=_licence_chain_enabled,
                 protection_level=_rb_level,
+                totp=_w_totp,
+                totp_seed=_w_totp_seed,
             )
             if getattr(args, 'section_split', False):
                 # The split needs a fallback payload to split, and there
@@ -8367,6 +8431,12 @@ def _VERIFY_INTEGRITY():
     print("[*] SUCCESS: Dual Output Generated")
     build_info = {'features': {'hw_locked': hw_enable, 'expiration': args.expire if args.expire else "None", 'network_auth': bool(args.net_url), 'vm_inception': True, 'native_vm': bool(native_blob), 'memory_encryption': True, 'integrity_hmac': True}, 'metrics': {'build_time_sec': round(time.time() - start_time, 4), 'Nixon_Enc_strings': get_legacy_count()}}
     generate_report(base_out_path, build_info, generated_outputs)
+    # The TOTP enrolment document is operational secret material.  Provision it
+    # after the artefact bytes exist, but never include it in generated_outputs
+    # or the report.  Only the path (not the seed) is operator-visible.
+    _totp_enrollment_path = provision_totp_enrollment(args, out_dir, _orig_stem)
+    if _totp_enrollment_path:
+        print("    [+] TOTP enrolment written (0600): %s" % (_totp_enrollment_path,))
     # Post-build mini-attack (Tier 2 #4): score the artefact that was just
     # produced and append the cells to the campaign data, so the layer
     # selector's next recommendation includes this build.  Never fails the
@@ -8737,10 +8807,11 @@ _ACCESS_SPEC_FIELDS = {
     "webhook": "webhook",
     "net-url": "net_url",
     "vm-threshold": "vm_threshold",
+    "totp": "totp",
 }
 _ACCESS_BOOLEAN = {
     "hwid-lock", "bind-mac", "one-shot", "kod", "hostguard",
-    "driver-check", "name-gate", "rename-internal",
+    "driver-check", "name-gate", "rename-internal", "totp",
 }
 # Consumers of the access dests read them directly (args.bind_mac, ...), so
 # every destination must exist after parsing even when --access is absent.
@@ -9035,7 +9106,7 @@ def build_parser():
                             'hostile-host gates, geofence and alerting. '
                             'Sub-options: hwid=STR hwid-lock lock-hwid=STR '
                             'trial=7d expire=YYYY-MM-DD bind-mac one-shot kod '
-                            'hostguard driver-check name-gate rename-internal '
+                            'hostguard driver-check name-gate rename-internal totp '
                             'allow-countries=US,DE block-countries=RU '
                             'allow-regions=R1 block-regions=R2 webhook=URL '
                             'net-url=URL vm-threshold=50 (the former per-knob '

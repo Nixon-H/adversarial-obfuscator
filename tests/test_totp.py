@@ -15,11 +15,20 @@ from obfuscator.totp import (  # noqa: E402
 )
 
 
-def test_rfc6238_sha1_vector():
-    # RFC 6238 Appendix B uses the ASCII seed "12345678901234567890" and
-    # expects 94287082 at T=59 for the eight-digit SHA-1 profile.
+def test_rfc6238_sha1_appendix_b_vectors():
+    # RFC 6238 Appendix B uses the ASCII seed "12345678901234567890" for the
+    # SHA-1 profile.  Pin the complete published vector row, not only T=59.
     secret = base64.b32encode(b"12345678901234567890").decode().rstrip("=")
-    assert totp_code(secret, at=59, digits=8) == "94287082"
+    vectors = {
+        59: "94287082",
+        1111111109: "07081804",
+        1111111111: "14050471",
+        1234567890: "89005924",
+        2000000000: "69279037",
+        20000000000: "65353130",
+    }
+    for timestamp, expected in vectors.items():
+        assert totp_code(secret, at=timestamp, digits=8) == expected
     assert totp_code(secret, at=59) == "287082"
     assert verify_totp(secret, "94287082", at=59, digits=8, window=0)
 

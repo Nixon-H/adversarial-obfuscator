@@ -46,6 +46,9 @@ RESIDUE_FAMILIES: Dict[str, Tuple[str, ...]] = {
         "_NX_TRIAL_GATE",
         "_NX_KOD_ARMED",
         "_NX_VM_THRESHOLD",
+        "_NX_TOTP_GATE",
+        "_NX_TOTP_SEED_MASK",
+        "_NX_TOTP_SEED_ENC",
     ),
     # Version tags embedded in headers/envelopes.
     "versions": (

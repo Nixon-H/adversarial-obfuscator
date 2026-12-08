@@ -26,8 +26,8 @@ def test_reason_codes_cover_gates():
     for r in ("vm-detect", "driver-blocked", "audit-plant", "audit-timing",
               "trial-expired",
               "trial-tampered", "trial-rollback", "watermark-tampered",
-              "watermark-missing", "integrity-snapshot", "stdlib-tamper",
-              "hwid-mismatch"):
+              "watermark-missing", "totp-missing", "totp-invalid",
+              "integrity-snapshot", "stdlib-tamper", "hwid-mismatch"):
         assert r in REASON_CODES, r
 
 

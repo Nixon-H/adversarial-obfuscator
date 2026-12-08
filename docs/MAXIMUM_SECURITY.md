@@ -494,6 +494,22 @@ machine's composite fingerprint — compute yours the same way), and the
 kod/driver-check/name-gate kill gates. `NIXON_VM_DISPATCH` and
 `NIXON_ARTEFACT_SIGN_KEY` come from the one-time setup exports.
 
+Artifact TOTP gate: adding the `totp` token to the same `--access` list arms
+an RFC 6238 authenticator check implemented by
+`obfuscator/totp_gate.py::emit_totp_snippet`. The build uses a seed supplied
+through `NX_TOTP_BUILD_SEED` or mints a fresh >=160-bit seed, validates it
+through `obfuscator/totp_gate.py::resolve_build_seed`, and writes owner-only
+enrolment JSON through `obfuscator/totp_gate.py::write_totp_enrollment`
+(default `<payload>_totp_enrollment.json`, override path with
+`NX_TOTP_ENROLLMENT_OUT`). At runtime export `NX_TOTP_CODE` with the current
+six-digit code; on an interactive terminal the artifact prompts hidden when
+the variable is absent. The verifier uses SHA-1, 30-second steps and the
+current step plus/minus one step. Missing, malformed, wrong, or stale input
+exits 137 before licence lookup, XOR-share recombination, or payload-key
+materialization. This is a client-side access/friction gate like HWID or
+trial, not a server-authoritative secret boundary; transfer enrolment material
+out of band and never commit it.
+
 Output: staged to `<dirname(payload)>/dist-staging/<name>-<time>/` by default
 (`dist/` beside the payload with `--in-place`). The stego feature was removed
 entirely on 2026-12-06; pre-removal builds also wrote `_Packed`/`_Stego`
@@ -538,7 +554,7 @@ retention escape hatch entirely.
 > ...` and exits 1, so a mistyped gate cannot be silently ignored — but the
 > simplest defence is to know the spelling. Full list: `hwid`, `hwid-lock`,
 > `lock-hwid`, `trial`, `expire`, `bind-mac`, `one-shot`, `kod`, `hostguard`,
-> `driver-check`, `name-gate`, `rename-internal`, `allow-countries`,
+> `driver-check`, `name-gate`, `rename-internal`, `totp`, `allow-countries`,
 > `block-countries`, `allow-regions`, `block-regions`, `webhook`, `net-url`,
 > `vm-threshold`.
 >
@@ -1845,6 +1861,7 @@ artefact runs; "operator" = operator tooling only.
 | `NIXON_REMOTE_SECRET` | operator/relay | shared remote-execution HMAC secret — env only, never CLI |
 | `NIXON_REMOTE_MASTER_SECRET` | worker secret | customer-credential derivation root (per-customer HMAC+TOTP pairs) |
 | `NIXON_REMOTE_TOTP_SECRET` / `NIXON_REMOTE_TOTP2_SECRET` | legacy shared mode | two independent authenticator seeds — must differ or the service refuses |
+| `NX_TOTP_BUILD_SEED` | build only | optional base32 artifact-TOTP seed (>=160 bits) for `--access totp`; when absent the build mints a fresh seed. Never place it on a command line |
 | `NIXON_VAPID_PRIVATE` / `NIXON_VAPID_PUBLIC` / `NIXON_VAPID_SUBJECT` | worker | Web Push tickle signing (payload-less) |
 | `NIXON_DEPLOY_KEY` / `NIXON_DEPLOY_OWNER` / `NIXON_DEPLOY_RPC` / `NIXON_DEPLOY_CHAIN` | operator | on-chain licence deployment (never the artefact) |
 
@@ -1853,6 +1870,7 @@ artefact runs; "operator" = operator tooling only.
 | Variable | When | Purpose |
 |---|---|---|
 | `NIXON_LICENCE` / `NIXON_LICENSES` | run | licence token path(s) for gated artefacts |
+| `NX_TOTP_CODE` | run | current six-digit artifact-TOTP code for `--access totp`; absent on a TTY the artifact prompts hidden, absent non-interactively fails closed |
 | `NIXON_KOD` | run | arms kill-on-detect for VM/confidence gates (default monitor-only) |
 | `NIXON_DRIVER_CHECK` | run | arms the BYOVD driver blocklist gate live (default off) |
 | `NIXON_SNAPSHOT_OFF` | run | opt out of frozen-stdlib snapshot enforcement |
