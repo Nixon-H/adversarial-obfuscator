@@ -205,12 +205,11 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --licence token=<TOKEN> env-only bootstrap-encrypted chain
 ```
 
-per-profile packaging (from `re-bench/tools/build_absolute.py::PROFILE_CONFIG`,
-with one staleness correction — the profiles as recorded still carry the
-`stego` package token, but the stego feature was removed entirely on 2026-12-06
-by operator directive and the loader now exits `unknown option` on it, a
-removal pinned by regression tests. The profiles below drop the dead token;
-with it left in, the invocations fail at parse time before any build work):
+per-profile packaging (from `re-bench/tools/build_absolute.py::PROFILE_CONFIG`;
+the profiles briefly carried the retired `stego` package token after the
+feature was removed on 2026-12-06 — with it the invocations fail at parse time
+with `unknown option`, a removal pinned by regression tests — and the tool was
+corrected in commit `eb05226c`):
 
 | Profile | Packaging additions |
 |---|---|
