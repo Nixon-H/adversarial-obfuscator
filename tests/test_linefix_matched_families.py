@@ -83,3 +83,14 @@ def test_la962_callable_count_matches_functiontype_attacker_universe():
         "class C:\n    def m(self):\n        return 3\n"
     )
     assert callable_count(src) == 2
+
+
+def test_la957_seed_variation_gates_exit_validity():
+    from scripts.transfer.matched_external import seed_invariance_validity
+    stable = seed_invariance_validity({"k": "invariant", "m": "invariant", "probes": "invariant"})
+    assert stable["valid"] is True
+    varying = seed_invariance_validity({"k": "VARIES: task/A", "m": "invariant", "probes": "invariant"})
+    assert varying["valid"] is False
+    assert varying["violations"]["k"].startswith("VARIES")
+    src = open(ROOT + "/scripts/transfer/matched_external.py", encoding="utf-8").read()
+    assert 'return 0 if validity["valid"] else 2' in src

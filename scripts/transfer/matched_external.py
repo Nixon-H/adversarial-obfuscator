@@ -680,6 +680,18 @@ def invariance(rows, key):
     return "invariant" if not bad else "VARIES: " + "; ".join(bad)
 
 
+def seed_invariance_validity(seed_invariance):
+    """Machine-readable gate for cross-seed stability (LA-957)."""
+    violations = {key: text for key, text in seed_invariance.items()
+                  if text != "invariant"}
+    return {
+        "valid": not violations,
+        "violations": violations,
+        "gate": "nonzero-exit-on-seed-instability",
+        "semantics": "k/m/probe variation invalidates the matched experiment",
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", metavar="PATH",
@@ -715,9 +727,11 @@ def main(argv=None):
 
     report = render(rows, agg, deviations, bad, extra, seed_invariance, exact,
                     profile_mismatches)
+    validity = seed_invariance_validity(seed_invariance)
     print(report)
     print()
     print("VERDICT INPUTS: %s" % json.dumps(agg, indent=2))
+    print("SEED-INVARIANCE VALIDITY: %s" % json.dumps(validity, sort_keys=True))
 
     if args.json:
         cells = []
@@ -731,8 +745,11 @@ def main(argv=None):
                        "excluded_extras": extra,
                        "seed_invariance": seed_invariance,
                        "exact": exact,
-                       "profile_mismatches": profile_mismatches}, f, indent=2)
-    return 0
+                       "profile_mismatches": profile_mismatches,
+                       "seed_invariance_validity": validity}, f, indent=2)
+    # LA-957: instability is not a textual footnote.  The experiment exits
+    # nonzero so automation cannot consume unstable cells as valid evidence.
+    return 0 if validity["valid"] else 2
 
 
 if __name__ == "__main__":
