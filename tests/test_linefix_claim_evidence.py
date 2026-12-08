@@ -45,7 +45,10 @@ def test_independent_evidence_behavioral():
     with open(os.path.join(d, "test_quantum_sieve_resistance.py"), "w") as fh:
         # LA-1364: `assert True` is vacuous and is deliberately not evidence.
         # Independent test evidence must contain a substantive assertion.
-        fh.write("def test_q():\n"
+        fh.write("def quantum_sieve_resistance(sample):\n"
+                 "    return sample.hex()\n"
+                 "EXPECTED = '78'\n"
+                 "def test_q():\n"
                  "    assert quantum_sieve_resistance(b'x') == EXPECTED"
                  "  # quantum sieve resistance\n")
     m = ClaimMatch(claim_text="quantum sieve resistance", pattern_regex="x",
