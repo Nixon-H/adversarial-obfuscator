@@ -16,13 +16,14 @@ on:
 permissions:
   contents: read
 
-# Superseded runs are cancelled. Without this, every push queued a fresh
-# five-version matrix and the queue grew to 24 runs on one branch -- so the
-# newest commit waited behind stale ones and the red/green verdict for HEAD
-# was effectively unavailable. A queue is not feedback.
+# Superseded interactive runs are cancelled, but master/mainline runs are
+# not.  The umbrella All-checks workflow already allows master pushes to
+# finish; if this reusable child still cancelled itself on the next push,
+# the umbrella fix would be defeated one layer down.  Refs other than
+# master/main keep cancellation for fast interactive feedback.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') }}
 
 jobs:
   test:
