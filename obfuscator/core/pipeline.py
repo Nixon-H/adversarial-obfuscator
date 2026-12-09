@@ -2090,7 +2090,9 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
     # Semantic lowering is applied by the mutation layer below (ast_opts
     # carries the spec): lower_source_self_contained inlines the kernel
     # shim so the artifact stays self-contained, and failure propagates
-    # fatally.  A manual import-form pre-pass used to run here: it was
+    # fatally: semantic lowering failed (explicitly enabled) is a build
+    # failure here, never a silent untransformed artifact.  A manual
+    # import-form pre-pass used to run here: it was
     # redundant (the mutation lowers the same sites) and its
     # `from lowering_shim import` line survived into the artifact whenever
     # the second pass found no remaining sites to rewrite -- the
@@ -2181,7 +2183,20 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         src_path = confined_path(build_dir, "payload.py")
         # Apply the AST layer FIRST (same options as the fallback), then
         # rewrite the main guard so Cython compiles the body eagerly.
+        _native_string_key = None
         if ast_opts:
+            # Pin the native string-seal build key in this local copy so the
+            # C transform can put Cython's concatenated string table under
+            # EXACTLY the same key composition as the Python-level string
+            # seals.  Without this, the AST layer generated an unobservable
+            # random session key internally and the native table decryptor
+            # could not derive the same effective key at runtime.
+            ast_opts = dict(ast_opts)
+            if ast_opts.get('fragment_strings') and not ast_opts.get('string_key'):
+                ast_opts['string_key'] = os.urandom(32)
+            _candidate_key = ast_opts.get('string_key')
+            if isinstance(_candidate_key, (bytes, bytearray)) and len(_candidate_key) == 32:
+                _native_string_key = bytes(_candidate_key)
             try:
                 _pre, _ = apply_ast_mutation(source_content, ast_opts, strict=True)
                 source_content = _pre
@@ -2190,6 +2205,24 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                 print(f"    [!] Native pre-obfuscation FAILED: {_pre_exc}")
                 print("    [!] Refusing to compile untransformed source (fail closed).")
                 return None, None
+        # PyMethodDef entries are a static API surface even after stripping:
+        # Cython emits every module-level helper's ml_name verbatim.  The
+        # lowering kernel and integrity/string-KEK plumbing are internal
+        # implementation details, not payload API, so rewrite those exact
+        # helper spellings to meaningless per-build identifiers before Cython
+        # sees the source.  This is syntax-aware and unconditional on the
+        # native path -- not a CLI-selectable hardening tier.
+        try:
+            from obfuscator.native_names import obscure_native_helper_names
+            source_content, _nx_helper_renames = obscure_native_helper_names(
+                source_content, seed=os.urandom(32))
+            if _nx_helper_renames:
+                print("    [+] Native internal helper names obscured (%d)"
+                      % len(_nx_helper_renames))
+        except Exception as _hn_exc:
+            print(f"    [!] Native helper-name obscuring FAILED: {_hn_exc}")
+            print("    [!] Refusing to compile a blob with semantic helper names.")
+            return None, None
         # The AST layer above REWRITES the guard with single quotes
         # (`if __name__ == '__main__':`), so a replace that only matched the
         # double-quoted form silently did nothing: the payload's __main__
@@ -2235,7 +2268,8 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # This is the "between Cython and native" layer the architecture
         # calls for: the analyst must reverse the transformed C, not the
         # Cython-generated C.
-        cython_cmd = [_py_exe, "-m", "cython", "-3", "payload.py"]
+        cython_cmd = [_py_exe, "-m", "cython", "-3",
+                      "-X", "emit_code_comments=False", "payload.py"]
         cython_result = subprocess.run(cython_cmd, cwd=build_dir,
                                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                                        timeout=600)
@@ -2257,7 +2291,10 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         from scripts.c_transform import transform_file as _c_tf
         _c_seed = os.urandom(32)
         try:
-            _ct = _c_tf(c_path, _c_seed)
+            _ct = _c_tf(
+                c_path, _c_seed,
+                string_key=_native_string_key,
+                string_key_env=(ast_opts or {}).get('string_key_env'))
         except Exception as _ct_exc:
             print(f"    [!] C transform FAILED: {_ct_exc}")
             print("    [!] Refusing to ship untransformed C (fail closed).")
@@ -2487,13 +2524,36 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             # blob and knows exactly which codegen quirks and hardening
             # defaults to expect.  Removing it does not affect loading
             # (verified: the stripped, comment-free object still imports).
+            #
+            # .eh_frame/.eh_frame_hdr are a much larger disclosure: their
+            # FDE table is a byte-exact function-boundary map of the stripped
+            # object.  This payload does not use C++ exceptions or DWARF
+            # backtraces, so the runtime cost of removing them is zero on
+            # ELF.  objcopy leaves a zero-length PT_GNU_EH_FRAME phdr behind;
+            # the section content and FDEs are gone, and a smoke dlopen of
+            # the transformed object was verified before this was wired in.
             if _objcopy:
                 try:
-                    subprocess.run([_objcopy, "--remove-section=.comment",
-                                    _built], check=False,
-                                   capture_output=True, timeout=120)
-                except Exception:
-                    pass
+                    _oc = subprocess.run([
+                        _objcopy,
+                        "--remove-section=.comment",
+                        "--remove-section=.eh_frame",
+                        "--remove-section=.eh_frame_hdr",
+                        _built], check=False, capture_output=True, timeout=120)
+                    if _hf_os == "linux" and _oc.returncode != 0:
+                        print("    [!] objcopy section removal failed: %s"
+                              % ((_oc.stderr or "")[-300:],))
+                        print("    [!] Refusing to ship a blob with frame metadata.")
+                        return None, None
+                except Exception as _oc_exc:
+                    if _hf_os == "linux":
+                        print("    [!] objcopy section removal error: %s" % (_oc_exc,))
+                        print("    [!] Refusing to ship a blob with frame metadata.")
+                        return None, None
+            elif _hf_os == "linux":
+                print("    [!] objcopy not found: cannot remove .eh_frame/.comment")
+                print("    [!] Refusing to ship a blob with frame metadata.")
+                return None, None
             # VERIFY, do not assume: report what actually survived.
             #
             # Read the DYNAMIC symbol table (`nm -D`), which is the one an
@@ -2515,9 +2575,15 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                     _stk = [ln for ln in _rw.stdout.splitlines()
                             if "GNU_STACK" in ln]
                     _has_nx = bool(_stk) and "RWE" not in _stk[0]
-                    _has_symtab = ".symtab" in subprocess.run(
+                    _sections_out = subprocess.run(
                         [_readelf, "-SW", _built],
                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+                    _has_symtab = ".symtab" in _sections_out
+                    _has_eh_frame = (".eh_frame" in _sections_out)
+                    if _hf_os == "linux" and _has_eh_frame:
+                        print("    [!] .eh_frame metadata survived objcopy")
+                        print("    [!] Refusing to ship a blob with a function-boundary map.")
+                        return None, None
                     _sym = subprocess.run(
                         [shutil.which("nm") or "nm", "-D", "--defined-only",
                          _built], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
@@ -4375,6 +4441,52 @@ def _load_native():
                     "native blob lacks enforcement entry (nx_apply_protections)")
             except Exception:
                 _nx_self_fail("native enforcement failed to apply")
+            # The native module cannot recover the artefact's own directory
+            # once it is dlopened through /proc/self/fd/<n>, so its C-level
+            # shard resolver cannot implement the artefact-adjacent channel
+            # by itself.  Resolve the file PATH here (never the shard bytes)
+            # and publish only that path in the process environment.  This
+            # keeps file-provisioned execution free of secret-bearing env
+            # memory while allowing the native string-table unsealer to use
+            # the same artefact-local/cwd file contract as the loader.
+            try:
+                if not os.environ.get("NX_SEAL_SHARD_FILE"):
+                    _nx_shard_paths = []
+                    try:
+                        _nx_loader_base = os.path.dirname(
+                            os.path.abspath(globals().get("__file__", "")))
+                    except Exception:
+                        _nx_loader_base = ""
+                    if _nx_loader_base:
+                        _nx_shard_paths.append(os.path.join(
+                            _nx_loader_base, "nx_seal_shard.hex"))
+                    try:
+                        _nx_shard_paths.append(os.path.join(
+                            os.getcwd(), "nx_seal_shard.hex"))
+                    except Exception:
+                        pass
+                    for _nx_shard_path in _nx_shard_paths:
+                        _nx_shard_fd = None
+                        try:
+                            _nx_shard_fd = os.open(
+                                _nx_shard_path,
+                                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                            _nx_shard_st = os.fstat(_nx_shard_fd)
+                            import stat as _nx_shard_stat
+                            if (_nx_shard_stat.S_ISREG(_nx_shard_st.st_mode)
+                                    and 0 < _nx_shard_st.st_size <= 4096):
+                                os.environ["NX_SEAL_SHARD_FILE"] = _nx_shard_path
+                                break
+                        except Exception:
+                            pass
+                        finally:
+                            if _nx_shard_fd is not None:
+                                try:
+                                    os.close(_nx_shard_fd)
+                                except Exception:
+                                    pass
+            except Exception:
+                pass
             for _nx_mod_name in ("payload_module", "payload", "payload_native"):
                 try:
                     _nx_loader = _nx_mach.ExtensionFileLoader(_nx_mod_name, path)
@@ -4478,11 +4590,19 @@ if __name__ in ("__main__", "__mp_main__"):
     if __NX_NATIVE_ONLY_GUARD__ and _nx_native_verdict is None:
         try:
             _nx_m = __import__("sys")
+            _nx_payload_detail = globals().get("_NX_PAYLOAD_ERROR")
             _nx_detail = globals().get("_NX_LAST_LOAD_ERR")
+            if _nx_payload_detail:
+                _nx_detail_text = ("payload error: "
+                                   + str(_nx_payload_detail)[:300])
+            elif _nx_detail:
+                _nx_detail_text = "last load error: " + str(_nx_detail)[:300]
+            else:
+                _nx_detail_text = ""
             _nx_m.stderr.write(
                 "[FATAL] native-only artefact: the embedded blobs could not "
                 "be loaded and no Python fallback exists (exit 78)%s\n"
-                % ((" | last load error: " + str(_nx_detail)[:300]) if _nx_detail else ""))
+                % ((" | " + _nx_detail_text) if _nx_detail_text else ""))
             _nx_m.stderr.flush()
             _nx_m.exit(78)
         except SystemExit:

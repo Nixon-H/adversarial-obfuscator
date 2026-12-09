@@ -124,6 +124,448 @@ def _unescape_c(literal: str) -> bytes:
     return bytes(out)
 
 
+# ── 1b. Cython concatenated string-table sealing ─────────────────────────
+# Cython 3.3 concatenates interned strings into in-function tables named
+# ``bytes`` (uncompressed) or ``cstring`` (compressed).  The bytes are a
+# byte-exact reversible encoding of the string table.  Seal them with the
+# same wire format as the Python string seals: nonce || ChaCha20 ciphertext
+# || truncated HMAC-SHA256 tag.  Shard-bound builds use the same effective
+# key composition as the string seals: build key XOR SHA256(operator shard).
+_CYTHON_CONCAT_TABLE = re.compile(
+    r'(?m)^(?P<indent>\s*)static\s+const\s+char\s+'
+    r'(?P<name>cstring|bytes)\[\]\s*=\s*'
+    r'(?P<body>"(?:[^"\\]|\\.)*"(?:\s*"(?:[^"\\]|\\.)*")*)\s*;')
+_C_LITERAL_SEGMENT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
+
+
+def _unescape_c_concat(segmented_literal: str) -> bytes:
+    """Decode one or more adjacent C string-literal segments."""
+    return b''.join(_unescape_c(m.group(1))
+                    for m in _C_LITERAL_SEGMENT.finditer(segmented_literal))
+
+
+def _c_int_array(data: bytes) -> str:
+    return "{" + ", ".join(str(b) for b in data) + "}"
+
+
+def _encoded_lit_def(symbol: str, text: bytes, lit_key: int, nul=False) -> str:
+    raw = bytes(text) + (b"\0" if nul else b"")
+    enc = bytes(b ^ lit_key for b in raw)
+    return "static const unsigned char %s[%d] = %s;\n" % (
+        symbol, len(enc), _c_int_array(enc))
+
+
+def _cython_table_helper_c(build_key: bytes, kek_env, seed: bytes) -> str:
+    if len(build_key) != 32:
+        raise ValueError("cython table build key must be exactly 32 bytes")
+    env_name = str(kek_env or "NX_SEAL_SHARD")
+    lit_key = 1 + (hashlib.sha256(seed + b"/lit-key").digest()[0] % 255)
+    lit_defs = "".join([
+        _encoded_lit_def("__nx_lit_env_file", (env_name + "_FILE").encode(), lit_key, True),
+        _encoded_lit_def("__nx_lit_env", env_name.encode(), lit_key, True),
+        _encoded_lit_def("__nx_lit_file", (env_name.lower() + ".hex").encode(), lit_key, True),
+        _encoded_lit_def("__nx_lit_mac", b"NX-CHACHA20-MAC-v1", lit_key, False),
+    ])
+    replacements = {
+        "USE_KEK": "1" if kek_env else "0",
+        "LITKEY": "%02x" % lit_key,
+        "KEY_ARRAY": _c_int_array(bytes(build_key)),
+        "LIT_DEFS": lit_defs,
+    }
+    helper = r'''
+/* Cython concatenated string-table AEAD unsealing.  Wire format and key
+ * composition match the Python string seals.  The shard is resolved through
+ * <NAME>_FILE, then the cwd lowercase .hex spelling, then legacy env. */
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+#endif
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#define __NX_CYSTR_USE_KEK @USE_KEK@
+#define __NX_CYSTR_LIT_KEY 0x@LITKEY@
+static const unsigned char __nx_cystr_build_key[32] = @KEY_ARRAY@;
+@LIT_DEFS@
+static void __nx_cystr_lit(char *dst, const unsigned char *src, size_t len) {
+    size_t i;
+    for (i = 0; i < len; i++) dst[i] = (char)(src[i] ^ __NX_CYSTR_LIT_KEY);
+}
+
+static int __nx_cystr_read_file(const char *path, char *buf, size_t cap) {
+    if (!path || !path[0] || cap < 2) return -1;
+#ifdef _WIN32
+    FILE *f = fopen(path, "rb");
+    size_t n;
+    if (!f) return -1;
+    n = fread(buf, 1, cap - 1, f);
+    fclose(f);
+    if (!n || n >= cap - 1) return -1;
+    buf[n] = 0;
+    return 0;
+#else
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    ssize_t n;
+    if (fd < 0) return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 4096) {
+        close(fd);
+        return -1;
+    }
+    n = read(fd, buf, cap - 1);
+    close(fd);
+    if (n <= 0 || n >= (ssize_t)cap - 1) return -1;
+    buf[n] = 0;
+    return 0;
+#endif
+}
+
+static int __nx_cystr_hexval(unsigned char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + c - 'a';
+    if (c >= 'A' && c <= 'F') return 10 + c - 'A';
+    return -1;
+}
+
+static int __nx_cystr_load_shard(unsigned char *out, size_t *outlen) {
+#if __NX_CYSTR_USE_KEK
+    char env_file[sizeof(__nx_lit_env_file)], env_name[sizeof(__nx_lit_env)];
+    char file_name[sizeof(__nx_lit_file)], text[4097];
+    const char *p;
+    size_t start = 0, end, hexlen, i, nout = 0;
+    int have = 0;
+    __nx_cystr_lit(env_file, __nx_lit_env_file, sizeof(__nx_lit_env_file));
+    __nx_cystr_lit(env_name, __nx_lit_env, sizeof(__nx_lit_env));
+    __nx_cystr_lit(file_name, __nx_lit_file, sizeof(__nx_lit_file));
+    p = getenv(env_file);
+    if (p && __nx_cystr_read_file(p, text, sizeof(text)) == 0) have = 1;
+    if (!have && __nx_cystr_read_file(file_name, text, sizeof(text)) == 0) have = 1;
+    if (!have) {
+        const char *legacy = getenv(env_name);
+        size_t ln = legacy ? strlen(legacy) : 0;
+        if (!legacy || !ln || ln >= sizeof(text)) return -1;
+        memcpy(text, legacy, ln + 1);
+    }
+    end = strlen(text);
+    while (start < end && (text[start] == ' ' || text[start] == '\t' || text[start] == '\r' || text[start] == '\n')) start++;
+    while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' || text[end - 1] == '\n')) end--;
+    hexlen = end - start;
+    if (!hexlen || (hexlen & 1) || hexlen > 4096) return -1;
+    for (i = 0; i < hexlen; i += 2) {
+        int hi = __nx_cystr_hexval((unsigned char)text[start + i]);
+        int lo = __nx_cystr_hexval((unsigned char)text[start + i + 1]);
+        if (hi < 0 || lo < 0 || nout >= 2048) return -1;
+        out[nout++] = (unsigned char)((hi << 4) | lo);
+    }
+    if (nout < 16) return -1;
+    *outlen = nout;
+    memset(text, 0, sizeof(text));
+    return 0;
+#else
+    (void)out; (void)outlen;
+    return -1;
+#endif
+}
+
+typedef struct {
+    uint32_t state[8];
+    uint64_t bitlen;
+    unsigned char data[64];
+    size_t datalen;
+} __nx_sha256_ctx;
+
+static const uint32_t __nx_sha256_k[64] = {
+    0x428a2f98U,0x71374491U,0xb5c0fbcfU,0xe9b5dba5U,0x3956c25bU,0x59f111f1U,0x923f82a4U,0xab1c5ed5U,
+    0xd807aa98U,0x12835b01U,0x243185beU,0x550c7dc3U,0x72be5d74U,0x80deb1feU,0x9bdc06a7U,0xc19bf174U,
+    0xe49b69c1U,0xefbe4786U,0x0fc19dc6U,0x240ca1ccU,0x2de92c6fU,0x4a7484aaU,0x5cb0a9dcU,0x76f988daU,
+    0x983e5152U,0xa831c66dU,0xb00327c8U,0xbf597fc7U,0xc6e00bf3U,0xd5a79147U,0x06ca6351U,0x14292967U,
+    0x27b70a85U,0x2e1b2138U,0x4d2c6dfcU,0x53380d13U,0x650a7354U,0x766a0abbU,0x81c2c92eU,0x92722c85U,
+    0xa2bfe8a1U,0xa81a664bU,0xc24b8b70U,0xc76c51a3U,0xd192e819U,0xd6990624U,0xf40e3585U,0x106aa070U,
+    0x19a4c116U,0x1e376c08U,0x2748774cU,0x34b0bcb5U,0x391c0cb3U,0x4ed8aa4aU,0x5b9cca4fU,0x682e6ff3U,
+    0x748f82eeU,0x78a5636fU,0x84c87814U,0x8cc70208U,0x90befffaU,0xa4506cebU,0xbef9a3f7U,0xc67178f2U
+};
+
+static uint32_t __nx_rotr32(uint32_t x, unsigned int n) { return (x >> n) | (x << (32 - n)); }
+
+static void __nx_sha256_transform(__nx_sha256_ctx *ctx, const unsigned char *data) {
+    uint32_t m[64], a, b, c, d, e, f, g, h;
+    int i;
+    for (i = 0; i < 16; i++)
+        m[i] = ((uint32_t)data[4*i] << 24) | ((uint32_t)data[4*i+1] << 16) |
+               ((uint32_t)data[4*i+2] << 8) | (uint32_t)data[4*i+3];
+    for (i = 16; i < 64; i++) {
+        uint32_t s0 = __nx_rotr32(m[i-15], 7) ^ __nx_rotr32(m[i-15], 18) ^ (m[i-15] >> 3);
+        uint32_t s1 = __nx_rotr32(m[i-2], 17) ^ __nx_rotr32(m[i-2], 19) ^ (m[i-2] >> 10);
+        m[i] = m[i-16] + s0 + m[i-7] + s1;
+    }
+    a=ctx->state[0]; b=ctx->state[1]; c=ctx->state[2]; d=ctx->state[3];
+    e=ctx->state[4]; f=ctx->state[5]; g=ctx->state[6]; h=ctx->state[7];
+    for (i = 0; i < 64; i++) {
+        uint32_t S1 = __nx_rotr32(e, 6) ^ __nx_rotr32(e, 11) ^ __nx_rotr32(e, 25);
+        uint32_t ch = (e & f) ^ ((~e) & g);
+        uint32_t t1 = h + S1 + ch + __nx_sha256_k[i] + m[i];
+        uint32_t S0 = __nx_rotr32(a, 2) ^ __nx_rotr32(a, 13) ^ __nx_rotr32(a, 22);
+        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t t2 = S0 + maj;
+        h=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
+    }
+    ctx->state[0]+=a; ctx->state[1]+=b; ctx->state[2]+=c; ctx->state[3]+=d;
+    ctx->state[4]+=e; ctx->state[5]+=f; ctx->state[6]+=g; ctx->state[7]+=h;
+    memset(m, 0, sizeof(m));
+}
+
+static void __nx_sha256_init(__nx_sha256_ctx *ctx) {
+    static const uint32_t iv[8] = {0x6a09e667U,0xbb67ae85U,0x3c6ef372U,0xa54ff53aU,
+                                   0x510e527fU,0x9b05688cU,0x1f83d9abU,0x5be0cd19U};
+    memcpy(ctx->state, iv, sizeof(iv));
+    ctx->bitlen = 0;
+    ctx->datalen = 0;
+}
+
+static void __nx_sha256_update(__nx_sha256_ctx *ctx, const unsigned char *data, size_t len) {
+    size_t i;
+    for (i = 0; i < len; i++) {
+        ctx->data[ctx->datalen++] = data[i];
+        if (ctx->datalen == 64) {
+            __nx_sha256_transform(ctx, ctx->data);
+            ctx->bitlen += 512;
+            ctx->datalen = 0;
+        }
+    }
+}
+
+static void __nx_sha256_final(__nx_sha256_ctx *ctx, unsigned char out[32]) {
+    size_t i = ctx->datalen;
+    int j;
+    ctx->data[i++] = 0x80;
+    if (i > 56) {
+        while (i < 64) ctx->data[i++] = 0;
+        __nx_sha256_transform(ctx, ctx->data);
+        i = 0;
+    }
+    while (i < 56) ctx->data[i++] = 0;
+    ctx->bitlen += (uint64_t)ctx->datalen * 8U;
+    for (j = 0; j < 8; j++) ctx->data[63-j] = (unsigned char)(ctx->bitlen >> (8*j));
+    __nx_sha256_transform(ctx, ctx->data);
+    for (j = 0; j < 8; j++) {
+        out[4*j] = (unsigned char)(ctx->state[j] >> 24);
+        out[4*j+1] = (unsigned char)(ctx->state[j] >> 16);
+        out[4*j+2] = (unsigned char)(ctx->state[j] >> 8);
+        out[4*j+3] = (unsigned char)ctx->state[j];
+    }
+    memset(ctx, 0, sizeof(*ctx));
+}
+
+static void __nx_sha256_once(const unsigned char *data, size_t len, unsigned char out[32]) {
+    __nx_sha256_ctx ctx;
+    __nx_sha256_init(&ctx);
+    __nx_sha256_update(&ctx, data, len);
+    __nx_sha256_final(&ctx, out);
+}
+
+static void __nx_hmac_sha256(const unsigned char key[32], const unsigned char *data,
+                             size_t len, unsigned char out[32]) {
+    unsigned char ipad[64], opad[64], innerhash[32];
+    unsigned char *inner;
+    unsigned char outer[96];
+    size_t i;
+    __nx_sha256_ctx ctx;
+    for (i = 0; i < 64; i++) {
+        unsigned char kb = i < 32 ? key[i] : 0;
+        ipad[i] = (unsigned char)(kb ^ 0x36);
+        opad[i] = (unsigned char)(kb ^ 0x5c);
+    }
+    inner = (unsigned char *)malloc(64 + len);
+    if (!inner) {
+        memset(out, 0, 32);
+        return;
+    }
+    memcpy(inner, ipad, 64);
+    memcpy(inner + 64, data, len);
+    __nx_sha256_once(inner, 64 + len, innerhash);
+    free(inner);
+    memcpy(outer, opad, 64);
+    memcpy(outer + 64, innerhash, 32);
+    __nx_sha256_init(&ctx);
+    __nx_sha256_update(&ctx, outer, sizeof(outer));
+    __nx_sha256_final(&ctx, out);
+    memset(ipad, 0, sizeof(ipad)); memset(opad, 0, sizeof(opad));
+    memset(innerhash, 0, sizeof(innerhash)); memset(outer, 0, sizeof(outer));
+}
+
+static int __nx_cystr_key(unsigned char key[32]) {
+    static int state = 0;
+    static unsigned char cached[32];
+    if (state == 1) { memcpy(key, cached, 32); return 0; }
+    if (state < 0) return -1;
+#if __NX_CYSTR_USE_KEK
+    {
+        unsigned char shard[2048], digest[32];
+        size_t shardlen = 0, i;
+        if (__nx_cystr_load_shard(shard, &shardlen) != 0) { state = -1; return -1; }
+        __nx_sha256_once(shard, shardlen, digest);
+        for (i = 0; i < 32; i++) cached[i] = __nx_cystr_build_key[i] ^ digest[i];
+        memset(shard, 0, sizeof(shard)); memset(digest, 0, sizeof(digest));
+    }
+#else
+    memcpy(cached, __nx_cystr_build_key, 32);
+#endif
+    memcpy(key, cached, 32);
+    state = 1;
+    return 0;
+}
+
+static uint32_t __nx_ld32le(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint32_t __nx_rotl32(uint32_t v, unsigned int n) { return (v << n) | (v >> (32 - n)); }
+#define __NX_QR(x,a,b,c,d) do { \
+    x[a]+=x[b]; x[d]^=x[a]; x[d]=__nx_rotl32(x[d],16); \
+    x[c]+=x[d]; x[b]^=x[c]; x[b]=__nx_rotl32(x[b],12); \
+    x[a]+=x[b]; x[d]^=x[a]; x[d]=__nx_rotl32(x[d],8); \
+    x[c]+=x[d]; x[b]^=x[c]; x[b]=__nx_rotl32(x[b],7); \
+} while (0)
+
+static void __nx_chacha_block(const unsigned char key[32], const unsigned char nonce[12],
+                              uint32_t counter, unsigned char out[64]) {
+    static const uint32_t sigma[4] = {0x61707865U,0x3320646eU,0x79622d32U,0x6b206574U};
+    uint32_t st[16], w[16];
+    int i, r;
+    for (i=0;i<4;i++) st[i]=sigma[i];
+    for (i=0;i<8;i++) st[4+i]=__nx_ld32le(key+4*i);
+    st[12]=counter;
+    st[13]=__nx_ld32le(nonce); st[14]=__nx_ld32le(nonce+4); st[15]=__nx_ld32le(nonce+8);
+    memcpy(w,st,sizeof(st));
+    for (r=0;r<10;r++) {
+        __NX_QR(w,0,4,8,12); __NX_QR(w,1,5,9,13); __NX_QR(w,2,6,10,14); __NX_QR(w,3,7,11,15);
+        __NX_QR(w,0,5,10,15); __NX_QR(w,1,6,11,12); __NX_QR(w,2,7,8,13); __NX_QR(w,3,4,9,14);
+    }
+    for (i=0;i<16;i++) {
+        uint32_t v=w[i]+st[i];
+        out[4*i]=(unsigned char)v; out[4*i+1]=(unsigned char)(v>>8);
+        out[4*i+2]=(unsigned char)(v>>16); out[4*i+3]=(unsigned char)(v>>24);
+    }
+    memset(w,0,sizeof(w));
+}
+
+static void __nx_chacha_xor_overlap(const unsigned char key[32], const unsigned char nonce[12],
+                                    unsigned char *dst, const unsigned char *src, size_t len) {
+    unsigned char stream[64], tmp[64], nonce_copy[12];
+    uint32_t counter = 1;
+    size_t off = 0;
+    /* In-place unsealing writes plaintext over the wire buffer, whose first
+     * twelve bytes ARE the nonce.  Copy it before the first output byte or
+     * every keystream block after the first is generated from corrupted
+     * nonce bytes (measured: exactly the first 64 bytes decrypted correctly). */
+    memcpy(nonce_copy, nonce, 12);
+    while (off < len) {
+        size_t n = len - off < 64 ? len - off : 64, i;
+        __nx_chacha_block(key, nonce_copy, counter++, stream);
+        memcpy(tmp, src + off, n);
+        for (i = 0; i < n; i++) dst[off + i] = (unsigned char)(tmp[i] ^ stream[i]);
+        off += n;
+    }
+    memset(stream,0,sizeof(stream)); memset(tmp,0,sizeof(tmp));
+}
+
+static int __nx_cystr_decrypt_inplace(unsigned char *wire, size_t plainlen) {
+    unsigned char key[32], mackey[32], mac[32], msg[sizeof(__nx_lit_mac) + 32];
+    unsigned char domain[sizeof(__nx_lit_mac)];
+    const unsigned char *tag;
+    unsigned char diff = 0;
+    size_t i;
+    int ok = -1;
+    if (__nx_cystr_key(key) != 0) return -1;
+    __nx_cystr_lit((char *)domain, __nx_lit_mac, sizeof(__nx_lit_mac));
+    memcpy(msg, domain, sizeof(__nx_lit_mac));
+    memcpy(msg + sizeof(__nx_lit_mac), key, 32);
+    __nx_sha256_once(msg, sizeof(msg), mackey);
+    __nx_hmac_sha256(mackey, wire, 12 + plainlen, mac);
+    tag = wire + 12 + plainlen;
+    for (i = 0; i < 16; i++) diff |= (unsigned char)(mac[i] ^ tag[i]);
+    if (!diff) {
+        __nx_chacha_xor_overlap(key, wire, wire, wire + 12, plainlen);
+        ok = 0;
+    }
+    memset(key,0,sizeof(key)); memset(mackey,0,sizeof(mackey)); memset(mac,0,sizeof(mac));
+    memset(msg,0,sizeof(msg)); memset(domain,0,sizeof(domain));
+    return ok;
+}
+'''
+    for key, value in replacements.items():
+        helper = helper.replace("@" + key + "@", value)
+    return helper
+
+
+def encrypt_cython_concat_tables(source: str, seed: bytes,
+                                 rng: random.Random,
+                                 *, build_key: bytes = None,
+                                 kek_env=None) -> Tuple[str, int]:
+    """Seal every Cython concatenated string table with AEAD."""
+    del rng  # table nonces are deterministic per seed+plaintext; no RNG-order coupling
+    matches = list(_CYTHON_CONCAT_TABLE.finditer(source))
+    if not matches:
+        return source, 0
+    try:
+        from obfuscator.chacha20 import aead_encrypt
+    except ImportError:  # pragma: no cover
+        from chacha20 import aead_encrypt  # type: ignore
+    if build_key is None:
+        build_key = _derive_key(seed, "cython-concat-table")
+    build_key = bytes(build_key)
+    if len(build_key) != 32:
+        raise ValueError("cython table build key must be exactly 32 bytes")
+    eff_key = build_key
+    if kek_env:
+        from obfuscator.string_crypto import _kek_derive, _read_env_shard
+        eff_key = _kek_derive(build_key, _read_env_shard(str(kek_env)))
+    replacements = []
+    for index, m in enumerate(matches):
+        raw = _unescape_c_concat(m.group('body'))
+        if not raw:
+            continue
+        nonce = hashlib.sha256(
+            bytes(seed) + b"/cython-table-nonce/" + index.to_bytes(4, "big")
+            + hashlib.sha256(raw).digest()).digest()[:12]
+        wire = aead_encrypt(eff_key, raw, nonce=nonce)
+        indent = m.group('indent')
+        name = m.group('name')
+        replacement = (
+            "%sstatic char %s[] = %s;\n"
+            "%sif (__nx_cystr_decrypt_inplace((unsigned char *)%s, %d) != 0) {\n"
+            "%s    PyErr_SetNone(PyExc_ValueError);\n"
+            "%s    return -1;\n"
+            "%s}" % (
+                indent, name, _c_escape(wire), indent, name, len(raw),
+                indent, indent, indent))
+        replacements.append((m.start(), m.end(), replacement))
+    if not replacements:
+        return source, 0
+    new_source = source
+    for start, end, replacement in reversed(replacements):
+        new_source = new_source[:start] + replacement + new_source[end:]
+    # The helper needs Python.h types and must not precede Python.h: system
+    # headers included before it can change feature-test macro state (measured
+    # with glibc/Python 3.13, where SSIZE_MAX disappeared under -std=c99).
+    # Splice immediately after Python.h when present; the generic declaration
+    # anchor is only a fallback for non-Cython fixtures.
+    helper = _cython_table_helper_c(build_key, kek_env, seed)
+    pyh = new_source.find('#include "Python.h"')
+    if pyh >= 0:
+        anchor = new_source.find('\n', pyh)
+        anchor = len(new_source) if anchor < 0 else anchor + 1
+    else:
+        anchor = _declaration_anchor(new_source)
+    return new_source[:anchor] + helper + "\n" + new_source[anchor:], len(replacements)
+
+
 def encrypt_strings(source: str, seed: bytes,
                     rng: random.Random) -> Tuple[str, int]:
     """XOR-encrypt every `__pyx_k_*` array; emit a decrypt loop.
@@ -1302,6 +1744,7 @@ class CTransformResult:
 
     source: str
     strings_encrypted: int = 0
+    cython_tables_sealed: int = 0
     opaque_inserted: int = 0
     junk_injected: int = 0
     locals_shuffled: int = 0
@@ -1318,7 +1761,9 @@ def transform_c(source: str, seed: bytes, *,
                 do_shuffle_locals: bool = True,
                 do_dead_blocks: bool = True,
                 do_subset_sum: bool = False,
-                do_mba: bool = True) -> CTransformResult:
+                do_mba: bool = True,
+                string_key: bytes = None,
+                string_key_env=None) -> CTransformResult:
     """Apply the C transformation layer.  Polymorphic per (source, seed).
 
     Each transform is applied in a randomised order (where safe).
@@ -1352,6 +1797,11 @@ def transform_c(source: str, seed: bytes, *,
             result.source, seed, rng)
         if result.strings_encrypted:
             applied.append("string-encryption(%d)" % result.strings_encrypted)
+        result.source, result.cython_tables_sealed = encrypt_cython_concat_tables(
+            result.source, seed, rng,
+            build_key=string_key, kek_env=string_key_env)
+        if result.cython_tables_sealed:
+            applied.append("cython-string-table-aead(%d)" % result.cython_tables_sealed)
     for step in ("junk", "shuffle", "opaque", "dead_blocks", "subset_sum", "mba"):
         if step == "junk" and do_junk_functions:
             result.source, result.junk_injected = inject_junk_functions(

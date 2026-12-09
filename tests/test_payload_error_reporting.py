@@ -35,6 +35,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _LOOP_ANCHOR = 'for _nx_mod_name in ("payload_module", "payload", "payload_native"):'
 _LOOP_END = "        except Exception as load_err:"
 _GATE_ANCHOR = "if (not __NX_NATIVE_ONLY_GUARD__) and _nx_native_verdict is None:"
+_NATIVE_GATE_ANCHOR = "if __NX_NATIVE_ONLY_GUARD__ and _nx_native_verdict is None:"
 
 
 def _pipeline_src():
@@ -169,6 +170,45 @@ print("RESULTJSON" + json.dumps({
     return script
 
 
+def _extract_native_only_gate():
+    """The verbatim native-only entrypoint fatal gate from the emission."""
+    src = _pipeline_src()
+    k = src.find(_NATIVE_GATE_ANCHOR)
+    assert k != -1, "native-only gate anchor missing -- emission restructured"
+    end = src.find(_GATE_ANCHOR, k)
+    assert end != -1, "native-only gate end anchor missing -- emission restructured"
+    fragment = src[k:end]
+    assert "exit 78" in fragment
+    lines = fragment.splitlines()
+    out = [lines[0]]
+    for line in lines[1:]:
+        if line.strip():
+            assert line.startswith(" " * 4), (
+                "native-only gate indentation changed -- extraction invalid: %r" % line)
+            out.append(line[4:])
+        else:
+            out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def _write_harness_native_gate(tmp_path):
+    """Subprocess harness executing the verbatim native-only fatal gate."""
+    fragment = _extract_native_only_gate().replace("__NX_NATIVE_ONLY_GUARD__", "True")
+    harness = '''
+import os
+
+_nx_native_verdict = None
+if os.environ.get("NX_PAYLOAD_ERROR"):
+    globals()["_NX_PAYLOAD_ERROR"] = os.environ["NX_PAYLOAD_ERROR"]
+if os.environ.get("NX_LAST_LOAD_ERR"):
+    globals()["_NX_LAST_LOAD_ERR"] = os.environ["NX_LAST_LOAD_ERR"]
+
+''' + fragment
+    script = tmp_path / "harness_native_gate.py"
+    script.write_text(harness, encoding="utf-8")
+    return script
+
+
 def _write_harness_gate(tmp_path):
     """Subprocess harness executing the verbatim entrypoint fatal gate."""
     fragment = _extract_entrypoint_gate().replace("__NX_NATIVE_ONLY_GUARD__", "False")
@@ -297,3 +337,32 @@ def test_gate_stays_silent_when_fallback_ran(tmp_path):
         "NX_VERDICT": "none", "NX_HAD_PAYLOAD": "1", "NX_FALLBACK_RAN": "1"})
     assert proc.returncode == 0, (proc.returncode, proc.stderr[-300:])
     assert "[FATAL]" not in proc.stderr
+
+
+# ── native-only fatal discrimination (exit 78) ───────────────────────────
+
+def test_native_only_gate_prefers_payload_error_over_stale_import_error(tmp_path):
+    """Regression for the native-only masking defect: the retry loop can
+    leave a first-candidate ImportError in _NX_LAST_LOAD_ERR, but once
+    exec_module entered payload init the accurate evidence is
+    _NX_PAYLOAD_ERROR.  Exit 78 must report that payload error, not the
+    stale module-name probe."""
+    script = _write_harness_native_gate(tmp_path)
+    proc = _run_script(script, {
+        "NX_PAYLOAD_ERROR": "RuntimeError: approval denied",
+        "NX_LAST_LOAD_ERR": "payload_module: ImportError: stale probe",
+    })
+    assert proc.returncode == 78, (proc.returncode, proc.stderr[-400:])
+    assert "payload error: RuntimeError: approval denied" in proc.stderr
+    assert "stale probe" not in proc.stderr
+
+
+def test_native_only_gate_uses_load_error_when_payload_never_started(tmp_path):
+    """Positive discrimination control: when payload init never started,
+    the ImportError evidence is still the correct detail."""
+    script = _write_harness_native_gate(tmp_path)
+    proc = _run_script(script, {
+        "NX_LAST_LOAD_ERR": "payload_module: ImportError: no export",
+    })
+    assert proc.returncode == 78, (proc.returncode, proc.stderr[-400:])
+    assert "last load error: payload_module: ImportError: no export" in proc.stderr

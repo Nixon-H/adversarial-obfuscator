@@ -99,6 +99,51 @@ def _redact_build_output(text, env):
         text = text.replace(v, '<redacted-build-secret>')
     return text
 
+def write_secrets_snapshot(sec, outdir, variant, target):
+    """Write hash-only per-build secret provenance evidence.
+
+    Only the provenance PUBLIC key is copied.  Every secret-bearing file is
+    represented by basename, sha256, size, and mode -- never by content.
+    """
+    provenance_public = sec/'provenance.public.hex'
+    provenance_copied = False
+    if provenance_public.exists():
+        shutil.copy2(provenance_public, outdir/'provenance.public.hex')
+        provenance_copied = True
+    snapshot = {
+        'schema': 1,
+        'variant': variant,
+        'target': target,
+        'hash_algorithm': 'sha256',
+        'secret_values_included': False,
+        'files': [],
+    }
+    for secret_file in sorted(sec.iterdir()):
+        if not secret_file.is_file():
+            continue
+        try:
+            st = secret_file.stat()
+            snapshot['files'].append({
+                'name': secret_file.name,
+                'sha256': sha256_file(secret_file),
+                'size': st.st_size,
+                'mode': oct(st.st_mode & 0o777),
+            })
+        except Exception:
+            snapshot['files'].append({
+                'name': secret_file.name,
+                'sha256': None,
+                'size': None,
+                'mode': None,
+            })
+    snapshot['provenance_public_copied'] = provenance_copied
+    snapshot['provenance_public_sha256'] = (
+        sha256_file(outdir/'provenance.public.hex') if provenance_copied else None)
+    (outdir/'secrets.manifest.json').write_text(
+        json.dumps(snapshot, indent=2, sort_keys=True))
+    return snapshot
+
+
 def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False):
     try:
         profile=PROFILE_CONFIG[variant]
@@ -311,6 +356,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             smoke={'ran':False,'reason':'smoke timeout 60s'}
         except Exception as exc:
             smoke={'ran':False,'reason':'smoke executor error: '+type(exc).__name__}
+    secrets_snapshot = write_secrets_snapshot(sec, outdir, variant, target)
     manifest={
         'variant':variant,'target':target,'returncode':p.returncode,'elapsed_seconds':elapsed,
         'artifact_source_path':artifact,'artifact_selection_ambiguity':selection_ambiguity,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
@@ -329,6 +375,8 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             'enrollment_sha256':sha256_file(totp_enrollment_path) if (totp_enabled and totp_enrollment_path.exists()) else None,
         },
         'public_keys':{'licence_verify_pub_sha256':hashlib.sha256(bytes.fromhex(issuer_pub)).hexdigest()},
+        'provenance_public_sha256':secrets_snapshot.get('provenance_public_sha256'),
+        'secrets_manifest_sha256':sha256_file(outdir/'secrets.manifest.json'),
         'build_stdout_sha256':sha256_file(outdir/'build.stdout.txt'),
         'build_stderr_sha256':sha256_file(outdir/'build.stderr.txt'),
     }
