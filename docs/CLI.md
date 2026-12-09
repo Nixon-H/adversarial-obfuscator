@@ -366,7 +366,7 @@ Every option `scripts/build.py` accepts, generated from its own `--help` by
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**24 options.**
+**18 options.**
 
 ### Input, output and build control
 
@@ -375,28 +375,17 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--build-id BUILD_ID` | Stable build id: seeds the semantic-lowering kernel and is recorded in the signature sidecar, so two builds with the same --build-id lower identically. It does not by itself make the whole build reproducible (default: empty = random per build) **PyTOC-path seed only.** The kernel-seed consumer is the `--package pytoc` native-extension path, and `--seed` overrides it there; in every other build the id is only recorded in the signature sidecar. It does not make the whole build reproducible. |
 | `--diagnostic` | Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker |
 | `--force-output` | Allow -o/--output outside the repo build dir (default: refuse absolute/escaping paths) |
-| `--include-original` | Include original payload in build/ |
 | `-o, --output OUTPUT` | Staging path for the obfuscated script (the final artifact is written to build/) |
 | `--payload PAYLOAD` | Python script to obfuscate |
-| `--skip STAGE [STAGE ...]` | Skip build stages: conflict, obfuscate, irgen, llvmgen, encrypt, relay, extras, generate-payload-h |
 | `--version` | show program's version number and exit |
 
 ### Obfuscation ladder and AST transforms
 
 | Option | What it does |
 |---|---|
-| `--exclude FAMILY [FAMILY ...]` | Skip counter-REA shield families (the transforms.* and advanced-protection families were removed 2026-12-08: they existed purely to weaken security posture). 'rea' turns every counter-REA layer off; namespaced entries skip one: rea.poison, rea.honey, rea.decoy, rea.attention, rea.traps, rea.storyline, rea.llm- resilient, rea.red-team, rea.self-critique, rea.manipulation, rea.prompt, rea.false-confidence, rea.multi-agent, rea.adversarial |
-| `--lowering LOWERING` | Semantic-lowering families CSV; default 'all' since 2026-12-08 (every implemented family on in every build -- protection is not optional). The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the accepted cost tradeoff: 'none' disables lowering, '-family' drops one family |
-| `--opt-level {0,1,2,3,4,5}` | Optimization/protection ladder O0-O5 (default: 5, maximum; the benchmark maximum-posture lanes build at 5) |
 | `--optimize` | Enable cost-aware protection optimizer |
 | `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
 | `--validate [[fail]]` | SMT semantic validation is ON by default (non-fatal) since 2026-12-08; 'fail' also aborts the build when validation fails, false/no/0 opts out of the cost |
-
-### Anti-analysis, counter-REA and deception
-
-| Option | What it does |
-|---|---|
-| `--anti-rea-level {off,stealth,balanced,maximum}` | Counter-REA shields are ON by default at maximum: there is no enable flag. Pass this only to LOWER the intensity (stealth or balanced) or 'off' to disable every counter-REA/deception layer. Per-family control: --exclude rea.FAMILY |
 
 ### Licensing, binding, watermarking and provenance
 
@@ -443,7 +432,7 @@ Every option `python3 -m obfuscator.core.pipeline build` accepts, generated from
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**25 options.**
+**18 options.**
 
 ### Input, output and build control
 
@@ -455,16 +444,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 
 | Option | What it does |
 |---|---|
-| `--exclude FAMILY [FAMILY ...]` | Skip shield families: "rea" turns every bait layer off; "rea.compliance", "rea.cognitive", "rea.bio" skip one; "integrity.snapshot", "integrity.stdlib-audit", "integrity.audit-hook" omit one default-on integrity gate |
-| `--lowering LOWERING` | Semantic-lowering families CSV (default 'all' since 2026-12-08: every implemented family is on in every build -- protection is not optional. The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the one accepted cost tradeoff: 'none' disables lowering and '-family' drops one family for performance-critical payloads. The node-kind families arithmetic/truth/slice/format/augassign are forward Phase-2 tokens: accepted, currently no-ops) |
-| `--opt-level OPT_LEVEL` | Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set |
 | `--transforms OPT [OPT ...]` | Operational transform options on the payload before packing. The protection passes (data-layout obfuscation at level 3, function-intent renaming, speculation-resistant code) are UNCONDITIONAL since 2026-12-08 -- they no longer exist as tokens because protection is not optional. Options: remote = remove every module-level @remote function from the client artefact, remote-bundle=PATH = write the operator-side implementations required by remote (required when @remote functions are present), remote-cloudflare=DIR = also write a deployable customer-bound dual-TOTP Cloudflare Python Worker project with replay/quota controls, remote-cloudflare-name=NAME = override its worker name. string-key-env=NAME = derive the string-seal key from environment variable NAME (hex shard) instead of shipping it in the artefact, so the artefact alone cannot be decrypted offline (the shard must be present at BOTH build and run time; without it the default inline key lets an analyst call the shipped decoder and recover every string) |
-
-### Anti-analysis, counter-REA and deception
-
-| Option | What it does |
-|---|---|
-| `--anti-rea-level {stealth,balanced,maximum}` | Counter-REA shields are ON by default at maximum: there is no enable flag. Pass this only to LOWER the intensity (stealth or balanced) |
 
 ### Licensing, binding, watermarking and provenance
 
@@ -482,7 +462,6 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--public` | Legacy flash-mode alias; farm repos are deleted by default after use |
 | `--python PYTHON` | Python version for GitHub Actions (Defaults to local) |
 | `--resume RESUME` | Resume waiting for a specific GitHub Run ID (skip upload) |
-| `--section-count SECTION_COUNT` | Number of sealed sections when section splitting is on (default 4) |
 | `--tor` | Route build traffic through Tor (default 127.0.0.1:9050; override via --tor-proxy or NIXON_TOR_PROXY) |
 | `--tor-proxy TOR_PROXY` | Tor SOCKS endpoint host:port (default 127.0.0.1:9050; env NIXON_TOR_PROXY) |
 
@@ -493,12 +472,9 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | `--bind BIND` | Bind files inside payload |
 | `--cf-account CF_ACCOUNT` | Cloudflare Account ID (overrides the stored config) |
 | `--cf-token CF_TOKEN` | Cloudflare API Token (overrides the stored config) |
-| `--debug-dump-raw` | Compile the plaintext-dump debug aid into the artifact (it writes the decrypted payload to a 0600 temp file when NIXON_DUMP_RAW=1). Off by default: a normal artifact has no such capability |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
-| `--pin-structure` | Pin the EMITTER-ONLY draws (encoding order, slot picks, names, VM op-map) so two builds share a structure. Debugging aid; key material is not pinned, so artefacts are not byte-identical. **Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical. |
 | `--private-key PRIVATE_KEY` | Deployment key |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |
 
-> **Note verification status**: the per-flag notes in this reference are manually maintained assessments validated only for flag-existence drift, not behavioral re-verification. Treat them as orientation, not assurance evidence.
 <!-- END GENERATED LOADER REFERENCE -->

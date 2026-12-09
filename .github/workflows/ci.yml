@@ -219,7 +219,7 @@ jobs:
           os.environ["NIXON_REQUIRE_PROVENANCE"] = "1"
           b = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline",
                               "build", "tests/fixtures/payload_probe.py",
-                              "--skip-cloud", "--section-count", "4",
+                              "--skip-cloud",
                               "--watermark", "NX-CI-001", "--transforms", "data",
                               "--access", "trial=7d", "--package", "native"],
                              capture_output=True, text=True, timeout=1500)

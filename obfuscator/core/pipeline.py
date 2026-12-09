@@ -9217,42 +9217,29 @@ def apply_unified_specs(args):
         else:
             raise SystemExit("--package: unknown option %r" % (item,))
 
-    # Unified --exclude: namespaced shield families onto the exclusion dests.
+    # Shield/integrity exclusions do not exist.  These attrs remain only as
+    # pinned internal inputs for the emission code; no CLI or config spelling
+    # can set them true.
     for dest in ("anti_rea_exclude_bait", "anti_rea_exclude_cognitive",
                  "anti_rea_exclude_compliance", "anti_rea_exclude_bio",
                  "snapshot_off", "stdlib_verify_off", "hook_detector_plant_off"):
-        if not hasattr(args, dest):
-            setattr(args, dest, False)
+        setattr(args, dest, False)
     if not hasattr(args, "section_split"):
         args.section_split = True
-    if not hasattr(args, "anti_rea"):
-        # Both spellings of the toggle are gone (operator hard rule): the
-        # counter-REA shields are unconditional, so the attribute resolves
-        # True for every build rather than depending on a parser default.
-        args.anti_rea = True
+    args.anti_rea = True
     if not hasattr(args, "split_bootstrap"):
         args.split_bootstrap = True
-    for family in (getattr(args, "exclude", None) or []):
-        family = str(family).strip().lower()
-        if family == "rea":
-            args.anti_rea_exclude_bait = True
-        elif family == "rea.cognitive":
-            args.anti_rea_exclude_cognitive = True
-        elif family == "rea.compliance":
-            args.anti_rea_exclude_compliance = True
-        elif family == "rea.bio":
-            args.anti_rea_exclude_bio = True
-        elif family == "integrity.snapshot":
-            args.snapshot_off = True
-        elif family == "integrity.stdlib-audit":
-            args.stdlib_verify_off = True
-        elif family == "integrity.audit-hook":
-            args.hook_detector_plant_off = True
-        else:
-            raise SystemExit("--exclude: unknown family %r (rea, rea.cognitive, "
-                             "rea.compliance, rea.bio, integrity.snapshot, "
-                             "integrity.stdlib-audit, integrity.audit-hook)"
-                             % (family,))
+    # Build protection posture is fixed at maximum.  These attributes are
+    # constants, not user-controlled policy: plaintext debug dumping is
+    # absent, section splitting uses the full architecture, VM/lowering and
+    # the transform ladder are always maximal, and structure pinning cannot
+    # be requested from the CLI.
+    args.anti_rea_level = "maximum"
+    args.debug_dump_raw = False
+    args.section_count = 4
+    args.opt_level = 5
+    args.pin_structure = False
+    args.lowering = "all"
     # Loader-side --transforms: opt-in extra passes before packing.
     tx = getattr(args, "transforms", None)
     if tx:
@@ -9334,32 +9321,12 @@ def build_parser():
     # Windows and macOS. Its intensity is now bounded just below that point so a
     # hardened build still runs. The reduced-profile fast path was removed
     # 2026-12-02: strict enforcement is now the only behavior.
-    build.add_argument('--exclude', nargs='+', action=_AccumulateOpts, default=None, metavar='FAMILY',
-                       help='Skip shield families: "rea" turns every bait layer '
-                            'off; "rea.compliance", "rea.cognitive", "rea.bio" '
-                            'skip one; "integrity.snapshot", '
-                            '"integrity.stdlib-audit", "integrity.audit-hook" '
-                            'omit one default-on integrity gate')
-    build.add_argument('--anti-rea-level', dest='anti_rea_level',
-                       choices=['stealth', 'balanced', 'maximum'], default='maximum',
-                       help="Counter-REA shields are ON by default at maximum: "
-                            "there is no enable flag. Pass this only to LOWER "
-                            "the intensity (stealth or balanced)")
-    build.add_argument('--debug-dump-raw', dest='debug_dump_raw',
-                       action='store_true', default=False,
-                       help='Compile the plaintext-dump debug aid into the artifact '
-                            '(it writes the decrypted payload to a 0600 temp file when '
-                            'NIXON_DUMP_RAW=1). Off by default: a normal artifact has '
-                            'no such capability')
     build.add_argument('--tls-ca-bundle', help='PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification)')
-    build.add_argument('--section-count', type=int, default=4, help='Number of sealed sections when section splitting is on (default 4)')
     build.add_argument('--in-place', dest='in_place', action='store_true',
                        help='Write dist/ beside the source (default: stage into '
                             'dist-staging/<name>-<time>/ so the source directory '
                             'stays clean -- a build directory is a different '
                             'trust boundary from the artefact)')
-    build.add_argument('--opt-level', dest='opt_level', type=int, default=None,
-                       help='Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set')
     build.add_argument('--bind', help='Bind files inside payload')
     build.add_argument('--private-key', help='Deployment key')
     build.add_argument('--cf-token', help='Cloudflare API Token (overrides the stored config)')
@@ -9396,11 +9363,6 @@ def build_parser():
                             'allow-regions=R1 block-regions=R2 webhook=URL '
                             'net-url=URL vm-threshold=50 (the former per-knob '
                             'spellings were removed 2026-11-12)')
-    build.add_argument('--pin-structure', action='store_true',
-                       help='Pin the EMITTER-ONLY draws (encoding order, slot '
-                            'picks, names, VM op-map) so two builds share a '
-                            'structure. Debugging aid; key material is not '
-                            'pinned, so artefacts are not byte-identical.')
     build.add_argument('--transforms', nargs='+', action=_AccumulateOpts, default=None, metavar='OPT',
                        help='Operational transform options on the payload '
                             'before packing. The protection passes (data-'
@@ -9442,7 +9404,6 @@ def build_parser():
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
-    build.add_argument('--lowering', default='all', help="Semantic-lowering families CSV (default 'all' since 2026-12-08: every implemented family is on in every build -- protection is not optional. The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the one accepted cost tradeoff: 'none' disables lowering and '-family' drops one family for performance-critical payloads. The node-kind families arithmetic/truth/slice/format/augassign are forward Phase-2 tokens: accepted, currently no-ops)")
     build.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions (Defaults to local)')
     auth_desc = "Registers a Target Machine Hardware ID (HWID) to the Cloudflare licensing system.\nUses the Cloudflare API Key configured in the setup wizard."
     auth = subparsers.add_parser('auth', help='Authorize a hardware ID (Cloudflare)', description=auth_desc, formatter_class=custom_fmt, add_help=False)
@@ -9461,13 +9422,6 @@ def build_parser():
     obfuscate.add_argument('-o', '--output', help='Output file path (default: stdout)')
     obfuscate.add_argument('--rename-internal', dest='rename_internal', action='store_true',
                            help='Rename proven-internal public methods/attributes (opt-in, default: off)')
-    obfuscate.add_argument('--opt-level', dest='opt_level', type=int, default=None,
-                           help='Protection ladder 0-5: resolve the 17 canonical '
-                                'transform flags from the level. When given it '
-                                'decides those flags and the individual transform '
-                                'flags above are ignored (same rule as '
-                                'scripts/build.py --opt-level)')
-
     bf_desc = "Trigger a build-farm workflow on GitHub Actions and wait for artifacts."
     bf = subparsers.add_parser('build-farm', help='Trigger cloud build farm', description=bf_desc, formatter_class=custom_fmt, add_help=False)
     bf.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)

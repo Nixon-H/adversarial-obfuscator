@@ -112,14 +112,12 @@ jobs:
           if-no-files-found: ignore
 
   flags:
-    # Isolated packing-CLI flags. NOTE the limitation, stated rather than hidden:
-    # `ai-obf build` exposes a small flag set -- the 273 flags that the ladder is
-    # made of belong to scripts/build.py, which this helper does not drive yet.
-    # So this job isolates what the packing CLI has, and the per-transform
-    # isolation of the ladder remains untested.
-    name: flag ${{ matrix.label }}
+    # Removed weakening spellings must stay unparseable.  This matrix keeps
+    # the old one-flag-at-a-time isolation shape, but the protected outcome is
+    # now rejection rather than a successfully weakened artifact.
+    name: removed flag ${{ matrix.label }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -138,10 +136,6 @@ jobs:
             args: "--opt-level 4"
           - label: pin-structure
             args: "--pin-structure"
-          # Counter-REA exclusion matrix: each bait layer excluded on its own,
-          # every layer excluded at once, and the two profile flags. The unit
-          # tests pin the option mapping (test_loader_controls_wired.py); these
-          # jobs pin that each combination BUILDS and the artefact RUNS.
           - label: exclude-rea-bio
             args: "--exclude rea.bio"
           - label: exclude-rea-cognitive
@@ -159,12 +153,19 @@ jobs:
           python-version: "3.13"
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
-      - name: Build with this flag isolated and run it
+      - name: Removed weakening spelling is rejected
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py
-          NX_OPT_LEVEL: "5"
-          NX_EXTRA_FLAGS: ${{ matrix.args }}
-        run: python scripts/ci/build_on_platform.py
+          NX_REMOVED_FLAGS: ${{ matrix.args }}
+        run: |
+          read -r -a FLAGS <<< "$NX_REMOVED_FLAGS"
+          set +e
+          python -m obfuscator.core.pipeline build "$NX_PAYLOAD" "${FLAGS[@]}" >removed-flag.out 2>&1
+          rc=$?
+          set -e
+          test "$rc" -ne 0
+          grep -q "unrecognized arguments" removed-flag.out
+
   ladder-catalogue:
     runs-on: ubuntu-latest
     timeout-minutes: 10

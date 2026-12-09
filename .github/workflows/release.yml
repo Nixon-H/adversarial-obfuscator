@@ -94,8 +94,8 @@ jobs:
           build = subprocess.run(
               [sys.executable, "-m", "obfuscator.core.pipeline", "build",
                "tests/fixtures/payload_probe.py", "--skip-cloud",
-               "--section-count", "4", "--watermark", "NX-REL-001",
-               "--transforms", "data", "--access", "trial=7d",
+               "--watermark", "NX-REL-001",
+               "--access", "trial=7d",
                "--package", "native"],
               capture_output=True, text=True, timeout=1500,
               env=dict(os.environ, NIXON_ARTEFACT_SIGN_KEY=sign_key,

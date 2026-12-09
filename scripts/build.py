@@ -494,86 +494,50 @@ _REA_SHIELD_FAMILIES = (
 )
 
 
-def _subtract_disabled_rea_features(opts, protection_cfg):
-    """CLI disable beats config enable: subtract families the operator
-    explicitly disabled from the config-derived feature set so downstream
-    phases cannot OR them back to life. Extracted so the integration is
-    testable behaviorally (LA-1516) rather than reimplemented in tests."""
-    for _famname, _fam_on in (getattr(opts, "_rea_family_enabled", {}) or {}).items():
-        if not _fam_on and _famname in protection_cfg.get("features", {}):
-            protection_cfg["features"][_famname] = False
-    return protection_cfg
-
-
 def _apply_rea_shields(opts):
-    """Resolve the counter-REA/deception gate onto the shield destinations.
+    """Arm every counter-REA/deception layer at maximum, unconditionally.
 
-    One gate, one exclusion list: the per-knob poison/honey/decoy/trap/
-    red-team/self-critique flags were removed on 2026-11-12 and their
-    destinations are now computed here.  Defaults are ON at maximum.
+    The level selector and per-family exclusion channel were removed after
+    the operator's no-weakening directive.  This function is therefore not a
+    policy resolver anymore: it is the single assignment point for the
+    maximal shield contract, kept so downstream stages read one coherent
+    namespace.
     """
-    level = getattr(opts, "anti_rea_level", "maximum")
-    excluded = set(getattr(opts, "_rea_excluded", ()) or ())
-
-    def fam(name):
-        return level != "off" and name not in excluded
-
-    # Level semantics: maximum = every shield at full strength; balanced =
-    # mid-strength poison/honey/attention plus the reports; stealth = the
-    # cheapest layer only (semantic decoy APIs), everything else off.
-    maximum = level == "maximum"
-    balanced = level == "balanced"
-    stealth = level == "stealth"
-    poison = fam("poison") and not stealth
-    opts.poison_level = (5 if maximum else 3 if balanced else 0) if poison else 0
-    opts.provenance_poison = poison
-    opts.provenance_replace = poison
-    opts.poison_call_graph = poison
-    opts.poison_apis = poison
-    opts.poison_protocols = poison
-    opts.poison_paths = poison
-    opts.poison_imports = poison
-    opts.llm_resilient = fam("llm-resilient") and not stealth
+    opts.poison_level = 5
+    opts.provenance_poison = True
+    opts.provenance_replace = True
+    opts.poison_call_graph = True
+    opts.poison_apis = True
+    opts.poison_protocols = True
+    opts.poison_paths = True
+    opts.poison_imports = True
+    opts.llm_resilient = True
     opts.llm_resilient_depth = 15
     opts.llm_resilient_vars = 50
-    opts.honey_functions = ((10 if maximum else 4) if fam("honey") else 0) \
-        if not stealth else 0
-    opts.decoy_apis = fam("decoy")
+    opts.honey_functions = 10
+    opts.decoy_apis = True
     opts.decoy_api_count = 5
-    opts.reasoning_traps = fam("traps") and not stealth
+    opts.reasoning_traps = True
     opts.trap_depth = 5
-    opts.attention_poison = ((8 if maximum else 3) if fam("attention") else 0) \
-        if not stealth else 0
-    opts.adversarial_injection = fam("adversarial") and not stealth
+    opts.attention_poison = 8
+    opts.adversarial_injection = True
     opts.adversarial_level = 3
-    opts.multi_agent_deception = fam("multi-agent") and not stealth
-    # Keep the count at its declared default even when the family is off:
-    # the phase is gated by multi_agent_deception, and a divergent value
-    # would trip the dangling-set warning on every stealth build.
+    opts.multi_agent_deception = True
     opts.storyline_count = 3
-    opts.red_team = fam("red-team") and not stealth
+    opts.red_team = True
     opts.red_team_output = os.path.join(BUILD_DIR, "redteam")
-    opts.self_critique = fam("self-critique") and not stealth
-    opts.manipulation_detector = fam("manipulation") and not stealth
-    opts.prompt_resistance = fam("prompt") and not stealth
-    opts.false_confidence_audit = fam("false-confidence") and not stealth
-    # Effective per-family verdicts, stealth-aware. These let downstream
-    # consumers subtract config-file enables when the user disabled a
-    # family explicitly: config union semantics are additive by design,
-    # but a CLI disable is the highest-priority user intent -- otherwise
-    # "off" is a lie for every config-backed shield (the protection config
-    # ships features.adversarial=true in config/default.json, and the
-    # injection phase ORs the two sources).
-    _stealth_survivors = {"decoy"}
+    opts.self_critique = True
+    opts.manipulation_detector = True
+    opts.prompt_resistance = True
+    opts.false_confidence_audit = True
     opts._rea_family_enabled = {
-        _n: fam(_n) and (_n in _stealth_survivors or not stealth)
+        _n: True
         for _n in ("poison", "honey", "decoy", "attention", "traps",
                    "llm-resilient", "adversarial", "multi-agent",
                    "red-team", "self-critique", "manipulation", "prompt",
                    "false-confidence", "storyline")
     }
     return opts
-
 
 
 _VERIFY_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assumptions_report', 'attack-corpus': 'attack_corpus', 'attack-surface': 'attack_surface', 'drift-check': 'drift_check', 'benchmark': 'benchmark', 'benchmark-integrity': 'benchmark_integrity', 'benchmark-report': 'benchmark_report', 'capture-attacks': 'capture_attacks', 'claim-verification': 'claim_verification', 'classify': 'classify', 'classify-features': 'classify_features', 'confidence-interval': 'confidence_interval', 'context-saturation': 'context_saturation', 'cost-model': 'cost_model', 'coverage-map': 'coverage_map', 'dependency-graph': 'dependency_graph', 'embed-proof': 'embed_proof', 'emit-certificates': 'emit_certificates', 'eval-summary': 'eval_summary', 'evaluate': 'evaluate', 'evidence-completeness': 'evidence_completeness', 'evidence-ledger': 'evidence_ledger', 'feature-effectiveness': 'feature_effectiveness', 'generate-artifacts': 'generate_artifacts', 'independent-review': 'independent_review', 'invariant-engine': 'invariant_engine', 'knowledge-base': 'knowledge_base', 'knowledge-graph': 'knowledge_graph', 'longitudinal-tracking': 'longitudinal_tracking', 'metrics': 'metrics', 'multi-tool': 'multi_tool', 'plaintext-exposure': 'plaintext_exposure', 'proof-carrying': 'proof_carrying', 'proof-coverage': 'proof_coverage', 'proof-soundness': 'proof_soundness', 'protection-roi': 'protection_roi', 'prove-fragments': 'prove_fragments', 'prove-vm': 'prove_vm', 'reachability-report': 'reachability_report', 'reality-score': 'reality_score', 'release-confidence': 'release_confidence', 'replay-attacks': 'replay_attacks', 'reproducibility-score': 'reproducibility_score', 'retirement-report': 'retirement_report', 'runtime-truth': 'runtime_truth', 'security-debt': 'security_debt', 'security-gates': 'security_gates', 'semantic-leakage': 'semantic_leakage', 'silent-fallback': 'silent_fallback', 'survivability': 'survivability', 'threat-coverage': 'threat_coverage', 'trust-boundary': 'trust_boundary', 'update-baseline': 'update_baseline', 'verification-bundle': 'verification_bundle', 'verification-diversity': 'verification_diversity', 'verify-jit': 'verify_jit', 'verify-mba': 'verify_mba', 'verify-mutations': 'verify_mutations', 'verify-preservation': 'verify_preservation', 'verify-preservation-formal': 'verify_preservation_formal', 'verify-watermark': 'verify_watermark', 'verify-watermark-survivability': 'verify_watermark_survivability', 'self-check': 'self_check'}
@@ -678,6 +642,11 @@ def _set_defaults(opts):
             setattr(opts, dest, True)
     opts.advanced_protection_extras = False
     opts.advanced_protection_only = None
+    # Protection posture is not user-variable.  These attributes remain as
+    # internal pipeline inputs only; no CLI/config spelling can lower them.
+    opts.opt_level = 5
+    opts.lowering = "all"
+    opts.anti_rea_level = "maximum"
     opts._rea_excluded = set()
 
 
@@ -792,26 +761,6 @@ def _split_ns_tokens(values):
 
 def _apply_build_namespaces(opts):
     _set_defaults(opts)
-    for stage in _split_ns_tokens(getattr(opts, "skip", None)):
-        stage = str(stage).strip().lower()
-        if stage == "generate-payload-h":
-            opts.generate_payload_h = False
-        elif stage in _SKIP_CATALOG:
-            setattr(opts, _SKIP_CATALOG[stage], True)
-        else:
-            raise SystemExit("--skip: unknown stage %r" % (stage,))
-    for family in _split_ns_tokens(getattr(opts, "exclude", None)):
-        family = str(family).strip().lower()
-        # 2026-12-08: the advanced-protection and transforms.* exclusion
-        # families are gone -- they existed purely to weaken security
-        # posture, and protection is not optional.  The rea families are
-        # the remaining selective-control channel (see --help).
-        if family == "rea":
-            opts._rea_excluded.update(_REA_FAMILIES)
-        elif family.startswith("rea.") and family[4:] in _REA_FAMILIES:
-            opts._rea_excluded.add(family[4:])
-        else:
-            raise SystemExit("--exclude: unknown family %r" % (family,))
     _run_report_namespace(opts, getattr(opts, "verify", None),
                           _VERIFY_CATALOG, _VERIFY_PARAMS, "verify")
     _run_report_namespace(opts, getattr(opts, "research", None),
@@ -1023,8 +972,7 @@ def main():
         epilog="""
 Examples:
   python3 build.py --payload myscript.py
-  python3 build.py --payload myscript.py --skip obfuscate,relay
-  python3 build.py --payload myscript.py --skip irgen,llvmgen
+  python3 build.py --payload myscript.py --verify all
   python3 build.py --payload myscript.py --package cross=win,linux,linux-arm
   python3 build.py --payload myscript.py --verify all
   python3 build.py --payload myscript.py --research cfg-mutation
@@ -1045,8 +993,6 @@ in config/default.json.
     parser.add_argument("--force-output", action="store_true", default=False,
                         help="Allow -o/--output outside the repo build dir "
                              "(default: refuse absolute/escaping paths)")
-    parser.add_argument("--include-original", action="store_true", help="Include original payload in build/")
-
     # §9 FUNCTION-LEVEL VIRTUALISATION (audit 2026-11-19). The VM transformer
     # existed, was tested (12 tests), and was wired in sources.py — but NO
     # caller ever set options['vm_dispatch'], so it was unreachable in every
@@ -1276,25 +1222,6 @@ in config/default.json.
 
     # Security Confidence Interval (Feature 179)
 
-    # Phase-2 delivery: optimization ladder + PyTOC placeholder
-    parser.add_argument("--opt-level", type=int, default=5, choices=range(0, 6),
-                        help="Optimization/protection ladder O0-O5 (default: 5, maximum; "
-                             "the benchmark maximum-posture lanes build at 5)")
-
-    # Loader-emission features.  They are applied by the LOADER build
-    # path (python3 -m obfuscator.core.pipeline build), which emits the
-    # hybrid loader.  This pipeline compiles the payload to a native
-    # binary and emits no hybrid loader, so these flags have NO effect
-    # here: they are accepted for backward compatibility and are
-    # reported as ignored at run time rather than silently pretended to
-    # work.
-    parser.add_argument("--anti-rea-level", dest="anti_rea_level", default="maximum",
-                        choices=("off", "stealth", "balanced", "maximum"),
-                        help="Counter-REA shields are ON by default at maximum: "
-                             "there is no enable flag. Pass this only to LOWER the "
-                             "intensity (stealth or balanced) or 'off' to disable "
-                             "every counter-REA/deception layer. Per-family control: "
-                             "--exclude rea.FAMILY")
     parser.add_argument("--package", nargs="+", action=_AccumulateOpts, default=None, metavar="OPT",
                         help="Packaging. All options: pytoc = compile the result "
                              "to a Cython .so; pytoc-out=PATH = where that .so "
@@ -1331,26 +1258,8 @@ in config/default.json.
                              "retirement evidence (attack_resistance, "
                              "execution_evidence, performance_cost); without it "
                              "retirement recommendations are evidence-capped bookkeeping")
-    parser.add_argument("--skip", nargs="+", action=_AccumulateOpts, default=None, metavar="STAGE",
-                        help="Skip build stages: conflict, obfuscate, irgen, "
-                             "llvmgen, encrypt, relay, extras, generate-payload-h")
-    parser.add_argument("--exclude", nargs="+", action=_AccumulateOpts, default=None, metavar="FAMILY",
-                        help="Skip counter-REA shield families (the transforms.* and "
-                             "advanced-protection families were removed 2026-12-08: "
-                             "they existed purely to weaken security posture). 'rea' "
-                             "turns every counter-REA layer off; namespaced entries "
-                             "skip one: rea.poison, rea.honey, rea.decoy, rea.attention, "
-                             "rea.traps, rea.storyline, rea.llm-resilient, rea.red-team, "
-                             "rea.self-critique, rea.manipulation, rea.prompt, "
-                             "rea.false-confidence, rea.multi-agent, rea.adversarial")
     parser.add_argument("--sign-key-env", type=str, default="",
                         help="Env var name holding hex key for artifact signing sidecars (.sig.json; default: '' = disabled)")
-    parser.add_argument("--lowering", type=str, default="all",
-                        help="Semantic-lowering families CSV; default 'all' since 2026-12-08 "
-                             "(every implemented family on in every build -- protection is not "
-                             "optional). The measured per-op overhead (1.46x-3.84x, "
-                             "scripts/benchmark/lowering_perf.py) is the accepted cost tradeoff: "
-                             "'none' disables lowering, '-family' drops one family")
     parser.add_argument("--diagnostic", action="store_true", default=False,
                         help="Diagnostic build: per-stage timings + transform counts + NOT-FOR-RELEASE marker")
     parser.add_argument("--build-id", dest="build_id", type=str, default="",
@@ -1549,13 +1458,12 @@ in config/default.json.
     except ConfigError as e:
         log("ERROR", "Refusing to build: %s" % e)
         sys.exit(1)
-    # CLI disable beats config enable: the shadow-config union semantics
-    # are additive by design (a config file can only turn things ON), but
-    # an explicit --anti-rea-level off / --exclude rea.xxx is the user
-    # saying "this must not ship". Subtract those families from the
-    # config-derived feature set so the downstream phases cannot OR them
-    # back to life.
-    _subtract_disabled_rea_features(opts, protection_cfg)
+    # Protection is not a user-selectable posture.  There is deliberately
+    # no CLI subtraction layer here: counter-REA families, integrity gates,
+    # stage execution, semantic lowering and the transform ladder are part
+    # of the artifact contract and ship enabled in every build.  The config
+    # is validated fail-closed as machine posture, not treated as permission
+    # to weaken the emitted artifact.
     opts._advanced_protection_cfg = protection_cfg
 
     # RESEARCH STATUS (2026-09-27): the following phases emit JSON sidecars

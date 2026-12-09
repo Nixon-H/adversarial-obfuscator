@@ -261,9 +261,6 @@ NOTES = {
     'build-id': (
         '**PyTOC-path seed only.** The kernel-seed consumer is the `--package pytoc` native-extension path, and `--seed` overrides it there; in every other build the id is only recorded in the signature sidecar. It does not make the whole build reproducible.'
     ),
-    'pin-structure': (
-        '**Structure only.** Pins emitter draws and the build timestamp; key material is not pinned, so artefacts are not byte-identical.'
-    ),
     'seed': (
         "**Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path."
     ),

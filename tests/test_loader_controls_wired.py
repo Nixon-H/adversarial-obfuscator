@@ -345,8 +345,8 @@ def test_the_anti_rea_flags_reach_the_build_options():
     parsed but never reached apply_ast_mutation would have looked fine while doing
     nothing -- the same class of failure as the inert-placeholder bug.
 
-    The bait layers are ON by default and turned off with --exclude rea*, so the
-    flags that matter are the exclusions.
+    The bait layers are unconditional at maximum. The regression surface is
+    therefore absence of the old weakening spellings, not a mapping from them.
     """
     from obfuscator.core.pipeline import build_parser
 
@@ -367,15 +367,18 @@ def test_the_anti_rea_flags_reach_the_build_options():
         raise AssertionError("--no-anti-rea must not parse")
     except SystemExit:
         pass
-    on = apply_unified_specs(
-        sub.parse_args(["p.py", "--anti-rea-level", "maximum"]))
-    assert on.anti_rea is True
-    assert on.anti_rea_level == "maximum"
-
-    one = apply_unified_specs(sub.parse_args(["p.py", "--exclude", "rea.cognitive"]))
-    assert one.anti_rea_exclude_cognitive is True
-    assert one.anti_rea_exclude_compliance is False, (
-        "excluding one layer must not disable the others")
+    # Intensity selection and per-layer exclusions are gone too: they were
+    # not additive controls, only permission to emit a weaker artifact.
+    for dead_argv in (["p.py", "--anti-rea-level", "maximum"],
+                      ["p.py", "--exclude", "rea.cognitive"],
+                      ["p.py", "--exclude", "rea"]):
+        try:
+            sub.parse_args(dead_argv)
+            raise AssertionError("%r must not parse" % (dead_argv[1:],))
+        except SystemExit:
+            pass
+    assert default.anti_rea_exclude_compliance is False
+    assert default.anti_rea_exclude_bio is False
 
 
 def test_no_flag_combination_yields_reduced_enforcement():
