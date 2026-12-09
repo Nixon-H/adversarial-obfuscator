@@ -1287,11 +1287,8 @@ in config/default.json.
         ("kod", "kill-on-detect"),
         ("hostguard", "hostguard snippet"),
         ("hwid_lock", "HWID-locked fallback"),
-        ("hook_detector_plant_off", "audit-hook plant detector"),
         ("driver_check", "kernel-driver gate"),
         ("split_bootstrap", "split-bootstrap threshold key"),
-        ("snapshot_off", "frozen-stdlib snapshot gate"),
-        ("stdlib_verify_off", "stdlib function-audit gate"),
     )
     _ignored = []
     for _dest, _label in _LOADER_ONLY:
@@ -1323,16 +1320,10 @@ in config/default.json.
             log("DIAG", _diag_banner().splitlines()[0])
         except Exception as _diag_err:
             log("DIAG", f"diagnostic init failed (non-fatal): {_diag_err}")
-    if getattr(opts, "hook_detector_plant_off", False):
-        log("OPT", "Audit-hook plant detector disabled (--no-audit-hook-plant)")
     if getattr(opts, "driver_check", False):
         log("OPT", "Kernel-driver gate baked into loader (--driver-check; also armable via NIXON_DRIVER_CHECK=1)")
     if getattr(opts, "split_bootstrap", False):
         log("OPT", "Split-bootstrap threshold key + fragmented decoder baked into loader (--split-bootstrap)")
-    if getattr(opts, "snapshot_off", False):
-        log("OPT", "Frozen-stdlib snapshot gate disabled (--no-snapshot)")
-    if getattr(opts, "stdlib_verify_off", False):
-        log("OPT", "Stdlib function-audit gate disabled (--no-stdlib-audit)")
 
     # =========================================================================
     # Stage 0: Pre-Flight Checks

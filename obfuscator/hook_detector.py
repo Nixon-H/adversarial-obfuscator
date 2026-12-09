@@ -15,9 +15,9 @@ installed at loader bootstrap. At bootstrap the snippet:
    (while the protected entry module itself is NOT in site-packages)
    is treated as a plant.
 2. Refuses the plant via the project's standard tamper path
-   (the kill ladder ``_nx_kill("audit-plant")``, exit 137), unless
-   opted out via ``NIXON_AUDITHOOK_PLANT_OFF`` (any of
-   ``1/true/yes``; default ON).
+   (the kill ladder ``_nx_kill("audit-plant")``, exit 137). The
+   detector is unconditional (hard rule, 2026-12-09): no env var or
+   build flag can disable it.
 
 Design notes (additive, fail-safe):
 
@@ -68,8 +68,6 @@ from __future__ import annotations
 
 import os
 
-OPT_OUT_VAR = "NIXON_AUDITHOOK_PLANT_OFF"
-
 #: Arm flag for timing enforcement. Mirrors the vm_score ``NIXON_KOD``
 #: gate (default report-only): any value other than ``"0"`` (and unset
 #: treated as disarmed) routes the ``"timing"`` verdict through the
@@ -100,20 +98,6 @@ if not (_SERIALIZED_THRESHOLDS["floor"] == TIMING_FLOOR_NS):
     raise RuntimeError("assertion failed")
 if not (_SERIALIZED_THRESHOLDS["factor"] == TIMING_FACTOR):
     raise RuntimeError("assertion failed")
-
-_OPT_OUT_TRUE = ("1", "true", "True", "TRUE", "yes", "Yes", "YES")
-
-
-def is_opted_out(env=None) -> bool:
-    """Return True when the plant detector is disabled via env."""
-    if env is None:
-        env = os.environ
-    try:
-        val = env.get(OPT_OUT_VAR, "")
-    except Exception:
-        return False
-    return str(val) in _OPT_OUT_TRUE
-
 
 def is_timing_armed(env=None) -> bool:
     """Return True when timing-kill is armed via ``NIXON_AUDIT_TIMING``.
@@ -173,9 +157,7 @@ def emit_snippet() -> str:
         "\n"
         + _kl_src +
         "\n"
-        "_NX_AUDIT_OPT_OUT = _os.environ.get(%r, '') in %r\n"
-        % (OPT_OUT_VAR, tuple(_OPT_OUT_TRUE))
-        + "if not _NX_AUDIT_OPT_OUT and not globals().get('_NX_AUDIT_WRAPPED', False):\n"
+        "if not globals().get('_NX_AUDIT_WRAPPED', False):\n"
         "    globals()['_NX_AUDIT_WRAPPED'] = True\n"
         "    # NOTE: CPython exposes no public API to enumerate installed\n"
         "    # audit hooks, so full enumeration from Python is impossible.\n"

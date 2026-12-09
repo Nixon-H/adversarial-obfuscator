@@ -2631,8 +2631,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    kod=False, hostguard=False, hwid_lock=False,
                                    build_id=None, watermark=None,
                                    watermark_key=None, driver_check=False,
-                                   split_bootstrap=False, snapshot_off=False,
-                                   stdlib_verify_off=False,
+                                   split_bootstrap=False,
                                    section_split=False, section_count=4,
                                    customer_salt="", licence_bound=False,
                                    licence_env_only=False,
@@ -3095,79 +3094,65 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # They are NOT read at runtime: the live KOD switch is env NIXON_KOD
     # (see vm_score snippet) and the live trial gate is the emitted
     # _nx_trial_gate snippet + _NX_TRIAL_* literals below.
-    # Runtime integrity: frozen stdlib file snapshots. Default ON unless
-    # snapshot_off=True (--no-snapshot); runtime env NIXON_SNAPSHOT_OFF
-    # also disables. Version-bound: enforced only when the target
-    # interpreter tag matches the build tag, else DISABLED/report-only.
+    # Runtime integrity: frozen stdlib file snapshots. Unconditional (hard
+    # rule): no build parameter, CLI spelling, or runtime env var can disable
+    # the gate. Version-bound: enforced only when the target interpreter tag
+    # matches the build tag, else report-only.
     try:
-        _snapshot_on = not bool(snapshot_off)
-    except Exception:
-        _snapshot_on = True
-    if _snapshot_on:
-        try:
-            from obfuscator.frozen_snapshot import (
-                build_snapshot_context as _ss_ctx,
-                emit_snapshot_snippet as _ss_emit,
+        from obfuscator.frozen_snapshot import (
+            build_snapshot_context as _ss_ctx,
+            emit_snapshot_snippet as _ss_emit,
+        )
+        _ss_build = _ss_ctx()
+        _ss_files = dict(_ss_build.get("files", {}))
+        _ss_tag = str(_ss_build.get("tag", ""))
+        _phase4_suffix += ("_NX_SNAPSHOT_TAG = %r\n" % (_ss_tag,))
+        _phase4_suffix += ("_NX_SNAPSHOT_FILES = %r\n" % (_ss_files,))
+        if _ss_files and _ss_tag:
+            _phase4_suffix += _ss_emit(_ss_files, _ss_tag) + "\n"
+            _phase4_suffix += (
+                "_NX_SNAPSHOT_GATE = _nx_snapshot_gate()\n"
+                "if _NX_SNAPSHOT_GATE == \"mismatch\":\n"
+                "    _nx_kill(\"integrity-snapshot\")\n"
             )
-            _ss_build = _ss_ctx()
-            _ss_files = dict(_ss_build.get("files", {}))
-            _ss_tag = str(_ss_build.get("tag", ""))
-            _phase4_suffix += ("_NX_SNAPSHOT_TAG = %r\n" % (_ss_tag,))
-            _phase4_suffix += ("_NX_SNAPSHOT_FILES = %r\n" % (_ss_files,))
-            if _ss_files and _ss_tag:
-                _phase4_suffix += _ss_emit(_ss_files, _ss_tag) + "\n"
-                _phase4_suffix += (
-                    "_NX_SNAPSHOT_GATE = _nx_snapshot_gate()\n"
-                    "if _NX_SNAPSHOT_GATE == \"mismatch\":\n"
-                    "    _nx_kill(\"integrity-snapshot\")\n"
-                )
-            else:
-                _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
-        except SystemExit:
-            raise
-        except Exception as _snap_exc:
-            # Fail closed: a default-on integrity gate that cannot be
-            # emitted must stop the build, not silently ship unprotected.
-            raise SystemExit("snapshot gate emission failed: %s" % (_snap_exc,))
-    else:
-        _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
+        else:
+            _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
+    except SystemExit:
+        raise
+    except Exception as _snap_exc:
+        # Fail closed: an integrity gate that cannot be emitted must stop
+        # the build, not silently ship unprotected.
+        raise SystemExit("snapshot gate emission failed: %s" % (_snap_exc,))
     # Runtime integrity: stdlib function audit (bytecode compare).
-    # Default ON unless stdlib_verify_off=True (--no-stdlib-audit);
-    # runtime env NIXON_STDLIB_AUDIT_OFF also disables. Same
-    # version-binding as snapshots: mismatch -> DISABLED/report-only.
+    # Unconditional (hard rule): no build parameter, CLI spelling, or
+    # runtime env var can disable the gate. Same version-binding as
+    # snapshots: mismatch -> report-only.
     try:
-        _stdlib_on = not bool(stdlib_verify_off)
-    except Exception:
-        _stdlib_on = True
-    if _stdlib_on:
-        try:
-            from obfuscator.stdlib_verify import (
-                build_audit_context as _sa_ctx,
-                emit_audit_snippet as _sa_emit,
+        from obfuscator.stdlib_verify import (
+            build_audit_context as _sa_ctx,
+            emit_audit_snippet as _sa_emit,
+        )
+        _sa_build = _sa_ctx()
+        _sa_runtime = dict(_sa_build.get("runtime", {}))
+        _sa_tag = str(_sa_build.get("tag", ""))
+        _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
+        _phase4_suffix += ("_NX_STDLIB_FUNCS = %r\n" % (_sa_runtime,))
+        if _sa_runtime and _sa_tag:
+            _sa_ident = dict(_sa_build.get("runtime_identity", {}))
+            _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag,
+                                       identity_table=_sa_ident) + "\n"
+            _phase4_suffix += (
+                "_NX_STDLIB_GATE = _nx_stdlib_gate()\n"
+                "if _NX_STDLIB_GATE == \"mismatch\":\n"
+                "    _nx_kill(\"stdlib-tamper\")\n"
             )
-            _sa_build = _sa_ctx()
-            _sa_runtime = dict(_sa_build.get("runtime", {}))
-            _sa_tag = str(_sa_build.get("tag", ""))
-            _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
-            _phase4_suffix += ("_NX_STDLIB_FUNCS = %r\n" % (_sa_runtime,))
-            if _sa_runtime and _sa_tag:
-                _sa_ident = dict(_sa_build.get("runtime_identity", {}))
-                _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag,
-                                           identity_table=_sa_ident) + "\n"
-                _phase4_suffix += (
-                    "_NX_STDLIB_GATE = _nx_stdlib_gate()\n"
-                    "if _NX_STDLIB_GATE == \"mismatch\":\n"
-                    "    _nx_kill(\"stdlib-tamper\")\n"
-                )
-            else:
-                _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
-        except SystemExit:
-            raise
-        except Exception as _sa_exc:
-            # Fail closed: same reasoning as the snapshot gate.
-            raise SystemExit("stdlib gate emission failed: %s" % (_sa_exc,))
-    else:
-        _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
+        else:
+            _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
+    except SystemExit:
+        raise
+    except Exception as _sa_exc:
+        # Fail closed: same reasoning as the snapshot gate.
+        raise SystemExit("stdlib gate emission failed: %s" % (_sa_exc,))
     # Runtime anti-rollback is emitted only for real pipeline builds that
     # supply a monotonic protection level. Direct generator use in tests keeps
     # its previous deterministic shape when no level is supplied.
@@ -6051,64 +6036,24 @@ def _verify_build_licence_document(document, public_key_hex, args):
 
 
 def _anti_rea_ast_config(args):
-    """Resolve the counter-REA shield keys the payload-mutation dicts share.
+    """The counter-REA shield keys the payload-mutation dicts share.
 
-    One owner for five keys, because the build mutates the payload source in
-    independent places (the sectioned path's ``fallback_opts`` and the
-    non-sectioned ``ast_options``) and the exclusion flags must mean the same
-    thing on all of them -- a flag honoured on one path and ignored on the
-    one that actually ships is the dead-flag defect class all over again.
-    The native blob dict (``_native_ast_opts``) deliberately does not merge
-    these: bait through Cython + the C transform is a measured 45x compile
-    time regression, and a path that emits no bait already satisfies every
-    exclusion flag (see the comment there).
-
-    Composition (the flags are exclusion switches over a default-on feature):
-
-    * ``anti_rea`` is unconditional True (the toggle spellings were removed
-      writes, so the two compose as ordinary argparse last-one-wins; the
-      base shields (chaff, canaries, evidence poison, decoy call graph)
-      follow it.
-    * ``--exclude rea`` lands on ``anti_rea_exclude_bait`` and turns off all
-      three classifier-directed bait layers at once.
-    * ``--exclude rea-compliance`` / ``--exclude rea-cognitive`` /
-      ``--exclude rea-bio`` turn off one layer each (the compliance notices,
-      the cognitive-armor canaries, BLA's fabricated hazard-signal corpus
-      respectively) and combine with each other and with ``--exclude rea``
-      by simple OR.
-    * the unified ``--exclude rea`` / ``--exclude rea.compliance`` /
-      ``rea.cognitive`` / ``rea.bio`` families write the very same dests in
-      ``apply_unified_specs``, so both spellings compose without any further
-      merging here.
+    Hard rule (2026-12-09): the shields are unconditional maximum. No CLI
+    spelling, config key, env var, or programmatic attribute can exclude a
+    family or lower the level -- the exclusion machinery that once composed
+    ``--exclude rea*`` spellings and level off/stealth values was removed
+    entirely rather than merely pinned, because machinery reachable only by
+    constructing a non-canonical namespace is still machinery that reduces
+    security. The native blob dict does not merge these keys for the
+    measured-compile-time reason documented in ``native_ast_options``.
     """
-    exclude_all = bool(getattr(args, 'anti_rea_exclude_bait', False))
-    # attention_poison union (2026-12-03): the emitter applies it by default
-    # at maximum strength 8 through _apply_rea_shields; the loader pipeline
-    # did not carry it at all — a capability gap in the maximal tier, since
-    # apply_ast_mutation implements the consumption but nothing here injected
-    # the key. Same level semantics as the emitter: maximum=8, balanced=3,
-    # stealth/off=0. Composition safety: the transform is additive AST bait
-    # with no overlap against the chaff/canary/evidence-poison battery below
-    # (different mechanism, different targets). Cost honesty: it amplifies
-    # size proportional to payload structure — that is the emitter-accepted
-    # tradeoff at maximum, not a new one introduced here.
-    _lvl = str(getattr(args, 'anti_rea_level', 'maximum'))
-    _ap = 0
-    if bool(getattr(args, 'anti_rea', True)) and _lvl not in ('off', 'stealth'):
-        _ap = 8 if _lvl == 'maximum' else 3
     return {
-        'anti_rea': bool(getattr(args, 'anti_rea', True)),
-        'anti_rea_level': str(getattr(args, 'anti_rea_level', 'balanced')),
-        'attention_poison': _ap,
-        'anti_rea_compliance_bait': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_compliance', False))),
-        'anti_rea_cognitive_armor': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_cognitive', False))),
-        'anti_rea_classifier_bait': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_bio', False))),
+        'anti_rea': True,
+        'anti_rea_level': 'maximum',
+        'attention_poison': 8,
+        'anti_rea_compliance_bait': True,
+        'anti_rea_cognitive_armor': True,
+        'anti_rea_classifier_bait': True,
     }
 
 
@@ -6844,8 +6789,6 @@ def build_project(args):
                 # below; it is never printed, logged, or placed on the CLI.
                 args._totp_seed = _w_totp_seed
             _w_split_bootstrap = bool(getattr(args, 'split_bootstrap', True))
-            _w_snapshot_off = bool(getattr(args, 'snapshot_off', False))
-            _w_stdlib_verify_off = bool(getattr(args, 'stdlib_verify_off', False))
             fallback_opts['hwid'] = _w_hwid
             fallback_opts['trial_seconds'] = _w_trial_seconds
             fallback_opts['vm_threshold'] = _w_vm_threshold
@@ -6854,8 +6797,6 @@ def build_project(args):
             fallback_opts['hwid_lock'] = _w_hwid_lock
             fallback_opts['driver_check'] = _w_driver_check
             fallback_opts['split_bootstrap'] = _w_split_bootstrap
-            fallback_opts['snapshot_off'] = _w_snapshot_off
-            fallback_opts['stdlib_verify_off'] = _w_stdlib_verify_off
             _bc_ok = False
             for _bc_try in range(3):
                 try:
@@ -6957,8 +6898,6 @@ def build_project(args):
                 hwid_lock=(_w_hwid_lock and bool(_w_hwid)),
                 driver_check=_w_driver_check,
                 split_bootstrap=_w_split_bootstrap,
-                snapshot_off=_w_snapshot_off,
-                stdlib_verify_off=_w_stdlib_verify_off,
                 section_split=bool(getattr(args, 'section_split', False)),
                 section_count=int(getattr(args, 'section_count', 4) or 4),
                 expire_ts=_w_expire_ts,
@@ -7850,15 +7789,12 @@ def _VERIFY_INTEGRITY():
             # shipping without it.
             try:
                 from obfuscator.hook_detector import emit_snippet as _ah_emit
-                _hook_detector_opt_out = bool(getattr(args, 'hook_detector_plant_off', False))
-                _hook_detector_source_val = "" if _hook_detector_opt_out else _ah_emit()
+                _hook_detector_source_val = _ah_emit()
             except SystemExit:
                 raise
             except Exception as _ah_exc:
-                if not bool(getattr(args, 'hook_detector_plant_off', False)):
-                    raise SystemExit(
-                        "audit-hook plant emission failed: %s" % (_ah_exc,))
-                _hook_detector_source_val = ""
+                raise SystemExit(
+                    "audit-hook plant emission failed: %s" % (_ah_exc,))
             def _hook_detector_source():
                 return _hook_detector_source_val
             var_nano_main = get_random_var_name("NANO_MAIN")
@@ -9218,8 +9154,7 @@ def apply_unified_specs(args):
     # pinned internal inputs for the emission code; no CLI or config spelling
     # can set them true.
     for dest in ("anti_rea_exclude_bait", "anti_rea_exclude_cognitive",
-                 "anti_rea_exclude_compliance", "anti_rea_exclude_bio",
-                 "snapshot_off", "stdlib_verify_off", "hook_detector_plant_off"):
+                 "anti_rea_exclude_compliance", "anti_rea_exclude_bio"):
         setattr(args, dest, False)
     if not hasattr(args, "section_split"):
         args.section_split = True

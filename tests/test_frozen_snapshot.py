@@ -4,8 +4,8 @@ Build-time records {module: sha256(origin file bytes)} on the BUILD host;
 runtime re-hashes on the TARGET and fails closed via
 _nx_kill("integrity-snapshot") on mismatch. Version-bound: enforced only
 on tag match, else DISABLED/report-only. Missing files skipped (frozen/
-zipimport-safe). Opt-outs: NIXON_SNAPSHOT_OFF (runtime) + --no-snapshot
-(build flag, snapshot_off=True).
+zipimport-safe). No opt-out (hard rule 2026-12-09): no runtime env var
+and no build flag can disable the gate.
 """
 import ast
 import os
@@ -16,11 +16,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.frozen_snapshot import (
     CRITICAL_MODULES,
-    OPT_OUT_VAR,
     build_snapshot_context,
     build_tag,
     emit_snapshot_snippet,
-    is_opted_out,
     verify_snapshot,
 )
 from obfuscator.kill_ladder import REASON_CODES, nx_kill
@@ -96,20 +94,13 @@ def test_missing_file_skipped_not_failed(tmp_path):
     assert verdict == "vacuous"
 
 
-def test_opt_out_helper():
-    assert is_opted_out({}) is False
-    assert is_opted_out({OPT_OUT_VAR: "1"}) is True
-    assert is_opted_out({OPT_OUT_VAR: "yes"}) is True
-    assert is_opted_out({OPT_OUT_VAR: "0"}) is False
-
-
 def test_snippet_compiles_and_310():
     ctx = build_snapshot_context()
     src = emit_snapshot_snippet(ctx["files"], ctx["tag"])
     compile(src, "<nx_snapshot_gate>", "exec")
     ast.parse(src, feature_version=(3, 10))
     assert "def _nx_snapshot_gate(" in src
-    assert OPT_OUT_VAR in src
+    assert "NIXON_SNAPSHOT_OFF" not in src
     assert "version-mismatch" in src
 
 
@@ -145,7 +136,7 @@ def test_snippet_tamper_mismatch_and_kill(monkeypatch):
             "if _r == 'mismatch':\n"
             "    _nx_kill('integrity-snapshot')\n")
     env = dict(os.environ)
-    env.pop(OPT_OUT_VAR, None)
+    env.pop("NIXON_SNAPSHOT_OFF", None)
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
@@ -159,7 +150,7 @@ def test_snippet_version_mismatch_report_only():
     src = emit_snapshot_snippet(ctx["files"], "0.0.0-none")
     code = src + "\nprint('GATE:' + str(_nx_snapshot_gate()))\n"
     env = dict(os.environ)
-    env.pop(OPT_OUT_VAR, None)
+    env.pop("NIXON_SNAPSHOT_OFF", None)
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
@@ -167,17 +158,21 @@ def test_snippet_version_mismatch_report_only():
     assert "GATE:version-mismatch" in proc.stdout
 
 
-def test_snippet_opt_out_honored():
+def test_retired_env_var_has_no_effect():
+    # Regression pin (hard rule 2026-12-09): NIXON_SNAPSHOT_OFF once disabled
+    # the gate at runtime. The escape hatch is removed; setting it must not
+    # change the verdict.
     ctx = build_snapshot_context()
     src = emit_snapshot_snippet(ctx["files"], ctx["tag"])
     code = src + "\nprint('GATE:' + str(_nx_snapshot_gate()))\n"
     env = dict(os.environ)
-    env[OPT_OUT_VAR] = "1"
+    env["NIXON_SNAPSHOT_OFF"] = "1"
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
     assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
-    assert "GATE:disabled" in proc.stdout
+    assert "GATE:disabled" not in proc.stdout
+    assert "GATE:ok" in proc.stdout or "GATE:vacuous" in proc.stdout
 
 
 def test_loader_default_on_has_gate():
@@ -193,22 +188,13 @@ def test_loader_default_on_has_gate():
     assert '_NX_SNAPSHOT_GATE = "DISABLED"' not in src
 
 
-def test_loader_opt_out_disabled():
-    from obfuscator.core.pipeline import generate_hybrid_loader_script
-    src, _, _ = generate_hybrid_loader_script(dict(_BLANK_BLOBS), b"",
-                                              _RAW_KEY.hex(),
-                                              build_id="ss-off-01",
-                                              snapshot_off=True)
-    compile(src, "<ss_off>", "exec")
-    assert "_NX_SNAPSHOT_GATE = \"DISABLED\"" in src
-    assert "def _nx_snapshot_gate" not in src
-
-
-def test_loader_signature_default_on():
+def test_loader_snapshot_off_kwarg_absent():
+    # Regression pin (hard rule 2026-12-09): the build-time switch that
+    # emitted a disabled gate no longer exists as a parameter at all.
     import inspect
     from obfuscator.core.pipeline import generate_hybrid_loader_script
-    assert inspect.signature(
-        generate_hybrid_loader_script).parameters["snapshot_off"].default is False
+    assert "snapshot_off" not in inspect.signature(
+        generate_hybrid_loader_script).parameters
 
 
 def test_loader_default_gate_ok_in_process():
