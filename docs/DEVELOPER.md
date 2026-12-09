@@ -174,24 +174,30 @@ version, and flag set. Verified: three O4 builds gave 29,802 bytes each; two
 builds with advanced-protection defaults on gave 33,170 bytes each; a different seed gave
 32,911 bytes.
 
-`--transforms seed=N` (or `SEED` / `NIXON_SEED`) is a separate structural
-seed: structure randomisation, speculation, and the CPU-port phase. It does not
-seed the AST path.
+`SEED` / `NIXON_SEED` in the environment feed a separate structural seed —
+structure randomisation, speculation, and the CPU-port phase — when `--seed`
+is absent; they do not seed the AST path. An explicit `--seed` cascades into
+the structural seed, so one flag covers both domains.
 
 What the flags do **not** buy:
 
-1. There is no byte-identical copy path: `--skip obfuscate` and the whole
-   level ladder were removed on 2026-12-09 because a build that emits less
-   than the maximum artefact is itself a weakening surface.
+1. There is no byte-identical copy path: the retired `--skip obfuscate`
+   spelling and the whole level ladder were removed on 2026-12-09 because a
+   build that emits less than the maximum artefact is itself a weakening
+   surface.
 2. The packed loader is not byte-reproducible: blob keys, string keys, section
    keys, timestamps and packaging draws come from `secrets`/`os.urandom` and
    several values cross the pack/run boundary.
-3. `--pin-structure` pins structure and the timestamp, not key material.
+3. Structure and timestamps cannot be pinned at all: the retired `--pin-structure`
+   spelling never covered key material, and it was removed with the rest of
+   the weakening surface on 2026-12-09 — layout pinning is not requestable
+   in any form.
 4. Some phases still use fresh randomness when no seed is given (JIT seed,
    ephemeral opcode map, fingerprint seeds), and timestamps/paths may differ —
    compare normalised artifacts.
 
 `docs/EMITTER_PIPELINE.md` has the entropy inventory; the current limitations
-are in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) §6.1. The historical entry in
-`CHANGELOG.md` saying `--transforms seed=N` was gone is stale; the flag is
-still accepted by `scripts/build.py` and now carries a dated correction.
+are in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) §6.1. `--transforms seed=N`
+no longer exists on either CLI: the emitter-side `--transforms` flag was
+deleted on 2026-12-08, and the loader's `--transforms` namespace carries only
+the operational tokens (`remote*`, `string-key-env`).

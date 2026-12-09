@@ -78,16 +78,16 @@ Nothing weakens a build any more. The 2026-12-09 excision (commits
 `0401de7b`, `5a9967db`) completed the philosophy: anything that reduces
 security must not exist as an option at all. Removed outright:
 
-- `--opt-level` and the whole ladder below maximum — `obfuscator/opt_levels.py::resolve`
+- the retired `--opt-level` and the whole ladder below maximum — `obfuscator/opt_levels.py::resolve`
   is fixed at level 5; a level is no longer a choice.
-- `--lowering` family selection — semantic lowering ships every family.
-- `--anti-rea-level` and `--exclude rea.FAMILY` — counter-REA shields are
+- the retired `--lowering` family selection — semantic lowering ships every family.
+- the retired `--anti-rea-level` and `--exclude rea.FAMILY` spellings — counter-REA shields are
   unconditional at maximum intensity on both pipelines. Deception being a
   time-wasting objective rather than a cryptographic boundary is exactly why
   leaving it optional was indefensible: it costs the user nothing to keep.
-- `--exclude integrity.*` on the loader — every integrity gate ships.
-- `--skip` in every form — no stage of the pipeline may be omitted.
-- `--rename-internal` as a direct spelling — internal-method renaming is
+- the retired `--exclude integrity.*` escape on the loader — every integrity gate ships.
+- the retired `--skip` in every form — no stage of the pipeline may be omitted.
+- the retired `--rename-internal` as a direct spelling — internal-method renaming is
   unconditional where the proof supports it.
 
 The single surviving cost-opt-out is `--validate false`, which skips the
@@ -157,10 +157,11 @@ parameter defaults are in `scripts/build.py::_RESEARCH_PARAMS`).
 Seven lanes are **on by default** because they are non-destructive, cheap,
 non-cancelling, and consumed by the evidence chain: `gpu-hybrid`,
 `uarch-watermark`, `uarch-diversity`, plus the IR/LLVM-dependent `fhe-vm`,
-`io-research`, `kernel-assist`, and `rop` — the last four stand down
-automatically in stage-skipping builds rather than erroring (graceful
-degradation in `scripts/build.py::_degrade_unsupported_defaults`). Opt out
-per-feature with `--research no-<name>`.
+`io-research`, `kernel-assist`, and `rop` — the last four always have their
+pipeline dependencies because every build is a full build: there is no
+stage-skipping tier, and the graceful-degradation machinery that used to
+stand them down was removed with the retired `--skip` surface on
+2026-12-09. Opt out per-feature with `--research no-<name>`.
 
 ## The canonical absolute-maximum invocation
 
@@ -198,9 +199,10 @@ shard, required at build *and* run time), `NIXON_LICENCE_PUBLIC_KEY` (issuer
 pin), `NIXON_ARTEFACT_SIGN_KEY`, `NIXON_BUILD_MANIFEST_KEY`,
 `NIXON_REQUIRE_PROVENANCE=1`, `NIXON_VM_DISPATCH=alternate`, `NX_BUILD_SEED`.
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.3 walks the same recipe with the
-operational setup; the `--lowering`/`--section-count` spellings that used to
-appear in these commands are gone entirely — every lowering family and the
-full section layout are unconditional, not defaults that can be overridden.
+operational setup; the retired `--lowering`/`--section-count` spellings that
+used to appear in these commands are gone entirely — every lowering family
+and the full section layout are unconditional, not defaults that can be
+overridden.
 
 ## Loader-CLI subcommands
 

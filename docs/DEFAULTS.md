@@ -44,7 +44,7 @@ Source: `obfuscator/core/pipeline.py` `add_argument` calls.
 | split bootstrap | **on**, no opt-out spelling | the Shamir-fragmented key bootstrap runs in every loader build (obfuscation-grade; all shares co-located in the artifact — not cryptographic threshold secrecy) |
 | transform posture | fixed at maximum | the loader applies the full transform set in every build; there is no `--opt-level` flag |
 | `--python` | current interpreter | target runtime version defaults to the building interpreter |
-| `--in-place` / `--public` / `--skip-cloud` / `--pin-structure` | False | off unless requested (the `--stego` spelling was removed with the feature on 2026-12-06) |
+| `--in-place` / `--public` / `--skip-cloud` | False | off unless requested (the `--stego` spelling was removed with the feature on 2026-12-06; the `--pin-structure` spelling was removed on 2026-12-09 — structure pinning is not requestable at all) |
 | `--tor` / `--tor-proxy` | False / None | direct network; tor-proxy defaults to `127.0.0.1:9050` or `NIXON_TOR_PROXY` when enabled |
 | `--watermark` | `""` | no watermark unless given |
 | `--platform` | `'auto'` | farm platform auto-selection |

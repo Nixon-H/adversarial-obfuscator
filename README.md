@@ -128,11 +128,11 @@ opt-in and partially validated.
 The complete flag surface — 18 options for the source emitter and 18 for the
 packed loader, plus the `--verify`/`--research` namespaces — is in
 [`docs/CLI.md`](docs/CLI.md), generated from the live parsers and checked in
-CI. There is no `--skip`/`--exclude`/`--opt-level`/`--anti-rea-level` surface:
-protection is never optional, so nothing that reduces security exists as an
-option at all.
+CI. The retired `--skip`/`--exclude`/`--opt-level`/`--anti-rea-level` spellings
+are gone entirely: protection is never optional, so nothing that reduces
+security exists as an option at all.
 
-**Seeds are not keys.** `--seed` and `--transforms seed=N` exist to make a
+**Seeds are not keys.** `--seed` exists to make a
 debug build reconstructible; `--build-id` seeds the `--package pytoc` lowering kernel;
 `--access lock-hwid=` seeds only the loader's polymorphic map. Key material comes from
 `secrets`/`os.urandom`. `--seed` now makes the **source emitter** byte-identical
