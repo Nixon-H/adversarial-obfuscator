@@ -2228,7 +2228,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         try:
             from obfuscator.native_names import obscure_native_helper_names
             source_content, _nx_helper_renames = obscure_native_helper_names(
-                source_content, seed=ast_opts.get('_native_helper_seed') or os.urandom(32),
+                source_content, seed=(ast_opts or {}).get('_native_helper_seed') or os.urandom(32),
                 include_kernel=False)
             if _nx_helper_renames:
                 print("    [+] Native internal helper names obscured (%d)"
