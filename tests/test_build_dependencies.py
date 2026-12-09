@@ -32,12 +32,14 @@ def _capture_checks(monkeypatch):
 
 
 class TestDependencyValidation:
-    def test_skip_llvmgen_does_not_require_llc(self, monkeypatch):
+    def test_no_skip_state_can_waive_llc(self, monkeypatch):
+        # The skip spellings are gone with the excision: even a caller
+        # smuggling retired skip state into the internal API cannot waive
+        # the mandatory LLVM stage's toolchain prerequisite.
         checked = _capture_checks(monkeypatch)
-        ok = build_mod.validate_dependencies(_Opts(skip_llvmgen=True))
-        assert ok is True
-        assert "llc" not in checked, \
-            "llc was required even though the LLVM stage is skipped"
+        build_mod.validate_dependencies(_Opts(skip_llvmgen=True))
+        assert "llc" in checked, \
+            "llc is required unconditionally -- the LLVM stage cannot be skipped"
 
     def test_without_the_skip_llc_is_required(self, monkeypatch):
         checked = _capture_checks(monkeypatch)

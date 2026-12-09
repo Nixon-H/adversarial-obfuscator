@@ -178,6 +178,9 @@ def test_validate_dependencies_skip_awareness():
     region = BUILD.split("def validate_dependencies", 1)[1][:3200]
     assert '"g++"' not in region, "phantom g++ requirement is back"
     assert '"gcc"' in region
-    assert 'skip_relay' in region, "cargo check must honour --skip relay"
-    assert 'skip_irgen' in region and 'skip_llvmgen' in region, \
-        "gcc check must honour --skip irgen llvmgen"
+    # The skip spellings are gone with the excision: every stage is
+    # mandatory, so the toolchain prerequisites are unconditional and the
+    # validation must not key on retired skip state.
+    assert 'skip_relay' not in region, "cargo check must be unconditional"
+    assert 'skip_irgen' not in region and 'skip_llvmgen' not in region, \
+        "gcc check must be unconditional"
