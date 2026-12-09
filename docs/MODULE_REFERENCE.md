@@ -851,8 +851,7 @@ version payloads REFUSED (code-object fields drift per minor version);
 supported 3.10–3.14 with 3.14 PEP 649/750 notes verified by golden tests.
 
 ### `obfuscator/section_split.py` — section-split sealed streaming
-Wired as (removed: sections unconditional)/`--section-count` (default ON, (removed: section splitting is unconditional)
-opts out): the payload travels as N independently sealed sections instead of
+Wired unconditionally, with `--section-count` selecting the section count: the payload travels as N independently sealed sections instead of
 one blob, so the full encrypted payload is never resident in a single buffer
 and a partial dump yields no complete code object. Same effective key the
 loader already derives — no second key introduced. Wire format per section:
@@ -872,8 +871,8 @@ credential-redacting model blanks out (taking context with it); **Exhaust**
 — high-salience bait procedures and decoy call chains spending analyzer
 budget; **Muddle** — conflicting/truncated inventories. Everything inert:
 decoys defined never called, no import-time work, payload behaviour
-unchanged. Deliberate divergences documented: classifier-directed bait ON by
-default with (removed: use --exclude rea) opt-outs (it steers what a classifying analyser
+unchanged. Deliberate divergences documented: classifier-directed bait ON
+unconditionally (it steers what a classifying analyser
 does rather than what the artefact is); no URL-parsing exploits (would be a
 dependency on someone else's defect); Python-only. `AntiReaInjector` +
 `inject(source, intensity, seed, ...)` entry point.

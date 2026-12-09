@@ -136,19 +136,23 @@ include:
 
 - the full 17-transform ladder (no `--opt-level` means full set);
 - section splitting, on by default, 4 sections;
-- counter-REA shields at `balanced`;
+- counter-REA shields at maximum, unconditionally (the level system is retired);
 - strict detections (sandbox, emulator, debugger frame, geo-fence, licence);
 - frozen-stdlib snapshot, stdlib audit, audit-hook plant detector;
 - traceback suppression;
 - 100 recursive packaging layers.
 
-`--opt-level 5` and (removed: sections unconditional) in the old "maximum-security" recipe were
-therefore **redundant**: both are already the default on this path. The recipe's
-real additions were `--section-count 6`, `--anti-rea-level maximum`,
-
-The four (removed: use --exclude rea) switches disable bait layers selectively: (removed: use --exclude rea) turns off all three (compliance, cognitive, classifier); (removed: use --exclude rea-bio), (removed: use --exclude rea-cognitive) and (removed: use --exclude rea-compliance) each turn off one layer. They exist for measuring what each layer contributes; a production artefact should keep all three on.
+The retired `--opt-level` and section-splitting flags in the old "maximum-security"
+recipe were therefore **redundant** even when they existed: both were already the
+default on this path, and both spellings are now removed entirely — protection is
+not optional. The recipe's real additions were `--section-count 6`,
 `--access trial=7d`, and `--watermark`. It did not mention the licence gate, which is
 the strongest key binding.
+
+The retired `--exclude rea*` switches once disabled bait layers selectively for
+measurement. They no longer exist: the compliance, cognitive, and classifier bait
+layers are unconditional in every build. Per-layer contribution measurement now
+lives in benchmark tooling only, never in the production surface.
 
 ### 3.2 Licensing is not obfuscation
 
@@ -207,16 +211,12 @@ can be less availability.**
 
 | Combination | Result | Evidence |
 |---|---|---|
-| `--opt-level 5` on the loader | **Redundant**; loader defaults to full set when `--opt-level` is absent | parser default `None`; `_loader_level` resolves full set |
-| (removed: sections unconditional) on the loader | **Redundant**; default is on | parser `default=True` |
-| `--section-count N` without (removed: sections unconditional) | Works, because split is on by default | parser test |
-| (removed: sections unconditional) + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
-| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
-| `--anti-rea-level maximum` + (removed: anti-REA shields are unconditional) | **(removed: anti-REA shields are unconditional) wins**; level is ignored | parser test; `anti_rea` false |
+| `--opt-level` / section-split toggle / `--lowering` / `--anti-rea-level` | **Retired**; all removed 2026-12. Protection is unconditional at maximum — no weakening spelling exists on any surface | excision commits; `tests/test_documented_flags_exist.py` |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) | **Removed**; strict enforcement unconditional | parser test |
 | `--access hwid-lock` without `hwid=STR` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `--licence salt=` | **Token wins**; its `key_material` becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=7d expire=DATE` | Two time gates; prefer one | both parsed; no conflict check |
-| `--watermark` + `--skip irgen` (build.py) | **Watermark not embedded**; conflict report; build succeeds | `grep` count 0 in artifact |
+| `--watermark` | Embedded unconditionally through the full pipeline; the retired `--skip` spelling no longer exists | artifact inspection |
 | `--research temporal-keys` | **Inert**; ~24 s of hashing, metadata nothing reads | stage log; CLI note |
 | `--research crypto-binding` | **Build-time only**; nothing decrypts at run time | CLI note; stage log |
 | `--research cfg-mutation` / `class-dispatch` / `ssa-mutation` / `state-isa` / `per-exec-recompile` / `self-healing` | **Metadata-only**; the stage writes JSON, no runtime consumer | config files have no readers |
@@ -866,8 +866,7 @@ weaker posture — that trade-off is now measured rather than assumed.
 - `--research temporal-keys` is inert and costs ~24 s.
 - `--research crypto-binding` does not decrypt at run time.
 - `--research code-genome` at defaults is 1,500 evaluations and can stall a build.
-- `--opt-level 5`, (removed: sections unconditional) are redundant on the loader.
-- `--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` fight over one dest.
+- The retired `--opt-level`/section-toggle/anti-REA-level spellings were redundant on the loader even before removal: the defaults are maximum.
 - At 100 layers, the maximum-flags build exceeded 600 s.
 - Licensing/trial/watermark do not make the code harder to read.
 
@@ -884,9 +883,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | Feature | Class | Interaction | Evidence |
 |---|---|---|---|
 | Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
-| `--package native-only` + (removed: sections unconditional) | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
-| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
-| (removed: anti-REA shields are unconditional) + `--anti-rea-level` | **silent** | (removed: anti-REA shields are unconditional) wins; the level is ignored | parser test |
+| `--package native-only` | **silent** | section splitting needs the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
 | `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=` + `expire=` | **compat, unchecked** | both parsed; no conflict check — prefer one | parser; §4 measurement |
@@ -913,9 +910,9 @@ Recorded because they are evidence:
 
 1. **Maximum flags + 100 layers did not finish in 600 s.** The build was in
    recursive packaging at layer 61. No artefact was produced.
-2. **`--opt-level 5` and (removed: sections unconditional) are redundant on the loader.** They
-   were in the old maximum-security recipe as if they added protection; they do
-   not.
+2. **The retired `--opt-level`/section-toggle spellings were redundant on the loader.** They
+   appeared in the old maximum-security recipe as if they added protection; the
+   defaults were already maximum, and the spellings no longer exist.
 3. **`--watermark` with `--skip irgen` does not watermark the AST artefact.**
    The log says "Watermarking" and writes `program_wm.ir`, but `grep` finds no
    watermark string in the emitted artefact.
@@ -1011,9 +1008,9 @@ The full addendum-by-measurement lives in
 
 * **Anti-REA is at maximum by default now** (`--anti-rea-level` parser
   default), and sectioned sealing is on by default (4 sections; the
-  commands above raise it to 8). The §4 rows calling `--opt-level 5` and
-  (removed: sections unconditional) redundant still hold; the row "hwid-lock without hwid
-  is silently disabled" still holds.
+  commands above raise it to 8). The §4 row "hwid-lock without hwid
+  is silently disabled" still holds; the retired-flag rows are gone with the
+  flags.
 * **Enforcement moved into the blob** (§5l boundary push): every
   locally-built blob compiles `native/enforcement.c`
   (`nx_apply_protections()` — dumpable off, core limit zero, deny-attach
@@ -1290,7 +1287,6 @@ Five apply to `build` and therefore to the ABSOLUTE profiles:
 |---|---|---|
 | `--bind` | Bind files inside the payload | Adds artefacts the payload requires; changes the load path |
 | `--private-key` | Deployment key | Key material for the deployment path |
-| (removed: the Shamir split bootstrap is unconditional) | Ships the bootstrap key as one string instead of the default Shamir (n=3,k=2) split | **WEAKENS protection.** Documented here so it is not used by accident |
 | `--in-place` | Writes `dist/` beside the source instead of staging | Affects where the deliverable lands, not what it contains |
 | `--cf-account` | Cloudflare account id override | Cloud path only |
 

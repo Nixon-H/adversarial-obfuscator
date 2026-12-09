@@ -230,9 +230,9 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
 ```
 
 Measured on a 2,635-byte payload: **69–99 s**, **1.46–8.25 MB** (size varies
-between runs), runs with the token and exits 1 without it. `--opt-level 5` and
-(removed: sections unconditional) are omitted because both are already the loader default; adding
-them changes nothing. With the default 100 packaging layers, the same
+between runs), runs with the token and exits 1 without it. The retired `--opt-level`/section-toggle
+spellings are omitted: the loader default is already maximum, and the
+spellings no longer exist. With the default 100 packaging layers, the same
 anti-REA-maximum configuration **did not finish in 600 s** — see
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md). Loader defaults alone measured
 **387 s** and 3.55 MB. Output includes `nixon_core.so` and a self-signed
