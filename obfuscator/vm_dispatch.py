@@ -3873,6 +3873,14 @@ class VMDispatchTransformer(ast.NodeTransformer):
         # data constant cannot be rewritten positionlessly, so the
         # pipeline keeps such overlaps reserved (correct-safe).
         self.referenced_const_strings = set()
+        # Compiler-runtime support definitions (the inlined semantic-lowering
+        # shim) are not payload IP.  They are public, fixed interpreter
+        # plumbing; virtualizing each tiny wrapper emitted a full dispatcher
+        # per wrapper and made small maximal builds superlinear.  The pipeline
+        # marks exactly those generated definitions here.  Payload functions
+        # are never added to this set, so the protection pass remains
+        # unconditional where it protects customer logic.
+        self.support_functions = set()
         # Module-namespace capture used by the emitted VM global handlers.
         # Chosen per module in visit_Module so it cannot collide with any
         # payload identifier; no capture is emitted unless virtualization
@@ -3980,6 +3988,9 @@ class VMDispatchTransformer(ast.NodeTransformer):
             self.generic_visit(node)
         finally:
             self._in_func = False
+        if node.name in getattr(self, "support_functions", ()):
+            self.stats["skipped"] += 1
+            return node
         if not _eligible(node):
             self.stats["skipped"] += 1
             return node

@@ -466,32 +466,62 @@ def apply_ast_mutation(source_code, options=None, strict=False):
 def _apply_ast_mutation_inner(source_code, options=None, strict=False):
     if options is None: options = {}
     # Semantic lowering must be part of the actual artifact, not just a
-    # parsed flag. Inline the pure-Python reference shim so native blobs and
-    # packed fallbacks remain self-contained (customers do not receive a
-    # top-level lowering_shim module). Unknown family names fail closed.
+    # parsed flag.  The rewrite itself happens before the payload transform
+    # ladder; the public reference-shim implementation is deliberately
+    # DEFERRED until after that ladder.  Inlining it first made hundreds of
+    # one-line compiler-runtime wrappers indistinguishable from payload
+    # functions, so VM/context/speculation passes repeatedly expanded open
+    # implementation plumbing and a 107-byte fixture became a multi-megabyte
+    # native input.  That was wasted work, not extra payload protection:
+    # customer logic is still lowered and transformed first, then the exact
+    # same obscured shim is prepended to the finished module.
     if str(options.get('lowering') or '').strip():
-        from obfuscator.lowering import lower_source_self_contained
-        source_code, _lowering_rewrites = lower_source_self_contained(
-            source_code, options.get('lowering'))
-        # The lowering kernel must be obscured BEFORE function-level
-        # virtualization.  VM dispatch serializes global call targets into
-        # opcode tables as strings; a post-pass that rewrites only AST Name
-        # nodes would rename the shim definitions but not those serialized
-        # references, producing a runtime NameError.  Renaming here makes the
-        # meaningless spelling part of the pre-virtualization program, so AST
-        # references and VM table entries carry the same per-build identity.
-        try:
-            import hashlib as _nh_hashlib
-            from obfuscator.native_names import obscure_native_helper_names as _obscure_native_names
-            _nh_seed = options.get('_native_helper_seed')
-            if _nh_seed is None:
-                _nh_material = (repr(options.get('string_key')) + '\0' + source_code).encode('utf-8', 'surrogatepass')
-                _nh_seed = _nh_hashlib.sha256(_nh_material).digest()
-            source_code, _native_name_map = _obscure_native_names(
-                source_code, seed=_nh_seed)
-        except Exception as _nh_exc:
-            raise ValueError(
-                'native semantic helper-name obscuring failed: %s' % (_nh_exc,))
+        from obfuscator.lowering import (
+            _active_ops as _low_active_ops,
+            _bound_names as _low_bound_names,
+            _op_token as _low_op_token,
+            lower_source as _lower_source,
+            resolve_families as _resolve_lowering,
+        )
+        _low_spec = options.get('lowering')
+        _low_active = _resolve_lowering(_low_spec)
+        _payload_bound = _low_bound_names(ast.parse(source_code))
+        _low_prefix = "_nxk_"
+        _low_n = 1
+        while True:
+            _candidate_names = {
+                _low_op_token(o, _low_prefix) for o in _low_active_ops(_low_active)
+            }
+            if not (_payload_bound & _candidate_names) and not any(
+                    b.startswith(_low_prefix) for b in _payload_bound):
+                break
+            _low_n += 1
+            _low_prefix = "_nxk%d_" % _low_n
+            if _low_n > 1000:
+                raise ValueError("no collision-free shim prefix available")
+        source_code, _lowering_rewrites = _lower_source(
+            source_code, _low_active, _low_prefix)
+        if _lowering_rewrites:
+            try:
+                import hashlib as _nh_hashlib
+                from obfuscator.native_names import obscure_native_helper_names as _obscure_native_names
+                _nh_seed = options.get('_native_helper_seed')
+                if _nh_seed is None:
+                    _nh_material = (repr(options.get('string_key')) + '\0' + source_code).encode('utf-8', 'surrogatepass')
+                    _nh_seed = _nh_hashlib.sha256(_nh_material).digest()
+                source_code, _native_name_map = _obscure_native_names(
+                    source_code, seed=_nh_seed)
+                # References are rewritten to their final meaningless names
+                # before VM serialization, so opcode-table strings and the
+                # deferred definitions agree exactly.  The seed/prefix are
+                # build metadata only; they never enter the artifact.
+                options['_deferred_lowering_shim'] = (
+                    _low_prefix, bytes(_nh_seed), frozenset(_low_active))
+                options['_vm_support_functions'] = set(
+                    (_native_name_map or {}).values())
+            except Exception as _nh_exc:
+                raise ValueError(
+                    'native semantic helper-name obscuring failed: %s' % (_nh_exc,))
     # NATIVE BUILDS GET ASCII IDENTIFIERS (measured 2026-11-20). The
     # identifier pools default to the babel range, and a NATIVE payload that
     # carries them fails on the farm runner images:
@@ -603,6 +633,24 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # string encoders so the inlined copies get encoded too.
             tree = ModuleConstSinking().run(tree)
         secure_map = {}
+        # Attention poisoning is source-level payload deception, so it must
+        # run BEFORE function-level virtualization.  The previous ordering
+        # poisoned each emitted VM dispatcher as if its interpreter scaffold
+        # were payload logic: every dispatcher statement was deep-copied
+        # fan-out times, turning a 107-byte fixture into a 14 MB module and
+        # pushing small maximal builds past the 180 s budget.  Running here
+        # keeps the protection at full strength -- the noise becomes part of
+        # the payload body that the VM subsequently virtualizes -- while the
+        # compiler-runtime lowering shim is excluded by exact generated name.
+        if options.get('attention_poison'):
+            from obfuscator.attention_poison import AttentionPoisonInjector
+            fan_out = options.get('attention_poison_fan_out', 10)
+            ap = AttentionPoisonInjector(
+                fan_out=fan_out,
+                skip_functions=options.get('_vm_support_functions') or ())
+            tree = ap.visit(tree)
+            print(f"    [+] Attention Poison: explosion ratio = {ap.explosion_ratio():.2f}x")
+
         # FIRST, before any other transform. Junk, CFF and opaque-predicate
         # injection add calls to every function, so a purity test run afterwards
         # declares everything impure and the wrapper is never emitted -- which is
@@ -696,6 +744,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                     options['_internal_rename_names'] = []
             _vmdisp = _VMDisp(seed=options.get('vm_seed', None),
                               family=_vmd)
+            _vmdisp.support_functions = set(
+                options.get('_vm_support_functions') or ())
             tree = _vmdisp.visit(tree)
             # Cross-reference integrity: names referenced from inside VM
             # instruction tables are invisible to the renamers below.
@@ -1072,12 +1122,6 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         if options.get('dynamic_code'):
             dyn_gen = DynamicCodeGenerator()
             tree = dyn_gen.visit(tree)
-        if options.get('attention_poison'):
-            from obfuscator.attention_poison import AttentionPoisonInjector
-            fan_out = options.get('attention_poison_fan_out', 10)
-            ap = AttentionPoisonInjector(fan_out=fan_out)
-            tree = ap.visit(tree)
-            print(f"    [+] Attention Poison: explosion ratio = {ap.explosion_ratio():.2f}x")
         if options.get('decoy_apis'):
             from obfuscator.decoy_apis import SemanticDecoyApiInjector
             count = options.get('decoy_api_count', 5)
@@ -1161,6 +1205,48 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 tree = _RepDiv(seed=_seed).visit(tree)
             except Exception:
                 pass
+        # Append-time implementation of the lowering contract.  Transforms
+        # have already protected payload logic; now prepend the reference
+        # shim itself, obscured to the same names those transformed callsites
+        # and VM tables use.  Keeping it out of the transform input is the
+        # algorithmic fix for the small-payload blowup without disabling or
+        # weakening any payload protection pass.
+        if options.get('_deferred_lowering_shim'):
+            _dl_prefix, _dl_seed, _dl_active = options['_deferred_lowering_shim']
+            _shim_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'lowering_shim.py')
+            with open(_shim_path, 'r', encoding='utf-8') as _shim_fh:
+                _shim_tree = ast.parse(_shim_fh.read())
+            _shim_nodes = []
+            for _sn in _shim_tree.body:
+                if (isinstance(_sn, ast.Expr) and isinstance(_sn.value, ast.Constant)
+                        and isinstance(_sn.value.value, str)):
+                    continue
+                if isinstance(_sn, ast.ImportFrom) and _sn.module == '__future__':
+                    continue
+                _shim_nodes.append(_sn)
+            if _dl_prefix != '_nxk_':
+                for _sn in _shim_nodes:
+                    if isinstance(_sn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                            and _sn.name.startswith('_nxk_'):
+                        _sn.name = _dl_prefix + _sn.name[len('_nxk_'):]
+                    for _sub in ast.walk(_sn):
+                        if isinstance(_sub, ast.Name) and _sub.id.startswith('_nxk_'):
+                            _sub.id = _dl_prefix + _sub.id[len('_nxk_'):]
+            _shim_src = ast.unparse(ast.Module(body=_shim_nodes, type_ignores=[]))
+            from obfuscator.native_names import obscure_native_helper_names as _obscure_shim_names
+            _shim_src, _shim_map = _obscure_shim_names(
+                _shim_src, seed=_dl_seed)
+            _shim_tree2 = ast.parse(_shim_src)
+            _insert_at = 0
+            if (tree.body and isinstance(tree.body[0], ast.Expr)
+                    and isinstance(tree.body[0].value, ast.Constant)
+                    and isinstance(tree.body[0].value.value, str)):
+                _insert_at = 1
+            while (_insert_at < len(tree.body)
+                   and isinstance(tree.body[_insert_at], ast.ImportFrom)
+                   and tree.body[_insert_at].module == '__future__'):
+                _insert_at += 1
+            tree.body[_insert_at:_insert_at] = list(_shim_tree2.body)
         ast.fix_missing_locations(tree)
         code_output = ast.unparse(tree)
         # `from __future__ ...` is a compiler directive, not an import: it must

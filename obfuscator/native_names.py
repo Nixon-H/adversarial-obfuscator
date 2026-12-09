@@ -37,7 +37,8 @@ def _candidate_names(tree: ast.AST, include_kernel: bool = True) -> Set[str]:
             ident = node.name
         else:
             continue
-        if ((include_kernel and ident.startswith("_nxk_"))
+        if ((include_kernel and ident.startswith("_nxk")
+                and ident[len("_nxk"):].lstrip("0123456789").startswith("_"))
                 or ident in _INTERNAL_HELPER_NAMES):
             names.add(ident)
     return names

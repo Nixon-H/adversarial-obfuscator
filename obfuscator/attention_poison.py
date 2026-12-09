@@ -11,8 +11,14 @@ import random
 
 
 class AttentionPoisonInjector(ast.NodeTransformer):
-    def __init__(self, fan_out: int = 0):
+    def __init__(self, fan_out: int = 0, skip_functions=()):
         self.fan_out = fan_out
+        # Compiler-runtime support definitions are not payload logic.  The
+        # pipeline names exactly those generated functions here so attention
+        # fan-out is spent on customer code instead of multiplying the public
+        # semantic-lowering shim or VM interpreter scaffolding into megabytes
+        # of inert noise.  Payload functions are never members of this set.
+        self.skip_functions = frozenset(skip_functions or ())
         self.input_ast_nodes = 0
         self.output_ast_nodes = 0
 
@@ -79,6 +85,8 @@ class AttentionPoisonInjector(ast.NodeTransformer):
         raise RuntimeError("unable to allocate collision-free injection name")
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
+        if node.name in self.skip_functions:
+            return node
         self.input_ast_nodes += self._count_nodes(node)
         self.generic_visit(node)
 
