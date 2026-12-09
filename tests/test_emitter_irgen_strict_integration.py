@@ -37,9 +37,14 @@ if __name__ == "__main__":
 
 
 def test_seeded_pipeline_output_compiles_in_strict_mode():
-    out = build_pipeline(_PAYLOAD, seed=0, extra_options={"cfg_flatten": False})
-    ast.parse(out)  # output must at least be valid Python
-    compile_py_to_ir(out, strict=True)
+    # Several seeds: the mutation draw is seed-dependent, and the
+    # strict-compilability contract must hold for every draw, not one.
+    # cfg_flatten is unconditional at fixed maximum, so every seed
+    # exercises the fully protected output shape.
+    for seed in (0, 2, 3):
+        out = build_pipeline(_PAYLOAD, seed=seed, extra_options={})
+        ast.parse(out)  # output must at least be valid Python
+        compile_py_to_ir(out, strict=True)
 
 
 def test_seeded_pipeline_output_compiles_strict_default_flags():

@@ -47,7 +47,6 @@ def test_jit_roundtrip_preserves_import_capture():
         f = outer()
         print("result", f([1, 2, 3, 4]))
     """)
-    tree = ast.parse(src)
     random.seed(0)  # deterministic; scan for a seed that fires the 0.2 gate
     for seed in range(200):
         random.seed(seed)
