@@ -540,7 +540,7 @@ def encrypt_cython_concat_tables(source: str, seed: bytes,
         replacement = (
             "%sstatic char %s[] = %s;\n"
             "%sif (__nx_cystr_decrypt_inplace((unsigned char *)%s, %d) != 0) {\n"
-            "%s    PyErr_SetNone(PyExc_ValueError);\n"
+            "%s    PyErr_SetString(PyExc_ValueError, \"string KEK unavailable: this artefact requires the string-seal shard\");\n"
             "%s    return -1;\n"
             "%s}" % (
                 indent, name, _c_escape(wire), indent, name, len(raw),
