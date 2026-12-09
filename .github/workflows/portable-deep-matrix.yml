@@ -65,6 +65,8 @@ jobs:
           python-version: "3.13"
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Build this configuration here and run it
         env:
           NX_ZIPS: ${{ matrix.zips }}
@@ -167,6 +169,8 @@ jobs:
           python-version: "3.13"
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Build with this ladder flag isolated and run it
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py

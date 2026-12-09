@@ -68,6 +68,8 @@ jobs:
           python-version: "3.13"
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Build and run each flag in this shard
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py

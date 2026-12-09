@@ -56,6 +56,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Build with this one flag and run the artefact
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py

@@ -74,6 +74,8 @@ jobs:
         # target rather than a pure test runner.
         run: pip install --require-hashes -r requirements.lock
 
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Build tiny payload artifact (maximal build)
         env:
           NIXON_LOG_REDIRECT: "0"
