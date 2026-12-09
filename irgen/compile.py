@@ -1184,7 +1184,23 @@ class IrCompiler:
         # in parser-style helpers) must resolve to the right instance.
         parent_pyname = (self._func_scope_stack[-1]["pyname"]
                          if self._func_scope_stack else None)
-        frame = {"pyname": node.name, "defs": {}}
+        # The frame carries the function's full lexical binding set --
+        # parameters plus every name its own scope binds.  While this
+        # function's body compiles, the frame is on the stack, so a
+        # nested function whose body reads one of these names can resolve
+        # it as what it is in Python: a closure free variable, bound in
+        # a lexically enclosing scope (the E in LEGB) -- see the
+        # enclosing-scope resolution in _compile_name.
+        param_names = [a.arg for a in getattr(node.args, "posonlyargs", None) or []]
+        param_names += [a.arg for a in node.args.args]
+        if node.args.vararg is not None:
+            param_names.append(node.args.vararg.arg)
+        param_names += [a.arg for a in node.args.kwonlyargs]
+        if node.args.kwarg is not None:
+            param_names.append(node.args.kwarg.arg)
+        lexical_locals = self._function_local_binding_names(node)
+        frame = {"pyname": node.name, "defs": {},
+                 "locals": set(param_names) | lexical_locals}
         self._func_scope_stack.append(frame)
         self._prescan_nested_defs(node.body, frame["defs"], node.name)
 
@@ -1232,8 +1248,9 @@ class IrCompiler:
         # branch.  The slots are allocated in entry, so a state-machine copy
         # whose text reads a variable before its assignment still has a
         # dominating slot; execution order decides initialization, exactly
-        # as it does in the Python source.
-        for local_name in sorted(self._function_local_binding_names(node)):
+        # as it does in the Python source.  ``lexical_locals`` is the scan
+        # the scope frame already computed at push time.
+        for local_name in sorted(lexical_locals):
             if local_name in self.symbols:
                 continue
             alloca_inst = self.current_block.alloca(IrType.i32())
@@ -1822,6 +1839,33 @@ class IrCompiler:
             alloca_inst, var_type = self.symbols[node.id]
             load_inst = self.current_block.load(var_type, alloca_inst.result)
             return load_inst.result
+        # A closure free variable: the name is bound in a lexically
+        # ENCLOSING function scope -- the E in LEGB, which Python resolves
+        # before globals and builtins, so this check precedes both.  The
+        # strict unresolved-name check validates lexical boundness, not
+        # representability, and a free variable IS bound in Python.
+        # Nested functions are hoisted to module-level IR functions and
+        # the IR has no closure-cell model, so the shared non-constant
+        # binding cannot be represented: it resolves to the opaque-handle
+        # documented ceiling, the same treatment class values, builtin
+        # values, and cross-scope nested-def references already get --
+        # never the unrecorded zero, never a strict-mode rejection of a
+        # valid program.  This is what the VM-dispatch emitter's threaded
+        # handlers require: ``_h_del``/``_h_poph``/``_h_load`` close over
+        # interpreter state (``_missing``, ``_hs``) bound in the enclosing
+        # VM function, and strict compilation of VM-dispatched output
+        # failed with "the IR cannot represent these names: _hs, _missing"
+        # even though both are bound in the generated Python.  Compile-time
+        # constants still resolve to their exact value: the constant IS
+        # the enclosing binding's value, so exactness needs no cells.
+        for scope_frame in self._func_scope_stack:
+            if node.id in scope_frame.get("locals", ()):
+                if node.id in getattr(self, "const_locals", {}):
+                    return self._make_constant_value(self.const_locals[node.id])
+                gname = self.module.add_global(
+                    f"__nx_closure_{node.id}", "i32", "0")
+                handle = IrValue(IrType.ptr(), name="@" + gname)
+                return self.current_block.load(IrType.i32(), handle).result
         if node.id in getattr(self, "global_vars", {}):
             handle = IrValue(IrType.ptr(), name="@" + self.global_vars[node.id])
             return self.current_block.load(IrType.i32(), handle).result
