@@ -1799,8 +1799,6 @@ in config/default.json.
     ]):
         poison_input = obfuscated_output
         stage_provenance_poison(poison_input, obfuscated_output, opts)
-    else:
-        log("SKIP", "Provenance poisoning disabled by the anti-REA gate (selective control: --exclude rea.poison)")
     # =========================================================================
     # Stage 1.6b: Speculation Obfuscation (Item 123, AST-level)
     # =========================================================================
@@ -1846,8 +1844,6 @@ in config/default.json.
             log("STORYLINES", f"Injected {len(storyline_names)} storylines")
         except Exception as e:
             log("ERROR", f"Storyline injection failed: {e}")
-    else:
-        log("SKIP", "Multi-agent deception disabled by the anti-REA gate (selective control: --exclude rea.multi-agent)")
 
     # ===================================================================
     # Stage 1.8: LLM Fingerprint Embedding (Item 73)
@@ -1897,8 +1893,6 @@ in config/default.json.
             log("REASONING_TRAPS", "Trap functions injected")
         except Exception as e:
             log("ERROR", f"Reasoning traps failed: {e}")
-    else:
-        log("SKIP", "Reasoning traps disabled by the anti-REA gate (selective control: --exclude rea.traps)")
 
     # ===================================================================
     # Stage 1.10: Function Intent Obfuscation (Item 78)
@@ -2372,10 +2366,10 @@ in config/default.json.
     jit_config_path = os.path.join(BUILD_DIR, "microjit_config.json")
     if _microjit_on:
         # The polymorphic .text rewrite is applied in-band by the encrypt
-        # stage on the plaintext before AEAD sealing (encrypt_binary's
-        # enable_microjit default is on; stage04 only passes
-        # --no-microjit when this same config flag disables it).  There is
-        # nothing left to transform here: .text is ciphertext by now.
+        # stage on the plaintext before AEAD sealing. MicroJIT is
+        # unconditional: encrypt_binary raises on enable_microjit=False,
+        # so there is no off path to wire here.  There is nothing left to
+        # transform here regardless: .text is ciphertext by now.
         log("MICROJIT", "Polymorphic .text rewrite applied inside Stage 5 "
                         "encryption (pre-seal, seeded from the build seed)")
         atomic_write(jit_config_path, json.dumps(
@@ -3187,8 +3181,6 @@ in config/default.json.
         if not os.path.exists(binary_path):
             binary_path = obfuscated_output
         stage_redteam(opts, binary_path, opts.payload)
-    else:
-        log("SKIP", "Red team pipeline disabled by the anti-REA gate (selective control: --exclude rea.red-team)")
 
     # =========================================================================
     # Feature 154: Attack Replay Framework
@@ -3409,8 +3401,6 @@ in config/default.json.
                 log("PROMPT_RESISTANCE", "Source or protected file not found, skipping")
         except Exception as e:
             log("ERROR", f"Prompt resistance metrics failed: {e}")
-    else:
-        log("SKIP", "Prompt resistance metrics disabled by the anti-REA gate (selective control: --exclude rea.prompt)")
 
     # Benchmark
     if opts.benchmark:
@@ -4748,8 +4738,6 @@ in config/default.json.
         result = stage_false_confidence(opts)
         if result and result.critical_count > 0:
             log("FALSE_CONFIDENCE", f"{result.critical_count} critical issues found — review recommended")
-    else:
-        log("SKIP", "False confidence audit disabled by the anti-REA gate (selective control: --exclude rea.false-confidence)")
 
     # Claim Auditor (Feature 172) — scan for unsupported security claims
     if opts.claim_verification:
@@ -4878,8 +4866,6 @@ in config/default.json.
             log("ERROR", f"Manipulation detection failed: {e}")
             import traceback
             traceback.print_exc()
-    else:
-        log("SKIP", "Manipulation detector disabled by the anti-REA gate (selective control: --exclude rea.manipulation)")
 
     # Feature 183: Benchmark Integrity Framework
     if opts.benchmark_integrity:
@@ -5021,8 +5007,6 @@ in config/default.json.
             log("ERROR", f"Self-critique generation failed: {e}")
             import traceback
             traceback.print_exc()
-    else:
-        log("SKIP", "Self-critique disabled by the anti-REA gate (selective control: --exclude rea.self-critique)")
 
     # Final-artifact re-signing: stage06 signs at package time, but later
     # phases mutate the packaged file (diagnostic marker, proof-section
