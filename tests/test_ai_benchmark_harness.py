@@ -1008,6 +1008,28 @@ def test_source_assisted_workspace_receives_original_source(tmp_path, monkeypatc
     assert (ws / 'original_source.py').read_bytes() == (ROOT / 're-bench/builds/absolute-native-only/cipher/cipher.py').read_bytes()
 
 
+def test_extraction_output_workspace_receives_native_and_ghidra_inputs(tmp_path, monkeypatch):
+    bench = _load('ai_bench_extraction_workspace', ROOT / 're-bench/tools/ai_bench.py')
+    raw = tmp_path / 'raw'
+    artifact = raw / 'builds/absolute-native-only/cipher/artifact.py'
+    artifact.parent.mkdir(parents=True)
+    artifact.write_text('artifact')
+    native = raw / 'native_final_lowering/absolute-native-only/linux.so'
+    native.parent.mkdir(parents=True)
+    native.write_bytes(b'ELF-native')
+    ghidra = raw / 'ghidra_final_lowering/absolute-native-only.probe.txt'
+    ghidra.parent.mkdir(parents=True)
+    ghidra.write_text('ghidra-probe')
+    monkeypatch.setattr(bench, 'RAW', raw)
+    monkeypatch.setattr(bench, 'LIVE_WORKSPACE_ROOT', tmp_path / 'live')
+    assert bench.SCENARIOS['extraction-output-analyst'][2] is True
+    assert bench.SCENARIOS['source-assisted-extraction-intel'][2] is True
+    ws, _desc = bench.prep_workspace(
+        'absolute-native-only', 'extraction-output-analyst', 'kern/inkling-2-mini', 78)
+    assert (ws / 'extracted_linux.so').read_bytes() == b'ELF-native'
+    assert (ws / 'ghidra_probe.txt').read_text() == 'ghidra-probe'
+
+
 def test_two_turn_finalisation_command_uses_continue_only_when_answer_missing():
     bench = _load('ai_bench_two_turn_command', ROOT / 're-bench/tools/ai_bench.py')
     cmd = bench.opencode_shell_command('absolute', 'runtime-secrets-withheld', 3, 'kern/inkling-2-mini', 'analysis prompt')
