@@ -2194,6 +2194,13 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             ast_opts = dict(ast_opts)
             if ast_opts.get('fragment_strings') and not ast_opts.get('string_key'):
                 ast_opts['string_key'] = os.urandom(32)
+            # One per-build seed drives the pre-virtualization lowering-kernel
+            # rename.  VM opcode tables serialize global targets as strings, so
+            # the rename must happen inside the AST pipeline before dispatch
+            # construction; using the same seed here keeps the late helper pass
+            # collision-disjoint without exposing semantic spellings.
+            if not ast_opts.get('_native_helper_seed'):
+                ast_opts['_native_helper_seed'] = os.urandom(32)
             _candidate_key = ast_opts.get('string_key')
             if isinstance(_candidate_key, (bytes, bytearray)) and len(_candidate_key) == 32:
                 _native_string_key = bytes(_candidate_key)
@@ -2215,7 +2222,8 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         try:
             from obfuscator.native_names import obscure_native_helper_names
             source_content, _nx_helper_renames = obscure_native_helper_names(
-                source_content, seed=os.urandom(32))
+                source_content, seed=ast_opts.get('_native_helper_seed') or os.urandom(32),
+                include_kernel=False)
             if _nx_helper_renames:
                 print("    [+] Native internal helper names obscured (%d)"
                       % len(_nx_helper_renames))

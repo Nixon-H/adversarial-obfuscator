@@ -28,7 +28,7 @@ _INTERNAL_HELPER_NAMES = frozenset({
 })
 
 
-def _candidate_names(tree: ast.AST) -> Set[str]:
+def _candidate_names(tree: ast.AST, include_kernel: bool = True) -> Set[str]:
     names: Set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):
@@ -37,7 +37,8 @@ def _candidate_names(tree: ast.AST) -> Set[str]:
             ident = node.name
         else:
             continue
-        if ident.startswith("_nxk_") or ident in _INTERNAL_HELPER_NAMES:
+        if ((include_kernel and ident.startswith("_nxk_"))
+                or ident in _INTERNAL_HELPER_NAMES):
             names.add(ident)
     return names
 
@@ -72,6 +73,7 @@ def obscure_native_helper_names(
     *,
     seed: Optional[bytes] = None,
     extra_exact_names: Iterable[str] = (),
+    include_kernel: bool = True,
 ) -> Tuple[str, Dict[str, str]]:
     """Rename internal helper identifiers in *source* consistently.
 
@@ -80,7 +82,7 @@ def obscure_native_helper_names(
     build diagnostic only; it is never embedded in the artifact.
     """
     tree = ast.parse(source)
-    candidates = _candidate_names(tree)
+    candidates = _candidate_names(tree, include_kernel=include_kernel)
     for name in extra_exact_names or ():
         if isinstance(name, str) and name:
             candidates.add(name)

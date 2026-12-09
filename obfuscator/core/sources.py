@@ -473,6 +473,25 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         from obfuscator.lowering import lower_source_self_contained
         source_code, _lowering_rewrites = lower_source_self_contained(
             source_code, options.get('lowering'))
+        # The lowering kernel must be obscured BEFORE function-level
+        # virtualization.  VM dispatch serializes global call targets into
+        # opcode tables as strings; a post-pass that rewrites only AST Name
+        # nodes would rename the shim definitions but not those serialized
+        # references, producing a runtime NameError.  Renaming here makes the
+        # meaningless spelling part of the pre-virtualization program, so AST
+        # references and VM table entries carry the same per-build identity.
+        try:
+            import hashlib as _nh_hashlib
+            from obfuscator.native_names import obscure_native_helper_names as _obscure_native_names
+            _nh_seed = options.get('_native_helper_seed')
+            if _nh_seed is None:
+                _nh_material = (repr(options.get('string_key')) + '\0' + source_code).encode('utf-8', 'surrogatepass')
+                _nh_seed = _nh_hashlib.sha256(_nh_material).digest()
+            source_code, _native_name_map = _obscure_native_names(
+                source_code, seed=_nh_seed)
+        except Exception as _nh_exc:
+            raise ValueError(
+                'native semantic helper-name obscuring failed: %s' % (_nh_exc,))
     # NATIVE BUILDS GET ASCII IDENTIFIERS (measured 2026-11-20). The
     # identifier pools default to the babel range, and a NATIVE payload that
     # carries them fails on the farm runner images:
