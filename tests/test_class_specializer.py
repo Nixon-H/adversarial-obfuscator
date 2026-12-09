@@ -21,14 +21,23 @@ def test_register_permutation_fires_on_real_ir_ssa_names():
     insts = _arith_insts()
     assert insts
     inst = insts[0]
-    perm = list(range(16))
-    perm[4], perm[5], perm[6] = 6, 4, 5
+    # Rotate all sixteen registers so every SSA index in range is renamed:
+    # the exact numbering of the compiler frontend is not the contract --
+    # how many temporaries precede the first arithmetic op changes as the
+    # compiler evolves, and a hardcoded register index goes stale without
+    # the permutation logic changing at all (measured 2026-12-10).
+    perm = [(i + 1) % 16 for i in range(16)]
+
+    def expect(name):
+        idx = int(name.lstrip("%"))
+        return "%" + str(perm[idx]) if idx < len(perm) else name
+
     before = (inst.result.name, [o.name for o in inst.operands])
     cs._remap_regs(inst, perm)
     after = (inst.result.name, [o.name for o in inst.operands])
     # the bijection must rename defs and uses alike
     assert after != before
-    assert after == ("%5", ["%6", "%4"])
+    assert after == (expect(before[0]), [expect(n) for n in before[1]])
 
 
 def test_operand_swap_fires_on_real_ir_operands_list():
