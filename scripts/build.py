@@ -1913,11 +1913,23 @@ in config/default.json.
             with open(obfuscated_output, encoding='utf-8') as f:
                 _src_fi = f.read()
             _tree_fi = _ast_fi.parse(_src_fi)
-            _fio = FunctionIntentObfuscator(seed=_stage_seed(opts, "function-intent"))
+            # preserve_identity is not a weakening dial: this stage runs on
+            # the sealed artifact, where VM instruction tables reference
+            # module-level globals through opaque name strings. Renaming a
+            # def or reordering its parameters here desynchronizes every
+            # virtualized caller -- measured end-to-end 2026-12-09 as
+            # NameError on the first virtualized builtin-shim call, with a
+            # zero-plaintext-caller def as the proof that the real callers
+            # live inside sealed tables. Identity mutation at artifact level
+            # is architecturally impossible; payload-function renaming still
+            # happens at input time inside the pipeline, where the
+            # renamer/table-rewrite machinery keeps it consistent.
+            _fio = FunctionIntentObfuscator(seed=_stage_seed(opts, "function-intent"),
+                                            preserve_identity=True)
             _tree_fi = _fio.obfuscate_intent(_tree_fi)
             with open(obfuscated_output, "w", encoding='utf-8') as f:
                 f.write(_ast_fi.unparse(_tree_fi))
-            log("FUNCTION_INTENT", f"Renamed {len(_fio.get_name_map())} functions")
+            log("FUNCTION_INTENT", "Applied artifact-safe intent deception")
         except Exception as e:
             log("ERROR", f"Function intent obfuscation failed: {e}")
     else:

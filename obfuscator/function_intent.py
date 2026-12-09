@@ -50,8 +50,22 @@ _FAKE_DOCSTRINGS = [
 class FunctionIntentObfuscator(ast.NodeTransformer):
     """Obfuscate function intent by renaming, reordering, and decoy injection."""
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, preserve_identity: bool = False):
         self._rng = _random.Random(seed) if seed is not None else _random.Random()
+        # Artifact-safe mode (post-pipeline application). Once the core
+        # pipeline has run, VM instruction tables reference module-level
+        # globals by name strings that are opaque to AST rewriting -- first
+        # positionally plaintext, then sealed entirely. Renaming a def or
+        # reordering its parameters at that point desynchronizes every
+        # virtualized caller (NameError / argument corruption at runtime,
+        # measured end-to-end 2026-12-09). Identity mutation is therefore
+        # architecturally impossible on a sealed artifact and this mode
+        # restricts the transform to semantics-preserving deception:
+        # misleading docstrings and dead-code body wrappers. Input-time
+        # application (pre-pipeline) keeps full renaming, where the
+        # renamer/table-rewrite machinery downstream maintains consistency
+        # by construction.
+        self._preserve_identity = preserve_identity
         self._name_map: dict[str, str] = {}
         self._call_sites: dict[str, list[ast.Call]] = {}
         # id() of the FunctionDef nodes that are direct children of the
@@ -86,6 +100,8 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
                  if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
         for func in funcs:
             if func.name.startswith("__") and func.name.endswith("__"):
+                continue
+            if self._preserve_identity:
                 continue
             candidate = self._pick_misleading_name(func.name)
             while candidate in taken or candidate == func.name:
@@ -157,8 +173,17 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         if id(node) in self._module_funcs:
             node.name = self._name_map.get(orig_name, orig_name)
         node = self._swap_parameters(node, orig_name)
+        # Detect the original docstring BEFORE wrapping: the wrapper preamble
+        # is inserted at body position 0, after which the additive-only check
+        # in _add_fake_docstring can no longer see the original docstring and
+        # would shadow a load-bearing one (measured 2026-12-09).
+        _had_docstring = bool(
+            node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str))
         node = self._wrap_body(node)
-        node = self._add_fake_docstring(node)
+        node = self._add_fake_docstring(node, had_docstring=_had_docstring)
         return node
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
@@ -216,6 +241,11 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         all_args = args.posonlyargs + args.args
         if len(all_args) < 2:
             return func
+        if self._preserve_identity:
+            # VM callers pass positional arguments through opaque instruction
+            # tables; reordering parameters without rewriting those callers
+            # corrupts every virtualized call.
+            return func
         key = orig_name if orig_name is not None else func.name
         if not self._is_private(key):
             return func
@@ -239,13 +269,24 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         call.args = [call.args[p] for p in perm]
         return func
 
-    def _add_fake_docstring(self, func: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.FunctionDef | ast.AsyncFunctionDef:
+    def _add_fake_docstring(self, func: ast.FunctionDef | ast.AsyncFunctionDef, had_docstring: bool = False) -> ast.FunctionDef | ast.AsyncFunctionDef:
         doc = self._rng.choice(_FAKE_DOCSTRINGS)
         doc_stmt = ast.Expr(value=ast.Constant(value=doc))
         if func.body:
             first = func.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
-                func.body[0] = doc_stmt
+            first_is_docstring = (isinstance(first, ast.Expr)
+                                  and isinstance(first.value, ast.Constant)
+                                  and isinstance(first.value.value, str))
+            if first_is_docstring or (self._preserve_identity and had_docstring):
+                # Artifact mode never replaces or shadows an existing
+                # docstring: helper docstrings can be load-bearing in the
+                # emitted artifact (gate markers, contract notes), unlike
+                # payload docstrings at input time where replacement is the
+                # deception. The wrapper preamble hides the original
+                # docstring from the first-statement check, hence the
+                # pre-wrap detection threaded in via had_docstring.
+                if not self._preserve_identity and first_is_docstring:
+                    func.body[0] = doc_stmt
             else:
                 func.body.insert(0, doc_stmt)
         else:
@@ -271,7 +312,17 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
                 orelse=[],
             ),
         ]
-        func.body = preamble + func.body
+        # The preamble must not push an existing docstring out of body[0]:
+        # the first-statement string IS the function's __doc__, and callers
+        # introspecting it (gate markers, contract probes) would read None
+        # after the wrap -- a silent semantics change, not deception.
+        _insert_at = 0
+        if (func.body
+                and isinstance(func.body[0], ast.Expr)
+                and isinstance(func.body[0].value, ast.Constant)
+                and isinstance(func.body[0].value.value, str)):
+            _insert_at = 1
+        func.body = func.body[:_insert_at] + preamble + func.body[_insert_at:]
 
         postamble = [
             ast.If(
