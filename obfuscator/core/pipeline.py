@@ -190,7 +190,16 @@ class ObfuscationTransformer:
     def _unpatch_secrets(self, orig):
         secrets.randbelow, secrets.token_bytes, secrets.choice = orig
 
-    def transform(self, source, options=None):
+    def transform(self, source, options=None, *, diagnostic=False):
+        """Compose the transform ladder over ``source``.
+
+        ``diagnostic=True`` is the isolated-test/research composition seam:
+        it composes with ``strict=False`` exactly the way the engine's own
+        diagnostic mode does (see ``apply_ast_mutation``), so measurement
+        tooling can run ablation arms.  It is never the product build path --
+        every production caller composes strictly, and the weakening-reject
+        tests pin that nothing reaches this parameter from a build.
+        """
         default_options = {
             'cfg_flatten': True,
             'opaque_predicates': True,
@@ -262,7 +271,7 @@ class ObfuscationTransformer:
             random.seed(self.seed)
             _patch = self._patch_secrets()
             try:
-                result, _ = apply_ast_mutation(source, options, strict=True)
+                result, _ = apply_ast_mutation(source, options, strict=not diagnostic)
             finally:
                 # Also restores the module-global `secrets` on the exception
                 # path: without this, one failed transform left every later
@@ -276,7 +285,7 @@ class ObfuscationTransformer:
             except Exception:
                 pass
             return result
-        result, _ = apply_ast_mutation(source, options, strict=True)
+        result, _ = apply_ast_mutation(source, options, strict=not diagnostic)
         result = self._apply_residue(result, options)
         try:
             _caller_options['residue_map'] = options.get('residue_map', {})

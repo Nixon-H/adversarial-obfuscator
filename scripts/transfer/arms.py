@@ -26,6 +26,14 @@ ISOLATION_OFF = {
     "obf_calls": False,
     "exception_flow": False,
     "strip_meta": False,
+    # The posture excision made these unconditional in product builds, so
+    # they default ON in the transformer now.  Isolation arms measure one
+    # family at a time: the decoy/attention layers inject additional
+    # top-level names and the residue pass rewrites literals -- all correct
+    # protection behaviour, all attribution noise in an isolation arm.
+    "attention_poison": False,
+    "decoy_apis": False,
+    "residue_random": False,
 }
 
 ARMS = {

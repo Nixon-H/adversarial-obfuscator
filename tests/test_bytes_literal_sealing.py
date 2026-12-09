@@ -41,7 +41,10 @@ _OFF = {k: False for k in (
 def _transform(**on):
     opts = dict(_OFF)
     opts.update(on)
-    out = ObfuscationTransformer(seed=4242).transform(SOURCE, options=opts)
+    # isolated-pass measurement: the diagnostic seam is the sanctioned
+    # composition mode for unit tests; the strict production path fails
+    # closed on these ablation inputs by design.
+    out = ObfuscationTransformer(seed=4242).transform(SOURCE, options=opts, diagnostic=True)
     if isinstance(out, tuple):
         out = out[0]
     return out

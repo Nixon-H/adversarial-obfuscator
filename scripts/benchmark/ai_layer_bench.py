@@ -197,7 +197,11 @@ def _build_arm(name: str, source: str, seed: int) -> tuple[str, dict]:
         options["anti_rea_level"] = arm.get("anti_rea_level", "balanced")
 
     transformer = ObfuscationTransformer(seed=seed)
-    out = transformer.transform(source, options=options)
+    # Measurement ablation, not a product build: each arm isolates one
+    # transform family with every other default off, so composition uses
+    # the transformer's diagnostic seam (the strict production path fails
+    # closed on exactly these inputs, by design).
+    out = transformer.transform(source, options=options, diagnostic=True)
 
     if arm.get("lowering"):
         active = resolve_families(arm["lowering"])
