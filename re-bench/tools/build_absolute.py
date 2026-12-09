@@ -23,17 +23,20 @@ BUILDS=ROOT/'re-bench/builds'
 # form of ABSOLUTE.  Cloud profiles fail loudly without a GitHub farm token;
 # they are never silently converted into local artifacts.
 PROFILE_CONFIG={
- 'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':True},
- 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True},
+ # Section splitting, semantic lowering and the transform ladder are fixed at
+ # maximum by the loader itself.  The retired `--section-count`, `--lowering`
+ # and `--opt-level` spellings must not be emitted here: they fail to parse.
+ 'absolute':{'pkg':['--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
+ 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':[],'skip_cloud':True},
  # TOTP continuation lane: exactly the verified native-only maximal shape plus
  # the artifact-local authenticator access gate.  Additive profile only; the
  # prior absolute-native-only evidence lane remains byte-for-byte reproducible
  # under its original token list.
- 'absolute-native-only-totp':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True,'access_extra':['totp']},
- 'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
- 'maximum-packed':{'pkg':['--section-count','6','--package','layers=25'],'extra':[],'skip_cloud':True},
- 'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
- 'absolute-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':False},
+ 'absolute-native-only-totp':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':[],'skip_cloud':True,'access_extra':['totp']},
+ 'maximum-local':{'pkg':['--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
+ 'maximum-packed':{'pkg':['--package','layers=25'],'extra':[],'skip_cloud':True},
+ 'maximum-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
+ 'absolute-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
 }
 
 
@@ -240,7 +243,6 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
                    'vm-threshold=65']+access_extra
     common=[
         '--watermark','NX-ABS-MAX-CIPHER-001',
-        '--opt-level','5',
         '--transforms']+transforms+[
         '--access']+access_tokens+[
         '--licence','token='+str(token_path),'env-only','bootstrap-encrypted','chain',
