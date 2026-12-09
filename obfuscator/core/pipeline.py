@@ -70,6 +70,71 @@ def enforce_provenance_release_policy(prov_key_hex):
     return "unsigned-warned"
 
 
+def resolve_github_farm_token(explicit_token=None):
+    """Resolve the GitHub credential used by every build-farm lane.
+
+    This intentionally shares the CI credential discovery contract:
+    explicit input, then ``GITHUB_TOKEN``/``GH_TOKEN``, then an existing
+    authenticated ``gh`` session, then stored configuration.  The stored
+    lookup understands both the wizard/CI nested stores and the legacy flat
+    ``github_token`` key.  The return value is the token only; source details
+    stay inside the discovery layer and are never printed here.
+    """
+    try:
+        from obfuscator.cibuild.auth import discover_github
+        result = discover_github(explicit_token)
+        if result.ok and result.token:
+            return result.token
+        # ConfigManager is the authoritative legacy-store reader in the core
+        # pipeline (tests and embedders can point its CONFIG_FILE elsewhere);
+        # keep it as the final stored-config fallback inside the same
+        # precedence tier.  It never outranks env or an authenticated gh CLI.
+        try:
+            legacy = ConfigManager().get("github_token")
+            if legacy:
+                return legacy
+        except Exception:
+            pass
+        return None
+    except Exception:
+        # The CI distribution is additive in some packaging shapes.  If it is
+        # absent, preserve the core farm lane with the same high-precedence
+        # sources rather than failing the build during credential discovery.
+        if explicit_token:
+            return explicit_token
+        for var in ("GITHUB_TOKEN", "GH_TOKEN"):
+            token = os.environ.get(var)
+            if token:
+                return token
+        try:
+            return ConfigManager().get("github_token")
+        except Exception:
+            return None
+
+
+def resolve_cloudflare_credentials(args=None, config=None):
+    """Resolve ``(cf_token, cf_account)`` without weakening CLI precedence.
+
+    Order is explicit CLI value, then environment
+    (``CLOUDFLARE_API_TOKEN``/``CF_API_TOKEN`` and
+    ``CLOUDFLARE_ACCOUNT_ID``/``CF_ACCOUNT_ID``), then the legacy flat store
+    written by ``obfuscator init``.  Token and account are independent inputs:
+    an explicit token does not block account discovery, and vice versa.
+    """
+    cfg = config if config is not None else ConfigManager()
+    explicit_token = getattr(args, "cf_token", None) if args is not None else None
+    explicit_account = getattr(args, "cf_account", None) if args is not None else None
+    token = (explicit_token
+             or os.environ.get("CLOUDFLARE_API_TOKEN")
+             or os.environ.get("CF_API_TOKEN")
+             or cfg.get("cf_token"))
+    account = (explicit_account
+               or os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+               or os.environ.get("CF_ACCOUNT_ID")
+               or cfg.get("cf_account"))
+    return token, account
+
+
 def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
     t = ObfuscationTransformer(seed=seed, mba_validator=mba_validator)
     return t.transform(source, options=extra_options)
@@ -1971,6 +2036,28 @@ class CloudflareDeployer:
     def get_subdomain(self):
         res = self._req("GET", "workers/subdomain")
         return res['result']['subdomain'] if res and res.get('success') else None
+    def validate_credentials(self):
+        """Read-only credential probe for onboarding.
+
+        ``GET workers/subdomain`` mutates nothing.  Unlike ``get_subdomain``
+        this distinguishes API acceptance from "the account has not created a
+        workers.dev subdomain yet": both are successful credential validation
+        outcomes.  The returned detail is safe to display because the token is
+        scrubbed even if a provider error echoes it.
+        """
+        res = self._req("GET", "workers/subdomain")
+        if res and res.get('success'):
+            return True, "Cloudflare API accepted the credentials"
+        detail = "Cloudflare API request failed"
+        if isinstance(res, dict):
+            messages = []
+            for err in res.get('errors') or []:
+                if isinstance(err, dict) and err.get('message'):
+                    messages.append(str(err['message']))
+            if messages:
+                detail = "; ".join(messages)
+        detail = detail.replace(self.api_token, "<redacted>")
+        return False, detail
     def get_kv_id(self):
         res = self._req("GET", "storage/kv/namespaces")
         if res and res.get('success'):
@@ -6452,8 +6539,7 @@ def build_project(args):
             # other OSes -- the local blob is unaffected.
             _farm_platform = (getattr(args, 'platform', 'auto') or 'auto')
             if _farm_platform == 'github' and not getattr(args, 'skip_cloud', False):
-                _gh_token = ConfigManager().get("github_token") or \
-                    os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+                _gh_token = resolve_github_farm_token()
                 if not _gh_token:
                     # FAIL LOUDLY (measured 2026-11-20). This used to be a
                     # single UI.warn, and in practice the operator saw
@@ -8744,10 +8830,10 @@ def refuse_platform_github_without_token():
     as a 3-OS build (measured 2026-11-20). Always raises SystemExit."""
     raise SystemExit(
         "platform=github was requested but no GitHub token is "
-        "available (checked ConfigManager 'github_token', "
-        "GITHUB_TOKEN, GH_TOKEN). The farm builds the windows "
-        "and darwin blobs; without it this artefact would be "
-        "single-OS. Either provide a token, or pass "
+        "available (checked GITHUB_TOKEN/GH_TOKEN, an authenticated gh "
+        "session, and stored `obfuscator init` configuration). The farm "
+        "builds the windows and darwin blobs; without it this artefact "
+        "would be single-OS. Either provide a token, or pass "
         "--skip-cloud to build locally on purpose.")
 
 
@@ -9091,6 +9177,39 @@ def _parse_unified_spec(items, fields, booleans, flag):
     return parsed
 
 
+def stored_web3_chain_defaults():
+    """Read wizard-stored web3 defaults, returning only consumable keys.
+
+    The retired wizard step also wrote ``chain_id``.  The legacy bytecode
+    blockchain gate has no chain-id input, so that value is deliberately not
+    surfaced here; carrying it forward would recreate write-only config.
+    """
+    try:
+        from obfuscator.init_wizard import load_config as load_wizard_config
+        chain = (load_wizard_config().get("chain") or {})
+    except Exception:
+        return {}
+    if not isinstance(chain, dict):
+        return {}
+    return {key: str(chain[key]).strip()
+            for key in ("contract", "rpc")
+            if isinstance(chain.get(key), str) and chain.get(key).strip()}
+
+
+def apply_stored_web3_defaults(args, chain=None):
+    """Fill unset ``--web3`` destinations from wizard-stored defaults.
+
+    Explicit CLI sub-options are applied before this helper and always win:
+    a destination already present on ``args`` is never overwritten.  The
+    stored values are defaults, not a second flag surface.
+    """
+    chain = stored_web3_chain_defaults() if chain is None else (chain or {})
+    for key in ("contract", "rpc"):
+        if chain.get(key) and not getattr(args, key, None):
+            setattr(args, key, chain[key])
+    return args
+
+
 def apply_unified_specs(args):
     """Apply ``--web3`` / ``--licence`` sub-options onto the flag dests.
 
@@ -9385,10 +9504,11 @@ def build_parser():
     except Exception:
         pass  # ci distribution is additive; never break the core CLI over it
 
-    init_desc = ("First-run onboarding: install/locate gh+glab (pinned, "
+    init_desc = ("Unified onboarding: install/locate gh+glab (pinned, "
                  "digest-verified), authenticate GitHub/GitLab via browser or "
-                 "token, optional TOTP seed, web3 chain binding, docker lane "
-                 "detection. Every step skippable; safe to re-run.")
+                 "token, validate Cloudflare worker credentials, provision "
+                 "licence/artefact signing identities, configure web3 defaults, "
+                 "and detect docker. Every step skippable; safe to re-run.")
     init_p = subparsers.add_parser('init', help='First-run onboarding wizard',
                                    description=init_desc, formatter_class=custom_fmt,
                                    add_help=False)
@@ -9439,7 +9559,10 @@ def main():
         check_dependencies()
     try:
         cm = ConfigManager()
-        if not is_help and len(sys.argv) < 2 and (not cm.get("github_token") or not cm.get("cf_token")):
+        if not is_help and len(sys.argv) < 2:
+            # The legacy wizard no longer prompts or writes credentials.  It
+            # only points the operator at the unified wizard, then the normal
+            # usage line below preserves the historical zero-argument shape.
             cm.run_wizard()
             print("Usage: python3 -m obfuscator.core.pipeline build <script.py> [options]")
             sys.exit(0)
@@ -9479,6 +9602,7 @@ def main():
             # other validator while making the CLI honour that raise.
             try:
                 apply_unified_specs(args)
+                apply_stored_web3_defaults(args)
             except SystemExit as _spec_exit:
                 _spec_msg = str(_spec_exit)
                 if _spec_msg and _spec_msg != "1":
@@ -9505,9 +9629,7 @@ def main():
             # The command line wins over the stored config: an
             # explicit --cf-token/--cf-account must not be silently
             # overridden by the saved settings.
-            cf_token = args.cf_token or cm.get("cf_token")
-            cf_account = args.cf_account or cm.get("cf_account")
-            gh_token = cm.get("github_token")
+            cf_token, cf_account = resolve_cloudflare_credentials(args, cm)
             ntru_priv_key = None
             ntru_pub_key = None
             # LA-1328: licence-worker key material is generated by the
@@ -9538,7 +9660,6 @@ def main():
             args.net_url = deployed_url
             args._cf_hmac_key = hmac_key
             args._ntru_pub = ntru_pub_key
-            args.gh_token = gh_token
             # The core is packed into the artefact AND its hash is baked
             # into the loader, which is assembled inside build_project.
             # Build it here so both phases own the same bytes.
@@ -10083,16 +10204,20 @@ def main():
                 sys.exit(1)
             UI._out(f" {UI.GREEN}[✓] ALL OPERATIONS COMPLETE.{UI.RESET}")
         elif args.command == 'auth':
-            if not cm.get("cf_token"): print(" [!] Run setup first"); sys.exit(1)
-            mgr = CloudflareDeployer(cm.get("cf_token"), cm.get("cf_account"))
+            auth_cf_token, auth_cf_account = resolve_cloudflare_credentials(config=cm)
+            if not auth_cf_token:
+                print(" [!] Cloudflare credentials missing; run `obfuscator init`")
+                sys.exit(1)
+            mgr = CloudflareDeployer(auth_cf_token, auth_cf_account)
             hw_hash = hashlib.sha256(args.hwid.encode()).hexdigest()
             if args.token_file:
                 with open(args.token_file,'r', encoding='utf-8')as f: c = f.read().strip()
                 mgr.add_license(hw_hash, c, "Auth-CLI")
                 print(" [+] Success")
         elif args.command == 'clean':
-             if cm.get("cf_token"):
-                 CloudflareDeployer(cm.get("cf_token"), cm.get("cf_account")).cleanup()
+             clean_cf_token, clean_cf_account = resolve_cloudflare_credentials(config=cm)
+             if clean_cf_token:
+                 CloudflareDeployer(clean_cf_token, clean_cf_account).cleanup()
         elif args.command == 'version':
             print(version_string())
             print(f"Python: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro} ({sys.platform})")
@@ -10119,9 +10244,10 @@ def main():
             else:
                 sys.stdout.write(obfuscated)
         elif args.command == 'build-farm':
-            gh_token = cm.get("github_token")
+            gh_token = resolve_github_farm_token()
             if not gh_token:
-                UI.fatal("GitHub token required for build farm. Run setup first.")
+                UI.fatal("GitHub token required for build farm. Run `obfuscator init`, "
+                         "or provide GITHUB_TOKEN/GH_TOKEN in the environment.")
                 sys.exit(1)
             farm = _make_farm(args, gh_token)
             resume_id = getattr(args, 'resume', None)

@@ -141,8 +141,15 @@ class UI:
                 _console.flush()
             except Exception: pass
     @staticmethod
-    def prompt(msg):
+    def prompt(msg, secret=False):
         try:
+            if secret:
+                # Secrets must never traverse echoing readline input.  getpass
+                # writes its own prompt to the terminal and disables echo where
+                # the platform supports it.
+                import getpass
+                return getpass.getpass(
+                    f"\n {UI.YELLOW} [?] {msg}{UI.RESET}").strip()
             _console.write(f"\n {UI.YELLOW} [?] {msg}{UI.RESET}")
             _console.flush()
             val = sys.stdin.readline()
@@ -719,23 +726,18 @@ class ConfigManager:
     def get(self,key,default=None):return self.config.get(key,default)
     def set(self,key,value):self.config[key]=value
     def run_wizard(self):
-        print("\n[*] FIRST-TIME SETUP WIZARD")
-        print("    This information will be stored securely in config.json")
-        if not self.get("github_token"):
-            UI._out("\n[?] GitHub Personal Access Token (Repo Scope)")
-            UI._out("    Generate here: https://github.com/settings/tokens")
-            token=UI.prompt("Token: ")
-            if token:self.set("github_token",token)
-        if not self.get("cf_token"):
-            UI._out("\n[?] Cloudflare API Token (Workers/KV Scope)")
-            token=UI.prompt("Token: ")
-            if token:self.set("cf_token",token)
-        if not self.get("cf_account"):
-            UI._out("\n[?] Cloudflare Account ID")
-            acc=UI.prompt("Account ID: ")
-            if acc:self.set("cf_account",acc)
-        self.save()
-        print("\n[*] Setup Complete. You can now run builds automatically.")
+        """Retired first-run prompt path.
+
+        The old implementation prompted for bearer tokens through echoing
+        readline input and wrote only the legacy flat store.  Credential setup
+        now lives in the unified ``obfuscator init`` wizard (hidden entry,
+        validation, and the store split-brain fixed).  This method deliberately
+        does not prompt or mutate config; zero-argument invocation can still
+        call it for backwards-compatible direction.
+        """
+        print("\n[*] Interactive setup moved to `obfuscator init`")
+        print("    Run `obfuscator init` for the unified credential/configuration wizard.")
+        print("    No legacy token prompts remain; secrets are never echoed to the terminal.")
 #: Default Tor SOCKS proxy (``host:port``).  Overridable per-process via
 #: the ``NIXON_TOR_PROXY`` env var (e.g. ``"127.0.0.1:9150"`` for Tor
 #: Browser's default port).  Read at farm ``__init__`` time so tests can

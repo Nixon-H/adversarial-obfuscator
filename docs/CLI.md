@@ -211,7 +211,7 @@ overridden.
 | Subcommand | What it does |
 |---|---|
 | `build` | the packed-loader build described above — the main artifact path |
-| `init` | first-run onboarding: pinned digest-verified gh/glab install, GitHub/GitLab auth (browser or token), optional TOTP seed, web3 chain binding, docker detection. Every step skippable, safe to re-run |
+| `init` | unified onboarding: pinned digest-verified gh/glab install, GitHub/GitLab auth (browser or token), validated Cloudflare credentials, licence/artefact signing identity provisioning, web3 contract/RPC defaults, docker detection. Every step skippable, safe to re-run |
 | `ci` | native binary CI distribution: `ci configure/status/providers/auth`, remote build trigger, attested artifact retrieval — see [NATIVE_DISTRIBUTION.md](NATIVE_DISTRIBUTION.md) |
 | `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing. Flags: `-o/--output` (default stdout) only; every protection pass is unconditional |
 | `build-farm` | trigger a GitHub Actions build-farm workflow and wait for artifacts. Flags: `--payload`, `--resume`, `--python`, `--public`, `--tor`/`--tor-proxy`, `--platform {auto,github}` |
@@ -240,10 +240,11 @@ Two different licensing surfaces exist and are easy to confuse:
 
 2. **The Cloudflare licence worker** — the network gate behind HWID/network
    authorisation. It is deployed automatically by the loader build when
-   Cloudflare credentials are in play (`--cf-token`/`--cf-account`, or the
-   stored config from `init`, on the `--package cloud` path), author HWIDs are
-   registered with the `auth` subcommand, and `clean` tears the whole
-   deployment down.
+   Cloudflare credentials are in play on the `--package cloud` path:
+   `--cf-token`/`--cf-account` win first, then the Cloudflare environment
+   variables, then the mode-0600 store written by `obfuscator init`. Author
+   HWIDs are registered with the `auth` subcommand, and `clean` tears the
+   whole deployment down.
 
 **nx-ntru-v2 (commits `342b3b60`, `420a5001`).** The worker's licence envelope
 encryption is now a proper sparse-trinary NTRU round trip:

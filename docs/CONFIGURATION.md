@@ -6,16 +6,29 @@ infrastructure: your licence server keys, your chain contract, your
 Cloudflare worker, your customer machines. Verified against the CLI parser
 and `ConfigManager` on 2026-12-03.
 
-## Config storage — two stores, honest picture
+## Config storage — one wizard, compatibility readers
+
+`obfuscator init` is the interactive setup path. The legacy zero-argument
+prompts are retired: they only direct the operator to `obfuscator init` and
+never echo token entry to the terminal.
 
 | store | path | what lives there |
 |---|---|---|
-| legacy ConfigManager | `~/.nixon_builder_config.json` | `cf_token`, `cf_account`, `github_token` — read automatically by every build |
-| wizard config | `~/.config/obfuscator/config.json` (mode 0600) | github/gitlab tokens, TOTP seed, chain binding — written by `obfuscator init` |
+| legacy ConfigManager store | `~/.nixon_builder_config.json` (mode 0600) | `cf_token`/`cf_account` written by `obfuscator init`; historical `github_token` remains a read-only compatibility fallback |
+| wizard config | `~/.config/obfuscator/config.json` (mode 0600) | github/gitlab tokens and web3 contract/RPC defaults written by `obfuscator init` |
+| CI-specific config | `~/.config/obfuscator/cibuild.json` (mode 0600) | optional CI-provider overrides; wins over the wizard file when both name the same provider |
+| operator key files | `~/.config/obfuscator/*-seed.hex` plus `*.pub` (mode 0600) | licence-issuer and artefact-signing Ed25519 seeds generated or imported by `obfuscator init` |
 
-Known fragmentation, documented not hidden: the wizard store is the newer
-one; the CF credentials still flow through the legacy store. CLI flags
-always win over either store (`--cf-token` overrides stored config).
+Credential resolution is no longer split by build lane:
+
+- GitHub farm lanes resolve explicit input, then `GITHUB_TOKEN`/`GH_TOKEN`,
+  then an authenticated `gh` session, then CI/wizard stored config, then the
+  legacy flat `github_token` fallback. `build-farm` and `--package
+  platform=github` use the same resolver.
+- Cloudflare resolves `--cf-token`/`--cf-account` first, then
+  `CLOUDFLARE_API_TOKEN`/`CF_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID`/`CF_ACCOUNT_ID`, then the legacy flat store. CLI
+  flags always win over stored config.
 
 ## Cloudflare (`--cf-token`, `--cf-account`) — remote-exec worker
 
@@ -32,12 +45,19 @@ approval** (exit 79 loader fatal after expiry) — proven end-to-end
 2. Needs **Workers Scripts: Edit** on your account (custom template:
    `Account.Cloudflare Workers Scripts: Edit` + `Account Settings: Read`)
 3. Account ID: dashboard → Workers & Pages → right sidebar
-4. Store once, use everywhere:
+4. Run `obfuscator init` and complete the Cloudflare step. Token entry is
+   hidden, the wizard performs a read-only `workers/subdomain` validation
+   call, and the values are written atomically to the mode-0600 store the
+   build reads.
+5. Manual fallback (atomic through the production writer; preserves other
+   keys already in the file):
    ```bash
-   python3 -c "import json; json.dump({'cf_token':'PASTE','cf_account':'PASTE'}, open('$HOME/.nixon_builder_config.json','w'))"
-   chmod 600 ~/.nixon_builder_config.json
+   python3 -c "from obfuscator.core.utils import ConfigManager; c=ConfigManager(); c.set('cf_token','PASTE'); c.set('cf_account','PASTE'); c.save()"
    ```
-5. Or per-build: `--cf-token TOK --cf-account ID` (overrides store)
+6. Or per-build: `--cf-token TOK --cf-account ID` (overrides store). For one
+   shell or CI job, `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (or the
+   shorter `CF_API_TOKEN`/`CF_ACCOUNT_ID`) also override the store but not the
+   explicit CLI flags.
 
 Verify: `--package cloud` build prints `[+] Worker Active: https://...`.
 Failure modes are loud: missing token exits 1 before any build work.
@@ -75,9 +95,11 @@ The hardened worker supports the recommended customer-bound mode: a
 worker-only master secret derives independent HMAC and TOTP credentials
 per customer ID, with static customer revocation, fixed-window
 per-customer rate limiting, daily quotas, HMAC-valid TOTP-failure
-throttling, and verified-code-pair replay limitation. The wizard's TOTP
-seed generation (`obfuscator init`) produces the seed; enrolment happens
-through the worker's pairing ceremony.
+throttling, and verified-code-pair replay limitation. These customer-bound
+secrets are derived by the worker from its master secret; `obfuscator init`
+does not store a shared TOTP seed. Artifact-local `--access totp` is a
+separate gate: every build mints a fresh seed and writes its enrolment
+document mode 0600 beside the artifact.
 
 ### Admin operations
 
@@ -122,12 +144,36 @@ Sub-options (one flag, space/comma-separated):
 - `bootstrap-encrypted` — loader string table encrypted with token key
 - `chain` — verify the signed ERC-721 owner on-chain (needs --web3)
 
-Issue tokens per LICENSING.md (Ed25519, offline-signable):
+`obfuscator init` can generate or import the issuer identity. It stores the
+private seed as `~/.config/obfuscator/licence-issuer-seed.hex` (mode 0600),
+derives the public key into the adjacent `.pub` file, prints the public key
+once, and never prints the seed. Issue tokens per LICENSING.md (Ed25519,
+offline-signable). Prefer `--key-file` so the private key does not appear in
+process lists:
+
 ```bash
-python3 -m obfuscator.licensing pubkey --key-hex "$SEED"   # one-time
-python3 -m obfuscator.licensing issue --key-hex "$SEED" --customer acme --days 30 > licence.json
+python3 -m obfuscator.licensing pubkey \
+    --key-file ~/.config/obfuscator/licence-issuer-seed.hex
+python3 -m obfuscator.licensing issue \
+    --key-file ~/.config/obfuscator/licence-issuer-seed.hex \
+    --customer acme --days 30 --out licence.json
+export NIXON_LICENCE_PUBLIC_KEY=$(cat ~/.config/obfuscator/licence-issuer-seed.pub)
 ```
+
 Then build: `--licence token=licence.json bootstrap-encrypted`
+
+### Artefact provenance-signing identity
+
+`obfuscator init` can provision a separate Ed25519 identity for artefact
+provenance as `~/.config/obfuscator/artefact-signing-seed.hex` plus `.pub`.
+Use it in the release shell and distribute the public pin out-of-band to
+artefact recipients:
+
+```bash
+export NIXON_ARTEFACT_SIGN_KEY=$(cat ~/.config/obfuscator/artefact-signing-seed.hex)
+# on the recipient/verification side:
+export NIXON_PROVENANCE_PUBKEY=$(cat ~/.config/obfuscator/artefact-signing-seed.pub)
+```
 
 ## Web3 chain binding (`--web3`)
 
@@ -136,9 +182,16 @@ deploy-rpc=URL`. The `chain` licence sub-option verifies ERC-721 ownership
 on-chain at runtime — the customer proves contract ownership rather than
 presenting a file. `shards=` splits key material across endpoints so no
 single endpoint holds it whole. `deploy` deploys the contract as part of
-the build flow. Requires a deployed contract — see the chain field in
-licensing.py; the wizard (`obfuscator init`) can store contract/chain-id/rpc
-for reuse.
+the build flow.
+
+`obfuscator init` can store `chain.contract` and `chain.rpc` in the
+mode-0600 wizard config. Once stored they are build defaults: the chain gate
+is armed with those values unless the explicit `--web3 contract=...` /
+`--web3 rpc=...` sub-options override them. The wizard no longer writes
+`chain_id` because the legacy `--web3` bytecode gate has no chain-id input;
+the signed ERC-721 licence-token path carries chain-id inside the token's
+signed metadata instead. `NIXON_DEPLOY_KEY` is intentionally environment-only
+for `scripts/deploy_erc721_licence.py` and is never stored by the wizard.
 
 ## Access gates (`--access`) — runtime environment requirements
 
