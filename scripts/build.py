@@ -306,31 +306,18 @@ def validate_dependencies(opts=None) -> bool:
         print("Install: https://www.python.org/downloads/")
         ok = False
 
-    if getattr(opts, "skip_relay", False):
-        print("SKIP: cargo not required (--skip relay)")
-    elif not _check_exe("cargo", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"):
+    # Every pipeline stage is mandatory; there is no stage-skipping product
+    # tier, so the native toolchain prerequisites are unconditional too.
+    if not _check_exe("cargo", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"):
         ok = False
 
     # gcc (not g++): the SIMD-VM compile and the C-transform syntax
-    # checks invoke gcc; g++ is never invoked anywhere in the
-    # pipeline, so requiring it rejected builds that could not
-    # have used it. gcc is only needed when the native chain runs:
-    # the documented stdlib-only quick start skips irgen+llvmgen,
-    # so requiring gcc there rejected a build that could not have
-    # used it (same defect class as the unconditional llc check).
-    _native_skipped = (getattr(opts, "skip_irgen", False)
-                       and getattr(opts, "skip_llvmgen", False))
-    if _native_skipped:
-        print("SKIP: gcc not required (--skip irgen llvmgen)")
-    elif not _check_exe("gcc", "apt install gcc  (or: pacman -S gcc / brew install gcc)"):
+    # checks invoke gcc; g++ is never invoked anywhere in the pipeline.
+    if not _check_exe("gcc", "apt install gcc  (or: pacman -S gcc / brew install gcc)"):
         ok = False
 
-    # llc is only used by the LLVM codegen stage.  Requiring it for a
-    # build that skips that stage rejected a build that could not have
-    # used it -- and the security-artifact CI job runs exactly that.
-    if getattr(opts, "skip_llvmgen", False):
-        print("SKIP: llc not required (--skip llvmgen)")
-    elif not _check_exe("llc", "apt install llvm  (or: pacman -S llvm / brew install llvm)"):
+    # llc is used by the mandatory LLVM codegen stage.
+    if not _check_exe("llc", "apt install llvm  (or: pacman -S llvm / brew install llvm)"):
         ok = False
 
     try:
@@ -544,7 +531,6 @@ _VERIFY_CATALOG = {'analyst-time': 'analyst_time', 'assumptions-report': 'assump
 _VERIFY_PARAMS = {'attack-store': os.path.join(BUILD_DIR, 'attacks'), 'artifacts-output': os.path.join(BUILD_DIR, 'artifacts'), 'benchmark-model': None, 'confidence-level': 0.95, 'coverage-output': None, 'gate-threshold': None, 'knowledge-graph-output': None, 'max-cpu-overhead': 20.0, 'max-size-mult': 3.0, 'min-resilience': None, 'min-security': 0.5, 'require-live-features': None, 'verification-bundle-output': None}
 _RESEARCH_CATALOG = {'adaptive': 'adaptive', 'adaptive-adversarial': 'adaptive_adversarial', 'adaptive-classifier-loop': 'adaptive_classifier_loop', 'adversarial-bench': 'adversarial_bench', 'adversarial-loop': 'adversarial_loop', 'ai-guided-diversity': 'ai_guided_diversity', 'apply-synthesis': 'apply_synthesis', 'attestation': 'attestation', 'cfg-mutation': 'cfg_mutation', 'challenge-response': 'challenge_response', 'class-dispatch': 'class_dispatch', 'code-genome': 'code_genome', 'cpu-port': 'cpu_port', 'cross-process': 'cross_process', 'crypto-binding': 'crypto_binding', 'dist-attestation': 'dist_attestation', 'dist-diversity': 'dist_diversity', 'dist-watermark': 'dist_watermark', 'distributed-vm': 'distributed_vm', 'ephemeral-isa': 'ephemeral_isa', 'fhe-vm': 'fhe_vm', 'flow-entangle': 'flow_entangle', 'fragment': 'fragment', 'fragment-migration': 'fragment_migration', 'gpu-execution': 'gpu_execution', 'gpu-hybrid': 'gpu_hybrid', 'history-bound-decryption': 'history_bound_decryption', 'hpc': 'hpc', 'hpc-key': 'hpc_key', 'io-research': 'io_research', 'kernel-assist': 'kernel_assist', 'llm-fingerprint': 'llm_fingerprint', 'micro-fragment': 'micro_fragment', 'microjit': 'microjit', 'multi-binary': 'multi_binary', 'multi-host': 'multi_host', 'oram': 'oram', 'payload-dispersal': 'payload_dispersal', 'per-exec-recompile': 'per_exec_recompile', 'poly-engine': 'poly_engine', 'recovery-prevention': 'recovery_prevention', 'remote-unlock': 'remote_unlock', 'rolling-keys': 'rolling_keys', 'rop': 'rop', 'self-healing': 'self_healing', 'sgx': 'sgx', 'simd-vm': 'simd_vm', 'ssa-mutation': 'ssa_mutation', 'state-isa': 'state_isa', 'struct-random': 'struct_randomization', 'synthesis': 'synthesis', 'tee': 'tee', 'temporal-keys': 'temporal_keys', 'uarch-diversity': 'uarch_diversity', 'uarch-watermark': 'uarch_watermark', 'zk-state': 'zk_state', 'proof-aware-optimizer': 'proof_aware_optimizer'}
 _RESEARCH_PARAMS = {'adversarial-bench-count': 20, 'cfg-mutation-variants': 4, 'class-dispatch-count': 4, 'deobfuscation-threshold': 0.7, 'dispersal-slices': 3, 'dist-attestation-nodes': 5, 'dist-diversity-nodes': 4, 'dist-diversity-rotation': 3600.0, 'dist-diversity-variants': 8, 'dist-watermark-shares': 5, 'distributed-mode': 'simulation', 'diversity': 0, 'diversity-dir': os.path.join(BUILD_DIR, 'variants'), 'diversity-threshold': 0.3, 'evolution-generations': 3, 'evolution-iterations': 1, 'fingerprint-model': 'gpt', 'fhe-vm-functions': None, 'fragment-functions': None, 'fragment-size': 5, 'genome-generations': 50, 'genome-population': 30, 'io-research-functions': None, 'kernel-assist-features': None, 'micro-fragment-size': 64, 'multi-binary-num': 4, 'multi-host-count': 3, 'recovery-prevention-nodes': 5, 'remote-unlock-ttl': 30.0, 'ssa-variants': 4, 'state-isa-history-len': 8, 'synthesis-max-overhead': 50.0, 'synthesis-max-size': 3.0, 'synthesis-output': None, 'synthesis-target-security': 70.0, 'tee-type': 'software', 'temporal-window': 60.0, 'zk-state-config': None, 'diversity-report': None}
-_SKIP_CATALOG = {'conflict': 'skip_conflict_check', 'obfuscate': 'skip_obfuscate', 'irgen': 'skip_irgen', 'llvmgen': 'skip_llvmgen', 'encrypt': 'skip_encrypt', 'relay': 'skip_relay', 'extras': 'skip_extras'}
 _REA_FAMILIES = ("poison", "honey", "decoy", "attention", "traps",
                  "storyline", "llm-resilient", "red-team", "self-critique",
                  "manipulation", "prompt", "false-confidence", "multi-agent",
@@ -584,9 +570,7 @@ _RESEARCH_DEFAULT_ON = frozenset({
     "uarch_watermark",
     "uarch_diversity",
     # IR/LLVM-dependent research features, enabled through the graceful
-    # degradation machinery in _degrade_unsupported_defaults: they run in
-    # full builds and automatically stand down in stage-skipping ones, so
-    # they no longer break the lanes that legitimately skip irgen/llvmgen.
+    # mandatory full builds.  There is no stage-skipping product tier.
     # Each produces REAL measured evidence (no artifact mutation):
     #   fhe-vm        -- real BGV circuit execution + overhead benchmarks
     #   io-research   -- honestly-labelled measured-only iO research
@@ -620,20 +604,6 @@ def _set_defaults(opts):
         dest = name.replace("-", "_")
         if not hasattr(opts, dest):
             setattr(opts, dest, default)
-    if not hasattr(opts, "skip_conflict_check"):
-        opts.skip_conflict_check = False
-    if not hasattr(opts, "skip_obfuscate"):
-        opts.skip_obfuscate = False
-    if not hasattr(opts, "skip_irgen"):
-        opts.skip_irgen = False
-    if not hasattr(opts, "skip_llvmgen"):
-        opts.skip_llvmgen = False
-    if not hasattr(opts, "skip_encrypt"):
-        opts.skip_encrypt = False
-    if not hasattr(opts, "skip_relay"):
-        opts.skip_relay = False
-    if not hasattr(opts, "skip_extras"):
-        opts.skip_extras = False
     if not hasattr(opts, "generate_payload_h"):
         opts.generate_payload_h = True
     for dest in ("cfg_flatten", "opaque_predicates", "bogus_exceptions",
@@ -711,40 +681,6 @@ def _run_report_namespace(opts, values, catalog, params, flag):
         opts._explicit_dests.add(catalog[item])
 
 
-def _degrade_unsupported_defaults(opts):
-    """Turn off default-on features whose pipeline dependencies are skipped.
-
-    The conflict database (scripts/conflicts/known_conflicts.py) encodes
-    feature->stage dependencies as ERROR-level incompatibilities, e.g.
-    fhe_vm requires IR generation.  For an explicitly requested feature
-    that combination is a genuine user error and the conflict detector
-    correctly aborts.  For a feature that is merely on by default, the
-    correct semantics is graceful degradation -- the same contract
-    microjit already has with --skip-encrypt: the feature does not
-    activate, the build continues, and the degradation is visible in the
-    log.  Without this layer, defaulting any IR/LLVM-dependent feature on
-    makes every legitimate stage-skipping build impossible (this exact
-    failure turned master CI red in the gpu_execution experiment).
-    """
-    from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
-    from scripts.conflicts.detector import ConflictType, Severity
-    explicit = getattr(opts, "_explicit_dests", set()) or set()
-    degraded = []
-    for rule in KNOWN_CONFLICTS:
-        if rule.conflict_type != ConflictType.INCOMPATIBLE or rule.severity != Severity.ERROR:
-            continue
-        for skip_flag, feature in ((rule.flag_a, rule.flag_b), (rule.flag_b, rule.flag_a)):
-            if not skip_flag.startswith("skip_"):
-                continue
-            if feature.startswith("skip_") or feature in explicit:
-                continue
-            if getattr(opts, feature, False) and getattr(opts, skip_flag, False):
-                setattr(opts, feature, False)
-                degraded.append((feature, skip_flag))
-    for feature, skip_flag in degraded:
-        print("[ DEGRADED ] %s: off (requires stage disabled by --%s)" % (feature, skip_flag.replace("_", "-")))
-
-
 def _split_ns_tokens(values):
     """Line audit LA-254: the documented CLI examples use comma-separated
     forms (`--skip obfuscate,relay`) but tokens were treated as indivisible
@@ -765,7 +701,6 @@ def _apply_build_namespaces(opts):
                           _VERIFY_CATALOG, _VERIFY_PARAMS, "verify")
     _run_report_namespace(opts, getattr(opts, "research", None),
                           _RESEARCH_CATALOG, _RESEARCH_PARAMS, "research")
-    _degrade_unsupported_defaults(opts)
     # Advanced protection is a security feature: unconditional.  The
     # --exclude advanced-protection escape hatch was removed 2026-12-08
     # (protection is not optional).
@@ -1495,7 +1430,6 @@ in config/default.json.
         log("SYNTHESIS", "Running protection synthesis engine...")
         try:
             stage_synthesis(opts)
-            _degrade_unsupported_defaults(opts)
         except Exception as e:
             log("ERROR", f"Protection synthesis failed: {e}")
             import traceback
@@ -1600,289 +1534,277 @@ in config/default.json.
         log("CLASSIFIER", f"Classification report → {report_path}")
 
         # Item 46: Adaptive Protection — protect → benchmark → re-classify → re-protect
-        if not opts.skip_obfuscate:
-            log("ADAPTIVE", "Applying protections based on classification...")
-            key_map = {
-                'rename_vars': 'symbol_rename',
-                'strip_metadata': 'strip_meta',
-                'opaque_predicates': 'opaque_predicates',
-                'mba_subs': 'mba_subs',
-                'cfg_flatten': 'cfg_flatten',
-                'bogus_exceptions': 'bogus_exceptions',
-                'fragment_strings': 'fragment_strings',
-            }
-            pipeline_opts = {}
-            for fn, decision in adaptive_decisions.items():
-                config = decision.get('config', {})
-                for layer_cfg in config.values():
-                    if not isinstance(layer_cfg, dict):
-                        continue
-                    for cfg_key, cfg_val in layer_cfg.items():
-                        if cfg_val and cfg_key in key_map:
-                            pipeline_opts[key_map[cfg_key]] = True
+        log("ADAPTIVE", "Applying protections based on classification...")
+        key_map = {
+            'rename_vars': 'symbol_rename',
+            'strip_metadata': 'strip_meta',
+            'opaque_predicates': 'opaque_predicates',
+            'mba_subs': 'mba_subs',
+            'cfg_flatten': 'cfg_flatten',
+            'bogus_exceptions': 'bogus_exceptions',
+            'fragment_strings': 'fragment_strings',
+        }
+        pipeline_opts = {}
+        for fn, decision in adaptive_decisions.items():
+            config = decision.get('config', {})
+            for layer_cfg in config.values():
+                if not isinstance(layer_cfg, dict):
+                    continue
+                for cfg_key, cfg_val in layer_cfg.items():
+                    if cfg_val and cfg_key in key_map:
+                        pipeline_opts[key_map[cfg_key]] = True
 
-            from obfuscator.core.pipeline import build_pipeline as _adapt_pipe
-            _protected = _adapt_pipe(source, extra_options=pipeline_opts)
-            # .replace('.py', ...) is a no-op on extensionless payloads,
-            # which resolved to the payload path itself and OVERWROTE the
-            # user's original source.  Adaptive output is an intermediate:
-            # it belongs in BUILD_DIR, never beside the payload.
-            _adapt_path = os.path.join(
-                BUILD_DIR,
-                os.path.splitext(os.path.basename(opts.payload))[0] + '_adaptive.py')
-            with open(_adapt_path, 'w', encoding='utf-8') as f:
-                f.write(_protected)
-            log("ADAPTIVE", f"Protected → {_adapt_path}")
+        from obfuscator.core.pipeline import build_pipeline as _adapt_pipe
+        _protected = _adapt_pipe(source, extra_options=pipeline_opts)
+        # .replace('.py', ...) is a no-op on extensionless payloads,
+        # which resolved to the payload path itself and OVERWROTE the
+        # user's original source.  Adaptive output is an intermediate:
+        # it belongs in BUILD_DIR, never beside the payload.
+        _adapt_path = os.path.join(
+            BUILD_DIR,
+            os.path.splitext(os.path.basename(opts.payload))[0] + '_adaptive.py')
+        with open(_adapt_path, 'w', encoding='utf-8') as f:
+            f.write(_protected)
+        log("ADAPTIVE", f"Protected → {_adapt_path}")
 
-            try:
-                from scripts.benchmark import AIBenchmark
-                _bm = AIBenchmark()
-                _bench_results = _bm.evaluate(opts.payload, _adapt_path)
+        try:
+            from scripts.benchmark import AIBenchmark
+            _bm = AIBenchmark()
+            _bench_results = _bm.evaluate(opts.payload, _adapt_path)
 
-                from scripts.benchmark.feedback import BenchmarkFeedbackAnalyzer
-                _analyzer = BenchmarkFeedbackAnalyzer()
-                _profile = _analyzer.analyze(_bench_results)
+            from scripts.benchmark.feedback import BenchmarkFeedbackAnalyzer
+            _analyzer = BenchmarkFeedbackAnalyzer()
+            _profile = _analyzer.analyze(_bench_results)
 
-                reclassified = classifier.classify_from_source(_protected)
-                log("ADAPTIVE", f"Re-classified {len(reclassified)} functions after protection")
+            reclassified = classifier.classify_from_source(_protected)
+            log("ADAPTIVE", f"Re-classified {len(reclassified)} functions after protection")
 
-                _control_ok, _control_reason = control_permitted(_bench_results)
-                if not _control_ok:
-                    log("SKIP", f"Adaptive rewrite disabled: {_control_reason}")
-                else:
-                    from obfuscator.adaptive_rewriter import AdaptiveRewriter
-                    _rewriter = AdaptiveRewriter()
-                    _rewritten = _rewriter.rewrite(_profile, _protected)
-                    with open(_adapt_path, 'w', encoding='utf-8') as f:
-                        f.write(_rewritten)
-                    log("ADAPTIVE", f"Applied {len(_profile.recommended_actions)} adaptive rewrites ({_control_reason})")
+            _control_ok, _control_reason = control_permitted(_bench_results)
+            if not _control_ok:
+                log("SKIP", f"Adaptive rewrite disabled: {_control_reason}")
+            else:
+                from obfuscator.adaptive_rewriter import AdaptiveRewriter
+                _rewriter = AdaptiveRewriter()
+                _rewritten = _rewriter.rewrite(_profile, _protected)
+                with open(_adapt_path, 'w', encoding='utf-8') as f:
+                    f.write(_rewritten)
+                log("ADAPTIVE", f"Applied {len(_profile.recommended_actions)} adaptive rewrites ({_control_reason})")
 
-                opts.payload = _adapt_path
-            except Exception as ae:
-                log("ADAPTIVE", f"Benchmark/re-classify/re-protect step failed: {ae}")
-                import traceback
-                traceback.print_exc()
+            opts.payload = _adapt_path
+        except Exception as ae:
+            log("ADAPTIVE", f"Benchmark/re-classify/re-protect step failed: {ae}")
+            import traceback
+            traceback.print_exc()
     else:
         log("SKIP", "Adaptive protection not enabled (use --research adaptive)")
 
     # =========================================================================
     # Stage 0.7: Pre-Obfuscation AST Passes (Attention Poison, Decoy APIs)
     # =========================================================================
-    if not opts.skip_obfuscate:
-        preprocessed_payload = opts.payload
-        if opts.attention_poison > 0:
-            log("ATTENTION_POISON", f"Injecting attention poison with fan-out {opts.attention_poison}")
-            try:
-                import ast as _ap_ast
-                from obfuscator.attention_poison import AttentionPoisonInjector
-                with open(preprocessed_payload, encoding='utf-8') as _f:
-                    _ap_src = _f.read()
-                _ap_tree = _ap_ast.parse(_ap_src)
-                _ap_injector = AttentionPoisonInjector(fan_out=opts.attention_poison)
-                _ap_tree = _ap_injector.visit(_ap_tree)
-                _ap_ast.fix_missing_locations(_ap_tree)
-                _ap_out = _ap_ast.unparse(_ap_tree)
-                # Pipeline intermediates belong in BUILD_DIR: writing
-                # beside the user's payload pollutes the source tree.
-                preprocessed_payload = os.path.join(
-                    BUILD_DIR, os.path.basename(opts.payload) + ".attention_poison.py")
-                with open(preprocessed_payload, "w", encoding='utf-8') as _f:
-                    _f.write(_ap_out)
-                log("ATTENTION_POISON", f"Written to {preprocessed_payload} (explosion ratio: {_ap_injector.explosion_ratio():.2f}x)")
-            except Exception as _e:
-                # Opt-in transform: reverting to the original payload ships an
-                # untransformed build indistinguishable from success (audit:
-                # fail-open transform). Enabled means required: fail the build.
-                raise RuntimeError(
-                    f"attention poison failed (explicitly enabled): {_e}") from _e
-        if opts.decoy_apis:
-            log("DECOY_APIS", f"Injecting {opts.decoy_api_count} decoy API functions")
-            try:
-                import ast as _da_ast
-                from obfuscator.decoy_apis import SemanticDecoyApiInjector
-                with open(preprocessed_payload, encoding='utf-8') as _f:
-                    _da_src = _f.read()
-                _da_tree = _da_ast.parse(_da_src)
-                # Seed it: unseeded it uses secrets.SystemRandom(), which made
-                # every level>=1 build different and no CI failure reproducible.
-                _da_injector = SemanticDecoyApiInjector(
-                    count=opts.decoy_api_count, seed=getattr(opts, 'seed', None))
-                _da_tree = _da_injector.inject(_da_tree)
-                _da_ast.fix_missing_locations(_da_tree)
-                _da_out = _da_ast.unparse(_da_tree)
-                _da_path = os.path.join(
-                    BUILD_DIR,
-                    os.path.basename(opts.payload) + ".decoy.py")
-                with open(_da_path, "w", encoding='utf-8') as _f:
-                    _f.write(_da_out)
-                preprocessed_payload = _da_path
-                log("DECOY_APIS", f"Written to {preprocessed_payload}")
-            except Exception as _e:
-                raise RuntimeError(
-                    f"decoy api injection failed (explicitly enabled): {_e}") from _e
+    preprocessed_payload = opts.payload
+    if opts.attention_poison > 0:
+        log("ATTENTION_POISON", f"Injecting attention poison with fan-out {opts.attention_poison}")
+        try:
+            import ast as _ap_ast
+            from obfuscator.attention_poison import AttentionPoisonInjector
+            with open(preprocessed_payload, encoding='utf-8') as _f:
+                _ap_src = _f.read()
+            _ap_tree = _ap_ast.parse(_ap_src)
+            _ap_injector = AttentionPoisonInjector(fan_out=opts.attention_poison)
+            _ap_tree = _ap_injector.visit(_ap_tree)
+            _ap_ast.fix_missing_locations(_ap_tree)
+            _ap_out = _ap_ast.unparse(_ap_tree)
+            # Pipeline intermediates belong in BUILD_DIR: writing
+            # beside the user's payload pollutes the source tree.
+            preprocessed_payload = os.path.join(
+                BUILD_DIR, os.path.basename(opts.payload) + ".attention_poison.py")
+            with open(preprocessed_payload, "w", encoding='utf-8') as _f:
+                _f.write(_ap_out)
+            log("ATTENTION_POISON", f"Written to {preprocessed_payload} (explosion ratio: {_ap_injector.explosion_ratio():.2f}x)")
+        except Exception as _e:
+            # Opt-in transform: reverting to the original payload ships an
+            # untransformed build indistinguishable from success (audit:
+            # fail-open transform). Enabled means required: fail the build.
+            raise RuntimeError(
+                f"attention poison failed (explicitly enabled): {_e}") from _e
+    if opts.decoy_apis:
+        log("DECOY_APIS", f"Injecting {opts.decoy_api_count} decoy API functions")
+        try:
+            import ast as _da_ast
+            from obfuscator.decoy_apis import SemanticDecoyApiInjector
+            with open(preprocessed_payload, encoding='utf-8') as _f:
+                _da_src = _f.read()
+            _da_tree = _da_ast.parse(_da_src)
+            # Seed it: unseeded it uses secrets.SystemRandom(), which made
+            # every level>=1 build different and no CI failure reproducible.
+            _da_injector = SemanticDecoyApiInjector(
+                count=opts.decoy_api_count, seed=getattr(opts, 'seed', None))
+            _da_tree = _da_injector.inject(_da_tree)
+            _da_ast.fix_missing_locations(_da_tree)
+            _da_out = _da_ast.unparse(_da_tree)
+            _da_path = os.path.join(
+                BUILD_DIR,
+                os.path.basename(opts.payload) + ".decoy.py")
+            with open(_da_path, "w", encoding='utf-8') as _f:
+                _f.write(_da_out)
+            preprocessed_payload = _da_path
+            log("DECOY_APIS", f"Written to {preprocessed_payload}")
+        except Exception as _e:
+            raise RuntimeError(
+                f"decoy api injection failed (explicitly enabled): {_e}") from _e
 
     # =========================================================================
     # Stage 1: AST Obfuscation
     # =========================================================================
 
-    if not opts.skip_obfuscate:
+    try:
+        stage_obfuscate(preprocessed_payload, obfuscated_output, opts)
+    except RuntimeError as e:
+        log("ERROR", f"Obfuscation failed: {e}")
+        sys.exit(1)
+
+    # Record certificate for obfuscation phase with real Z3 equivalence check
+    if certificate_collector is not None:
+        with open(preprocessed_payload, encoding='utf-8') as f:
+            orig_src = f.read()
+        with open(obfuscated_output, encoding='utf-8') as f:
+            obf_src = f.read()
         try:
-            stage_obfuscate(preprocessed_payload, obfuscated_output, opts)
-        except RuntimeError as e:
-            log("ERROR", f"Obfuscation failed: {e}")
-            sys.exit(1)
+            import ast
+            # Do NOT re-import SMTValidator here. A function-local import
+            # binds the name as a local of main() for the whole function, so
+            # the `--validate` block below (line ~1426), which runs when
+            # certificate_collector is None and this branch did not execute,
+            # raised UnboundLocalError -- caught by the surrounding
+            # `except Exception` and logged as "Validation error". The net
+            # effect was that --validate never validated anything and the
+            # build reported success anyway. The module-level import at the
+            # top of this file is the binding to use.
+            from irgen.compile import compile_py_to_ir
+            tree = ast.parse(orig_src)
+            ir_module = compile_py_to_ir(obf_src)
+            validator = SMTValidator(timeout_ms=30000)
+            result = validator.validate(tree, ir_module, "obfuscation")
+            smt_result = {"equivalent": result.equivalent, "error": result.error}
+            # LA-1362: the certificate is an END-TO-END composition proof
+            # of the obfuscation stage. It is evidence only for passes
+            # that actually ran -- record them so consumption cannot
+            # credit passes the proof says nothing about.
+            smt_result["passes_covered"] = [
+                proof_key for proof_key, opt_key in (
+                    ("ast_rename", "rename_internal"),
+                    ("ast_dead_code", "dead_code"),
+                    ("ast_mba", "mba_subs"),
+                    ("cfg_flatten", "cfg_flatten"),
+                ) if getattr(opts, opt_key, False)
+            ]
+        except Exception as e:
+            smt_result = {"equivalent": None, "note": "SMT validation unavailable, marking uncertain", "error": str(e)}
+        cert = certificate_collector.record(
+            pass_name="obfuscation",
+            input_data=orig_src,
+            output_data=obf_src,
+            smt_result=smt_result,
+            duration_ms=0.0,
+        )
+        log("CERT", f"Recorded certificate: {cert.pass_name} ({cert.input_hash[:12]}...)")
 
-        # Record certificate for obfuscation phase with real Z3 equivalence check
-        if certificate_collector is not None:
-            with open(preprocessed_payload, encoding='utf-8') as f:
-                orig_src = f.read()
+    # SMT Validation: check semantic equivalence after obfuscation
+    if opts.validate:
+        log("VALIDATE", "Running SMT semantic validation...")
+        try:
+            import ast as _ast_val
+            from irgen.compile import compile_py_to_ir
+            from scripts.validation.mba_validator import MBAValidator
+
+            with open(opts.payload, encoding='utf-8') as f:
+                orig_source = f.read()
+
+            validator = SMTValidator(timeout_ms=30000)
             with open(obfuscated_output, encoding='utf-8') as f:
-                obf_src = f.read()
-            try:
-                import ast
-                # Do NOT re-import SMTValidator here. A function-local import
-                # binds the name as a local of main() for the whole function, so
-                # the `--validate` block below (line ~1426), which runs when
-                # certificate_collector is None and this branch did not execute,
-                # raised UnboundLocalError -- caught by the surrounding
-                # `except Exception` and logged as "Validation error". The net
-                # effect was that --validate never validated anything and the
-                # build reported success anyway. The module-level import at the
-                # top of this file is the binding to use.
-                from irgen.compile import compile_py_to_ir
-                tree = ast.parse(orig_src)
-                ir_module = compile_py_to_ir(obf_src)
-                validator = SMTValidator(timeout_ms=30000)
-                result = validator.validate(tree, ir_module, "obfuscation")
-                smt_result = {"equivalent": result.equivalent, "error": result.error}
-                # LA-1362: the certificate is an END-TO-END composition proof
-                # of the obfuscation stage. It is evidence only for passes
-                # that actually ran -- record them so consumption cannot
-                # credit passes the proof says nothing about.
-                smt_result["passes_covered"] = [
-                    proof_key for proof_key, opt_key in (
-                        ("ast_rename", "rename_internal"),
-                        ("ast_dead_code", "dead_code"),
-                        ("ast_mba", "mba_subs"),
-                        ("cfg_flatten", "cfg_flatten"),
-                    ) if getattr(opts, opt_key, False)
-                ]
-            except Exception as e:
-                smt_result = {"equivalent": None, "note": "SMT validation unavailable, marking uncertain", "error": str(e)}
-            cert = certificate_collector.record(
-                pass_name="obfuscation",
-                input_data=orig_src,
-                output_data=obf_src,
-                smt_result=smt_result,
-                duration_ms=0.0,
-            )
-            log("CERT", f"Recorded certificate: {cert.pass_name} ({cert.input_hash[:12]}...)")
+                obf_source = f.read()
+            obf_ir = compile_py_to_ir(obf_source)
 
-        # SMT Validation: check semantic equivalence after obfuscation
-        if opts.validate:
-            log("VALIDATE", "Running SMT semantic validation...")
-            try:
-                import ast as _ast_val
-                from irgen.compile import compile_py_to_ir
-                from scripts.validation.mba_validator import MBAValidator
+            result = validator.validate_source_vs_ir(orig_source, obf_ir)
 
-                with open(opts.payload, encoding='utf-8') as f:
-                    orig_source = f.read()
+            if result.equivalent is True:
+                log("VALIDATE", f"PASS: {result.function_name} "
+                    f"({result.duration_ms:.1f}ms)")
+            elif result.equivalent is None:
+                # The translator declined to model this payload (an
+                # unmodelable constant, a multi-block CFG, a construct it
+                # does not support).  That is uncertainty, not a
+                # refutation: aborting here made --validate fail kill
+                # every build whose payload it could not model, with an
+                # empty counterexample.  Record it and carry on.
+                log("VALIDATE", f"DECLINED: {result.function_name} "
+                    f"({result.error or 'not modelled'})")
+            else:
+                ce = result.check_result.counterexample if result.check_result else {}
+                log("VALIDATE", f"FAIL: {result.function_name} "
+                    f"counterexample={ce}")
+                if opts.validate_fail:
+                    log("VALIDATE", "Aborting build due to --validate-fail")
+                    sys.exit(1)
+                if result.error:
+                    log("VALIDATE", f"Error: {result.error}")
 
-                validator = SMTValidator(timeout_ms=30000)
-                with open(obfuscated_output, encoding='utf-8') as f:
-                    obf_source = f.read()
-                obf_ir = compile_py_to_ir(obf_source)
-
-                result = validator.validate_source_vs_ir(orig_source, obf_ir)
-
-                if result.equivalent is True:
-                    log("VALIDATE", f"PASS: {result.function_name} "
-                        f"({result.duration_ms:.1f}ms)")
-                elif result.equivalent is None:
-                    # The translator declined to model this payload (an
-                    # unmodelable constant, a multi-block CFG, a construct it
-                    # does not support).  That is uncertainty, not a
-                    # refutation: aborting here made --validate fail kill
-                    # every build whose payload it could not model, with an
-                    # empty counterexample.  Record it and carry on.
-                    log("VALIDATE", f"DECLINED: {result.function_name} "
-                        f"({result.error or 'not modelled'})")
-                else:
-                    ce = result.check_result.counterexample if result.check_result else {}
-                    log("VALIDATE", f"FAIL: {result.function_name} "
-                        f"counterexample={ce}")
-                    if opts.validate_fail:
-                        log("VALIDATE", "Aborting build due to --validate-fail")
-                        sys.exit(1)
-                    if result.error:
-                        log("VALIDATE", f"Error: {result.error}")
-
-                # MBA validation: verify that MBA substitutions preserve semantics
-                if opts.verify_mba and mba_validator is not None:
-                    orig_tree = _ast_val.parse(orig_source)
-                    obf_tree = _ast_val.parse(obf_source)
-                    mba_validations = 0
-                    mba_passed = 0
-                    for orig_fn, obf_fn in zip(
-                        [n for n in _ast_val.walk(orig_tree) if isinstance(n, _ast_val.FunctionDef)],
-                        [n for n in _ast_val.walk(obf_tree) if isinstance(n, _ast_val.FunctionDef)],
-                    ):
-                        try:
-                            vresult = mba_validator.validate(orig_fn, obf_fn)
-                            mba_validations += 1
-                            # validate() returns a plain bool; the earlier
-                            # .equivalent attribute access raised AttributeError
-                            # into the surrounding except on every pair, so MBA
-                            # verification silently never ran (audit F3).
-                            if vresult:
-                                mba_passed += 1
-                        except Exception as _mba_err:
-                            log("VALIDATE", f"MBA validation error on function pair: {_mba_err}")
-                    log("VALIDATE", f"MBA validation: {mba_passed}/{mba_validations} functions equivalent")
-            except Exception as e:
-                log("VALIDATE", f"Validation error: {e}")
-    else:
-        log("SKIP", "Obfuscation skipped")
-        shutil.copy2(opts.payload, obfuscated_output)
-
+            # MBA validation: verify that MBA substitutions preserve semantics
+            if opts.verify_mba and mba_validator is not None:
+                orig_tree = _ast_val.parse(orig_source)
+                obf_tree = _ast_val.parse(obf_source)
+                mba_validations = 0
+                mba_passed = 0
+                for orig_fn, obf_fn in zip(
+                    [n for n in _ast_val.walk(orig_tree) if isinstance(n, _ast_val.FunctionDef)],
+                    [n for n in _ast_val.walk(obf_tree) if isinstance(n, _ast_val.FunctionDef)],
+                ):
+                    try:
+                        vresult = mba_validator.validate(orig_fn, obf_fn)
+                        mba_validations += 1
+                        # validate() returns a plain bool; the earlier
+                        # .equivalent attribute access raised AttributeError
+                        # into the surrounding except on every pair, so MBA
+                        # verification silently never ran (audit F3).
+                        if vresult:
+                            mba_passed += 1
+                    except Exception as _mba_err:
+                        log("VALIDATE", f"MBA validation error on function pair: {_mba_err}")
+                log("VALIDATE", f"MBA validation: {mba_passed}/{mba_validations} functions equivalent")
+        except Exception as e:
+            log("VALIDATE", f"Validation error: {e}")
     # =========================================================================
     # Stage 1.5: Adversarial Injection (dead code + prompt injection)
     # =========================================================================
 
-    if not opts.skip_obfuscate:
-        adv_inj_output = os.path.join(
-            BUILD_DIR, f".build_tmp_adv_{obfuscated_name}")
-        stage_adversarial_injection(obfuscated_output, adv_inj_output, opts)
-        if os.path.exists(adv_inj_output):
-            shutil.copy2(adv_inj_output, obfuscated_output)
-            os.remove(adv_inj_output)
+    adv_inj_output = os.path.join(
+        BUILD_DIR, f".build_tmp_adv_{obfuscated_name}")
+    stage_adversarial_injection(obfuscated_output, adv_inj_output, opts)
+    if os.path.exists(adv_inj_output):
+        shutil.copy2(adv_inj_output, obfuscated_output)
+        os.remove(adv_inj_output)
 
     # =========================================================================
     # Stage 1.6: Provenance Poisoning
     # =========================================================================
 
-    if not opts.skip_obfuscate:
-        if any([
-            opts.provenance_poison,
-            opts.poison_call_graph,
-            opts.poison_apis,
-            opts.poison_protocols,
-            opts.poison_paths,
-            opts.poison_imports,
-            opts.poison_level,
-        ]):
-            poison_input = obfuscated_output
-            stage_provenance_poison(poison_input, obfuscated_output, opts)
-        else:
-            log("SKIP", "Provenance poisoning disabled by the anti-REA gate (selective control: --exclude rea.poison)")
+    if any([
+        opts.provenance_poison,
+        opts.poison_call_graph,
+        opts.poison_apis,
+        opts.poison_protocols,
+        opts.poison_paths,
+        opts.poison_imports,
+        opts.poison_level,
+    ]):
+        poison_input = obfuscated_output
+        stage_provenance_poison(poison_input, obfuscated_output, opts)
     else:
-        log("SKIP", "Provenance poisoning skipped (not enabled)")
-
+        log("SKIP", "Provenance poisoning disabled by the anti-REA gate (selective control: --exclude rea.poison)")
     # =========================================================================
     # Stage 1.6b: Speculation Obfuscation (Item 123, AST-level)
     # =========================================================================
-    if opts.speculation_obfuscation and not opts.skip_obfuscate:
+    if opts.speculation_obfuscation:
         log("SPECULATION", "Applying speculation obfuscation...")
         try:
             from obfuscator.speculation_obfuscation import obfuscate_with_speculation
@@ -1905,102 +1827,101 @@ in config/default.json.
     # function-intent passes only ran when --transforms speculation was
     # also enabled, and were silently inert otherwise -- including on a
     # default maximum anti-REA build, which arms them. They are gated by
-    # their own flags and by skip_obfuscate, nothing else.
-    if not opts.skip_obfuscate:
-        if opts.multi_agent_deception:
-            log("STORYLINES", "Injecting multi-agent deception storylines...")
-            try:
-                import ast as _ast
-                from scripts.provenance.poisoner import ProvenancePoisoner
-                from scripts.provenance.storylines import get_all_storylines
+    # their own unconditional maximum-posture wiring, nothing else.
+    if opts.multi_agent_deception:
+        log("STORYLINES", "Injecting multi-agent deception storylines...")
+        try:
+            import ast as _ast
+            from scripts.provenance.poisoner import ProvenancePoisoner
+            from scripts.provenance.storylines import get_all_storylines
 
-                with open(obfuscated_output, encoding='utf-8') as f:
-                    _source = f.read()
-                _tree = _ast.parse(_source)
-                _poisoner = ProvenancePoisoner()
-                storyline_names = [sl["name"] for sl in get_all_storylines()[:opts.storyline_count]]
-                _tree = _poisoner.poison_with_storylines(_tree, storyline_names)
-                with open(obfuscated_output, "w", encoding='utf-8') as f:
-                    f.write(_ast.unparse(_tree))
-                log("STORYLINES", f"Injected {len(storyline_names)} storylines")
-            except Exception as e:
-                log("ERROR", f"Storyline injection failed: {e}")
-        else:
-            log("SKIP", "Multi-agent deception disabled by the anti-REA gate (selective control: --exclude rea.multi-agent)")
+            with open(obfuscated_output, encoding='utf-8') as f:
+                _source = f.read()
+            _tree = _ast.parse(_source)
+            _poisoner = ProvenancePoisoner()
+            storyline_names = [sl["name"] for sl in get_all_storylines()[:opts.storyline_count]]
+            _tree = _poisoner.poison_with_storylines(_tree, storyline_names)
+            with open(obfuscated_output, "w", encoding='utf-8') as f:
+                f.write(_ast.unparse(_tree))
+            log("STORYLINES", f"Injected {len(storyline_names)} storylines")
+        except Exception as e:
+            log("ERROR", f"Storyline injection failed: {e}")
+    else:
+        log("SKIP", "Multi-agent deception disabled by the anti-REA gate (selective control: --exclude rea.multi-agent)")
 
-        # ===================================================================
-        # Stage 1.8: LLM Fingerprint Embedding (Item 73)
-        # ===================================================================
+    # ===================================================================
+    # Stage 1.8: LLM Fingerprint Embedding (Item 73)
+    # ===================================================================
 
-        if opts.llm_fingerprint:
-            log("LLM_FINGERPRINT", f"Embedding fingerprint for model: {opts.fingerprint_model}")
-            try:
-                import ast as _ast_fp
-                from obfuscator.llm_fingerprint import LLMFingerprinter
+    if opts.llm_fingerprint:
+        log("LLM_FINGERPRINT", f"Embedding fingerprint for model: {opts.fingerprint_model}")
+        try:
+            import ast as _ast_fp
+            from obfuscator.llm_fingerprint import LLMFingerprinter
 
-                with open(obfuscated_output, encoding='utf-8') as f:
-                    _src_fp = f.read()
-                _tree_fp = _ast_fp.parse(_src_fp)
-                # Honour --seed so a build can be reproduced exactly. With no
-                # seed the injector used secrets.randbits(32), which is why two
-                # identical commands produced different artefacts and a CI
-                # failure could never be rebuilt locally.
-                _fp = LLMFingerprinter(seed=(opts.seed if getattr(opts, 'seed', None) is not None
-                                             else secrets.randbits(32)))
-                _tree_fp = _fp.embed_fingerprint(_tree_fp, opts.fingerprint_model)
-                with open(obfuscated_output, "w", encoding='utf-8') as f:
-                    f.write(_ast_fp.unparse(_tree_fp))
-                log("LLM_FINGERPRINT", f"Fingerprint embedded: {opts.fingerprint_model}")
-            except Exception as e:
-                log("ERROR", f"LLM fingerprinting failed: {e}")
-        else:
-            log("SKIP", "LLM fingerprinting not enabled (use --research llm-fingerprint)")
+            with open(obfuscated_output, encoding='utf-8') as f:
+                _src_fp = f.read()
+            _tree_fp = _ast_fp.parse(_src_fp)
+            # Honour --seed so a build can be reproduced exactly. With no
+            # seed the injector used secrets.randbits(32), which is why two
+            # identical commands produced different artefacts and a CI
+            # failure could never be rebuilt locally.
+            _fp = LLMFingerprinter(seed=(opts.seed if getattr(opts, 'seed', None) is not None
+                                         else secrets.randbits(32)))
+            _tree_fp = _fp.embed_fingerprint(_tree_fp, opts.fingerprint_model)
+            with open(obfuscated_output, "w", encoding='utf-8') as f:
+                f.write(_ast_fp.unparse(_tree_fp))
+            log("LLM_FINGERPRINT", f"Fingerprint embedded: {opts.fingerprint_model}")
+        except Exception as e:
+            log("ERROR", f"LLM fingerprinting failed: {e}")
+    else:
+        log("SKIP", "LLM fingerprinting not enabled (use --research llm-fingerprint)")
 
-        # ===================================================================
-        # Stage 1.9: Reasoning-Loop Traps (Item 75)
-        # ===================================================================
+    # ===================================================================
+    # Stage 1.9: Reasoning-Loop Traps (Item 75)
+    # ===================================================================
 
-        if opts.reasoning_traps:
-            log("REASONING_TRAPS", f"Injecting reasoning traps with depth {opts.trap_depth}")
-            try:
-                import ast as _ast_rt
-                from obfuscator.reasoning_traps import ReasoningLoopInjector
+    if opts.reasoning_traps:
+        log("REASONING_TRAPS", f"Injecting reasoning traps with depth {opts.trap_depth}")
+        try:
+            import ast as _ast_rt
+            from obfuscator.reasoning_traps import ReasoningLoopInjector
 
-                with open(obfuscated_output, encoding='utf-8') as f:
-                    _src_rt = f.read()
-                _tree_rt = _ast_rt.parse(_src_rt)
-                _ri = ReasoningLoopInjector(seed=_stage_seed(opts, "reasoning-traps"))
-                _tree_rt = _ri.inject_loop(_tree_rt, depth=opts.trap_depth)
-                with open(obfuscated_output, "w", encoding='utf-8') as f:
-                    f.write(_ast_rt.unparse(_tree_rt))
-                log("REASONING_TRAPS", "Trap functions injected")
-            except Exception as e:
-                log("ERROR", f"Reasoning traps failed: {e}")
-        else:
-            log("SKIP", "Reasoning traps disabled by the anti-REA gate (selective control: --exclude rea.traps)")
+            with open(obfuscated_output, encoding='utf-8') as f:
+                _src_rt = f.read()
+            _tree_rt = _ast_rt.parse(_src_rt)
+            _ri = ReasoningLoopInjector(seed=_stage_seed(opts, "reasoning-traps"))
+            _tree_rt = _ri.inject_loop(_tree_rt, depth=opts.trap_depth)
+            with open(obfuscated_output, "w", encoding='utf-8') as f:
+                f.write(_ast_rt.unparse(_tree_rt))
+            log("REASONING_TRAPS", "Trap functions injected")
+        except Exception as e:
+            log("ERROR", f"Reasoning traps failed: {e}")
+    else:
+        log("SKIP", "Reasoning traps disabled by the anti-REA gate (selective control: --exclude rea.traps)")
 
-        # ===================================================================
-        # Stage 1.10: Function Intent Obfuscation (Item 78)
-        # ===================================================================
+    # ===================================================================
+    # Stage 1.10: Function Intent Obfuscation (Item 78)
+    # ===================================================================
 
-        if opts.function_intent:
-            log("FUNCTION_INTENT", "Obfuscating function intent...")
-            try:
-                import ast as _ast_fi
-                from obfuscator.function_intent import FunctionIntentObfuscator
+    if opts.function_intent:
+        log("FUNCTION_INTENT", "Obfuscating function intent...")
+        try:
+            import ast as _ast_fi
+            from obfuscator.function_intent import FunctionIntentObfuscator
 
-                with open(obfuscated_output, encoding='utf-8') as f:
-                    _src_fi = f.read()
-                _tree_fi = _ast_fi.parse(_src_fi)
-                _fio = FunctionIntentObfuscator(seed=_stage_seed(opts, "function-intent"))
-                _tree_fi = _fio.obfuscate_intent(_tree_fi)
-                with open(obfuscated_output, "w", encoding='utf-8') as f:
-                    f.write(_ast_fi.unparse(_tree_fi))
-                log("FUNCTION_INTENT", f"Renamed {len(_fio.get_name_map())} functions")
-            except Exception as e:
-                log("ERROR", f"Function intent obfuscation failed: {e}")
-        else:
-            log("SKIP", "Function intent obfuscation disabled internally")
+            with open(obfuscated_output, encoding='utf-8') as f:
+                _src_fi = f.read()
+            _tree_fi = _ast_fi.parse(_src_fi)
+            _fio = FunctionIntentObfuscator(seed=_stage_seed(opts, "function-intent"))
+            _tree_fi = _fio.obfuscate_intent(_tree_fi)
+            with open(obfuscated_output, "w", encoding='utf-8') as f:
+                f.write(_ast_fi.unparse(_tree_fi))
+            log("FUNCTION_INTENT", f"Renamed {len(_fio.get_name_map())} functions")
+        except Exception as e:
+            log("ERROR", f"Function intent obfuscation failed: {e}")
+    else:
+        log("SKIP", "Function intent obfuscation disabled internally")
 
     # =========================================================================
     # Stage 2: Advanced Protection — Classification Pass
@@ -2113,57 +2034,53 @@ in config/default.json.
     # =========================================================================
 
     _diag_mark(opts, "irgen")
-    if not opts.skip_irgen:
-        stage_ir_compile(obfuscated_output, ir_output)
+    stage_ir_compile(obfuscated_output, ir_output)
 
-        # Line audit LA-258: the stage wrote IR TEXT and discarded the
-        # module object, so `ir_module` stayed None unless the unrelated
-        # preservation branch happened to run -- and --verify coverage-map
-        # then hit the explicit "No IR module available" skip even though
-        # the IR stage ran.  The requested verification silently did not
-        # happen while the build succeeded.  Compile the module in-process
-        # from the same input the stage compiles, so downstream consumers
-        # (coverage map, VM/kernel stages) can actually use it.  Failure
-        # here fails closed in step with the stage itself: emitting IR
-        # text while being unable to represent it in-process is a pipeline
-        # inconsistency, not a degradation.
+    # Line audit LA-258: the stage wrote IR TEXT and discarded the
+    # module object, so `ir_module` stayed None unless the unrelated
+    # preservation branch happened to run -- and --verify coverage-map
+    # then hit the explicit "No IR module available" skip even though
+    # the IR stage ran.  The requested verification silently did not
+    # happen while the build succeeded.  Compile the module in-process
+    # from the same input the stage compiles, so downstream consumers
+    # (coverage map, VM/kernel stages) can actually use it.  Failure
+    # here fails closed in step with the stage itself: emitting IR
+    # text while being unable to represent it in-process is a pipeline
+    # inconsistency, not a degradation.
+    try:
+        from irgen.compile import compile_py_to_ir as _cpti
+        with open(obfuscated_output, encoding="utf-8") as _ir_src_fh:
+            ir_module = _cpti(_ir_src_fh.read())
+    except Exception as _ir_mod_exc:
+        raise SystemExit(
+            "IR stage wrote program.ir but in-process compilation of "
+            "the same input failed: %s; refusing to continue with "
+            "verification consumers silently starved" % (_ir_mod_exc,))
+
+    # Preservation check: AST -> IR
+    if opts.verify_preservation:
+        log("PRESERVATION", "Checking AST -> IR semantic preservation...")
         try:
-            from irgen.compile import compile_py_to_ir as _cpti
-            with open(obfuscated_output, encoding="utf-8") as _ir_src_fh:
-                ir_module = _cpti(_ir_src_fh.read())
-        except Exception as _ir_mod_exc:
-            raise SystemExit(
-                "IR stage wrote program.ir but in-process compilation of "
-                "the same input failed: %s; refusing to continue with "
-                "verification consumers silently starved" % (_ir_mod_exc,))
-
-        # Preservation check: AST -> IR
-        if opts.verify_preservation:
-            log("PRESERVATION", "Checking AST -> IR semantic preservation...")
-            try:
-                from scripts.preservation.stage_ast_ir import check_ast_ir
-                import ast as py_ast
-                with open(opts.payload, encoding='utf-8') as f:
-                    source = f.read()
-                tree = py_ast.parse(source)
-                from irgen.compile import compile_py_to_ir
-                ir_module = compile_py_to_ir(source)
-                result = check_ast_ir(tree, ir_module)
-                status = "PASS" if result.passed else "FAIL"
-                log("PRESERVATION", f"  AST->IR: {status} ({result.duration_ms:.1f}ms)")
-                if certificate_collector is not None:
-                    certificate_collector.record(
-                        pass_name="preservation_ast_ir",
-                        input_data=source,
-                        output_data=str(ir_module),
-                        smt_result={"equivalent": result.passed},
-                        duration_ms=result.duration_ms,
-                    )
-            except Exception as e:
-                log("PRESERVATION", f"  AST->IR Error: {e}")
-    else:
-        log("SKIP", "IR compilation skipped")
-
+            from scripts.preservation.stage_ast_ir import check_ast_ir
+            import ast as py_ast
+            with open(opts.payload, encoding='utf-8') as f:
+                source = f.read()
+            tree = py_ast.parse(source)
+            from irgen.compile import compile_py_to_ir
+            ir_module = compile_py_to_ir(source)
+            result = check_ast_ir(tree, ir_module)
+            status = "PASS" if result.passed else "FAIL"
+            log("PRESERVATION", f"  AST->IR: {status} ({result.duration_ms:.1f}ms)")
+            if certificate_collector is not None:
+                certificate_collector.record(
+                    pass_name="preservation_ast_ir",
+                    input_data=source,
+                    output_data=str(ir_module),
+                    smt_result={"equivalent": result.passed},
+                    duration_ms=result.duration_ms,
+                )
+        except Exception as e:
+            log("PRESERVATION", f"  AST->IR Error: {e}")
     # =========================================================================
     # Stage 3a: Semantic Leakage Metric (Feature 152)
     # =========================================================================
@@ -2207,17 +2124,11 @@ in config/default.json.
 
             wm_text = ir_module_to_text(module)
 
-            if not opts.skip_irgen:
-                wm_ir_output = ir_output.replace(".ir", "_wm.ir")
-                atomic_write(wm_ir_output, wm_text)
-                log("WATERMARK", f"Watermarked IR written to {wm_ir_output}")
-                atomic_write(ir_output, wm_text)
-                log("WATERMARK", f"Replaced {ir_output} with watermarked IR")
-            else:
-                wm_ir_output = os.path.join(BUILD_DIR, "program_wm.ir")
-                atomic_write(wm_ir_output, wm_text)
-                log("WATERMARK", f"Watermarked IR written to {wm_ir_output}")
-
+            wm_ir_output = ir_output.replace(".ir", "_wm.ir")
+            atomic_write(wm_ir_output, wm_text)
+            log("WATERMARK", f"Watermarked IR written to {wm_ir_output}")
+            atomic_write(ir_output, wm_text)
+            log("WATERMARK", f"Replaced {ir_output} with watermarked IR")
             if opts.verify_watermark:
                 if verify_watermark(module, opts.watermark):
                     log("WATERMARK", "Watermark verification: PASSED")
@@ -2237,10 +2148,7 @@ in config/default.json.
     # Stage 3d: Advanced Protection — Watermark Embedding (on IR)
     # =========================================================================
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("watermarking", False):
-        if not opts.skip_irgen:
-            stage_watermark_embedding(ir_output, protection_cfg)
-        else:
-            log("SKIP", "Watermark embedding skipped (requires IR; --skip irgen set)")
+        stage_watermark_embedding(ir_output, protection_cfg)
     else:
         log("SKIP", "Watermark embedding skipped (not enabled)")
 
@@ -2271,7 +2179,7 @@ in config/default.json.
 
     if opts.fhe_vm:
         from scripts.stages.stage_fhe_vm import stage_fhe_vm
-        stage_fhe_vm(opts, ir_module if not opts.skip_irgen and ir_module is not None else None)
+        stage_fhe_vm(opts, ir_module if ir_module is not None else None)
 
     # =========================================================================
     # Stage 3g: IO Research (Approximate Indistinguishability Obfuscation)
@@ -2285,44 +2193,40 @@ in config/default.json.
     # =========================================================================
 
     if opts.kernel_assist:
-        stage_kernel_assist(opts, ir_module if not opts.skip_irgen else None)
+        stage_kernel_assist(opts, ir_module)
 
     # =========================================================================
     # Stage 4: LLVM Codegen
     # =========================================================================
     _diag_mark(opts, "llvmgen")
-    if not opts.skip_llvmgen:
-        stage_llvm_codegen(ir_output if not opts.skip_irgen else obfuscated_output, obj_output)
+    stage_llvm_codegen(ir_output, obj_output)
 
-        # Preservation check: IR -> LLVM
-        if opts.verify_preservation and not opts.skip_irgen:
-            log("PRESERVATION", "Checking IR -> LLVM semantic preservation...")
-            try:
-                from scripts.preservation.stage_ir_llvm import check_ir_llvm
-                from llvmgen.lower import lower_ir_to_llvm
-                with open(ir_output, encoding='utf-8') as f:
-                    ir_text = f.read()
-                from irgen.compile import compile_py_to_ir
-                with open(opts.payload, encoding='utf-8') as f:
-                    source = f.read()
-                ir_module = compile_py_to_ir(source)
-                llvm_ir = lower_ir_to_llvm(ir_text)
-                result = check_ir_llvm(ir_module, llvm_ir)
-                status = "PASS" if result.passed else "FAIL"
-                log("PRESERVATION", f"  IR->LLVM: {status} ({result.duration_ms:.1f}ms)")
-                if certificate_collector is not None:
-                    certificate_collector.record(
-                        pass_name="preservation_ir_llvm",
-                        input_data=ir_text,
-                        output_data=llvm_ir,
-                        smt_result={"equivalent": result.passed},
-                        duration_ms=result.duration_ms,
-                    )
-            except Exception as e:
-                log("PRESERVATION", f"  IR->LLVM Error: {e}")
-    else:
-        log("SKIP", "LLVM codegen skipped")
-
+    # Preservation check: IR -> LLVM
+    if opts.verify_preservation:
+        log("PRESERVATION", "Checking IR -> LLVM semantic preservation...")
+        try:
+            from scripts.preservation.stage_ir_llvm import check_ir_llvm
+            from llvmgen.lower import lower_ir_to_llvm
+            with open(ir_output, encoding='utf-8') as f:
+                ir_text = f.read()
+            from irgen.compile import compile_py_to_ir
+            with open(opts.payload, encoding='utf-8') as f:
+                source = f.read()
+            ir_module = compile_py_to_ir(source)
+            llvm_ir = lower_ir_to_llvm(ir_text)
+            result = check_ir_llvm(ir_module, llvm_ir)
+            status = "PASS" if result.passed else "FAIL"
+            log("PRESERVATION", f"  IR->LLVM: {status} ({result.duration_ms:.1f}ms)")
+            if certificate_collector is not None:
+                certificate_collector.record(
+                    pass_name="preservation_ir_llvm",
+                    input_data=ir_text,
+                    output_data=llvm_ir,
+                    smt_result={"equivalent": result.passed},
+                    duration_ms=result.duration_ms,
+                )
+        except Exception as e:
+            log("PRESERVATION", f"  IR->LLVM Error: {e}")
     # =========================================================================
     # Stage 4b: ROP Compile (alternative to LLVM codegen for crown jewels)
     # -------------------------------------------------------------------------
@@ -2439,8 +2343,6 @@ in config/default.json.
     if ef_enabled:
         if os.path.exists(obj_output):
             stage_entropy_flatten(obj_output, obj_output, _ef_config)
-        elif getattr(opts, "skip_llvmgen", False):
-            log("SKIP", "Entropy flatten skipped: no ELF object exists because llvmgen was explicitly skipped")
         else:
             log("ERROR", "Entropy flatten enabled in config but no ELF object available; the protection cannot reach the artifact")
 
@@ -2448,11 +2350,7 @@ in config/default.json.
     # Stage 5: Encrypt Binary (post-link encryption)
     # =========================================================================
     _diag_mark(opts, "encrypt")
-    if not opts.skip_encrypt:
-        stage_encrypt_binary(obj_output if not opts.skip_llvmgen else ir_output, enc_output)
-    else:
-        log("SKIP", "Encryption skipped")
-
+    stage_encrypt_binary(obj_output, enc_output)
     # =========================================================================
     # Stage 5.6: MicroJIT — Polymorphic Reassembly
     # =========================================================================
@@ -2460,7 +2358,7 @@ in config/default.json.
     _microjit_on = (opts.microjit
                     or protection_cfg.get("features", {}).get("microjit", True))
     jit_config_path = os.path.join(BUILD_DIR, "microjit_config.json")
-    if _microjit_on and not opts.skip_encrypt:
+    if _microjit_on:
         # The polymorphic .text rewrite is applied in-band by the encrypt
         # stage on the plaintext before AEAD sealing (encrypt_binary's
         # enable_microjit default is on; stage04 only passes
@@ -2470,24 +2368,6 @@ in config/default.json.
                         "encryption (pre-seal, seeded from the build seed)")
         atomic_write(jit_config_path, json.dumps(
             {"enabled": True, "applied_in": "encrypt-stage"}, indent=2))
-        log("MICROJIT", f"Config written to {jit_config_path}")
-    elif _microjit_on:
-        # MicroJIT is not a standalone post-pass over ciphertext, nor a
-        # plaintext-object mutation outside the encryption pipeline.  Its
-        # semantic insertion point is INSIDE Stage 5: rewrite the plaintext
-        # .text immediately before AEAD sealing, so the decryptor restores the
-        # transformed bytes.  With encrypt skipped there is no encrypt-phase
-        # artifact for that insertion point.  In the common skip combination
-        # (--skip llvmgen encrypt) there is no ELF at all; trying to open
-        # build/encrypted.o here made an explicitly unencrypted obfuscation-only
-        # build fail.  Skip honestly and record the reason instead of either
-        # fabricating success or treating a missing artifact as a phase error.
-        log("SKIP", "MicroJIT skipped: encrypt phase is disabled; the .text "
-                    "rewrite is defined only inside encryption before AEAD sealing")
-        atomic_write(jit_config_path, json.dumps(
-            {"enabled": True,
-             "applied": False,
-             "skipped_reason": "encrypt phase disabled"}, indent=2))
         log("MICROJIT", f"Config written to {jit_config_path}")
     else:
         atomic_write(jit_config_path, json.dumps(
@@ -2618,44 +2498,41 @@ in config/default.json.
     # =========================================================================
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("vm", False):
-        if not opts.skip_irgen:
-            # Ephemeral ISA: generate the per-build opcode map BEFORE
-            # compilation and thread it into the compiler -- generating it
-            # after compile produced a map nothing was ever remapped with.
-            if opts.ephemeral_isa or protection_cfg.get("features", {}).get("ephemeral_isa", False):
-                log("EPHEMERAL_ISA", "Applying ephemeral per-build opcode mapping...")
-                try:
-                    from vm.ephemeral_isa import generate_ephemeral_opcode_map
-                    # Line audit LA-259: the --seed help promises to seed
-                    # every randomized domain, but this path always used
-                    # fresh entropy -- two builds with identical --seed
-                    # emitted different opcode maps, defeating
-                    # reproducibility.  Derive from the build seed when one
-                    # is given; keep fresh entropy for ordinary unseeded
-                    # builds so per-build variation is preserved there.
-                    if getattr(opts, "seed", None) is not None:
-                        build_seed = hashlib.sha256(
-                            ("ephemeral-isa:%s" % opts.seed).encode()).digest()
-                    else:
-                        build_seed = secrets.token_bytes(32)
-                    protection_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
-                    isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
-                    atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in protection_cfg["opcode_map"].items()}}, indent=2))
-                    log("EPHEMERAL_ISA", f"Ephemeral opcode map written to {isa_path}")
-                except ImportError:
-                    log("SKIP", "vm.ephemeral_isa not importable")
+        # Ephemeral ISA: generate the per-build opcode map BEFORE
+        # compilation and thread it into the compiler -- generating it
+        # after compile produced a map nothing was ever remapped with.
+        if opts.ephemeral_isa or protection_cfg.get("features", {}).get("ephemeral_isa", False):
+            log("EPHEMERAL_ISA", "Applying ephemeral per-build opcode mapping...")
+            try:
+                from vm.ephemeral_isa import generate_ephemeral_opcode_map
+                # Line audit LA-259: the --seed help promises to seed
+                # every randomized domain, but this path always used
+                # fresh entropy -- two builds with identical --seed
+                # emitted different opcode maps, defeating
+                # reproducibility.  Derive from the build seed when one
+                # is given; keep fresh entropy for ordinary unseeded
+                # builds so per-build variation is preserved there.
+                if getattr(opts, "seed", None) is not None:
+                    build_seed = hashlib.sha256(
+                        ("ephemeral-isa:%s" % opts.seed).encode()).digest()
+                else:
+                    build_seed = secrets.token_bytes(32)
+                protection_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
+                isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
+                atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in protection_cfg["opcode_map"].items()}}, indent=2))
+                log("EPHEMERAL_ISA", f"Ephemeral opcode map written to {isa_path}")
+            except ImportError:
+                log("SKIP", "vm.ephemeral_isa not importable")
 
-            # compile_to_bytecode needs IrFunction objects, which only
-            # exist when compiling PYTHON source -- feeding it the lowered
-            # IR text made the phase skip every time.  The obfuscated
-            # python artifact is the correct input: it is both python
-            # source and the thing that actually ships.
-            vm_input = obfuscated_output if os.path.isfile(obfuscated_output) else opts.payload
-            stage_vm_compile(vm_input, protection_cfg)
-        else:
-            log("SKIP", "VM compile needs IR")
+        # compile_to_bytecode needs IrFunction objects, which only
+        # exist when compiling PYTHON source -- feeding it the lowered
+        # IR text made the phase skip every time.  The obfuscated
+        # python artifact is the correct input: it is both python
+        # source and the thing that actually ships.
+        vm_input = obfuscated_output if os.path.isfile(obfuscated_output) else opts.payload
+        stage_vm_compile(vm_input, protection_cfg)
         # Preservation check: LLVM -> VM
-        if opts.verify_preservation and not opts.skip_llvmgen and not opts.skip_irgen:
+        if opts.verify_preservation:
             log("PRESERVATION", "Checking LLVM -> VM semantic preservation...")
             try:
                 from scripts.preservation.stage_llvm_vm import check_llvm_vm
@@ -2695,10 +2572,7 @@ in config/default.json.
     # =========================================================================
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
-        if not opts.skip_irgen:
-            stage_jit_generate(obfuscated_output, protection_cfg)
-        else:
-            log("SKIP", "JIT generation needs IR")
+        stage_jit_generate(obfuscated_output, protection_cfg)
     else:
         log("SKIP", "JIT generation skipped (not enabled)")
 
@@ -2867,17 +2741,13 @@ in config/default.json.
     # Optional Extras (anti-debug, packing, timing checks, etc.)
     # =========================================================================
 
-    if not opts.skip_extras:
-        stage_optional_extras(protection_cfg)
-    else:
-        log("SKIP", "Optional extras skipped by --skip extras")
-
+    stage_optional_extras(protection_cfg)
     # =========================================================================
     # Adversarial Loop: deobfuscation agent + compiler mutation
     # =========================================================================
 
     if opts.adversarial_loop:
-        _adv_input = ir_output if not opts.skip_irgen else obfuscated_output
+        _adv_input = ir_output
         _evolved = stage_adversarial_loop(_adv_input, opts)
         # Line audit LA-277: apply the evolved configuration or the loop is
         # write-only theatre.  The obfuscator feature portion maps directly
@@ -2914,10 +2784,8 @@ in config/default.json.
     # Runtime Evolution Research Features (Items 80-89)
     # =========================================================================
 
-    if opts.cfg_mutation and not opts.skip_irgen:
+    if opts.cfg_mutation:
         stage_cfg_mutation(ir_output, opts.cfg_mutation_variants)
-    elif opts.cfg_mutation and opts.skip_irgen:
-        log("SKIP", "CFG mutation skipped (requires IR; --skip irgen set)")
     else:
         log("SKIP", "CFG mutation not enabled (use --research cfg-mutation)")
 
@@ -2943,7 +2811,7 @@ in config/default.json.
         stage_rolling_keys(payload_path=opts.payload)
 
     if opts.ssa_mutation:
-        stage_ssa_mutation(ir_output if not opts.skip_irgen else None, opts.ssa_variants)
+        stage_ssa_mutation(ir_output, opts.ssa_variants)
 
     if opts.state_isa:
         # Hardcoding seed=42 gave every artefact the identical ISA rotation
@@ -3097,15 +2965,11 @@ in config/default.json.
     # =========================================================================
 
     _diag_mark(opts, "relay")
-    if not opts.skip_relay:
-        try:
-            stage_compile_relay()
-        except RuntimeError as e:
-            log("ERROR", f"Relay build failed: {e}")
-            sys.exit(1)
-    else:
-        log("SKIP", "Rust relay build skipped")
-
+    try:
+        stage_compile_relay()
+    except RuntimeError as e:
+        log("ERROR", f"Relay build failed: {e}")
+        sys.exit(1)
     # =========================================================================
     # Cross-Compile (if requested)
     # =========================================================================
@@ -3183,7 +3047,7 @@ in config/default.json.
                 from scripts.diagnostic import resolve_blob_key as _diag_resolve_key
                 _kr = _diag_resolve_key(
                     enc_output,
-                    skip_encrypt=bool(getattr(opts, "skip_encrypt", False)))
+                    skip_encrypt=False)
                 if _kr.get("key_hex"):
                     _kf = _diag_key_freshness2(_kr["key_hex"])
                     _kf["source"] = _kr["source"]

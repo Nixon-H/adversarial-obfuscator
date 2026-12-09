@@ -54,8 +54,6 @@ def stage_encrypt_binary(input_o, output_enc):
     cmd = [sys.executable, "-m", "encrypt", "encrypt", input_o, "-o", output_enc]
     if _rodata_encryption_enabled():
         cmd.append("--rodata")
-    if not _microjit_rewriting_enabled():
-        cmd.append("--no-microjit")
     run(cmd)
 
 

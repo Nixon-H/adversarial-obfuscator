@@ -463,8 +463,72 @@ def apply_ast_mutation(source_code, options=None, strict=False):
         return _apply_ast_mutation_inner(source_code, options, strict=strict)
 
 
+# Protection passes are part of the shipped posture, not a caller-selectable
+# dial.  ``apply_ast_mutation`` is an internal execution engine, so these keys
+# still appear in option dictionaries as wiring inputs; what must not exist is
+# a value that turns a protection back off.  Explicit False is therefore
+# rejected rather than ignored or honoured.  ``unicode_ids`` is deliberately
+# absent: native compilation uses ASCII identifiers because the Cython/C
+# toolchain cannot carry the babel pool, so that key is an implementation
+# constraint rather than a protection reduction.
+_PROTECTION_BOOL_KEYS = frozenset({
+    'adaptive_rewrite',
+    'anti_rea',
+    'anti_rea_classifier_bait',
+    'anti_rea_cognitive_armor',
+    'anti_rea_compliance_bait',
+    'attention_poison',
+    'bogus_exceptions',
+    'break_decompiler',
+    'builtin_alias',
+    'cfg_flatten',
+    'code_checksums',
+    'decoy_apis',
+    'dynamic_code',
+    'enhanced_junk',
+    'exception_flow',
+    'fragment_strings',
+    'mba_subs',
+    'obf_calls',
+    'opaque_predicates',
+    'rename_internal',
+    'rep_diversify',
+    'residue_random',
+    'sink_module_consts',
+    'split_vars',
+    'strip_meta',
+    'symbol_rename',
+    'temporal_redundancy',
+    'unfold_constants',
+})
+
+
+def _reject_weakening_transform_options(options):
+    """Fail closed on internal inputs that would reduce protection.
+
+    The internal transform engine composes passes for tests and downstream
+    pipeline stages, but a caller must never use that composability to make a
+    product artefact weaker.  False-valued protection booleans and submaximal
+    strength levels are invalid input, not policy choices.
+    """
+    disabled = sorted(
+        key for key in _PROTECTION_BOOL_KEYS if options.get(key) is False)
+    if disabled:
+        raise ValueError(
+            'protection transforms are unconditional; weakening option(s) '
+            + ', '.join(disabled))
+    if 'anti_rea_level' in options and options.get('anti_rea_level') != 'maximum':
+        raise ValueError(
+            'anti_rea_level is fixed at maximum; got %r' % (options.get('anti_rea_level'),))
+    if 'mba_level' in options and options.get('mba_level') != 3:
+        raise ValueError(
+            'mba_level is fixed at the maximum level 3; got %r' % (options.get('mba_level'),))
+
+
 def _apply_ast_mutation_inner(source_code, options=None, strict=False):
     if options is None: options = {}
+    if strict:
+        _reject_weakening_transform_options(options)
     # Semantic lowering must be part of the actual artifact, not just a
     # parsed flag.  The rewrite itself happens before the payload transform
     # ladder; the public reference-shim implementation is deliberately
@@ -542,14 +606,11 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
     # Batch-2 MBA levels: validate early so an invalid mba_level raises
     # ValueError instead of being swallowed by the broad except below.
     if options.get('mba_subs') and 'mba_level' in options:
-        _lv = options.get('mba_level')
-        if isinstance(_lv, bool) or _lv not in (1, 2, 3):
-            try:
-                _lv = int(_lv)
-            except Exception:
-                pass
-            if isinstance(_lv, bool) or _lv not in (1, 2, 3):
-                raise ValueError(f"unknown MBA level: {options.get('mba_level')!r} (valid: 1-3)")
+        # `_reject_weakening_transform_options` has already pinned the only
+        # valid strength; keep the conversion local so a numeric-string input
+        # cannot drift into a separate policy.
+        if options.get('mba_level') != 3:
+            raise ValueError(f"unknown MBA level: {options.get('mba_level')!r} (valid: 3)")
     # Hardening A1c: validate the KEK shard BEFORE the broad except below,
     # so a missing shard fails loud instead of silently returning
     # un-obfuscated source (a security downgrade that must never be quiet).
@@ -788,7 +849,7 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         if options.get('anti_rea'):
             from obfuscator.anti_rea import AntiReaInjector
             _rea = AntiReaInjector(
-                intensity=str(options.get('anti_rea_level', 'balanced')),
+                intensity='maximum',
                 seed=int(options.get('seed') or 0),
                 compliance_bait=bool(options.get('anti_rea_compliance_bait', True)),
                 cognitive_armor=bool(options.get('anti_rea_cognitive_armor', True)),
@@ -808,9 +869,9 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             tree = opaque.visit(tree)
         if options.get('mba_subs'):
             try:
-                _mba_level = int(options.get('mba_level', 2))
+                _mba_level = int(options.get('mba_level', 3))
             except Exception:
-                _mba_level = 2
+                _mba_level = 3
             mba = InstructionSubstitutor(
                 mba_validator=options.get('mba_validator'),
                 level=_mba_level,

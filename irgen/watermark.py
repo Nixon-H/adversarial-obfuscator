@@ -964,9 +964,6 @@ def main():
     gen_p.add_argument(
         "--build-id", required=True, help="Per-build identifier (hex)"
     )
-    gen_p.add_argument(
-        "--no-ecc", action="store_true", help="Disable error correction"
-    )
 
     embed_p = sub.add_parser("embed", help="Embed watermark into IR")
     embed_p.add_argument("input", help="Input IR file")
@@ -1004,7 +1001,7 @@ def main():
         customer_id = bytes.fromhex(args.customer_id)
         build_id = bytes.fromhex(args.build_id)
         wm, meta = generate_watermark(
-            customer_id, build_id, error_correct=not args.no_ecc
+            customer_id, build_id, error_correct=True
         )
         print(f"Watermark: {wm.hex()}")
         print(f"Bit count: {meta.get('bit_count', 0)}")

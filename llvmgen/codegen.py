@@ -24,11 +24,6 @@ def main():
                         help="OLLVM obfuscation passes to apply")
     parser.add_argument("--module-name", default="nixon_module",
                         help="LLVM module name (default: nixon_module)")
-    parser.add_argument("--integrity", action="store_true", default=True,
-                        help="Inject a startup CRC32 check of the embedded IR-text "
-                             "blob (not a .text check; default: True)")
-    parser.add_argument("--no-integrity", action="store_false", dest="integrity",
-                        help="Skip embedded-IR-text integrity check injection")
     parser.add_argument("--emit-llvm", action="store_true",
                         help="Emit LLVM IR to stdout instead of assembling")
     parser.add_argument("--keep-ll", action="store_true",
@@ -58,8 +53,7 @@ def main():
     if args.ollvm_passes:
         llvm_ir = apply_all(llvm_ir, args.ollvm_passes)
 
-    if args.integrity:
-        llvm_ir = inject_integrity_check(llvm_ir)
+    llvm_ir = inject_integrity_check(llvm_ir)
 
     if args.emit_llvm:
         print(llvm_ir)

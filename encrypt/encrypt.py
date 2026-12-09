@@ -133,6 +133,8 @@ def encrypt_binary(input_path: str, output_path: str,
     Returns:
         dict: {num_blocks, block_size, seed (hex), entry_point_info}
     """
+    if enable_microjit is False:
+        raise ValueError('microjit protection is unconditional; enable_microjit=False is invalid')
     if not bulk_mode:
         # LA-004: the documented per-block path must run when it is requested;
         # silently substituting bulk mode misleads callers about a
@@ -476,6 +478,8 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
     This mode is best suited for relocatable object files (.o) where the
     linker will resolve all relocations after our transformation.
     """
+    if enable_microjit is False:
+        raise ValueError('microjit protection is unconditional; enable_microjit=False is invalid')
     if seed is None:
         seed = aes.generate_encryption_seed()
     if len(seed) != 32:

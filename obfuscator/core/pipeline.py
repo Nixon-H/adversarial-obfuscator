@@ -204,13 +204,21 @@ class ObfuscationTransformer:
             'unfold_constants': True,
             'enhanced_junk': True,
             'break_decompiler': True,
-            'dynamic_code': False,
+            'dynamic_code': True,
             'code_checksums': True,
             'obf_calls': True,
             'exception_flow': True,
-            'attention_poison': False,
-            'decoy_apis': False,
-            'adaptive_rewrite': False,
+            'attention_poison': True,
+            'decoy_apis': True,
+            # adaptive_rewrite, anti_rea, builtin_alias, rename_internal and
+            # rep_diversify are deliberately absent from the generic AST
+            # engine defaults.  anti-REA and function-intent renaming are
+            # unconditional at the loader/build layers that own them; the
+            # others are research/feedback passes, not independent product
+            # tiers.  Once a production caller does enable any of them,
+            # strict mode rejects a false value rather than weakening that
+            # caller's posture.
+            'mba_level': 3,
             # Batch C GAP 2 (#28): randomized fixed-literal residue pass.
             # Default ON, deterministic under seed (additive: explicit
             # residue_random=False disables; never raises the build).
@@ -227,39 +235,28 @@ class ObfuscationTransformer:
         if options is None:
             options = {}
         _caller_options = options
-        # Batch-2 OPT-LEVEL ENFORCEMENT (additive, defaults preserve current
-        # behavior): when the caller passes 'opt_level', resolve the 17
-        # canonical flags via obfuscator.opt_levels and fill in ONLY flags
-        # the user did not explicitly set. Explicit user flags always win.
-        # EXTRA flags with no apply_ast_mutation counterpart are stored into
-        # options for downstream phases that read them. Never raises for a
-        # missing opt_levels module; invalid levels raise ValueError.
-        _opt_sources = {}
+        # opt_level is retained only as a pinned compatibility input.  The
+        # O0-O4 ladder was a weakening surface: it disabled protection passes
+        # and, at O0, even turned VM dispatch off.  There is now exactly one
+        # valid value, the maximum.  Lower values fail closed instead of being
+        # silently coerced into a stronger build (which would hide a caller's
+        # incorrect assumption) or honoured (which would weaken the artefact).
         if 'opt_level' in options and options.get('opt_level') is not None:
-            from obfuscator.opt_levels import resolve as _resolve_level
-            _resolved = _resolve_level(options['opt_level'])
-            for _canon, _ast_key in OPT_LEVEL_TO_AST.items():
-                if _canon not in _resolved:
-                    continue
-                if _ast_key not in options:
-                    options[_ast_key] = bool(_resolved[_canon])
-                    _opt_sources[_ast_key] = 'opt_level'
-                else:
-                    _opt_sources[_ast_key] = 'explicit'
-            options['_opt_level_sources'] = dict(_opt_sources)
-            options['_opt_level'] = options['opt_level']
-            # VM dispatch participates in opt-level semantics: level 0 is
-            # the explicit minimal/debug product tier — an informed user
-            # choice, not a silent opt-out — so it resolves OFF there like
-            # the 17 canonical passes. The 2026-12-12 no-opt-out decision
-            # governs DEFAULTS (every unspecified build is protected), not
-            # the explicit minimal tier. Explicit caller vm_dispatch always
-            # wins, consistent with the other flags.
-            if options['opt_level'] == 0 and 'vm_dispatch' not in _caller_options:
-                options['vm_dispatch'] = None
+            if options.get('opt_level') != 5:
+                raise ValueError(
+                    'opt_level is fixed at the maximum level 5; got %r'
+                    % (options.get('opt_level'),))
+            options['_opt_level'] = 5
         merged = {**default_options, **options}
         options = merged
         options['mba_validator'] = self.mba_validator
+        if self.seed is not None:
+            # Passes with their own RNG objects must receive the same build
+            # seed; otherwise a nominally reproducible transform still embeds
+            # fresh entropy (the adaptive nonce and representation diversifier
+            # were measured doing exactly that).
+            options.setdefault('seed', self.seed)
+            options.setdefault('rep_seed', self.seed)
         if self.seed is not None:
             _state = random.getstate()
             random.seed(self.seed)
@@ -9420,8 +9417,6 @@ def build_parser():
     obfuscate.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     obfuscate.add_argument('source', help='Python script path')
     obfuscate.add_argument('-o', '--output', help='Output file path (default: stdout)')
-    obfuscate.add_argument('--rename-internal', dest='rename_internal', action='store_true',
-                           help='Rename proven-internal public methods/attributes (opt-in, default: off)')
     bf_desc = "Trigger a build-farm workflow on GitHub Actions and wait for artifacts."
     bf = subparsers.add_parser('build-farm', help='Trigger cloud build farm', description=bf_desc, formatter_class=custom_fmt, add_help=False)
     bf.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
@@ -10161,29 +10156,17 @@ def main():
         elif args.command == 'obfuscate':
             with open(args.source, 'r', encoding='utf-8') as f:
                 source = f.read()
-            # The transform set.  With --opt-level the ladder decides the
-            # canonical flags (and the individual flags are ignored, the
-            # same rule scripts/build.py uses); without it the explicit
-            # flags apply, exactly as before.
+            # The transform set is fixed at maximum.  There is no opt-level
+            # ladder and no rename opt-in: internal-name renaming is part of
+            # the same protection posture as the base transforms.
             opts = {
                 'strip_meta': True, 'split_vars': True, 'unfold_constants': True,
                 'symbol_rename': True, 'obf_calls': True,
-                'rename_internal': bool(getattr(args, 'rename_internal', False)),
+                'rename_internal': True,
+                'opt_level': 5,
             }
-            if getattr(args, 'opt_level', None) is not None:
-                opts['opt_level'] = args.opt_level
-            # else: nothing.  2026-12-08 -- the six transform flags are
-            # deleted because the transforms are unconditional (the
-            # transformer defaults already pin them on).  Before the fix
-            # the bare `obfuscate` invocation wrote False for each of them
-            # into opts, explicitly overriding the secure defaults: the
-            # weakest posture in the product lived behind the command that
-            # looked like the safe one.
-            # The explicit --opt-level tier still decides the canonical
-            # flags when given (the documented informed-choice mechanism).
             # Route through build_pipeline so this CLI and
-            # scripts/build.py use ONE obfuscation implementation (the
-            # residue pass and the opt-level ladder included).
+            # scripts/build.py use ONE obfuscation implementation.
             obfuscated = build_pipeline(source, extra_options=opts)
             if args.output:
                 with open(args.output, 'w', encoding='utf-8', newline="") as f:

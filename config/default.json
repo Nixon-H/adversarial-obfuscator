@@ -23,7 +23,6 @@
     "irgen": {
       "optimization_level": 2,
       "variant_pool": true,
-      "semantic_fragmentation": false,
       "jit_templates": true,
       "watermarking": true,
       "bitslicing": {
@@ -83,13 +82,11 @@
         "provenance_removal": true,
         "dataflow_obfuscation": true,
         "variant_pool": true,
-        "semantic_fragmentation": false,
         "jit_templates": true,
         "mutating_isa": true,
         "adversarial": true,
         "replay_poison": true,
         "timing_traps": true,
-        "oram": false,
         "microjit": true,
         "ephemeral_isa": true,
         "ledger_proof": true,
@@ -125,8 +122,6 @@
     },
     "runtime": {
       "minimal": true,
-      "static_python": false,
-      "jit_memory": false,
       "exec_guard": true,
       "microjit": true,
       "tee": {

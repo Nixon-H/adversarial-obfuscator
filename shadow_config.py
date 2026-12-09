@@ -39,15 +39,13 @@ R2. ``advanced_protection.extras.enabled`` is NOT a master gate. It
     governs only the extras feature set consumed by scripts/stages/
     stage06_package.py (stage_optional_extras).
 
-R3. Feature flags -- union per exact key across the main feature table
-    and the extras feature table: a feature key resolves True when it is
-    true in EITHER table, False when every table that carries it says
-    false, and absent when no table carries it (the caller's default
-    then applies). Disabling a feature through config therefore requires
-    disabling it in every table that carries it; flipping one copy is
-    not enough. That is deliberate: single-point flips are exactly what
-    a tampering attacker (or an errant edit) produces, and the fail-safe
-    direction for a protection system is to keep the protection.
+R3. Feature flags are presence/enablement data, never disablement
+    policy.  A key that is present in either feature table resolves True;
+    a key carried by neither table is absent (the caller's default then
+    applies).  Explicit False is invalid weakening input: validated build
+    configs reject it in scripts/config_schema.py, and ad-hoc resolution
+    fails safe by keeping the protection enabled.  Genuine pipeline or
+    research opt-ins are not listed in these tables at all.
 
 R4. Key-exact merging, no silent aliasing. The tables carry overlapping
     spellings for related concepts -- ``watermark``/``vm_isa``/
@@ -69,10 +67,10 @@ R5. The microjit conflict is resolved: microjit is ENABLED.
     the flag to True; and stage02_config force-enables it from
     shadow_compiler.runtime.microjit (true in the shipped config).
 
-R6. Missing or malformed config: the master gate and feature resolution
-    answer False/absent (protections off) EXCEPT where a caller passes
-    an explicit default. This matches the dominant legacy behavior of
-    the copy-pasted gates.
+R6. Missing or malformed config never selects a weaker protection tier.
+    The master posture resolves enabled; individual feature keys remain
+    absent unless present, so caller defaults for genuinely optional
+    research mechanisms are unchanged.
 
 Backwards compatibility: no key is renamed or removed anywhere. The
 per-module ``_advanced_protection_enabled()`` wrappers keep their names,
@@ -102,8 +100,8 @@ DOCUMENTED_PRECEDENCE = (
     "Master gate: advanced_protection.enabled (single consolidated "
     "namespace; extras.enabled is not a master gate). Feature flags: "
     "union per exact key across the main feature table and the extras "
-    "feature table -- true in either table resolves true; disabling "
-    "requires false in every table that carries the key. Keys merge by "
+    "feature table -- presence enables; false is invalid weakening input "
+    "and never disables a protection. Keys merge by "
     "exact name only; overlapping spellings (watermark/watermarking, "
     "vm_isa/vm, mutation/mutating_isa, bitslice/bitslicing) are "
     "documented in FEATURE_ALIAS_GROUPS but never silently unified. "
@@ -192,11 +190,15 @@ def master_enabled_detail(cfg: dict) -> dict:
 
 
 def master_enabled(cfg: dict) -> bool:
-    """Canonical master gate for a parsed config dict (rule R1/R2):
-    the advanced_protection.enabled switch.  Missing or malformed
-    namespaces contribute False, so an empty/garbled config resolves OFF.
+    """Canonical master gate for a parsed config dict.
+
+    The historical ``advanced_protection.enabled`` switch was a weakening
+    surface: false in a config turned the whole protection layer off.  The
+    gate is therefore fixed in the fail-safe direction.  The raw per-key
+    detail remains available in ``master_enabled_detail`` for diagnostics,
+    but it no longer controls protection posture.
     """
-    return any(master_enabled_detail(cfg).values())
+    return True
 
 
 def advanced_protection_enabled(cfg: dict | None = None) -> bool:
@@ -216,11 +218,24 @@ def namespace_features(cfg: dict, name: str) -> dict:
     return dict(feats) if isinstance(feats, dict) else {}
 
 
+def _feature_bool(value) -> bool:
+    """Resolve a feature-table value in the non-weakening direction.
+
+    Any present feature entry means the feature is enabled.  In particular,
+    explicit False is invalid operator input and is not allowed to disable a
+    protection; scripts/config_schema.py rejects it in validated build
+    configs, while ad-hoc resolution fails safe here.  Absence remains
+    absence so genuine pipeline/research opt-ins are not force-enabled.
+    """
+    return True
+
+
 def resolve_features(cfg: dict) -> dict:
     """Union-merge the feature tables over OPERATOR-WRITTEN values.
 
-    Exact keys only: True in any namespace wins; False only when every
-    namespace carrying the key says false.  Keys no namespace carries
+    Exact keys only: presence in any namespace enables the feature;
+    explicit False is invalid weakening input and also resolves enabled.
+    Keys no namespace carries
     are simply absent from the result.  Unknown keys are preserved --
     forward compatibility for feature flags this version does not know.
 
@@ -254,14 +269,14 @@ def resolve_features(cfg: dict) -> dict:
         prefix = "shadow_compiler.%s.features" % ns
         for key, value in _operator_items(table, prefix):
             if key in merged:
-                merged[key] = merged[key] or _strict_bool(value)
+                merged[key] = merged[key] or _feature_bool(value)
             else:
-                merged[key] = _strict_bool(value)
+                merged[key] = _feature_bool(value)
         # schema-filled values are remembered so a key with NO operator
         # value anywhere still resolves to the default posture.
         for key, value in table.items():
             if prefix + "." + key in filled and key not in defaulted:
-                defaulted[key] = _strict_bool(value)
+                defaulted[key] = _feature_bool(value)
     # The extras table participates in the canonical union exactly as it
     # did before the namespace consolidation -- over operator values.
     extras = _namespace(cfg, "advanced_protection").get("extras", {})
@@ -276,12 +291,12 @@ def resolve_features(cfg: dict) -> dict:
         eprefix = "shadow_compiler.advanced_protection.extras.features"
         for key, value in _operator_items(etable, eprefix):
             if key in merged:
-                merged[key] = merged[key] or _strict_bool(value)
+                merged[key] = merged[key] or _feature_bool(value)
             else:
-                merged[key] = _strict_bool(value)
+                merged[key] = _feature_bool(value)
         for key, value in etable.items():
             if eprefix + "." + key in filled and key not in defaulted:
-                defaulted[key] = _strict_bool(value)
+                defaulted[key] = _feature_bool(value)
     # keys with no operator-written value anywhere resolve to the schema
     # default posture rather than vanishing.
     for key, value in defaulted.items():
@@ -293,10 +308,9 @@ def resolve_features(cfg: dict) -> dict:
 def feature_enabled(cfg: dict | None, name: str, default: bool = False) -> bool:
     """Resolve one feature flag through the canonical union (rule R3).
 
-    ``default`` applies only when NO namespace carries the key at all --
-    preserving caller-specific escape hatches such as stage04_encrypt's
-    default-on microjit rewrite.  When cfg is None the shipped config is
-    live-read.
+    ``default`` applies only when NO namespace carries the key at all,
+    which is how genuine pipeline/research opt-ins stay opt-in.  When cfg
+    is None the shipped config is live-read.
     """
     merged = resolve_features(cfg if cfg is not None else load_config())
     return bool(merged.get(name, default))

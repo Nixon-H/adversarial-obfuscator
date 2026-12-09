@@ -1776,19 +1776,17 @@ class OpaquePredicateInjector(ast.NodeTransformer):
 class InstructionSubstitutor(ast.NodeTransformer):
     """MBA expression substitution with leveled intensity.
 
-    Levels:
-      L1 -- single-identity chains (depth exactly 1) + compare rewrites OFF.
-        Minimal output growth; use for size/latency-sensitive builds.
-      L2 -- current default behavior: chain depth uniformly 1..3 with ~47%
-        rewrite probability + compare (xor-vs-zero) rewrites at 50%.
-      L3 -- deeper chains (depth up to 5) + compare rewrites always ON.
-        Maximum AI-simplifier resistance; largest output growth.
+    The historical L1/L2 levels were weakening tiers.  The only supported
+    posture is L3: deeper chains (depth up to 5) + compare rewrites always ON.
+    The constructor still accepts the level keyword for internal caller
+    compatibility, but rejects every value except 3 rather than honouring a
+    lower-strength build.
     """
-    MBA_LEVELS = (1, 2, 3)
+    MBA_LEVELS = (3,)
 
-    def __init__(self, mba_validator=None, level: int = 2):
-        if isinstance(level, bool) or level not in (1, 2, 3):
-            raise ValueError(f"unknown MBA level: {level!r} (valid: 1-3)")
+    def __init__(self, mba_validator=None, level: int = 3):
+        if isinstance(level, bool) or level != 3:
+            raise ValueError(f"unknown MBA level: {level!r} (valid: 3 only)")
         self.sub_count = 0
         self._mba_validator = mba_validator
         self.level = level
