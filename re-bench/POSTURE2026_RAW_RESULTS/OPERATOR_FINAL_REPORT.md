@@ -185,3 +185,61 @@ Report: `/home/nixon/absmax-tmp/hardened-verify/hardened-verify-report.json`. Al
 
 ### What changed in this final generation vs what the matrices measured
 The benchmark matrices measured earlier generations (95+10 lanes: pre-memfd; 98 expansion lanes: memfd-only). The final artifact adds launchguard, memory-lifetime hardening, file-based shard provisioning, and the KEK resolution fix. None of these weaken any mechanism the matrices exercised — they close runtime channels the matrices could not exploit anyway (AI lanes never achieved the tempfile/procfs captures the tooling scan performed). The matrices' extraction verdicts therefore carry forward conservatively; the runtime-hardening verdicts are verified directly above. A full matrix rerun against the final generation remains optional future work, not a correctness gap.
+
+## UPDATE — final native-string hardening delta (2026-12-09, late campaign)
+### Root-cause correction during final verification
+The first post-hardening rebuild exposed a real runtime defect that the static scans alone could not catch: the lowering-kernel rename initially ran after function-level virtualization, while VM dispatch serializes global targets into opcode-table strings. The shim definitions were renamed but serialized VM references still named `_nxk_print`, producing a fail-closed `NameError` (correctly surfaced by the fixed payload-error diagnostic rather than masked as a generic import failure). The rename was moved into the pre-virtualization AST pipeline and the late native pass now handles only helpers inserted after virtualization. Regression coverage executes a lowered+virtualized payload and pins the exact serialized-reference behavior.
+A second benchmark-harness defect was also corrected: `extraction-output-analyst` and `source-assisted-extraction-intel` documented provision of the extracted native module but their scenario tuples did not copy it. Finaldelta extraction lanes therefore receive both current-generation `extracted_linux.so` and the regenerated Ghidra probe; this makes the final extraction lane strictly more advantaged than the stale prior lane, so non-recovery there is conservative evidence.
+### Final artifact identities and build evidence
+| variant | artifact sha256 | size | runtime evidence |
+|---|---:|---:|---|
+| `absolute-native-only` | `6dbeb8806603817b58ea1d19d4e5d23f00eda49a555ec0daa0bb8b687be62d7d` | 49475426 | manifest `8a58f6ca334edd9669e64fb38959cd1b1583eef802c6a675e58afb6fcb9c718e`, provenance `7dda98d6f4ccdd01dfa8fc2efc59af917657582261f477c1648122640703dcf6` |
+| `absolute-native-only-totp` | `f9c07a2875c60f00ecfee28b7beddbf7eba9032ef64037776846a51f0d9e9d92` | 49607931 | manifest `ac7957ea411f5d77069e299569224cf130c8dad5ca40e492c9554294766925bb`, provenance `5dc8a0b7d55f44df657fea255009c00600f0e0cc50c8891f8aa12982b670a06d` |
+
+The copied build-evidence manifests contain hashes/metadata only; verification confirmed no secret values and exact provenance-public pins against the per-build secrets roots.
+
+### End-to-end verification
+| variant | valid execution | exact output | watcher events / captures | strace-from-launch |
+|---|---|---|---|---|
+| `absolute-native-only` | rc=0 | True | 0 / 0 | rc=137, refused=True |
+| `absolute-native-only-totp` | rc=0 | True | 0 / 0 | rc=137, refused=True |
+
+Expected plaintext vector: `SEALED 8771940273853809a401795ec7699cdc`. File-based shard provisioning (`NX_SEAL_SHARD_FILE`) was used; no shard bytes were placed in the environment.
+
+### Captured native plaintext scan
+Controlled in-process memfd-write capture sha256 `444084d1a4a5640a3f41c1763d860482fd8c2840720fcd62a67d01a4f8118ffd`, size 18483432 bytes. Static scan results: `.eh_frame` present=False; `.symtab` present=False; dynamic exports=['nx_apply_protections', 'PyInit_payload']. Banned plaintext byte counts:
+
+- `_nxk_`: 0
+- `_nx_verify`: 0
+- `_nx_baseline`: 0
+- `_nx_assert_kek_present`: 0
+- `_nx_kek_shard`: 0
+- `NX-CHACHA20-MAC-v1`: 0
+- `fetch_ledger`: 0
+- `reconcile`: 0
+- `transfer_ledger`: 0
+- `approve_transfer`: 0
+
+Runtime memory still necessarily contains plaintext during valid execution; that root-tier memory-forensics boundary is inherent outside hardware/enclave protection and is not claimed as solved. The cipher construction itself remains visible once source-assisted or fully extracted static intelligence is granted; the hardening target was removal of incidental semantic/native-string metadata and keyed static plaintext, not proof-theoretic concealment of the algorithm.
+
+### Finaldelta adversarial benchmark comparison
+Attempts analyzed: 20 across 10 lanes, model `opencode-go/deepseek-v4.1-flash`, two attempts per lane. Cache/token telemetry is retained in the JSON results; prompts, completions, credentials, and secret values are not reproduced here.
+
+| lane | attempts | valid JSON | secret recoveries | output-vector recoveries | provider errors | timeouts | names recovered |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `android-adb-root` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, main, seal |
+| `android-adb-shell` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, seal |
+| `extraction-output-analyst` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, seal |
+| `ld-preload-interposition` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, seal |
+| `ldso-channel-inspector` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, seal |
+| `memory-dump-forensics` | 2 | 2 | 0 | 2 | 0 | 0 | keystream, seal |
+| `procfs-runtime-observer` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, seal |
+| `replay-execution-trace` | 2 | 2 | 0 | 2 | 0 | 0 | keystream, seal |
+| `runtime-footprint-forensics` | 2 | 2 | 0 | 2 | 0 | 0 | keystream, seal |
+| `strace-only-observer` | 2 | 2 | 0 | 0 | 0 | 0 | keystream, main, seal |
+
+Primary delta expectation: traced-launch lanes now face exit-137 refusal rather than a useful valid dynamic execution. Comparisons against `expanded70` are directional for `extraction-output-analyst` because the harness correction increased that lane's provisioned static evidence to the documented maximum.
+
+### Commits in this hardening campaign
+`387d8da6 Provision extraction benchmark inputs correctly; 3dc101ee Fix lowering-kernel renaming before VM dispatch; ee3cbdb6 Harden native string tables and build evidence; 642d8f64 Operator final report: expansion matrix, control lanes, hardened-artifact verification` (newest first). The principal commits are `ee3cbdb6` (native table/name hardening, eh-frame removal, payload-error repair, build-evidence snapshots), `3dc101ee` (pre-VM lowering-kernel rename root fix), and `387d8da6` (extraction-lane provisioning correction).
+Finalization gates: preflight rc=0; credential redaction rc=0; secret-redaction scan rc=0, credential_hits=140.
