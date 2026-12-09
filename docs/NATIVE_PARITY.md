@@ -62,7 +62,7 @@ Consequences the migration programme must respect:
 | `native/enforcement.c` | C compiled INTO every blob: `nx_apply_protections` — prctl/rlimit/PT_DENY_ATTACH anti-dump + signal hygiene | called by the loader after dlopen, before module init; fail-closed if absent |
 | `nixon_core.so` (`native/core.cpp` + `whitebox_feistel.cpp`) | whitebox Feistel crypto + CompileToMarshal primitives | non-portable PACKED lineage only: shipped beside the artifact, key-mixed into blob key (`sha256(nixon_core.so)` binding); NOT part of the hybrid-loader maximum path |
 | `native/simd_vm.c` | SIMD VM experiment | not wired into shipped artifacts (research/native tooling) |
-| `kernel_gen`/`kernel_fast` natives | optional Cython fast-tier for `--lowering` call-shape rewrites | opportunistic acceleration with exact-semantic fallback to builtins; absence never changes behavior |
+| `kernel_gen`/`kernel_fast` natives | optional Cython fast-tier for lowering call-shape rewrites | opportunistic acceleration with exact-semantic fallback to builtins; absence never changes behavior |
 
 ## 3. Feature inventory: bytecode fallback vs native blob
 
