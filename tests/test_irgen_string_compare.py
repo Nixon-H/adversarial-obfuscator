@@ -12,6 +12,7 @@ Two defects lived here:
 
 Both are pinned here at the IR-text level, which is where they surfaced.
 """
+import ast
 import sys
 import os
 
@@ -102,3 +103,49 @@ def test_ifexp_string_phi_lowers_to_llvm():
     llvm = lower_ir_to_llvm(ir)
     assert "@__str_const" in llvm
     assert 'phi i32' in llvm
+
+
+def test_module_global_annotation_binding_is_visible_inside_functions():
+    """A module-level annotated dict is a real global binding, not an
+    unresolved name merely because functions are hoisted before module-entry
+    assignments."""
+    compile_py_to_ir(
+        'G: dict = {"a": 1}\n'
+        'def f(i):\n'
+        '    G["x"] = i\n'
+        '    return G["a"]\n'
+    )
+
+
+def test_function_local_lexical_binding_can_appear_after_a_state_machine_load():
+    """Python locals are function-scoped.  Flattened state machines can textually
+    read a variable in an earlier block while the state machine executes the
+    assigning block first; the compiler must prebind the lexical local."""
+    compile_py_to_ir(
+        'def f(sw):\n'
+        '    if sw == 1:\n'
+        '        return x\n'
+        '    else:\n'
+        '        x = 3\n'
+        '        return x\n'
+    )
+
+
+def test_anti_rea_obligation_template_uses_positional_ir_compatible_dict_copy():
+    from obfuscator.anti_rea import obligation_flood
+    import random
+    _names, source = obligation_flood(random.Random(1), 2)
+    assert "index=index" not in source
+    compile_py_to_ir(source)
+
+
+def test_reasoning_trap_reentry_matches_multiarg_victim_arity():
+    """The circular trap's final edge must not call a two-argument victim
+    with the one-argument trap-chain shape; that emitted invalid LLVM."""
+    from obfuscator.reasoning_traps import ReasoningLoopInjector
+    source = "def victim(url, headers):\n    return 0\n"
+    tree = ast.parse(source)
+    tree = ReasoningLoopInjector(seed=1).inject_loop(tree, depth=3)
+    module = compile_py_to_ir(ast.unparse(tree))
+    text = str(module)
+    assert "call i32 @victim(2, 3)" in text

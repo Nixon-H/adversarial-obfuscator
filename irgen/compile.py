@@ -635,6 +635,11 @@ class IrCompiler:
         self.import_handles: dict = {}
         # Names the IR could not resolve, and whether to fail on them.
         self.unresolved: list[str] = []
+        # Module-level mutable bindings.  Functions compile before the
+        # module-entry statements in order to hoist defs, so a global read
+        # cannot be discovered as a local alloca; represent these bindings
+        # as real module globals instead.
+        self.global_vars: dict[str, str] = {}
         self.strict = strict
         # Lexical function scopes for nested definitions.  Nested Python
         # functions are hoisted to module-level IR functions, so two
@@ -718,6 +723,95 @@ class IrCompiler:
                 % ", ".join(sorted(self.unresolved)))
         return self.module
 
+    def _register_module_global_bindings(self, node: ast.Module):
+        """Pre-register simple top-level Name bindings as module globals.
+
+        Function definitions compile before module-entry statements.  Without
+        a pre-scan, a function reading a perfectly valid module variable was
+        classified as unresolved merely because its binding had not compiled
+        yet.  The global slot also models shared mutable state (for example a
+        module-level dict updated through subscript stores), which a local
+        alloca inside ``__module_entry__`` cannot represent.
+        """
+        def names_in_target(target):
+            if isinstance(target, ast.Name):
+                yield target.id
+            elif isinstance(target, (ast.Tuple, ast.List)):
+                for elt in target.elts:
+                    if isinstance(elt, ast.Starred):
+                        elt = elt.value
+                    yield from names_in_target(elt)
+
+        for stmt in node.body:
+            targets = []
+            if isinstance(stmt, ast.Assign):
+                targets = list(stmt.targets)
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                targets = [stmt.target]
+            for target in targets:
+                for name in names_in_target(target):
+                    if name not in self.global_vars:
+                        # IR/global symbols are byte-oriented and the source
+                        # name may be unicode; the ordinal is stable and
+                        # collision-free, so no spelling needs to survive.
+                        safe = "g" + str(len(self.global_vars))
+                        self.global_vars[name] = self.module.add_global(
+                            "__nx_modvar_" + safe, "i32", "0")
+
+    @staticmethod
+    def _function_local_binding_names(node: ast.FunctionDef) -> set:
+        """Names bound anywhere in a function's own scope.
+
+        Python determines locals lexically for the whole function.  In the
+        flattened state machines emitted by the protection pipeline a load
+        can appear textually before the assignment that the state machine
+        executes first; binding only at first compiled assignment therefore
+        misclassified valid Python as unresolved.  Nested scopes do not
+        contribute their internals, but their def/class names bind here.
+        """
+        bound = set()
+        excluded = set()
+
+        class Scanner(ast.NodeVisitor):
+            def visit_Global(self, sub):
+                excluded.update(sub.names)
+
+            def visit_Nonlocal(self, sub):
+                excluded.update(sub.names)
+
+            def visit_FunctionDef(self, sub):
+                if sub is not node:
+                    bound.add(sub.name)
+                    return  # nested function internals are a separate scope
+                self.generic_visit(sub)
+
+            def visit_AsyncFunctionDef(self, sub):
+                if sub is not node:
+                    bound.add(sub.name)
+                    return
+                self.generic_visit(sub)
+
+            def visit_Lambda(self, sub):
+                return
+
+            def visit_ClassDef(self, sub):
+                bound.add(sub.name)
+                return
+
+            def visit_Name(self, sub):
+                if isinstance(sub.ctx, (ast.Store, ast.Del)):
+                    bound.add(sub.id)
+
+            def visit_ExceptHandler(self, sub):
+                if sub.name:
+                    bound.add(sub.name)
+                self.generic_visit(sub)
+
+        scanner = Scanner()
+        for stmt in node.body:
+            scanner.visit(stmt)
+        return bound - excluded
+
     def _compile_module(self, node: ast.Module):
         """
         Compile a module AST node.
@@ -733,6 +827,7 @@ class IrCompiler:
         # undefined value".
         self.const_globals = self._collect_const_globals(node)
         self.module_exprs = self._collect_module_exprs(node)
+        self._register_module_global_bindings(node)
         self._register_imports(node)
 
         # Async functions have no representation in this IR: compiling one
@@ -1133,6 +1228,17 @@ class IrCompiler:
             self.current_block.store(IrType.i32(), param_val, alloca_inst.result)
             self.symbols[param_name] = (alloca_inst, IrType.i32())
 
+        # Bind the function's full lexical local set before compiling any
+        # branch.  The slots are allocated in entry, so a state-machine copy
+        # whose text reads a variable before its assignment still has a
+        # dominating slot; execution order decides initialization, exactly
+        # as it does in the Python source.
+        for local_name in sorted(self._function_local_binding_names(node)):
+            if local_name in self.symbols:
+                continue
+            alloca_inst = self.current_block.alloca(IrType.i32())
+            self.symbols[local_name] = (alloca_inst, IrType.i32())
+
         for stmt in node.body:
             self._compile_stmt(stmt)
 
@@ -1200,6 +1306,12 @@ class IrCompiler:
         val = self._compile_expr(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
+                if (self.current_func is not None
+                        and self.current_func.name == "__module_entry__"
+                        and target.id in getattr(self, "global_vars", {})):
+                    handle = IrValue(IrType.ptr(), name="@" + self.global_vars[target.id])
+                    self._store_value(val, handle)
+                    continue
                 if target.id in self.symbols:
                     alloca_inst, _ = self.symbols[target.id]
                     self._store_value(val, alloca_inst.result)
@@ -1703,6 +1815,9 @@ class IrCompiler:
             alloca_inst, var_type = self.symbols[node.id]
             load_inst = self.current_block.load(var_type, alloca_inst.result)
             return load_inst.result
+        if node.id in getattr(self, "global_vars", {}):
+            handle = IrValue(IrType.ptr(), name="@" + self.global_vars[node.id])
+            return self.current_block.load(IrType.i32(), handle).result
         # An imported module: its opaque handle, not the fallback 0.
         if node.id in getattr(self, "import_handles", {}):
             gname = self.import_handles[node.id]
