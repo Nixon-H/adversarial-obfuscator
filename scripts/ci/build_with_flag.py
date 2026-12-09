@@ -14,7 +14,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_PAYLOAD = os.path.join(ROOT, "tests", "fixtures", "portable", "secure_demo_source.py")
 SOURCE = os.path.normpath(os.environ.get("NX_PAYLOAD", DEFAULT_PAYLOAD))
 EXTRA = [f for f in os.environ.get("NX_EXTRA_FLAGS", "").split() if f]
-LEVEL = os.environ.get("NX_OPT_LEVEL", "5")
 
 
 def run(cmd, **kw):
@@ -35,10 +34,12 @@ def main():
     print("payload:", os.path.basename(SOURCE), "| flags:", EXTRA or ["(none)"])
     print("platform:", sys.platform, "python:", sys.version.split()[0])
 
+    # The retired weakening spellings are gone with the ladder: no
+    # --opt-level (fixed at maximum), no --skip (stages are unconditional).
+    # The isolated flag under test rides on the full maximal pipeline.
     cmd = [sys.executable, "scripts/build.py", "--payload", SOURCE,
            "-o", os.path.join(ROOT, "build", stem + "_ci.py"), "--force-output",
-           "--opt-level", LEVEL,
-           "--skip", "irgen", "llvmgen", "encrypt", "relay", "extras"] + EXTRA
+           ] + EXTRA
     built = run(cmd)
     if built.returncode != 0:
         print("FAIL: builder exited %d" % built.returncode)

@@ -1,7 +1,9 @@
 name: Portable build matrix (deep)
 
-# The configurations, isolated packing flags and isolated ladder transforms.
-# These are the expensive half of the matrix: 32 jobs.
+# The configurations and isolated packing flags.  The ladder-transform
+# and section-count legs are gone with the retired weakening spellings:
+# protection is fixed at maximum, so the honest config dimensions are os x
+# packaging depth.  These are the expensive half of the matrix.
 #
 # LA-1074: the previous comment claimed these ran only on demand and once a
 # week because per-push cost was too high -- but all-checks.yml invokes this
@@ -30,65 +32,32 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            label: 2sections-3zips-L3
-            sections: "2"
-            zips: "3"
-            level: "3"
-          - os: ubuntu-latest
-            label: 8sections-1zip-L4
-            sections: "8"
+            label: zips1
             zips: "1"
-            level: "4"
           - os: ubuntu-latest
-            label: 6sections-2zips-L5
-            sections: "6"
+            label: zips2
             zips: "2"
-            level: "5"
           - os: ubuntu-latest
-            label: 12sections-2zips-L5
-            sections: "12"
-            zips: "2"
-            level: "5"
-          - os: windows-latest
-            label: 2sections-3zips-L3
-            sections: "2"
+            label: zips3
             zips: "3"
-            level: "3"
           - os: windows-latest
-            label: 8sections-1zip-L4
-            sections: "8"
+            label: zips1
             zips: "1"
-            level: "4"
           - os: windows-latest
-            label: 6sections-2zips-L5
-            sections: "6"
+            label: zips2
             zips: "2"
-            level: "5"
           - os: windows-latest
-            label: 12sections-2zips-L5
-            sections: "12"
-            zips: "2"
-            level: "5"
-          - os: macos-latest
-            label: 2sections-3zips-L3
-            sections: "2"
+            label: zips3
             zips: "3"
-            level: "3"
           - os: macos-latest
-            label: 8sections-1zip-L4
-            sections: "8"
+            label: zips1
             zips: "1"
-            level: "4"
           - os: macos-latest
-            label: 6sections-2zips-L5
-            sections: "6"
+            label: zips2
             zips: "2"
-            level: "5"
           - os: macos-latest
-            label: 12sections-2zips-L5
-            sections: "12"
-            zips: "2"
-            level: "5"
+            label: zips3
+            zips: "3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
@@ -98,9 +67,7 @@ jobs:
         run: pip install --require-hashes -r requirements.lock
       - name: Build this configuration here and run it
         env:
-          NX_SECTIONS: ${{ matrix.sections }}
           NX_ZIPS: ${{ matrix.zips }}
-          NX_OPT_LEVEL: ${{ matrix.level }}
           NX_WATERMARK: ${{ matrix.label }}
         run: python scripts/ci/build_on_platform.py
       - name: Keep the failing artefact

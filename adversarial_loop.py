@@ -443,16 +443,16 @@ def apply_improvements(knobs: KnobState) -> int:
 def rebuild_payload(knobs: Optional[KnobState] = None) -> bool:
     """Run the build pipeline."""
     logger.info("Rebuilding payload...")
-    # scripts/build.py's real interface: --skip takes stage NAMES space-separated
-    # (the old --skip-irgen dash forms were removed; passing them made argparse
-    # exit 2, so every rebuild failed and the loop could never progress). The
-    # knob values (decoy count, fan-out, trap depth) are applied by editing the
-    # obfuscator sources in apply_improvements, not by CLI flags. mba-subs and
-    # opaque-predicates are on by default (only --no-* variants exist).
+    # scripts/build.py's real interface: the stage-skipping spellings are
+    # gone entirely (operator hard rule 2026-12: nothing that reduces
+    # security may exist as an option), so the loop rebuilds the full
+    # maximal pipeline every round.  Passing the retired --skip forms made
+    # argparse exit 2 and every rebuild fail; the knob values (decoy count,
+    # fan-out, trap depth) are applied by editing the obfuscator sources in
+    # apply_improvements, not by CLI flags.
     cmd = [
         sys.executable, str(BUILD_SCRIPT),
         "--payload", str(SOURCE_PAYLOAD),
-        "--skip", "irgen", "llvmgen", "encrypt", "relay",
     ]
     # Line audit LA-248: subprocess.run(timeout=...) raises TimeoutExpired,
     # which used to escape this wrapper uncaught and terminate the WHOLE

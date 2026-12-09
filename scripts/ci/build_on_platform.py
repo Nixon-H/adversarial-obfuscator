@@ -64,14 +64,16 @@ def main():
     payload = os.path.join(work, "demo.py")
     shutil.copy(SOURCE, payload)
 
-    # Configurable so one matrix can cover several build shapes. Defaults are
-    # the strongest portable build.
-    sections = os.environ.get("NX_SECTIONS", "6")
+    # Configurable so one matrix can cover several build shapes.  The shape
+    # dimensions that survive the 2026-12 posture excision are packaging and
+    # watermark only: there is no opt-level ladder (protection is fixed at
+    # maximum) and no section-count knob (splitting is unconditional), so
+    # the retired NX_OPT_LEVEL/NX_SECTIONS env inputs are gone with the CLI
+    # spellings they fed.
     zips = os.environ.get("NX_ZIPS", "2")
-    level = os.environ.get("NX_OPT_LEVEL", "5")
     watermark = os.environ.get("NX_WATERMARK", "built-on-ci")
-    print("config: sections=%s zips=%s opt-level=%s watermark=%s extra=%s"
-          % (sections, zips, level, watermark, EXTRA_FLAGS))
+    print("config: zips=%s watermark=%s extra=%s"
+          % (zips, watermark, EXTRA_FLAGS))
     print("payload:", os.path.basename(SOURCE))
     # PIN THE SEED. Several transforms choose which functions to touch with
     # random.random(), so an unseeded build is a different artefact every run.
@@ -85,8 +87,7 @@ def main():
     os.environ.setdefault("NX_BUILD_SEED", "20261106")
     project_argv = ["ai-obf", "build", payload,
                     "--package", "portable", "zips=%s" % zips,
-                    "--section-count", sections,
-                    "--opt-level", level, "--skip-cloud",
+                    "--skip-cloud",
                     "--watermark", watermark] + EXTRA_FLAGS
 
     # Run the builder as a subprocess. Importing pipeline.main and calling it
