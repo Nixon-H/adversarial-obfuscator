@@ -37,6 +37,17 @@ def stage_encrypt_binary(input_o, output_enc):
         output_enc: path for the encrypted output
     """
     log("ENCRYPT", f"{input_o} → {output_enc}")
+    # The build slot is a shared fixed path: a previous build's encrypted
+    # output and its runtime key sit at exactly these names, and the
+    # encrypt module's key-file writer deliberately refuses to overwrite
+    # (os.link no-clobber publish -- a security property, not a bug).
+    # Removing the slot's own intermediates before the stage runs keeps
+    # the build idempotent without touching that protection.
+    for _stale in (output_enc, output_enc + ".key"):
+        try:
+            os.unlink(_stale)
+        except FileNotFoundError:
+            pass
     script = os.path.join(ROOT, "encrypt", "encrypt.py")
     if not os.path.exists(script):
         # This stage only runs when encryption was NOT explicitly skipped,

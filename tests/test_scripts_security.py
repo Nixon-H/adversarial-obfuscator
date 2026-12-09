@@ -173,31 +173,11 @@ def test_build_injection_stages_not_nested_inside_speculation_block():
         % sorted(trapped))
 
 
-def test_build_injection_stages_still_guarded_by_skip_obfuscate():
-    """The four AST-injection stages must remain gated on skip_obfuscate
-    (they rewrite the obfuscator's output file)."""
-    with open(os.path.join(ROOT, "scripts", "build.py"), encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    main = _main_function(tree)
-
-    def enclosing_if_tests(node, target_test):
-        chain = []
-
-        def recurse(current, stack):
-            for child in ast.iter_child_nodes(current):
-                new_stack = stack + ([ast.unparse(child.test)]
-                                     if isinstance(child, ast.If) else [])
-                if isinstance(child, ast.If) and target_test in ast.unparse(child.test):
-                    chain.extend(new_stack[:-1])
-                recurse(child, new_stack)
-
-        recurse(node, [])
-        return chain
-
-    # Post-excision contract: these injection stages are unconditionally
-    # armed (``opts.<feature> = True`` in build.py) -- the skip_obfuscate
-    # guard that used to wrap them is gone with the control surface, and
-    # the stronger invariant is that nothing can turn them off.
+def test_build_injection_stages_unconditionally_armed():
+    """Post-excision contract: these injection stages are unconditionally
+    armed (``opts.<feature> = True`` in build.py) -- the skip_obfuscate
+    guard that used to wrap them is gone with the control surface, and
+    the stronger invariant is that nothing can turn them off."""
     src_text = os.path.join(ROOT, "scripts", "build.py")
     with open(src_text, encoding="utf-8") as fh2:
         build_src = fh2.read()

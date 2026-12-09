@@ -2326,7 +2326,26 @@ in config/default.json.
                            % (len(_rop_skipped_cf),
                               ", ".join(sorted(_rop_skipped_cf)[:4])))
             if not _rop_fns:
-                log("ERROR", "ROP runtime generation: no target functions found in the protected source")
+                if _target_fns:
+                    # The operator named explicit protection targets and
+                    # none of them are present and straight-line: the
+                    # requested protection is undeliverable, which is a
+                    # build failure -- never a silent skip.
+                    log("ERROR", "ROP runtime generation: none of the explicitly "
+                        "configured target functions are present and "
+                        "straight-line in the protected source")
+                else:
+                    # Default selection over a payload with no straight-line
+                    # top-level functions has no surface to compile: the
+                    # stage ran and found nothing applicable, which is
+                    # vacuous application, not a protection failure.  It is
+                    # reported loudly rather than silently, but it must not
+                    # abort the build -- otherwise only payloads already
+                    # written in a control-flow-free style could be
+                    # protected at all.
+                    log("WARN", "ROP runtime generation: no straight-line "
+                        "top-level functions in the protected source -- "
+                        "chain compilation is vacuous for this payload")
             _rop_written = 0
             for fn in _rop_fns:
                 chain = compiler.compile(fn)
