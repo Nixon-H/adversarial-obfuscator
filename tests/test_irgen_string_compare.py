@@ -105,6 +105,37 @@ def test_ifexp_string_phi_lowers_to_llvm():
     assert 'phi i32' in llvm
 
 
+def test_string_assignment_stores_runtime_handle_not_pointer_bytes():
+    """The fake-API trap shape from the full payload build.
+
+    ``url = "https://..."; victim(url, headers)`` used to emit
+    ``store i32 "https://..."`` into the ordinary object slot.  llvmgen
+    compensated by widening the slot to ptr, so the later load was ptr while
+    ``victim`` remained an i32-handle callee -- the llc failure
+    ``defined with type 'ptr' but expected 'i32'``.  The slot must receive
+    the runtime-object handle instead.
+    """
+    ir = _ir(
+        'def victim(url, headers):\n'
+        '    body = "{\\"status\\":\\"ok\\"}"\n'
+        '    return 1\n'
+        'def attest(challenge):\n'
+        '    url = "https://attest.nx/verify"\n'
+        '    headers = {"X-Nonce": "abc"}\n'
+        '    return victim(url, headers)\n'
+    )
+    assert "__str_const" in ir
+    for line in ir.splitlines():
+        assert not line.strip().startswith('store i32 "'), (
+            f"bare string literal stored in an i32 object slot: {line.strip()}"
+        )
+
+    from llvmgen.lower import lower_ir_to_llvm
+    llvm = lower_ir_to_llvm(ir)
+    assert "load ptr, ptr" not in llvm
+    assert "call i32 @victim(ptr" not in llvm
+
+
 def test_module_global_annotation_binding_is_visible_inside_functions():
     """A module-level annotated dict is a real global binding, not an
     unresolved name merely because functions are hoisted before module-entry

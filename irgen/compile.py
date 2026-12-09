@@ -1287,8 +1287,15 @@ class IrCompiler:
         The IR's slots are i32, so a floating-point value is truncated
         on the way in -- explicitly, rather than by storing a double
         into an i32 slot, which is not valid LLVM.  A boolean is
-        widened the same way.
+        widened the same way.  A string constant is not an integer
+        literal either: strings are runtime objects in this IR, so the
+        slot receives the object handle materialized by ``__str_const``.
+        Storing the literal itself made llvmgen widen the slot to ptr,
+        after which every load had ptr type while the function-call
+        convention still required i32 handles.
         """
+        if self._const_string(val) is not None:
+            val = self.current_block.call("__str_const", [val], IrType.i32()).result
         if val.type.kind == 'double':
             val = self.current_block.fptosi(IrType.double(), IrType.i32(), val).result
         elif val.type.kind == 'i1':
