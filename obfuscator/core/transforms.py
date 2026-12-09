@@ -3703,6 +3703,16 @@ def _bound_names(node):
                 bound.add(child.name)
         elif isinstance(child, ast.ExceptHandler) and child.name:
             bound.add(child.name)
+        elif isinstance(child, ast.Import):
+            # `import builtins as _nxv_bi` binds the alias in this scope, but
+            # no Name node ever carries it, so the capture analysis treated
+            # the import as invisible and the JIT template replayed without
+            # it -- NameError inside <jit__nx_tmpl_N> at first call.
+            for _al in child.names:
+                bound.add(_al.asname or _al.name.split('.')[0])
+        elif isinstance(child, ast.ImportFrom):
+            for _al in child.names:
+                bound.add(_al.asname or _al.name)
     return bound
 
 
