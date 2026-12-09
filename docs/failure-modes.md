@@ -61,9 +61,6 @@ continues as if protected.
 | `NIXON_KOD` | `0` = report-only (`obfuscator/vm_score.py:417`) | anything `!= "0"` (incl. `""`) arms kill-on-detect | Yes — default disarmed; quirk arms on empty (fail-closed) |
 | `NIXON_DRIVER_CHECK` | disarmed, enumerate-only (`obfuscator/driver_blocklist.py:246-264,812`) | `1/true/yes` (any case) arms fail-closed gate + 60s daemon | Yes — default disarmed |
 | `NIXON_AUDIT_TIMING` | disarmed (`obfuscator/hook_detector.py:117-119`) | any non-`"0"` (incl. `""`) arms timing-kill | Yes — same empty-string quirk as KOD, fail-closed |
-| `NIXON_SNAPSHOT_OFF` | gate ON (`obfuscator/frozen_snapshot.py:97-106`) | `1/true/True/TRUE/yes/Yes/YES` disables gate | Yes — exact-match allowlist; `""`/typos keep gate ON |
-| `NIXON_STDLIB_AUDIT_OFF` | gate ON (`obfuscator/stdlib_verify.py:29,45`) | same truthy set disables | Yes — same |
-| `NIXON_AUDITHOOK_PLANT_OFF` | detector ON (`obfuscator/hook_detector.py:19,71`) | truthy disables plant detector | Yes — default armed |
 | `NIXON_LADDER_DEBUG` | silent kills (`obfuscator/kill_ladder.py:47,179`) | `1` prints kill reasons to stderr | Yes — debug only |
 | `NIXON_TRACEBACKS` | `0` = suppress loader tracebacks (`obfuscator/core/pipeline.py:1475`) | `1` enables diagnostics | Yes — default hides paths |
 | `NIXON_TOR_PROXY` | `127.0.0.1:9050` (`obfuscator/core/utils.py:440-460`) | explicit endpoint; malformed → default | Yes — malformed falls back, never raises |

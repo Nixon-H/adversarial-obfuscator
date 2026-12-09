@@ -1366,7 +1366,7 @@ logs, or test reports.
 | `NIXON_DUMP_RAW` | Debug aid: writes the decrypted payload to a 0600 temp file. **Never ship with this** |
 | `NIXON_VERIFY_SKIP_VERSION_CHECK` | Version gate bypass — requires an additional CI/ALLOW var |
 | `NIXON_ALLOW_SKIP`, `NIXON_CI` | Together form the CI bypass; NATIVE-ONLY builds deliberately get no bypass |
-| `NIXON_SNAPSHOT_OFF`, `NIXON_STDLIB_AUDIT_OFF`, `NIXON_AUDITHOOK_PLANT_OFF` | Disable the corresponding integrity gate. **Weaken protection** |
+| `NIXON_SNAPSHOT_OFF`, `NIXON_STDLIB_AUDIT_OFF`, `NIXON_AUDITHOOK_PLANT_OFF` | **RETIRED 2026-12-09** — these runtime opt-outs were removed entirely; setting them now has no effect. The gates are unconditional. |
 | `NIXON_REMOTE_URL`, `NIXON_REMOTE_UNLOCK_ENROLL`, `NIXON_REMOTE_UNLOCK_TRANSPORT` | Remote-unlock endpoint and enrolment |
 | `NIXON_LICENSES` | Licence search path |
 | `NIXON_DRIVER_CHECK`, `NIXON_KOD` | Runtime gate toggles |
@@ -1871,9 +1871,6 @@ artefact runs; "operator" = operator tooling only.
 | `NX_TOTP_CODE` | run | current six-digit artifact-TOTP code for `--access totp`; absent on a TTY the artifact prompts hidden, absent non-interactively fails closed |
 | `NIXON_KOD` | run | arms kill-on-detect for VM/confidence gates (default monitor-only) |
 | `NIXON_DRIVER_CHECK` | run | arms the BYOVD driver blocklist gate live (default off) |
-| `NIXON_SNAPSHOT_OFF` | run | opt out of frozen-stdlib snapshot enforcement |
-| `NIXON_STDLIB_AUDIT_OFF` | run | opt out of stdlib monkeypatch audit |
-| `NIXON_AUDITHOOK_PLANT_OFF` | run | opt out of audit-hook plant detection |
 | `NIXON_MEM_REPORT` | run | path for the memory-protection self-report JSON |
 | `NIXON_TRACEBACKS` | run | permit tracebacks in a failing artefact (default silent) |
 | `NIXON_VERIFY_SKIP_VERSION_CHECK` + (`NIXON_CI` or `NIXON_ALLOW_SKIP`) | CI only | cross-version fixture testing; BOTH required; never production |

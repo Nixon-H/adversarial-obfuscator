@@ -671,9 +671,9 @@ product feature would be a false claim.
 | `obfuscator/memguard.py` | Memory-hardening + fork-guard snippets emitted into every packed loader — enforcement leads, the pivot/worker chain confines plaintext to a born-non-dumpable process (invariant 8; deep reference `SECURITY_FEATURES.md` §3.3b) | wired, automatic |
 | `native/enforcement.c` | `nx_apply_protections()` — redundant second enforcement after dlopen | compiled into native blobs |
 | `obfuscator/memlock.py` | Lock key/plaintext pages against swap (mlock) — the layer below dumpable-hardening | wired via pipeline |
-| `obfuscator/frozen_snapshot.py` | Frozen-stdlib snapshot gate | on by default (`NIXON_SNAPSHOT_OFF` disables) |
-| `obfuscator/stdlib_verify.py` | Stdlib function verification | on by default (`NIXON_STDLIB_AUDIT_OFF` disables) |
-| `obfuscator/hook_detector.py` | Site-packages audit-hook plant detector, timing-kill | on by default (`NIXON_AUDITHOOK_PLANT_OFF`, `NIXON_AUDIT_TIMING`) |
+| `obfuscator/frozen_snapshot.py` | Frozen-stdlib snapshot gate | unconditional — no disable path exists |
+| `obfuscator/stdlib_verify.py` | Stdlib function verification | unconditional — no disable path exists |
+| `obfuscator/hook_detector.py` | Site-packages audit-hook plant detector, timing-kill | plant detector unconditional; timing-kill armed by `NIXON_AUDIT_TIMING` (opt-in strengthening) |
 | `obfuscator/kill_ladder.py` | `_nx_kill` uncatchable exits; silent unless `NIXON_LADDER_DEBUG=1` | wired |
 | `obfuscator/rollback.py` | Rollback support for artefact update failure | wired |
 | `obfuscator/core/artifact_aead.py` | ChaCha20-Poly1305 seal for the artefact core blob; build fails rather than downgrading; loader-side pure-Python verifier authenticates before releasing plaintext | wired, automatic |

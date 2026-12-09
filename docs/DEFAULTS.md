@@ -85,9 +85,9 @@ Source: the named modules.
 | Mechanism | Default | Off-switch |
 |---|---|---|
 | Memory hardening (`obfuscator/memguard.py`) | **on, automatic, no flag** — enforcement leads every packed loader before blob operations | none by design |
-| Frozen-stdlib snapshot (`frozen_snapshot.py`) | gate **on** | `NIXON_SNAPSHOT_OFF` truthy |
-| Stdlib verification (`stdlib_verify.py`) | gate **on** | `NIXON_STDLIB_AUDIT_OFF` truthy |
-| Audit-hook plant detection (`hook_detector.py`) | detector **on** | `NIXON_AUDITHOOK_PLANT_OFF` truthy |
+| Frozen-stdlib snapshot (`frozen_snapshot.py`) | gate **on** | none — unconditional (the env opt-out was removed 2026-12-09) |
+| Stdlib verification (`stdlib_verify.py`) | gate **on** | none — unconditional (the env opt-out was removed 2026-12-09) |
+| Audit-hook plant detection (`hook_detector.py`) | detector **on** | none — unconditional (the env opt-out was removed 2026-12-09) |
 | Audit-hook timing kill (`hook_detector.py`) | **disarmed** — report-only | `NIXON_AUDIT_TIMING` any non-`"0"` value arms, including empty string |
 | VM-verdict kill (`vm_score.py`) | **report-only** | `NIXON_KOD` anything but `"0"` arms, including empty string |
 | BYOVD driver gate (`driver_blocklist.py`) | **disarmed** — enumerate-only, never exits | `NIXON_DRIVER_CHECK` arms fail-closed enforcement |

@@ -15,7 +15,6 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_ARTEFACT_SIGN_KEY` | client | hex key for signing the protected artifact's provenance block at build time |
 | `NIXON_ARTIFACT_KEY_HEX` | client | hex form of the artifact encryption/signing key where the pipeline accepts direct key material |
 | `NIXON_ASCII_IDS` | client | forces ASCII-only identifiers in generated code — read at build time, deliberately scoped rather than process-global because env leakage measured 2026-11-20 |
-| `NIXON_AUDITHOOK_PLANT_OFF` | client | disables the audit-hook detection plant (default ON) — an exclusion, so setting it weakens runtime integrity detection |
 | `NIXON_AUDIT_TIMING` | client | arms timing measurement inside the audit-hook detector payload (embedded in artifact; set at build time) |
 | `NIXON_AUTHENTICODE_CERT` | client | path to the Authenticode signing certificate for Windows artifact signing |
 | `NIXON_AUTHENTICODE_KEY` | client | path to the Authenticode signing private key |
@@ -70,9 +69,7 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_REQUIRE_PACK_V2` | client | refuses artifacts not using the v2 sectioned pack format |
 | `NIXON_REQUIRE_PROVENANCE` | client | refuses unsigned/unprovenanced binaries at retrieval — enforces the attestation requirement |
 | `NIXON_SIGN_KEY` | client | alternate signing-key variable consulted alongside NIXON_ARTEFACT_SIGN_KEY |
-| `NIXON_SNAPSHOT_OFF` | client | disables the integrity snapshot verification layer — an exclusion; weakens tamper detection |
 | `NIXON_SOURCE_COMMIT` | client | override for the source-commit identity recorded in manifests — normally auto-detected from git |
-| `NIXON_STDLIB_AUDIT_OFF` | client | disables the stdlib purity audit — an exclusion; weakens runtime integrity |
 | `NIXON_TIMING_BENCHMARK_PAYLOAD_2024` | internal | benchmark fixture control — timing-harness calibration constant, not operator-facing |
 | `NIXON_TOR_PROXY` | client | SOCKS proxy address for tor-routed network calls |
 | `NIXON_TRACEBACKS` | client | traceback visibility in artifacts (default suppressed; 1 keeps them for debugging) |
