@@ -15,17 +15,19 @@ import tempfile
 PIPELINE = os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")
 
 
-def test_pipeline_obfuscate_only():
-    """Run pipeline with --skip relay on a trivial payload."""
+def test_pipeline_trivial_payload_maximal_build():
+    """End-to-end maximal build of a trivial payload.
+
+    The partial-pipeline spellings this test used (`--skip`, `--exclude`)
+    are gone with the excision: stages and shields are unconditional, so
+    the honest successor is the full maximal build the operator validated.
+    """
     with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
         f.write("print('hello')\n")
         payload = f.name
 
     result = subprocess.run(
-        [sys.executable, PIPELINE, "--payload", payload,
-         "--skip", "relay", "llvmgen", "encrypt",
-         # hermetic: the counter-REA shields call LLM APIs; no network here
-         "--exclude", "rea"],
+        [sys.executable, PIPELINE, "--payload", payload],
         capture_output=True, text=True, timeout=300,
     )
     os.unlink(payload)
@@ -35,15 +37,14 @@ def test_pipeline_obfuscate_only():
 
 
 def test_pipeline_with_obfuscation():
-    """Run full obfuscation pipeline (LLVM/encrypt skipped — known WIP)."""
+    """Full maximal pipeline on a two-binding payload (no stage may be
+    skipped: the skip spellings no longer exist)."""
     with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
         f.write("x = 1\ny = x + 2\nprint(y)\n")
         payload = f.name
 
     result = subprocess.run(
-        [sys.executable, PIPELINE, "--payload", payload,
-         "--skip", "relay", "llvmgen", "encrypt",
-         "--exclude", "rea"],
+        [sys.executable, PIPELINE, "--payload", payload],
         capture_output=True, text=True, timeout=300,
     )
     os.unlink(payload)
@@ -53,7 +54,7 @@ def test_pipeline_with_obfuscation():
 def test_pipeline_missing_payload():
     """Pipeline should fail gracefully on missing input."""
     result = subprocess.run(
-        [sys.executable, PIPELINE, "--payload", "/nonexistent.py", "--skip", "relay"],
+        [sys.executable, PIPELINE, "--payload", "/nonexistent.py"],
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode != 0

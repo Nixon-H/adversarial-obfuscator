@@ -15,17 +15,17 @@ def test_clock_reports_expected_keys(monkeypatch):
 
 
 def test_summarize_counts_flags():
-    summary = summarize_transforms(4)
-    assert summary["opt_level"] == 4
-    assert summary["enabled_count"] == 14
+    # The ladder is gone: level 5 is the only valid posture, so the
+    # diagnostic summary exists exactly at the maximum.
+    summary = summarize_transforms(5)
+    assert summary["opt_level"] == 5
+    assert summary["enabled_count"] == 17
     assert summary["enabled_count"] == len(summary["enabled_flags"])
     assert "cfg_flatten" in summary["enabled_flags"]
-    l0 = summarize_transforms(0)
-    assert l0["enabled_count"] == 0
-    assert l0["enabled_flags"] == []
-    l5 = summarize_transforms(5)
-    assert l5["enabled_count"] == 17
-    assert set(summary["enabled_flags"]) < set(l5["enabled_flags"])
+    import pytest
+    for submaximum in (0, 1, 2, 3, 4):
+        with pytest.raises(ValueError):
+            summarize_transforms(submaximum)
 
 
 def test_key_freshness():
@@ -58,4 +58,6 @@ def test_flag_exists():
     )
     assert "--diagnostic" in proc.stdout
     assert "--access" in proc.stdout
-    assert "--lowering" in proc.stdout
+    # the lowering spelling is retired: every implemented family is
+    # unconditional, so there is no selection surface left
+    assert "--lowering" not in proc.stdout
