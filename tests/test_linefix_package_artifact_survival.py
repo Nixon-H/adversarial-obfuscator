@@ -39,6 +39,24 @@ def test_distinct_staging_still_cleaned(tmp_path):
     assert (tmp_path / "other_obfuscated.py").exists()
 
 
+def test_packaging_accepts_namespace_without_retired_include_original(tmp_path):
+    """The production build parser no longer creates ``include_original``.
+
+    The plaintext-copy spelling is retired, so its absence must mean False;
+    otherwise packaging crashes only after the expensive compile stages have
+    already succeeded.
+    """
+    mod = importlib.import_module("scripts.stages.stage06_package")
+    mod.BUILD_DIR = str(tmp_path)
+    artifact = tmp_path / "p_obfuscated.py"
+    artifact.write_text('print("alive")\n')
+    opts = argparse.Namespace(sign_key_env="")
+    mod.stage_package("/nonexistent-payload.py", str(artifact),
+                      "p_obfuscated.py", opts)
+    assert artifact.exists()
+    assert not list(tmp_path.glob("original_*"))
+
+
 def test_remove_is_conditional():
     src = open(os.path.join(ROOT, "scripts", "stages",
                             "stage06_package.py"), encoding="utf-8").read()

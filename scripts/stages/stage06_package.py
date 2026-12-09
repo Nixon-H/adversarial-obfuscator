@@ -101,7 +101,10 @@ def stage_package(payload, obfuscated_output, obfuscated_name, opts):
         except Exception as _sign_outer:
             log("PACKAGE", f"  Signing sidecar skipped (non-fatal): {_sign_outer}")
 
-    if opts.include_original:
+    # --include-original is a retired plaintext-copy spelling: the build CLI
+    # no longer creates the attribute at all.  Packaging must therefore treat
+    # absence as false rather than crashing after the compile stages finish.
+    if getattr(opts, "include_original", False):
         dst = os.path.join(BUILD_DIR, f"original_{os.path.basename(payload)}")
         shutil.copy2(payload, dst)
         log("PACKAGE", f"  Original: {dst}")
