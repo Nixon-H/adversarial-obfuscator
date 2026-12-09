@@ -112,8 +112,8 @@ opt-in and partially validated.
 
 | Layer | What it does | Status |
 |---|---|---|
-| **AST ladder** (`--opt-level 0..5`) | 17 canonical transforms; level 0 disables the ladder, level 5 is the default (17/17) since 2026-12-08 | Implemented; ladder disabled at O0. **Not** byte-identical through the CLI: always-on rename/checksum/string passes still run |
-| **Semantic lowering** (`--lowering`) | 20 families / 140 verified operations rewritten to per-build kernel calls | Implemented; Python shim overhead measured at **1.46×–3.84×** |
+| **AST transforms** | 17 canonical transforms, all unconditional — there is no level ladder: `obfuscator/opt_levels.py::resolve` is fixed at the maximum set and weakening values fail closed | Implemented |
+| **Semantic lowering** | 20 families / 140 verified operations rewritten to per-build kernel calls, every family unconditional | Implemented; Python shim overhead measured at **1.46×–3.84×** |
 | **Counter-REA shields** | Decoy call graphs, canary credentials, evidence poison, shadow logic, diagnostic rabbit holes | Implemented; effect on an analyst **not measured** |
 | **Deception** | Poisoned imports/APIs/paths, honey functions, traps aimed at automated analysis | Implemented; hypothesis, not a measured defence |
 | **Runtime integrity** | Frozen-stdlib snapshot, stdlib function verification, audit-hook plant detector, traceback suppression | Implemented; on by default |
@@ -125,10 +125,12 @@ opt-in and partially validated.
 | **Packaging** | Cython native blobs, recursive layers, ZIP wrappers, portable mode, cloud build farm (win/linux/mac matrix), split bootstrap | Implemented or research-only, marked per flag |
 | **Verification** | Preservation checks, SMT validation, proof coverage, evidence ledger, artefact gate | Implemented; a variant mismatch fails the build |
 
-The complete flag surface — 30 options for the source emitter and 38 for the
-packed loader, plus the `--verify`/`--skip`/`--exclude`/`--research`
-namespaces — is in [`docs/CLI.md`](docs/CLI.md), generated from the live
-parsers and checked in CI.
+The complete flag surface — 18 options for the source emitter and 18 for the
+packed loader, plus the `--verify`/`--research` namespaces — is in
+[`docs/CLI.md`](docs/CLI.md), generated from the live parsers and checked in
+CI. There is no `--skip`/`--exclude`/`--opt-level`/`--anti-rea-level` surface:
+protection is never optional, so nothing that reduces security exists as an
+option at all.
 
 **Seeds are not keys.** `--seed` and `--transforms seed=N` exist to make a
 debug build reconstructible; `--build-id` seeds the `--package pytoc` lowering kernel;
@@ -136,7 +138,7 @@ debug build reconstructible; `--build-id` seeds the `--package pytoc` lowering k
 `secrets`/`os.urandom`. `--seed` now makes the **source emitter** byte-identical
 for the same payload, tool version, and flags; the **packed loader** is still
 not reproducible because its keys and packaging draws are random.
-`--skip obfuscate` is the true copy path. See
+See
 [`docs/SEED_ARCHITECTURE.md`](docs/SEED_ARCHITECTURE.md).
 
 ### What it does not claim
@@ -271,7 +273,7 @@ A full map is in [`docs/README.md`](docs/README.md).
 |---|---|
 | Python | **3.10–3.14** for the builder and payloads; verified on 3.13.5 |
 | Quick start | **stdlib only** — no install required |
-| Full source pipeline | `cargo`, `gcc`, `llc` (checked at startup; waived by the matching `--skip`s) |
+| Full source pipeline | `cargo`, `gcc`, `llc` (checked at startup) |
 | Tests / lint | `pip install -r requirements-dev.txt` |
 
 Recommended install for normal use:
@@ -281,35 +283,28 @@ python3 -m pip install -r requirements.txt
 ```
 
 The dependency lock (`requirements.lock`) is hash-pinned; CI installs it with
-`--require-hashes`. If you only want to try the AST/advanced-protection stage, skip the install and
-use the five `--skip-*` flags below.
+`--require-hashes`.
 
-### Minimal build (verified)
+### Build (verified)
 
-A minimal build with no external toolchain: AST-level obfuscation. Advanced-protection AST
-features from `config/default.json` still run; add `--exclude advanced-protection` if you
-want the ladder without them.
+Every stage runs in every build — obfuscation, IR, LLVM, encryption,
+packaging — because no stage may be skipped or weakened: a build that
+emitted less than the maximum artefact would itself be a weakening surface.
+Advanced-protection features from `config/default.json` are likewise
+unconditional.
 
 ```bash
 echo 'print("hello-nixon")' > /tmp/hello.py
 
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
-  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
+  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output
 
 NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-About a second, and the artefact is ~15 KB from a 21-byte source at the default
-`--opt-level 5` (the default was 4 when that measurement was taken; O5 adds the
-four feature-family extras). Level 0 disables the 17 ladder transforms but still runs the
-pipeline's always-on passes (symbol rename, integrity checksums, string
-sealing), so it is **not** a byte-identical copy through the CLI;
-`--skip obfuscate` is the true copy path. The five skips remove IR generation,
-LLVM codegen, post-link encryption, the Rust relay, and optional native extras;
-they do **not** disable the advanced-protection AST features from the default config. Add
-`--exclude advanced-protection` for the ladder alone.
+A full small-payload build is minutes, not seconds; there is no faster weaker
+tier. The artefact carries the complete protection stack on every invocation.
 
 ### Practical build (packed loader)
 
@@ -340,8 +335,7 @@ therefore writes `/tmp/dist/hello_protected.py` (verified 2026-11-10).
 4. A licence-bound build refuses without its token (exit 1); a trial-bound
    build reports expiry after the window.
 
-`--opt-level 0` is **not** the copy path; `--skip obfuscate` is. A build is not
-evidence that the artefact works — run it.
+A build is not evidence that the artefact works — run it.
 
 Detailed walkthroughs: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). Complete
 flags: [`docs/CLI.md`](docs/CLI.md). Deployment requirements:

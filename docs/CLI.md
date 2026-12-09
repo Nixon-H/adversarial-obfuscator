@@ -18,14 +18,12 @@ Verified against the live parsers on 2026-12-08.
 
 ## Which entry point do I want?
 
-- **AST/advanced-protection obfuscation only, no external toolchain:** `scripts/build.py`
-  with `--skip irgen llvmgen encrypt relay extras generate-payload-h` (the stages
-  are unified under one `--skip` flag since the 2026-11-12 flag consolidation —
-  there are no per-stage `--skip-*` spellings). Advanced-protection features from
-  `config/default.json` still run; there is no longer any way to exclude them
-  (see the next section).
 - **Full source pipeline (IR, LLVM, encryption, Rust relay):**
-  `scripts/build.py` without the skips; needs `cargo`, `gcc`, `llc`.
+  `scripts/build.py`; needs `cargo`, `gcc`, `llc`. Protection passes are
+  unconditional — there is no way to skip or weaken any of them, including
+  the compilation stages: a build that emitted less than the maximum
+  artefact would be a weakening surface, which the hard rule forbids
+  (see the next section).
 - **Licensing, trial, HWID, watermark, section splitting, loader gates:** the
   packed loader (`python3 -m obfuscator.core.pipeline build`). The source
   emitter has no payload key, so it refuses those flags — `--access` on
@@ -76,22 +74,25 @@ Deleted because they existed purely to weaken security posture:
 - the retired `--transforms` flag on `scripts/build.py` itself (the native
   pipeline never had operational tokens to keep).
 
-What still legitimately weakens a build, by design:
+Nothing weakens a build any more. The 2026-12-09 excision (commits
+`0401de7b`, `5a9967db`) completed the philosophy: anything that reduces
+security must not exist as an option at all. Removed outright:
 
-- `--opt-level` below 5 is the informed-choice ladder: it resolves fewer of the
-  17 canonical transform bits (semantics below). O0 is the explicit minimal
-  debug tier, not a silent default.
-- `--lowering none` / `--lowering -family` is the documented cost-tradeoff
-  opt-out: lowering is measured at 1.46×–3.84× per-op overhead
-  (`scripts/benchmark/lowering_perf.py`), and a performance-critical payload may
-  deliberately pay less.
-- `--validate false` opts out of the SMT validation *cost* (the assurance, not
-  a protection pass).
-- `--anti-rea-level stealth|balanced|off` and `--exclude rea.FAMILY` lower or
-  selectively disable the *deception* layers — counter-REA is a time-wasting
-  objective, not a cryptographic boundary, so per-family control remains.
-- `--exclude integrity.snapshot` / `integrity.stdlib-audit` /
-  `integrity.audit-hook` on the loader omit one default-on integrity gate each.
+- `--opt-level` and the whole ladder below maximum — `obfuscator/opt_levels.py::resolve`
+  is fixed at level 5; a level is no longer a choice.
+- `--lowering` family selection — semantic lowering ships every family.
+- `--anti-rea-level` and `--exclude rea.FAMILY` — counter-REA shields are
+  unconditional at maximum intensity on both pipelines. Deception being a
+  time-wasting objective rather than a cryptographic boundary is exactly why
+  leaving it optional was indefensible: it costs the user nothing to keep.
+- `--exclude integrity.*` on the loader — every integrity gate ships.
+- `--skip` in every form — no stage of the pipeline may be omitted.
+- `--rename-internal` as a direct spelling — internal-method renaming is
+  unconditional where the proof supports it.
+
+The single surviving cost-opt-out is `--validate false`, which skips the
+SMT validation *assurance pass* — it changes what the build checks, never
+what the artefact contains.
 
 The `obfuscate` subcommand's weakest-posture trap is closed (`dd9bf835`): the
 bare invocation used to write explicit `False` for the six transform flags into
@@ -99,48 +100,21 @@ the options dict, overriding the transformer's secure defaults, so the command
 that looked like the safe one produced the weakest output in the product. The
 flags are deleted; the transforms are unconditional there too.
 
-## `--opt-level` semantics (O0–O5)
+## Transform posture (fixed at maximum)
 
-The ladder is defined in `obfuscator/opt_levels.py::resolve` over the 17
-canonical flags in `obfuscator/opt_levels.py::ALL_FLAGS` — six pipeline base
-flags plus eleven extras. Levels are monotonic: each is a superset of the
-previous one. [`FEATURES.md`](FEATURES.md) §3.1 maps each canonical flag to its
-implementing transform; the membership table is:
+There is no optimisation-level ladder. `obfuscator/opt_levels.py::resolve`
+returns the level-5 transform set unconditionally — the six base flags
+(`cfg_flatten`, `opaque_predicates`, `bogus_exceptions`, `mba_subs`,
+`fragment_strings`, `unicode_ids`) plus all eleven extras — and an explicit
+weakening value fails closed rather than silently shipping a weaker
+artefact. [`FEATURES.md`](FEATURES.md) §3.1 maps each canonical flag to its
+implementing transform.
 
-| Level | Name | Base flags (6) | Extra flags enabled |
-|---|---|---|---|
-| 0 | none | all off | none |
-| 1 | safe | all on | `minify` |
-| 2 | balanced | all on | + `junk`, `const_unfold`, `call_indirection`, `reflection` |
-| 3 | strong | all on | + `decoys` |
-| 4 | recommended | all on | + `dataflow`, `provenance` |
-| 5 | aggressive | all on | + `watermark`, `variant_pool`, `fragmentation` (all 11 extras) |
+This holds identically across `scripts/build.py`, the packed loader, and the
+`obfuscate` subcommand. Function-level virtualisation is likewise
+unconditional: `--vm-dispatch a|b|alternate` selects the dispatcher family
+and anything else fails closed; there is no off tier.
 
-The six base flags are `cfg_flatten`, `opaque_predicates`, `bogus_exceptions`,
-`mba_subs`, `fragment_strings`, `unicode_ids`. An honest caveat from the
-implementation: the top four extras (`watermark`, `variant_pool`,
-`fragmentation`, `provenance`) are *feature-family bits* whose realisation
-depends on downstream stages, so O4 and O5 are close in byte-level effect on the
-source emitter today; the benchmark maximum-posture lanes build at O5 and the
-default follows them.
-
-How the level applies differs by entry point:
-
-- **`scripts/build.py`:** `--opt-level` defaults to **5** since 2026-12-08
-  (previously 4), so a bare build is the maximum ladder. Because the default is
-  always set, the ladder decides all 17 canonical bits in every emitter build;
-  explicit per-transform flags no longer exist to override it.
-- **The packed loader:** `--opt-level` defaults to *absent*, and an absent level
-  applies the **full transform set** (the loader's historical behaviour).
-  Passing a level re-resolves the 17 ladder-controlled bits from it — so
-  `--opt-level 5` on the loader is redundant, and `--opt-level 0` is the
-  explicit minimal debug tier there as well. Flags the ladder does not control
-  (the loader's structural requirements) are untouched either way.
-- **`obfuscate` subcommand:** same rule — a level decides the canonical flags;
-  without it the unconditional defaults apply.
-- Level 0 also resolves `vm_dispatch` off (the explicit minimal tier), but the
-  always-on correctness/packaging passes still change bytes: `--opt-level 0` is
-  **not** a byte-identical copy. `--skip obfuscate` is the copy path.
 
 ## The `--verify` lane namespace
 
@@ -198,7 +172,6 @@ than assembled by hand. The common spine (all profiles):
 ```bash
 python3 -m obfuscator.core.pipeline build payload.py \
   --watermark NX-ABS-MAX-CIPHER-001 \
-  --opt-level 5 \
   --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=45d expire=<DATE> hwid=<HWID> hwid-lock kod hostguard \
           driver-check name-gate rename-internal bind-mac vm-threshold=65 \
@@ -213,21 +186,21 @@ corrected in commit `eb05226c`):
 
 | Profile | Packaging additions |
 |---|---|
-| `absolute` | `--section-count 8 --package native layers=25 zips=3 --lowering all` |
-| `absolute-native-only` | `--package native-only layers=0 zips=0 --lowering all` |
+| `absolute` | `--package native layers=25 zips=3` |
+| `absolute-native-only` | `--package native-only layers=0 zips=0` |
 | `absolute-native-only-totp` | same native-only packaging as `absolute-native-only`, with the additional `--access totp` gate token |
-| `absolute-cloud` | `--section-count 8 --package native platform=github layers=25 zips=3 --lowering all` (cloud farm) |
-| `maximum-local` | `--section-count 8 --package native layers=25 zips=3` |
-| `maximum-packed` | `--section-count 6 --package layers=25` |
+| `absolute-cloud` | `--package native platform=github layers=25 zips=3` (cloud farm) |
+| `maximum-local` | `--package native layers=25 zips=3` |
+| `maximum-packed` | `--package layers=25` |
 
 The build environment carries the key material: `NX_SEAL_SHARD` (string-seal
 shard, required at build *and* run time), `NIXON_LICENCE_PUBLIC_KEY` (issuer
 pin), `NIXON_ARTEFACT_SIGN_KEY`, `NIXON_BUILD_MANIFEST_KEY`,
 `NIXON_REQUIRE_PROVENANCE=1`, `NIXON_VM_DISPATCH=alternate`, `NX_BUILD_SEED`.
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.3 walks the same recipe with the
-operational setup; note `--lowering` no longer needs to be passed explicitly —
-`all` is the default since 2026-12-08 — and the protection tokens that used to
-appear in these commands are gone because the passes are unconditional.
+operational setup; the `--lowering`/`--section-count` spellings that used to
+appear in these commands are gone entirely — every lowering family and the
+full section layout are unconditional, not defaults that can be overridden.
 
 ## Loader-CLI subcommands
 
@@ -238,7 +211,7 @@ appear in these commands are gone because the passes are unconditional.
 | `build` | the packed-loader build described above — the main artifact path |
 | `init` | first-run onboarding: pinned digest-verified gh/glab install, GitHub/GitLab auth (browser or token), optional TOTP seed, web3 chain binding, docker detection. Every step skippable, safe to re-run |
 | `ci` | native binary CI distribution: `ci configure/status/providers/auth`, remote build trigger, attested artifact retrieval — see [NATIVE_DISTRIBUTION.md](NATIVE_DISTRIBUTION.md) |
-| `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing. Flags: `-o/--output` (default stdout), `--rename-internal` (opt-in, default off), `--opt-level` |
+| `obfuscate` | AST transformations only, no compilation — the shared mutation implementation without packing. Flags: `-o/--output` (default stdout) only; every protection pass is unconditional |
 | `build-farm` | trigger a GitHub Actions build-farm workflow and wait for artifacts. Flags: `--payload`, `--resume`, `--python`, `--public`, `--tor`/`--tor-proxy`, `--platform {auto,github}` |
 | `auth` | register a target-machine HWID to the Cloudflare licensing system (`--hwid` required, `--token-file` optional) |
 | `clean` | obliterate all traces of the project from your Cloudflare account — destructive, read the prompt twice |
@@ -301,17 +274,16 @@ Migration consequences, operator-visible:
 ```bash
 echo 'print("hello-nixon")' > /tmp/hello.py
 
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
-  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip irgen --skip llvmgen --skip encrypt --skip relay --skip extras
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
+  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output
 
 NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-About one second; ~15 KB from a 21-byte source at the default `--opt-level 5`.
-Level 0 disables the ladder but not the always-on passes; `--skip obfuscate`
-is the byte-identical copy path.
+Every stage runs — obfuscation, IR, LLVM, encryption, packaging — because no
+stage may be skipped or weakened. A full small-payload build is minutes, not
+seconds; there is no faster weaker tier.
 
 The packed loader writes **next to the payload**, not to the current directory:
 `<dirname(payload)>/dist/<name>_protected.py` when `--in-place` is given, and
@@ -320,25 +292,6 @@ keeps the source directory clean — a build directory is a different trust
 boundary from the artefact). A build of `/tmp/hello.py` therefore writes under
 `/tmp/dist-staging/` or `/tmp/dist/`.
 
-## What the skips buy
-
-`--skip` accepts the stage names in `scripts/build.py::_SKIP_CATALOG` plus
-`generate-payload-h`, space- or comma-separated:
-
-| Skip | Stage removed | Needs |
-|---|---|---|
-| `--skip conflict` | the conflict-detector pre-pass | — |
-| `--skip obfuscate` | the entire AST mutation stage — the byte-identical copy path | — |
-| `--skip irgen` | IR construction | — |
-| `--skip llvmgen` | LLVM codegen | `llc` |
-| `--skip encrypt` | Post-link encryption | — |
-| `--skip relay` | Rust relay build | `cargo` |
-| `--skip extras` | Optional native extras | — |
-| `--skip generate-payload-h` | the payload-header emission step | — |
-
-Drop them only when the toolchain is present; a full build is minutes, not
-seconds. Skipping stages also stands down the default-on research lanes that
-depend on them (graceful degradation, logged as `DEGRADED`).
 
 ## Flags that need a warning
 
@@ -384,7 +337,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--optimize` | Enable cost-aware protection optimizer |
-| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. `--skip obfuscate` is the copy path. |
+| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. |
 | `--validate [[fail]]` | SMT semantic validation is ON by default (non-fatal) since 2026-12-08; 'fail' also aborts the build when validation fails, false/no/0 opts out of the cost |
 
 ### Licensing, binding, watermarking and provenance

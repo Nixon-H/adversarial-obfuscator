@@ -180,8 +180,9 @@ seed the AST path.
 
 What the flags do **not** buy:
 
-1. Level 0 is not a byte-identical copy through the CLI; always-on rename,
-   checksum and string passes still run. `--skip obfuscate` is the copy path.
+1. There is no byte-identical copy path: `--skip obfuscate` and the whole
+   level ladder were removed on 2026-12-09 because a build that emits less
+   than the maximum artefact is itself a weakening surface.
 2. The packed loader is not byte-reproducible: blob keys, string keys, section
    keys, timestamps and packaging draws come from `secrets`/`os.urandom` and
    several values cross the pack/run boundary.

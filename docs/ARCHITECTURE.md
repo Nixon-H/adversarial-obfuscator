@@ -53,7 +53,7 @@ it can apply trial, HWID, watermark, section splitting, and the kill ladder.
 
 Both are documented from their live parsers in [`CLI.md`](CLI.md):
 30 options for `build.py`, 38 for the loader CLI, plus the
-`--verify`/`--skip`/`--exclude`/`--research` namespaces.
+`--verify`/`--research` namespaces (there is no `--skip`/`--exclude` surface — removed 2026-12-09 with the rest of the weakening controls).
 
 ---
 
@@ -119,45 +119,36 @@ payload.py
 
 The exact ordering and the optional stages around it are visible in
 `scripts/build.py`; the list above is the load-bearing path, not every branch.
-`--skip irgen llvmgen encrypt relay extras` removes stages (space-separated
-stage names; the old `--skip-<stage>` dash forms were removed) and is what
-makes the stdlib-only quick start possible.
+Every stage runs in every build: stage skipping was removed with the rest
+of the weakening surface on 2026-12-09, because a build that emits less than
+the maximum artefact is itself a weakening surface.
 
-### 3.1 AST ladder
+### 3.1 AST transforms — fixed at maximum
 
-`obfuscator/opt_levels.py` defines 17 canonical flags across six levels.
-Level 0 disables all 17 ladder transforms; in the post-2026-12-08 posture the
-source emitter defaults to level 5. **Level 0 is not a byte-identical copy
-through the CLI**: always-on passes (symbol rename, integrity checksums, string
-sealing, adversarial injection) still run. A byte-identical copy is
-`--skip obfuscate` (verified on a 2,635-byte payload: 2,635 bytes out, `diff`
-clean). The transformer-level AST equality holds only when the always-on passes
-are also switched off, as `tests/test_opt_enforcement.py` does.
+`obfuscator/opt_levels.py::resolve` returns the level-5 transform set
+unconditionally. There is no level ladder any more: the 2026-12-09 excision
+removed `--opt-level` and every other posture selector, because anything that
+reduces security must not exist as an option at all. Weakening values fail
+closed rather than silently shipping a lesser artefact.
 
-| Level | Name | Enabled |
-|---|---|---|
-| 0 | O0 (none) | 0/17 — ladder disabled; always-on passes still run |
-| 1 | O1 (safe) | 7/17 |
-| 2 | O2 (balanced) | 12/17 |
-| 3 | O3 (strong) | 13/17 |
-| 4 | O4 (recommended) | 14/17 |
-| 5 | O5 (aggressive) | 17/17 |
+The full canonical set therefore applies in every build: the six base flags
+(`cfg_flatten`, `opaque_predicates`, `bogus_exceptions`, `mba_subs`,
+`fragment_strings`, `unicode_ids`) plus all eleven extras, on top of the
+always-on passes (symbol rename, integrity checksums, string sealing,
+adversarial injection). The individual `--no-<transform>` opt-out spellings
+were removed in the 2026-12-08 security-default increment; the ladder itself
+followed on 2026-12-09.
 
-The ladder is the remaining posture selector for the canonical transform bits.
-The individual `--no-<transform>` opt-out spellings were removed in the
-2026-12-08 security-default increment; there is no per-transform weakening
-flag. Level 0 is asserted by `tests/test_pipeline_wiring.py` and
-`tests/test_opt_enforcement.py`.
 
 ### 3.2 Semantic lowering
 
-`--lowering` rewrites covered call sites to `_nxk_*` kernel calls across 20
-families and a verified 140 operations. The registry is in
+Semantic lowering rewrites covered call sites to `_nxk_*` kernel calls across
+20 families and a verified 140 operations — every family unconditional since
+the 2026-12-09 excision removed the `--lowering` selector along with the rest
+of the weakening surface. The registry is in
 `obfuscator/lowering.py`; the pure-Python reference kernel is
 `obfuscator/lowering_shim.py`; the native kernel is emitted on the
-`--package pytoc` path (`obfuscator/kernel_gen.py`). In the current posture
-`--lowering` defaults to `all`; `none` disables lowering and `-family` drops
-one family as the documented cost tradeoff. The source-emitter path emits a
+`--package pytoc` path (`obfuscator/kernel_gen.py`). The source-emitter path emits a
 shim import unless the native-kernel swap or the self-contained packed-path
 variant applies; `obfuscator/lowering.py::lower_source_self_contained` inlines
 the shim for artifacts that must not depend on a top-level shim module.
@@ -546,7 +537,7 @@ constraints, not suggestions:
 
 1. **Level 0 disables the ladder, not the pipeline.** `resolve(0)` enables none
    of the 17 flags, but the CLI still applies always-on passes; byte-identical
-   output is `--skip obfuscate`.
+   output no longer exists as a copy path: `--skip obfuscate` was removed with the rest of the weakening surface on 2026-12-09.
 2. **A build must produce a running artefact.** `make e2e` executes it.
 3. **Untrusted input never selects an executable path.** Emitted loader
    snippets contain no `exec`/`eval` over input-derived names
@@ -635,11 +626,11 @@ product feature would be a false claim.
 |---|---|---|
 | `scripts/build.py` | Source-emitter orchestration; the 30-option CLI | entry point |
 | `obfuscator/core/pipeline.py` | Packed-loader emitter; the 38-option CLI | entry point |
-| `scripts/stages/` (81 Python files; 80 functional stage modules) | Per-stage build steps: obfuscate, config, compile, encrypt, payload-h, package, advanced-protection, ROP, adversarial, provenance, cfg-mutation, history-bound, ssa-mutation, per-exec-recompile, self-healing, code-genome, struct-random, hpc | invoked by build.py per `--skip`/`--research` |
+| `scripts/stages/` (81 Python files; 80 functional stage modules) | Per-stage build steps: obfuscate, config, compile, encrypt, payload-h, package, advanced-protection, ROP, adversarial, provenance, cfg-mutation, history-bound, ssa-mutation, per-exec-recompile, self-healing, code-genome, struct-random, hpc | invoked unconditionally by build.py; research lanes via `--research` |
 | `obfuscator/core/sources.py`, `transforms.py` | Loader source templates and AST transform implementations | core of both emitters |
 | `obfuscator/core/np_safe.py` | numpy-optional import shim — numpy absence must never crash a build | used by research stages |
 | `obfuscator/build_manifest.py` | Build manifest emission | wired |
-| `obfuscator/lowering.py`, `obfuscator/lowering_shim.py` | Semantic lowering registry/AST pass + reference kernel | wired (`--lowering`) |
+| `obfuscator/lowering.py`, `obfuscator/lowering_shim.py` | Semantic lowering registry/AST pass + reference kernel | wired (unconditional, all families) |
 | `obfuscator/kernel_gen.py`, `obfuscator/kernel_fast.py` | Native lowering kernel generator + hand-optimized C fast tier | native path |
 | `obfuscator/reorder_pack.py` | Deterministic chunk-reorder + substitution container | wired |
 | `obfuscator/version.py` | Single source of truth for project version | — |
@@ -648,12 +639,12 @@ product feature would be a false claim.
 
 | Module | Role | Wiring |
 |---|---|---|
-| `obfuscator/opt_levels.py` | The 17-flag ladder, levels 0–5 | wired via `--opt-level` |
+| `obfuscator/opt_levels.py` | The 17-flag transform set, fixed at maximum | wired (unconditional) |
 | `obfuscator/internal_rename.py`, `dataflow.py`, `cross_module.py` | Rename, data-flow and cross-module transforms | wired via ladder |
 | `obfuscator/function_intent.py` | Rename functions by inferred purpose (unconditional since 2026-12-08; the `--transforms` token was deleted) | wired |
 | `obfuscator/llm_resilient.py` + `algo_templates.py` | LLM-focused passes: context collapse, honey functions with real algorithm bodies | wired via stage01/anti-rea |
 | `obfuscator/reasoning_traps.py` | Circular dependency chains A→B→C→A trapping automated analyzers | wired via build.py |
-| `obfuscator/attention_poison.py`, `decoy_apis.py`, `honeypayload.py`, `replay_poison.py` | Counter-REA deception families | wired via `--anti-rea-level` |
+| `obfuscator/attention_poison.py`, `decoy_apis.py`, `honeypayload.py`, `replay_poison.py` | Counter-REA deception families | wired (unconditional, maximum intensity) |
 | `obfuscator/llm_fingerprint.py` | Embed per-model detectable AST signatures | wired via build.py |
 | `obfuscator/timing_traps.py` | Timing-based analysis traps | wired via stage06 |
 | `obfuscator/flow_entangle.py` | Whitebox-flow entanglement of crypto lookups with control flow | wired via build.py |

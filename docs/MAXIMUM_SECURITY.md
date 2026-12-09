@@ -1,20 +1,22 @@
 # Maximum Security Configuration
 
-> **2026-12-08 control-surface note.** The **operational commands in §5.3 and
-> the split-execution runbook are normalized to the post-increment CLI** — they
-> can be copied today. Everything dated is a snapshot, not a spelling reference:
-> the measured matrices (§2), the interaction analyses that mention pre-removal
-> flags (§4, §5.7, §6), the bounded attack measurement (§7), the 2026-11-24
-> flag/environment inventory, and the dated addenda record what was measured or
-> accepted *on those dates*. The first security-default increment removed the
-> individual `--no-<transform>` opt-outs and the protection tokens under
-> `--transforms`, made the protection passes default-on, defaulted `--lowering`
-> to `all`, and raised the source-emitter default to O5 — so several rows in the
-> dated tables reference spellings that no longer parse, which is exactly why
-> they are retained as history rather than edited in place. Use [`CLI.md`](CLI.md)
-> for spelling and [`FEATURES.md`](FEATURES.md) for the current implementation
-> catalog. The campaign-hardening architecture in §14 is independent of those
-> spelling changes.
+> **2026-12-09 control-surface note.** Everything dated is a snapshot, not a
+> spelling reference: the measured matrices (§2), the interaction analyses that
+> mention pre-removal flags (§4, §5.7, §6), the bounded attack measurement (§7),
+> the 2026-11-24 flag/environment inventory, and the dated addenda record what
+> was measured or accepted *on those dates*. The 2026-12-09 excision completed
+> what the 2026-12-08 increment started — `--opt-level`, `--lowering`,
+> `--anti-rea-level`, `--exclude`, `--skip`, `--fast`, `--rename-internal` and
+> every other weakening control are gone entirely: protection is fixed at
+> maximum and anything that reduces security does not exist as an option at
+> all. Many rows in the dated tables therefore reference spellings that no
+> longer parse, which is exactly why they are retained as history rather than
+> edited in place. Use [`CLI.md`](CLI.md) for spelling and
+> [`FEATURES.md`](FEATURES.md) for the current implementation catalog. The
+> campaign-hardening architecture in §14 is independent of those spelling
+> changes. Operational commands below are normalized to the post-excision CLI
+> where they appear; any that still mention removed flags are part of the
+> dated record.
 
 **Status:** current investigation, 2026-11-10; **commands and addendum
 updated 2026-11-20** (§5.3 below and the 2026-11-20 addendum at the end of
@@ -470,8 +472,6 @@ export NIXON_VM_DISPATCH=alternate
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
 python3 -m obfuscator.core.pipeline build payload.py \
   --skip-cloud \
-  --anti-rea-level maximum \
-  --section-count 8 \
   --watermark NX-MAX-001 \
   --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
@@ -525,7 +525,6 @@ toolchain). For win/mac/mac-arm blobs, use CLOUD or ABSOLUTE.
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
-  --section-count 8 \
   --watermark NX-001 \
   --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
@@ -569,7 +568,6 @@ retention escape hatch entirely.
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
-  --section-count 8 \
   --watermark NX-001 \
   --lowering all \
   --transforms string-key-env=NX_SEAL_SHARD \

@@ -642,11 +642,11 @@ preserved exactly; deterministic per seed.
 
 ### `obfuscator/lowering.py` — semantic lowering registry + AST pass
 Rewrites call sites for covered operations to `_nxk_<op>(...)` kernel calls.
-20 families: 15 default-ON (io, scalar, string, container, service,
-protocol, function, import, fusion, list, dict, set, tuple, bytes, range) +
-5 opt-in (arithmetic, truth, slice, format, augassign). `--lowering` CSV
-syntax: "all"/"none"/"+arithmetic"/"-io"/bare names add to defaults;
-unknown names raise ValueError. Method-call lowering: `recv.<meth>(args)`
+All 20 families are unconditional since 2026-12-09 (io, scalar, string,
+container, service, protocol, function, import, fusion, list, dict, set,
+tuple, bytes, range, arithmetic, truth, slice, format, augassign) — the
+`--lowering` selector was removed with the rest of the weakening surface.
+Method-call lowering: `recv.<meth>(args)`
 with plain-Name receiver routes to the kernel with receiver prepended
 (`s.split(",")` → `_nxk_str_split(s, ",")`); explicit dotted roots keep the
 no-prepend rewrite.

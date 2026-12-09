@@ -238,7 +238,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Six research names are metadata-only** | `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` (and the advanced-protection variant pool) write JSON that no runtime component reads | Rust modules archived; consumer trace in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | **Artefact size is not stable** | Same config, 25 layers: 1.46–8.25 MB across runs; size cannot rank configurations | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §2.2 |
 | **Maximum flags can time out** | The maximum-flags build with 100 layers did not finish in 600 s | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6 |
-| **Lowered artefacts need the shim** | `--lowering` output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
+| **Lowered artefacts need the shim** | lowering output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
 | **`--package pytoc` / `--package pyinstaller` are best-effort** | They never fail the build; a missing toolchain silently produces a pure-Python artefact | Documented |
 | **Native backends need toolchains** | `cargo`, `gcc`, `llc`; a full build is minutes, not seconds | Documented |
 | **Platform coverage** | Linux x86_64 is primary; ARM64, Windows, and macOS are partial | [`PLATFORMS.md`](PLATFORMS.md) |

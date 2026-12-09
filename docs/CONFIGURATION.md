@@ -156,7 +156,7 @@ it). Different from licence binding — this is payload content, not a gate.
 ## Composition with the maximal tier
 
 ```bash
-obfuscator build app.py --package native-only all --opt-level 5 \
+obfuscator build app.py --package native-only all \
     --licence token=licence.json bootstrap-encrypted \
     --access expire=2027-01-01 hostguard webhook=https://ops.example/hook
 ```
