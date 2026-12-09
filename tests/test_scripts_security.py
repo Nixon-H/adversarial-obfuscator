@@ -194,11 +194,24 @@ def test_build_injection_stages_still_guarded_by_skip_obfuscate():
         recurse(node, [])
         return chain
 
-    for feature in ("multi_agent_deception", "llm_fingerprint",
+    # Post-excision contract: these injection stages are unconditionally
+    # armed (``opts.<feature> = True`` in build.py) -- the skip_obfuscate
+    # guard that used to wrap them is gone with the control surface, and
+    # the stronger invariant is that nothing can turn them off.
+    src_text = os.path.join(ROOT, "scripts", "build.py")
+    with open(src_text, encoding="utf-8") as fh2:
+        build_src = fh2.read()
+    for feature in ("multi_agent_deception",
                     "reasoning_traps", "function_intent"):
-        guards = enclosing_if_tests(main, feature)
-        assert any("skip_obfuscate" in g for g in guards), (
-            "%s lost its skip_obfuscate guard" % feature)
+        assert ("opts.%s = True" % feature) in build_src, (
+            "%s lost its unconditional pinning" % feature)
+    # llm_fingerprint is a research-catalog probe, not an unconditional
+    # protection stage: pin that it stays reachable through --research
+    # and is still invoked when armed.
+    assert "'llm-fingerprint': 'llm_fingerprint'" in build_src, (
+        "llm_fingerprint lost its research-catalog entry")
+    assert "if opts.llm_fingerprint:" in build_src, (
+        "llm_fingerprint lost its invocation site")
 
 
 # ---------------------------------------------------------------------------

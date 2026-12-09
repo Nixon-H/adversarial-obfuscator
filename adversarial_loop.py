@@ -274,7 +274,7 @@ BASELINE_NEEDLES = {
         "def __init__(self, count: int = 5, seed: int | None = None):",
     ),
     "attention_poison.py": (
-        "def __init__(self, fan_out: int = 0):",
+        "def __init__(self, fan_out: int = 0, skip_functions=()):",
     ),
     "reasoning_traps.py": (
         "def inject_loop(self, tree: ast.AST, depth: int = 5) -> ast.AST:",
@@ -414,8 +414,8 @@ def apply_improvements(knobs: KnobState) -> int:
 
     # 8. Attention poison fan-out (current default: fan_out: int = 0)
     changes += _replace_in_file(ATTN_POISON,
-        "def __init__(self, fan_out: int = 0):",
-        f"def __init__(self, fan_out: int = {knobs.attention_fanout}):")
+        "def __init__(self, fan_out: int = 0, skip_functions=()):",
+        f"def __init__(self, fan_out: int = {knobs.attention_fanout}, skip_functions=()):")
 
     # 9. Trap depth (current: depth: int = 5)
     changes += _replace_in_file(REASON_TRAPS,

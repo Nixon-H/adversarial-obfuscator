@@ -2298,11 +2298,33 @@ in config/default.json.
                 _src_rop = f.read()
             _tree_rop = _ast_rop.parse(_src_rop)
             _target_fns = set(rop_cfg.get("target_functions") or [])
-            _rop_fns = [
+            # A linear ROP chain has no control-flow primitive by design
+            # (the compiler itself fails uncompilable on If/For/While/Try):
+            # feeding it control-flow-bearing functions -- which include the
+            # injected loader scaffolding such as _nx_collect_system_info --
+            # compiled them into int3 trap placeholders, corrupting the
+            # artifact's own infrastructure.  Selection must honour the
+            # compiler's model: only straight-line functions are eligible.
+            _CF_NODES = (_ast_rop.If, _ast_rop.For, _ast_rop.While,
+                         _ast_rop.Try, _ast_rop.With, _ast_rop.AsyncFor,
+                         _ast_rop.AsyncWith, _ast_rop.AsyncFunctionDef)
+            _all_candidate_fns = [
                 fn for fn in _tree_rop.body
                 if isinstance(fn, _ast_rop.FunctionDef)
                 and (not _target_fns or fn.name in _target_fns or "*" in _target_fns)
             ]
+            _rop_fns = []
+            _rop_skipped_cf = []
+            for fn in _all_candidate_fns:
+                if any(isinstance(node, _CF_NODES) for node in _ast_rop.walk(fn)):
+                    _rop_skipped_cf.append(fn.name)
+                else:
+                    _rop_fns.append(fn)
+            if _rop_skipped_cf:
+                log("ROP", "Skipping %d control-flow-bearing functions "
+                           "(linear chain has no branch primitive): %s"
+                           % (len(_rop_skipped_cf),
+                              ", ".join(sorted(_rop_skipped_cf)[:4])))
             if not _rop_fns:
                 log("ERROR", "ROP runtime generation: no target functions found in the protected source")
             _rop_written = 0
