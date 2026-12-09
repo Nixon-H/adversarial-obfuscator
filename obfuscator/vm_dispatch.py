@@ -3153,28 +3153,28 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         + ["    _slots[%d] = %s" % (slots[pn], pn)
            for pn in prologue_names if pn in slots])
     defs = [
-        "    def _h_const(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_const(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _t=_c[_p][1]\n"
         "        _k.append(_t[0]^_t[1] if type(_t) is tuple and len(_t)==2 and type(_t[0]) is int and type(_t[1]) is int else _t)\n        return _p+1",
-        "    def _h_load(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_load(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _v=_s[_c[_p][1]]\n"
         "        if _v is _missing: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
         "        _k.append(_v)\n        return _p+1",
-        "    def _h_store(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_store(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _s[_c[_p][1]]=_k.pop()\n        return _p+1",
-        "    def _h_del(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_del(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        if _s[_c[_p][1]] is _missing: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
         "        _s[_c[_p][1]]=_missing\n        return _p+1",
-        "    def _h_delsubscr(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_delsubscr(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _dk=_k.pop();_do=_k.pop()\n"
         "        del _do[_dk]\n        return _p+1",
-        "    def _h_makeclosure(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_makeclosure(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(_vmfacs[_c[_p][1]](*_k.pop()))\n        return _p+1",
-        "    def _h_neg(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_neg(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(-_k.pop())\n        return _p+1",
-        "    def _h_not(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_not(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(not _k.pop())\n        return _p+1",
-        "    def _h_arith(st, _w):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_arith(st, _w):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _b=_k.pop();_a=_k.pop()\n"
         "        if _w=='add': _k.append(_a+_b)\n"
         "        elif _w=='sub': _k.append(_a-_b)\n"
@@ -3189,7 +3189,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        elif _w=='rsh': _k.append(_a>>_b)\n"
         "        else: _k.append(_a//_b)\n"
         "        return _p+1",
-        "    def _h_inplace(st, _w):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_inplace(st, _w):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _b=_k.pop();_a=_k.pop()\n"
         "        if _w=='add': _k.append(_nx_vmop.iadd(_a,_b))\n"
         "        elif _w=='sub': _k.append(_nx_vmop.isub(_a,_b))\n"
@@ -3204,7 +3204,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        elif _w=='rsh': _k.append(_nx_vmop.irshift(_a,_b))\n"
         "        else: _k.append(_nx_vmop.ifloordiv(_a,_b))\n"
         "        return _p+1",
-        "    def _h_cmp(st, _w):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_cmp(st, _w):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         # LAZY dispatch, never a result dict: a dict literal evaluates
         # every comparison eagerly, so mixed-type operands raise on
         # operators the program never invoked (int<set while doing
@@ -3221,38 +3221,38 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "        elif _w=='in': _k.append(_a in _b)\n"
         "        else: _k.append(_a not in _b)\n"
         "        return _p+1",
-        "    def _h_bool(st, _w):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_bool(st, _w):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _b=_k.pop();_a=_k.pop()\n"
         "        _k.append((_a and _b) if _w=='and' else (_a or _b))\n"
         "        return _p+1",
-        "    def _h_jmp(st):\n        _s,_k,_c,_p,_r=st\n        return _c[_p][1]",
-        "    def _h_jfalse(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_jmp(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n        return _c[_p][1]",
+        "    def _h_jfalse(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _v=_k.pop()\n        return _c[_p][1] if not _v else _p+1",
-        "    def _h_pop(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_pop(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.pop()\n        return _p+1",
-        "    def _h_ret(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_ret(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _r[0]=_k.pop()\n        return len(_c)",
-        "    def _h_range(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_range(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _step=_k.pop();_end=_k.pop();_start=_k.pop()\n"
         "        _k.append(iter(range(_start,_end,_step)))\n        return _p+1",
-        "    def _h_next(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_next(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _it=_k[-1]\n"
         "        try:\n            _k.append(next(_it))\n            return _p+1\n"
         "        except StopIteration:\n            _k.pop()\n            return _c[_p][1]",
-        "    def _h_buildtuple(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_buildtuple(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _n=_c[_p][1]\n"
         "        _vs=[_k.pop() for _ in range(_n)];_vs.reverse()\n"
         "        _k.append(tuple(_vs))\n        return _p+1",
-        "    def _h_unpack(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_unpack(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _n=_c[_p][1];_t=tuple(_k.pop());_l=len(_t)\n"
         "        if _l>_n: raise ValueError('too many values to unpack (expected %d)' % _n)\n"
         "        if _l<_n: raise ValueError('not enough values to unpack (expected %d, got %d)' % (_n, _l))\n"
         "        _k.extend(_t)\n        return _p+1",
-        "    def _h_buildlist(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_buildlist(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _n=_c[_p][1]\n"
         "        _vs=[_k.pop() for _ in range(_n)];_vs.reverse()\n"
         "        _k.append(list(_vs))\n        return _p+1",
-        "    def _h_loadglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_loadglobal(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _nm=_c[_p][1][1]\n"
         "        _g=globals()\n"
         "        if _nm in _g: _k.append(_g[_nm])\n"
@@ -3260,34 +3260,34 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            try: _k.append(getattr(__import__('builtins'),_nm))\n"
         "            except AttributeError: raise NameError('name %r is not defined' % _nm)\n"
         "        return _p+1",
-        "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_storeglobal(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        globals()[_c[_p][1][1]]=_k.pop()\n        return _p+1",
-        "    def _h_makecell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_makecell(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _s[_c[_p][1]]=[]\n        return _p+1",
-        "    def _h_loadcell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_loadcell(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _cc=_s[_c[_p][1]]\n"
         "        if not _cc: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
         "        _k.append(_cc[0])\n        return _p+1",
-        "    def _h_storecell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_storecell(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _s[_c[_p][1]][:]=[_k.pop()]\n        return _p+1",
-        "    def _h_delcell(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_delcell(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        if not _s[_c[_p][1]]: raise UnboundLocalError(_unbound(_slotnames[_c[_p][1]]))\n"
         "        _s[_c[_p][1]][:]=[]\n        return _p+1",
-        "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_delglobal(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _nm=_c[_p][1][1]\n"
         "        _g=globals()\n"
         "        if _nm in _g: del _g[_nm]\n"
         "        else: raise NameError('name %r is not defined' % _nm)\n"
         "        return _p+1",
-        "    def _h_loadattr(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_loadattr(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _o=_k.pop()\n"
         "        _k.append(getattr(_o,_c[_p][1][1]))\n        return _p+1",
-        "    def _h_call(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_call(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _m=_c[_p][1]\n"
         "        _as=[_k.pop() for _ in range(_m)];_as.reverse()\n"
         "        _f=_k.pop()\n"
         "        _k.append(_f(*_as))\n        return _p+1",
-        "    def _h_buildex(st, _ctor):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_buildex(st, _ctor):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _m,_fl=_c[_p][1]\n"
         "        _ps=[_k.pop() for _ in range(_m)];_ps.reverse()\n"
         "        _r=[]\n"
@@ -3295,7 +3295,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            if _fl[_pi]: _r.extend(_ps[_pi])\n"
         "            else: _r.append(_ps[_pi])\n"
         "        _k.append(_ctor(_r))\n        return _p+1",
-        "    def _h_builddictex(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_builddictex(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _m,_fl=_c[_p][1]\n"
         "        _ps=[_k.pop() for _ in range(_m)];_ps.reverse()\n"
         "        _rr={}\n"
@@ -3309,7 +3309,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "                _rk,_rvv=_ps[_pi]\n"
         "                _rr[_rk]=_rvv\n"
         "        _k.append(_rr)\n        return _p+1",
-        "    def _h_callex(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_callex(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _np,_sf,_kn=_c[_p][1]\n"
         "        _kws=_kwmerge(_kn,_np,_k)\n"
         "        _pcs=[_k.pop() for _ in range(_np)];_pcs.reverse()\n"
@@ -3319,44 +3319,44 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "            if _sf[_pi]: _as.extend(_pcs[_pi])\n"
         "            else: _as.append(_pcs[_pi])\n"
         "        _k.append(_f(*_as,**_kws))\n        return _p+1",
-        "    def _h_loadsubs(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_loadsubs(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _i=_k.pop();_o=_k.pop()\n"
         "        _k.append(_o[_i])\n        return _p+1",
-        "    def _h_storesubs(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_storesubs(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _i=_k.pop();_o=_k.pop();_v=_k.pop()\n"
         "        _o[_i]=_v\n        return _p+1",
-        "    def _h_inv(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_inv(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(~_k.pop())\n        return _p+1",
-        "    def _h_pos(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_pos(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(+_k.pop())\n        return _p+1",
-        "    def _h_builddict(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_builddict(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _n=_c[_p][1]\n"
         "        _kvs=[_k.pop() for _ in range(2*_n)];_kvs.reverse()\n"
         "        _k.append(dict(zip(_kvs[0::2],_kvs[1::2])))\n        return _p+1",
-        "    def _h_buildset(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_buildset(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _n=_c[_p][1]\n"
         "        _es=[_k.pop() for _ in range(_n)];_es.reverse()\n"
         "        _k.append(set(_es))\n        return _p+1",
-        "    def _h_pushh(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_pushh(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _hs.append((_c[_p][1],len(_k)))\n        return _p+1",
-        "    def _h_poph(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_poph(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _hs.pop()\n        return _p+1",
-        "    def _h_match(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_match(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _t=_k.pop()\n"
         "        _k.append(isinstance(_k[-1],_t))\n        return _p+1",
-        "    def _h_reraise(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_reraise(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        raise _k.pop()",
-        "    def _h_raiseop(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_raiseop(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        raise _k.pop()",
-        "    def _h_iter(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_iter(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _k.append(iter(_k.pop()))\n        return _p+1",
-        "    def _h_storeattr(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_storeattr(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _o=_k.pop();_v=_k.pop()\n"
         "        setattr(_o,_c[_p][1][1],_v)\n        return _p+1",
-        "    def _h_slice(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_slice(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _st=_k.pop();_up=_k.pop();_lo=_k.pop()\n"
         "        _k.append(slice(_lo,_up,_st))\n        return _p+1",
-        "    def _h_format(st):\n        _s,_k,_c,_p,_r=st\n"
+        "    def _h_format(st):\n        _s,_k,_c,_p,_r,_hs,_missing=st\n"
         "        _sp=_k.pop();_v=_k.pop();_cv=_c[_p][1]\n"
         "        _v=(str(_v) if _cv==115 else (repr(_v) if _cv==114 else (ascii(_v) if _cv==97 else _v)))\n"
         "        _k.append(format(_v,_sp))\n        return _p+1",
@@ -3477,7 +3477,7 @@ def emit_vm_b(func_name, params, defaults, n_posonly, slots, code,
         "    _stack=[]\n    _hs=[]\n    _exc=None\n    _code=%s\n    _ret=[None]\n"
         "%s\n"
         "    _handlers={\n%s\n    }\n"
-        "    _vmfacs=()\n    _st=[_slots,_stack,_code,0,_ret]\n"
+        "    _vmfacs=()\n    _st=[_slots,_stack,_code,0,_ret,_hs,_missing]\n"
         "    _n=len(_code)\n"
         "    while _st[3]<_n:\n"
         "        _op=_code[_st[3]][0]\n"
