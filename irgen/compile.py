@@ -2194,10 +2194,24 @@ class IrCompiler:
 
         self.current_block = true_block
         true_val = self._compile_expr(node.body)
+        # ``"enterprise" if valid else "none"`` carries both branch
+        # literals into the phi.  A bare string constant is not an LLVM
+        # value (``phi ptr [.., "enterprise"]``), and the phi result feeds
+        # ordinary i32 object slots either way.  In this IR a string IS a
+        # runtime object, so materialize its handle in the branch where the
+        # literal is produced -- exactly as returns and boolean expressions
+        # already do.  The phi then carries i32 handles like every other
+        # runtime value in the model.
+        if self._const_string(true_val) is not None:
+            true_val = self.current_block.call(
+                "__str_const", [true_val], IrType.i32()).result
         true_end = self.current_block
 
         self.current_block = false_block
         false_val = self._compile_expr(node.orelse)
+        if self._const_string(false_val) is not None:
+            false_val = self.current_block.call(
+                "__str_const", [false_val], IrType.i32()).result
         false_end = self.current_block
 
         phi_type = self._common_value_type(true_val.type, false_val.type)

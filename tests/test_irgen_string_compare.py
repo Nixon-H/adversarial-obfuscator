@@ -72,3 +72,33 @@ def test_module_guard_lowers_without_a_string_operand():
     for line in ir.splitlines():
         if "icmp" in line:
             assert '"' not in line, f"string literal in icmp: {line.strip()}"
+
+
+def test_ifexp_string_branches_materialize_handles_before_the_phi():
+    """The decoy/licence shape that killed the full small-payload build.
+
+    ``"enterprise" if valid else "none"`` compiled both literals directly
+    into the phi.  LLVM has no bare string value; in this IR strings are
+    runtime objects represented by i32 handles, so each literal must be
+    materialized through ``__str_const`` in its own branch and the phi must
+    carry only handles.
+    """
+    ir = _ir(
+        'def encode_signature_table(valid):\n'
+        '    return {"tier": "enterprise" if valid else "none"}\n'
+    )
+    assert ir.count("__str_const") >= 2
+    for line in ir.splitlines():
+        if " phi " in line or "= phi " in line:
+            assert '"' not in line, f"string literal in phi: {line.strip()}"
+
+
+def test_ifexp_string_phi_lowers_to_llvm():
+    ir = _ir(
+        'def encode_signature_table(valid):\n'
+        '    return {"tier": "enterprise" if valid else "none"}\n'
+    )
+    from llvmgen.lower import lower_ir_to_llvm
+    llvm = lower_ir_to_llvm(ir)
+    assert "@__str_const" in llvm
+    assert 'phi i32' in llvm
