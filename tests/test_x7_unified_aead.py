@@ -408,10 +408,12 @@ def _build_x7_artifact(work):
     no_cc_bin = os.path.join(str(work), "no-cc-bin")
     os.makedirs(no_cc_bin, exist_ok=True)
     env["PATH"] = no_cc_bin
+    # No opt-level spelling exists: the build is fixed at maximum.  (The
+    # old level-0 pin here predates the excision; the compiler-free PATH
+    # above is what shapes this artifact, not a protection reduction.)
     command = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
         "--in-place", "--package", "portable",
-        "--opt-level", "0",
         "--access", "net-url=https://127.0.0.1:9443/",
     ]
     proc = subprocess.run(

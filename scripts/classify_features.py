@@ -104,7 +104,14 @@ def _dest_of(call, flag):
 
 
 def cli_exists(flag):
-    return flag in BUILD_PY
+    # Key on argparse declarations, not bare substrings: a retired flag can
+    # survive in prose comments/help text, and a substring check then
+    # hallucinates a live CLI surface (measured: --lowering classified as
+    # wired after its removal because a stale comment named it).
+    import re as _re
+    return any(
+        _re.search(r'add_argument\([^)]*["\']%s["\']' % _re.escape(flag), line)
+        for line in BUILD_PY.splitlines())
 
 
 def wired(flag):

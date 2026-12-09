@@ -433,30 +433,19 @@ def test_anti_rea_toggles_change_the_transformed_output_behaviorally():
         assert defcount(on) - defcount(off) >= 2, (
             "cognitive armor toggle is inert -- no additional armor "
             "functions appear (def delta %d)" % (defcount(on) - defcount(off),))
-    # the CLI exclusion spelling must reach the same switch THROUGH the
-    # production translation layer: _anti_rea_ast_config maps
-    # anti_rea_exclude_cognitive -> anti_rea_cognitive_armor False, and
-    # the transform only ever reads the positive key. Feeding the raw
-    # CLI key into apply_ast_mutation bypasses production wiring and
-    # proves nothing (measured: it is inert there, correctly).
+    compile(on, "<on>", "exec")
+    compile(off, "<off>", "exec")
+    # The exclusion-translation proof this test used to carry is gone with
+    # the machinery it pinned: there is no --exclude surface for
+    # _anti_rea_ast_config to translate anymore, and its output is the
+    # fixed-maximum unconditionally-True family config.
     from obfuscator.core.pipeline import _anti_rea_ast_config
 
     class _Args:
         anti_rea = True
         anti_rea_level = "maximum"
-        anti_rea_exclude_cognitive = True
-        anti_rea_exclude_compliance = False
-        anti_rea_exclude_bait = False
-        anti_rea_exclude_bio = False
 
     translated = _anti_rea_ast_config(_Args())
-    assert translated["anti_rea_cognitive_armor"] is False, (
-        "the exclusion does not translate to the transform-layer key")
-    cfg_excl = {**base, **translated}
-    on = render(dict(base))
-    excl = render(cfg_excl)
-    assert defcount(on) - defcount(excl) >= 2, (
-        "the --exclude rea.cognitive path does not reach the transform "
-        "(def delta %d)" % (defcount(on) - defcount(excl),))
-    compile(on, "<on>", "exec")
-    compile(excl, "<excl>", "exec")
+    assert translated["anti_rea_cognitive_armor"] is True
+    assert translated["anti_rea_compliance_bait"] is True
+    assert translated["anti_rea_classifier_bait"] is True

@@ -3060,9 +3060,10 @@ in config/default.json.
 
     # =========================================================================
     # Batch-2: REAL --pytoc native-extension path (best-effort, never fails)
-    # V10 Phase 2: when --lowering is also set, the native lowering kernel
-    # is built first and the lowered output's shim import is swapped for
-    # the native module import (identical call shapes, per-build symbols).
+    # V10 Phase 2: with the lowering kernel active (unconditional since the
+    # posture excision retired the --lowering spelling), the lowered output's
+    # shim import is swapped for the native module import (identical call
+    # shapes, per-build symbols).
     # =========================================================================
     if getattr(opts, "pytoc", False):
         try:

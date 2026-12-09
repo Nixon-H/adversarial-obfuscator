@@ -12,33 +12,24 @@ class _O:
     pass
 
 
-def test_comma_separated_skip_accepted():
-    opts = _O()
-    b._set_defaults(opts)
-    opts.skip = ["obfuscate,relay"]
-    opts.exclude = []
-    b._apply_build_namespaces(opts)  # must not SystemExit
-    assert opts.skip_obfuscate if hasattr(opts, "skip_obfuscate") else True
-
-
-def test_whitespace_skip_still_works():
-    opts = _O()
-    b._set_defaults(opts)
-    opts.skip = ["obfuscate", "relay"]
-    opts.exclude = []
-    b._apply_build_namespaces(opts)
-
-
-def test_unknown_stage_still_rejected():
-    opts = _O()
-    b._set_defaults(opts)
-    opts.skip = ["nonexistent-stage-xyz"]
-    opts.exclude = []
-    try:
+def test_skip_config_is_inert_and_protection_stays_pinned():
+    # The skip/exclude machinery is gone with the excision: nothing reads
+    # opts.skip anymore, so a caller smuggling the old config shape through
+    # the internal API cannot reduce the protection posture.  The meaningful
+    # successor assertion is that the unconditional pins survive contact
+    # with the dead input.
+    for skip_value in (["obfuscate,relay"], ["obfuscate", "relay"],
+                       ["nonexistent-stage-xyz"]):
+        opts = _O()
+        b._set_defaults(opts)
+        opts.skip = skip_value
+        opts.exclude = []
         b._apply_build_namespaces(opts)
-        raise AssertionError("unknown stage accepted")
-    except SystemExit:
-        pass
+        assert getattr(opts, "skip_obfuscate", False) is False
+        assert opts.data_obfuscation is True
+        assert opts.function_intent is True
+        assert opts.speculation_obfuscation is True
+        assert opts.advanced_protection is True
 
 
 def test_all_plus_negation_accepted():

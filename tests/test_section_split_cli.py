@@ -115,8 +115,9 @@ def _run(path):
 @pytest.mark.nixon_timeout(600)
 def test_section_split_produces_a_working_artifact(tmp_path):
     src_dir, run_dir, source = _prepare(tmp_path, "split")
-    proc = _build(str(source), str(run_dir),
-                  ["--section-count", "4"])
+    # No count control exists anymore: splitting is unconditional, so the
+    # plain CLI invocation is the maximal one.
+    proc = _build(str(source), str(run_dir), [])
     assert proc.returncode == 0, proc.stdout[-4000:] + proc.stderr[-2000:]
 
     artifact = _packed_artifact(src_dir)
@@ -126,25 +127,29 @@ def test_section_split_produces_a_working_artifact(tmp_path):
 
 
 @pytest.mark.nixon_timeout(1200)
-def test_section_count_changes_the_artifact(tmp_path):
-    """The flag must actually reach the loader, not be swallowed."""
-    plain_dir, plain_run, plain_source = _prepare(tmp_path, "plain")
-    split_dir, split_run, split_source = _prepare(tmp_path, "split")
+def test_seeded_builds_are_byte_reproducible(tmp_path):
+    """NX_BUILD_SEED must pin the whole maximal build end to end.
 
-    # The artifacts otherwise differ simply because obfuscation is randomised;
-    # a byte comparison alone would pass even if the control were swallowed.
-    # NX_BUILD_SEED makes the two builds reproducible, so any remaining byte
-    # difference is attributable to the section-count control.  (The split
-    # itself is unconditional -- the dedicated on/off flags were removed per
-    # the operator's no-new-flags rule -- so the comparison uses the count.)
+    This scaffolding used to measure the retired --section-count control.
+    The control is gone (splitting is unconditional), so the two-build
+    harness now pins a supply-chain invariant that still matters at the
+    CLI level: two invocations under the same pinned seed emit
+    byte-identical artifacts, and both execute.
+    """
+    # Both builds run in the SAME directory layout so no path variance can
+    # masquerade as nondeterminism: build once, stash the artifact, build
+    # again, compare bytes.
+    src_dir, run_dir, source = _prepare(tmp_path, "seeded")
+
     seeded = {"NX_BUILD_SEED": "424242"}
-    assert _build(str(plain_source), str(plain_run),
-                  ["--section-count", "2"], env_extra=seeded).returncode == 0
-    assert _build(str(split_source), str(split_run),
-                  ["--section-count", "4"], env_extra=seeded).returncode == 0
+    assert _build(str(source), str(run_dir),
+                  [], env_extra=seeded).returncode == 0
+    first = open(_packed_artifact(src_dir), "rb").read()
+    assert _build(str(source), str(run_dir),
+                  [], env_extra=seeded).returncode == 0
+    second = open(_packed_artifact(src_dir), "rb").read()
+    assert first == second, (
+        "two seeded maximal builds of the same payload differ: the seed "
+        "does not pin the whole pipeline")
 
-    plain = open(_packed_artifact(plain_dir), "rb").read()
-    split = open(_packed_artifact(split_dir), "rb").read()
-    assert plain != split, (
-        "section splitting produced a byte-identical artifact: the control did "
-        "not reach the loader")
+

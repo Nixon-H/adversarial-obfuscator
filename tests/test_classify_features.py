@@ -131,8 +131,10 @@ class TestWiredDetection:
     # 2026-12-08: --fragment-strings/--unicode-ids were the obfuscate
     # subcommand's positive opt-in spellings; they are deleted because the
     # transforms are unconditional (protection is not optional).
-    WIRED = ("--opt-level", "--access", "--include-original",
-             "--watermark", "--lowering")
+    # 2026-12-08: --opt-level/--include-original/--lowering were retired
+    # with the posture excision -- a removed flag cannot be "wired", it is
+    # absent.  The surviving wired flags are the operational surface.
+    WIRED = ("--access", "--watermark")
 
     def test_known_wired_flags_are_wired(self):
         from scripts import classify_features as cf
