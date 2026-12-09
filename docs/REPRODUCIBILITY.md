@@ -266,7 +266,8 @@ fires on its own inability to check is not a gate.
 | Product build, no seed | **No, by design** | ~3,650 `secrets` draws per build |
 | Product build with `--seed` | **Yes** | Same payload, tool version and flags produce identical bytes (verified) |
 | `--skip obfuscate` | **Yes** | Byte-identical copy of the payload |
-| Packed loader | **No** | Blob keys, string keys, timestamps and packaging draws remain random |
+| Packed loader, no seed | **No, by design** | The entropy authority delegates to `secrets`; full per-build variation |
+| Packed loader under `NX_BUILD_SEED` | **Yes** | Byte-identical end to end — pinned in `tests/test_section_split_cli.py` (updated 2026-12-10) |
 
 ### 6.1 The build-reproducibility caveat
 
@@ -277,10 +278,12 @@ and flag set.** Measured after the wiring fix: three O4 builds gave 29,802 bytes
 each with SHA-256 `50ad8c8007d95dc4…`; two builds with the advanced-protection defaults on
 gave 33,170 bytes each; a different seed gave 32,911 bytes.
 
-This does **not** make the packed loader reproducible: its blob key, string
-keys, section keys, timestamps and packaging draws come from `secrets`/
-`os.urandom`, and several values cross the pack/run boundary. `--pin-structure`
-pins structure but not key material.
+Until 2026-12-10 this did **not** make the packed loader reproducible: its
+blob key, string keys, section keys, timestamps and packaging draws came from
+`secrets`/`os.urandom`. That is no longer true — those draws now go through
+the seed-aware build-entropy authority, and the seeded packed loader is
+byte-identical end to end (§6.2). `--pin-structure` still pins structure but
+not key material.
 
 Before the fix, three `--seed 42` builds differed (29,805 / 29,800 / 29,805
 bytes); the first differing line was the string-encryption key. The cause was
@@ -293,61 +296,57 @@ entry. The retired `--randomization-seed` spelling no longer exists; the live
 input is `--transforms seed=N` on `scripts/build.py`, which seeds structure
 randomisation, speculation, and the CPU-port phase.
 
-### 6.2 Why the packed loader is not byte-reproducible — a decision, not a gap
+### 6.2 The packed loader IS byte-reproducible under an opt-in seed — the decision, revised
 
-The row above says the packed loader is "No" under deterministic. That is
-correct, and it is a **deliberate design decision** rather than an unfinished
-feature. This subsection records the reasoning, because the alternative —
-making builds byte-identical by removing the runtime randomness — was
-considered and rejected, and a future contributor should not "fix" it without
-reading why.
+This subsection previously recorded a deliberate decision **against**
+byte-reproducible packed loaders. That decision was reversed on 2026-12-09 by
+operator directive, and the reversal is now implemented and pinned. The
+reasoning behind the old decision is preserved here because it is still
+correct security analysis — it is exactly why the reproducibility seed must
+be handled as keying material.
 
-**The trade.** Byte-identical builds would give release engineering an easy
-integrity story: build twice, compare hashes, publish the hash. Removing the
-randomness costs:
+**The trade, then and now.** Byte-identical builds give release engineering
+and supply-chain verification an easy integrity story: build twice, compare
+hashes, publish the hash. The cost, unchanged:
 
 * **Per-build key uniqueness.** `BLOB_KEY`, the string-encryption key, the
-  section keys and the per-section nonces all come from `secrets` /
-  `os.urandom`. A pinned build would ship the *same* key material in every copy
-  of a given payload. One recovered key would then open every customer's copy of
-  that build — the exact opposite of what the per-customer key chain exists to
-  achieve. This is the decisive argument: reproducibility and per-build key
-  diversity are in direct conflict, and key diversity is the security property.
-* **Nonce uniqueness within the pack scheme.** `split_sealed` draws a fresh
-  per-section nonce and a per-pack nonce. Pinning them would reintroduce
-  keystream reuse across builds of the same payload (see MIMOSA-INTAKE-002,
-  which records that the deterministic `nonce_seed` path is an API hazard the
-  shipped path avoids precisely because it does not pin these).
-* **Any future analyst-cost measurement.** Several protections randomise
-  structure per build. Freezing that makes every build of a payload identical,
-  which is a gift to a reverse engineer: solve it once and the solve applies to
-  every copy.
+  section keys and the per-section nonces are seed-derived in a reproducible
+  build, so two artefacts built with the same seed share their key schedule.
+  One recovered key opens every copy of that build — the exact opposite of
+  what per-customer key diversity achieves. The mitigation is operational,
+  not technical: never reuse a seed across customers, never publish a release
+  seed, and treat reproducible builds as verification artefacts rather than
+  the per-customer ship artefact when both properties are needed.
+* **Nonce reuse across different payloads.** Because the authority derives
+  key/nonce material from the seed alone, two *different* payloads built with
+  the same seed share material at the same counter positions — the keystream
+  hazard MIMOSA-INTAKE-002 records. The contract therefore is: one seed pins
+  one (payload, tool-version, flag-set) tuple for verification; it is not a
+  batch constant.
+* **Analyst cost.** A frozen build lets a reverse engineer solve one copy and
+  apply the solve to every copy of that build. Correct — which is why the
+  DEFAULT remains unseeded: with no seed configured the authority delegates
+  to `secrets` and per-build diversity is fully preserved (pinned in
+  `tests/test_section_split_cli.py::test_unseeded_build_entropy_still_varies`).
 
-**What is offered instead.** The guarantee is *deterministic transform plus
-measured functional equivalence*, not byte-identical artefacts:
+**What is now offered.** Both properties, as an explicit operator choice:
 
 | Property | How it is established |
 |---|---|
 | Same input program behaves the same | The suite builds a payload, runs the artefact and asserts its observable output; `test_pipeline_loader_e2e.py` and the `security-artifact.yml` real-artefact jobs do this in fresh processes |
-| Structure is reproducible when wanted | `--seed` makes the source emitter byte-identical (§6.1, measured); `--pin-structure` pins structure without pinning key material |
-| Released artefacts are attributable | The signed build manifest records the payload hash, the tool identity and the full provenance tuple; the manifest signature is the integrity claim, not a rebuild hash |
-| Two builds differ only where they must | Key material, nonces and timestamps differ; everything the manifest covers is recorded, so a difference is explainable rather than mysterious |
+| Seeded builds are byte-identical end to end | `NX_BUILD_SEED` pins every build-time key, nonce, build id and packaging byte through `obfuscator/build_entropy.py` (SHA-512 counter mode, per-purpose domain separation); pinned in `tests/test_section_split_cli.py::test_seeded_builds_are_byte_reproducible`, including execution of the artefact |
+| Unseeded builds keep full diversity | The authority delegates to `secrets`/`os.urandom` when no seed is configured; nothing about the default posture was weakened |
+| Released artefacts are attributable | The signed build manifest records the payload hash, the tool identity and the full provenance tuple; reproducible rebuilds now add a byte comparison on top of, not instead of, that chain |
+| Artefact-runtime entropy stays random | TOTP challenges, secure temp names, remote-execution nonces and licence handshakes execute inside the running artefact, were never part of its bytes, and remain OS-random even in seeded builds |
 
-**What this costs in assurance, stated plainly.** A reviewer cannot verify a
-release by rebuilding it and comparing bytes. They verify by checking the
-manifest against the artefact, which proves *what was built* and *who signed
-it*, but not *that the source reproduces it*. Anyone who needs the rebuild
-property has to accept the key-reuse cost above, and this repository has decided
-that cost is worse than the benefit. If a future release process needs
-byte-identical artefacts — for a reproducible-build attestation, say — the
-correct approach is a **separate deterministic profile that also rotates keys
-out of band**, not deleting `os.urandom` from the default path.
-
-**Do not do this to make a hash match.** Removing the runtime randomness so two
-builds hash the same would trade a real, load-bearing security property (unique
-key material per build) for a convenience property. The tests that would fail
-are the ones asserting per-section key independence and nonce uniqueness — they
-are load-bearing, not incidental.
+**What this costs, stated plainly.** A seeded artefact's keys are seed-derived
+by construction — there is no way around that, it is what reproducibility
+means. Anyone holding the seed can recompute the artefact's key schedule. The
+seed is therefore keying material: never commit it, never publish it, never
+reuse it across customers or payloads. Reproducible-build verification and
+per-copy key diversity remain in tension when both are needed for the same
+artefact; the resolution is to separate the artefacts, not to weaken either
+path.
 
 ---
 

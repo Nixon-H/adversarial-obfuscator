@@ -262,7 +262,7 @@ NOTES = {
         '**PyTOC-path seed only.** The kernel-seed consumer is the `--package pytoc` native-extension path, and `--seed` overrides it there; in every other build the id is only recorded in the signature sidecar. It does not make the whole build reproducible.'
     ),
     'seed': (
-        "**Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material."
+        "**Reproducibility seed.** Seeds the global `random` module before the heavy imports run, the AST transform layer and its scoped `secrets` patch, per-stage derivation, and the build-entropy authority that mints build-time keys, nonces, build ids and packaging metadata for the loader emitter. Byte-identical rebuilds under a pinned seed are enforced by test for the `python -m obfuscator.core.pipeline build` loader path (same payload, tool version and flags). The seed determines artifact key material: treat it as sensitive and never publish a release seed."
     ),
 }
 

@@ -30,13 +30,14 @@ Python 3.10 compatible (stdlib only).
 
 import re
 
+from obfuscator.build_entropy import build_bytes as _build_bytes
+
 try:
     from obfuscator.chacha20 import (
         KEY_SIZE,
         aead_decrypt,
         aead_encrypt,
         build_stub_decoder,
-        generate_key,
     )
 except ImportError:  # pragma: no cover - direct-path fallback for tests
     from chacha20 import (  # type: ignore
@@ -44,7 +45,6 @@ except ImportError:  # pragma: no cover - direct-path fallback for tests
         aead_decrypt,
         aead_encrypt,
         build_stub_decoder,
-        generate_key,
     )
 
 
@@ -158,7 +158,9 @@ def encrypt_string(plaintext, key, allowlist=None):
     if is_allowlisted(plaintext, allowlist):
         return None
     _check_key(key)
-    return aead_encrypt(bytes(key), plaintext.encode("utf-8")).hex()
+    return aead_encrypt(
+        bytes(key), plaintext.encode("utf-8"),
+        nonce=_build_bytes("string-crypto.aead-nonce", 12)).hex()
 
 
 def decrypt_string(seal_hex, key):
@@ -215,7 +217,8 @@ def make_session(key=None, kek_env=None):
     artifact alone cannot be decrypted offline. Build-time env read
     fails loud when the shard is absent.
     """
-    session_key = bytes(key) if key is not None else generate_key()
+    session_key = (bytes(key) if key is not None
+                   else _build_bytes("string-crypto.session-key", KEY_SIZE))
     _check_key(session_key)
     eff_key = session_key
     if kek_env is not None:

@@ -11,6 +11,14 @@ from .utils import (
     FUNC_STATE_ON2, FUNC_STATE_PAD, FUNC_STATE_REC, FUNC_STATE_STG0, FUNC_STATE_VM, FUNC_STATE_ZIP1,
     UI, deep_recursion
 )
+from obfuscator.build_entropy import (
+    build_randbelow as _build_randbelow,
+    build_seed_int as _build_seed_int,
+    seed_configured as _build_entropy_configured,
+    build_token_hex as _build_token_hex,
+    build_zip_datetime as _build_zip_datetime,
+    seed_configured as _build_seed_configured,
+)
 from .transforms import (
     ASTMutator, BogusExceptionHandler, BuiltinAliaser, CallGraphObfuscator, CodeChecksumInjector,
     ConstantUnfolder, ControlFlowFlattener, DynamicCodeGenerator, EnhancedJunkInserter,
@@ -40,19 +48,19 @@ def get_structure_rng():
 def _struct_choice(seq):
     if _STRUCT_RNG is not None:
         return seq[_STRUCT_RNG.randrange(len(seq))]
-    return secrets.choice(seq)
+    return seq[_build_randbelow("core.structure.choice", len(seq))]
 
 
 def _struct_randbelow(k):
     if _STRUCT_RNG is not None:
         return _STRUCT_RNG.randrange(k)
-    return secrets.randbelow(k)
+    return _build_randbelow("core.structure.randbelow", k)
 
 
 def _struct_hex(n):
     if _STRUCT_RNG is not None:
         return "".join("%02x" % _STRUCT_RNG.randrange(256) for _ in range(n))
-    return secrets.token_hex(n)
+    return _build_token_hex("core.structure.hex", n)
 
 MEMORY_PROTECTION_SOURCE = '''def {FUNC_SEC_WIPE}(data):
     try:
@@ -459,8 +467,31 @@ def apply_ast_mutation(source_code, options=None, strict=False):
     # recursion limit, but importing this module must not raise it: on Windows
     # the 1 MB native stack turns a global high limit into an ACCESS_VIOLATION.
     # Scoped here so only the work pays for it.
-    with deep_recursion():
-        return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    #
+    # transforms.py deliberately owns the transform implementations.  Several
+    # of them call secrets.* for BUILD-TIME rename/string keys, while the real
+    # pipeline invokes this function directly rather than through
+    # ObfuscationTransformer.transform()'s scoped patch.  Bound the same
+    # compatibility patch here for seeded builds only, and restore secrets in
+    # finally even when compilation fails.  Unseeded builds use real entropy.
+    if not _build_entropy_configured():
+        with deep_recursion():
+            return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    _opts = options or {}
+    _seed = _opts.get('seed') or _opts.get('_build_seed')
+    if _seed is None:
+        _seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    _rng = random.Random(_seed)
+    _orig = (secrets.randbelow, secrets.token_bytes, secrets.choice)
+    secrets.randbelow = lambda n: _rng.randint(0, n - 1)
+    secrets.token_bytes = lambda n=None: bytes(
+        _rng.randint(0, 255) for _ in range(n if n is not None else 16))
+    secrets.choice = lambda seq: seq[_rng.randint(0, len(seq) - 1)]
+    try:
+        with deep_recursion():
+            return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    finally:
+        secrets.randbelow, secrets.token_bytes, secrets.choice = _orig
 
 
 # Protection passes are part of the shipped posture, not a caller-selectable
@@ -1515,6 +1546,27 @@ def b64_alt_enc(data): return base64.b64encode(data).decode('utf-8').replace('+'
 def b85_rot13_enc(data): return codecs.encode(base64.b85encode(data).decode('utf-8'), 'rot13').encode('utf-8')
 def zlib_b64_enc(data): return base64.b64encode(zlib.compress(data))
 ENCODINGS = {'base64': (base64.b64encode, 'base64.b64decode'),'b85':    (base64.b85encode, 'base64.b85decode'),'a85':    (base64.a85encode, 'base64.a85decode'),'url_b64': (base64.urlsafe_b64encode, 'base64.urlsafe_b64decode'),'xor_b64': (xor_b64_enc, "(lambda s:bytes(b^101 for b in base64.b64decode(s)))"),'b64_alt': (b64_alt_enc, "(lambda s:base64.b64decode(s.replace('.','+').replace(',','/')))"),'b85_rot13': (b85_rot13_enc, "(lambda s:base64.b85decode(__import__('codecs').decode(s,'rot13')))"),'zlib_b64': (zlib_b64_enc, "(lambda s:__import__('zlib').decompress(base64.b64decode(s)))"),'b64_rev': (lambda d: base64.b64encode(d)[::-1], '(lambda s:base64.b64decode(s[::-1]))'),'a85_rev': (lambda d: base64.a85encode(d)[::-1], '(lambda s:base64.a85decode(s[::-1]))'),'b64_rot13': (b64_rot13_enc, "(lambda s:base64.b64decode(__import__('codecs').decode(s,'rot13')))"),'b64_swap': (b64_swap_enc, "(lambda s:base64.b64decode(s.swapcase()))")}
+def _zip_write_file(zip_file, full_path, archive_name, compression):
+    """Write one file to a packaging zip.
+
+    Seeded reproducible builds must not leak filesystem mtimes into the
+    artifact: ZIP is a content format with mandatory timestamps, so the
+    honest resolution is a seed-derived timestamp rather than deleting the
+    field.  Unseeded builds keep the historical metadata-preserving write.
+    """
+    if not _build_seed_configured():
+        zip_file.write(full_path, archive_name)
+        return
+    with open(full_path, "rb") as _zf_in:
+        data = _zf_in.read()
+    info = zipfile.ZipInfo(archive_name, date_time=_build_zip_datetime())
+    info.compress_type = compression
+    # Fixed, non-executable permissions: the loader extracts and reads the
+    # file, and host umasks must not become artifact bytes.
+    info.external_attr = 0o600 << 16
+    zip_file.writestr(info, data)
+
+
 def random_var_name(length=6):
     return "_nixon_" + "".join(random.choices(string.ascii_letters + string.digits, k=random.randint(8, 16)))
 def get_best_zip_compression():
@@ -1534,15 +1586,16 @@ def create_initial_layer(source_path, encoding_type, extra_files=None):
     with zipfile.ZipFile(buffer, 'w', compression) as zip_file:
         if os.path.isdir(source_path):
             for root, dirs, files in os.walk(source_path):
-                for file in files:
+                dirs.sort()
+                for file in sorted(files):
                     full_path = os.path.join(root, file)
                     archive_name = os.path.relpath(full_path, source_path)
-                    zip_file.write(full_path, archive_name)
+                    _zip_write_file(zip_file, full_path, archive_name, compression)
         else:
-            zip_file.write(source_path, "__main__.py")
+            _zip_write_file(zip_file, source_path, "__main__.py", compression)
         for archive_name, path in (extra_files or ()):
             if path and os.path.exists(path):
-                zip_file.write(path, archive_name)
+                _zip_write_file(zip_file, path, archive_name, compression)
     return _finalize_zip_layer(buffer.getvalue(), encoding_type)
 def create_intermediate_zip_layer(input_code_string, encoding_type, bind_files_list=None):
     buffer = io.BytesIO()
@@ -1793,10 +1846,10 @@ _VARS_MAP = {
     "CROSS_PLATFORM_GUARD_CLS": "XP_G", "METHOD_WIN_DEBUG_BLOCK": "XP_WDB", "METHOD_MAC_DENY_ATTACH": "XP_MDA", "METHOD_ANDROID_TRACE_SCAN": "XP_ATS", "METHOD_UNIVERSAL_GUARD": "XP_UG",
     "ATTRITION_CLS": "AW_C", "METHOD_LOG_EXPLOSION": "AW_LE", "METHOD_PROOF_OF_WORK": "AW_POW", "METHOD_STATEFUL_ENTANGLE": "AW_SE", "METHOD_RDTSC_FLOOD": "AW_RF"
 ,
-    "FHE_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "ORAM_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "SYNTH_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "FAULT_CLS": "_nixon_" + __import__('secrets').token_hex(4),
+    "FHE_CLS": "_nixon_" + _build_token_hex("core.vars.fhe-class", 4),
+    "ORAM_CLS": "_nixon_" + _build_token_hex("core.vars.oram-class", 4),
+    "SYNTH_CLS": "_nixon_" + _build_token_hex("core.vars.synth-class", 4),
+    "FAULT_CLS": "_nixon_" + _build_token_hex("core.vars.fault-class", 4),
 }
 VARS = {k: get_random_var_name(v) for k, v in _VARS_MAP.items()}
 
@@ -1835,12 +1888,12 @@ VARS["STR_KEY"] = _struct_randbelow(255) + 1
 #     silently break reassembly with "[FATAL] Payload corrupted";
 #   * it must be ASCII, because get_random_var_name() returns Unicode Babel
 #     identifiers that are unusable as a literal inside the join f-string.
-VARS["PART_PREFIX"] = "_" + secrets.token_hex(6)
+VARS["PART_PREFIX"] = "_" + _build_token_hex("core.vars.part-prefix", 6)
 # Hardening A2.2/A2.3: per-build name token for the loader's fixed runtime
 # markers (_nx_kill, _NX_AUDIT_*).  Applied once on the assembled loader by
 # obfuscator.marker_names.rename_markers(); see that module for why the
 # substitution happens there and not in each emitter.
-VARS["MARKER_TOKEN"] = secrets.token_hex(5)
+VARS["MARKER_TOKEN"] = _build_token_hex("core.vars.marker-token", 5)
 VARS.update({
     "FUNC_NEXT_H": FUNC_NEXT_H,
     "FUNC_REM_ENT": FUNC_REM_ENT,

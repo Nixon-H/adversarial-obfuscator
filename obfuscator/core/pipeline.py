@@ -1,10 +1,22 @@
 import sys, os, zipfile, base64, io, tokenize, py_compile, shutil, tempfile, random, hashlib, lzma, struct, time, json, argparse, uuid, re, platform, subprocess, marshal, hmac, secrets, ctypes, importlib.util, zlib, string, traceback, ast, concurrent.futures, logging, bisect  # noqa: F401 (this line binds a name used by an embedded template)
 from datetime import datetime
+from obfuscator.build_entropy import (
+    build_bytes as _build_bytes,
+    build_protection_level as _build_protection_level,
+    build_seed_int as _build_seed_int,
+    build_token_hex as _build_token_hex,
+    seed_configured as _build_seed_configured,
+)
 from . import utils as _nixon_utils
 from .utils import (
-    ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, STRING_SESSION_KEY, UI,
+    ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, UI,
     check_dependencies, enable_log_redirect, fast_xor_bytes, next_h
 )
+
+# utils.py mints STRING_SESSION_KEY at import, before CLI seeding can
+# apply.  Rebind the build-time copy through the authority after the facade
+# import; unseeded this is still fresh secrets entropy, seeded it is pinned.
+STRING_SESSION_KEY = _build_bytes("pipeline.string-session-key", 32)
 from .transforms import get_random_var_name
 from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
 from .license_ntru import (
@@ -386,7 +398,48 @@ class ObfuscationTransformer:
 STRING_CACHE = {}
 STRING_TABLES = {'A': [], 'B': [], 'C': [], 'D': []}
 STRING_ROUTER = {}
-STRING_TABLE_KEYS = {'A': secrets.token_bytes(32), 'B': secrets.token_bytes(32), 'C': secrets.token_bytes(32), 'D': secrets.token_bytes(32)}
+class _SeedAwareStringTableKeys(dict):
+    """Lazy seed-aware string-table keys.
+
+    These used to be minted at module import, before NX_BUILD_SEED could
+    reach the process.  The dict stays empty at import and materializes on
+    first use through the build entropy authority; once materialized it is
+    stable for the process because registered table entries are encrypted
+    under those exact keys.
+    """
+    def _materialize(self):
+        if dict.__len__(self):
+            return
+        for _tbl in ("A", "B", "C", "D"):
+            dict.__setitem__(self, _tbl, _build_bytes(
+                "pipeline.string-table-key." + _tbl, 32))
+    def __getitem__(self, key):
+        self._materialize()
+        return dict.__getitem__(self, key)
+    def get(self, key, default=None):
+        self._materialize()
+        return dict.get(self, key, default)
+    def items(self):
+        self._materialize()
+        return dict.items(self)
+    def values(self):
+        self._materialize()
+        return dict.values(self)
+    def keys(self):
+        self._materialize()
+        return dict.keys(self)
+    def copy(self):
+        self._materialize()
+        return dict.copy(self)
+    def __len__(self):
+        self._materialize()
+        return dict.__len__(self)
+    def __iter__(self):
+        self._materialize()
+        return dict.__iter__(self)
+
+
+STRING_TABLE_KEYS = _SeedAwareStringTableKeys()
 FRAGMENT_THRESHOLD = 128
 def register_string(s):
     if s in STRING_CACHE: return STRING_CACHE[s]
@@ -645,7 +698,7 @@ def get_Nixon_Enc_table(outer_key: bytes | None = None):
     for gid, route in STRING_ROUTER.items():
         result['router'][gid] = route
     raw_bytes = zlib.compress(marshal.dumps(result), 9)
-    enc_key = outer_key or secrets.token_bytes(32)
+    enc_key = outer_key or _build_bytes("pipeline.string-table-bootstrap-key", 32)
     if len(enc_key) != 32:
         raise ValueError("bootstrap table key must be 32 bytes")
     encrypted = bytes([b ^ enc_key[i % 32] for i, b in enumerate(raw_bytes)])
@@ -2170,8 +2223,7 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
                 emit_gate_snippet as _ng_emit,
                 rewrite_calls as _ng_rewrite,
             )
-            import os as _ng_os
-            _ng_seed = str(ast_opts.get('build_id', '') or '').encode() or _ng_os.urandom(16)
+            _ng_seed = str(ast_opts.get('build_id', '') or '').encode() or _build_bytes("pipeline.name-gate-seed", 16)
             _ng_map = _ng_build(_ng_seed)
             source_code = _ng_emit(_ng_map) + _ng_rewrite(source_code, _ng_map)
         except Exception as _ng_exc:
@@ -2286,14 +2338,14 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             # could not derive the same effective key at runtime.
             ast_opts = dict(ast_opts)
             if ast_opts.get('fragment_strings') and not ast_opts.get('string_key'):
-                ast_opts['string_key'] = os.urandom(32)
+                ast_opts['string_key'] = _build_bytes("pipeline.native.string-key", 32)
             # One per-build seed drives the pre-virtualization lowering-kernel
             # rename.  VM opcode tables serialize global targets as strings, so
             # the rename must happen inside the AST pipeline before dispatch
             # construction; using the same seed here keeps the late helper pass
             # collision-disjoint without exposing semantic spellings.
             if not ast_opts.get('_native_helper_seed'):
-                ast_opts['_native_helper_seed'] = os.urandom(32)
+                ast_opts['_native_helper_seed'] = _build_bytes("pipeline.native.helper-seed", 32)
             _candidate_key = ast_opts.get('string_key')
             if isinstance(_candidate_key, (bytes, bytearray)) and len(_candidate_key) == 32:
                 _native_string_key = bytes(_candidate_key)
@@ -2315,7 +2367,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         try:
             from obfuscator.native_names import obscure_native_helper_names
             source_content, _nx_helper_renames = obscure_native_helper_names(
-                source_content, seed=(ast_opts or {}).get('_native_helper_seed') or os.urandom(32),
+                source_content, seed=(ast_opts or {}).get('_native_helper_seed') or _build_bytes("pipeline.native.helper-seed-fallback", 32),
                 include_kernel=False)
             if _nx_helper_renames:
                 print("    [+] Native internal helper names obscured (%d)"
@@ -2390,7 +2442,7 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # kills or refuses; this one now does too. A transform that cannot
         # run is a build failure, not a warning.
         from scripts.c_transform import transform_file as _c_tf
-        _c_seed = os.urandom(32)
+        _c_seed = _build_bytes("pipeline.native.c-transform-seed", 32)
         try:
             _ct = _c_tf(
                 c_path, _c_seed,
@@ -2920,7 +2972,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # — extraction of either representation alone yields no key material.
     if build_id is None:
         try:
-            build_id = os.urandom(8).hex()
+            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
         except Exception:
             build_id = uuid.uuid4().hex[:16]
     build_id = str(build_id)
@@ -2954,7 +3006,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             # xor(raw_key, R) (applied at the share-split below). Neither
             # representation alone reconstructs to key material -- extraction
             # of one half yields bytes that cannot decrypt the payload.
-            _nx_sb_mask_r = os.urandom(len(_sb_key))
+            _nx_sb_mask_r = _build_bytes("pipeline.split-bootstrap.mask", len(_sb_key))
             _sb_out = _sb_split(_nx_sb_mask_r)
             # Emitted into the PREFIX: the combine hook inside
             # _nx_key_reconstruct runs when the template body derives
@@ -3377,7 +3429,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # blobs/loaders per build. Pass a fixed string for deterministic tests.
     if build_id is None:
         try:
-            build_id = os.urandom(8).hex()
+            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
         except Exception:
             build_id = uuid.uuid4().hex[:16]
     build_id = str(build_id)
@@ -4946,7 +4998,8 @@ if __name__ in ("__main__", "__mp_main__"):
             )
             _ss_json, _ss_key = _ss_pack(bytes(_plain),
                                          sections=int(section_count or 4),
-                                         key=_eff_key)
+                                         key=_eff_key,
+                                         nonce_seed=_build_bytes("pipeline.section-pack.nonce-seed", 32))
             if not (_ss_key == _eff_key):
                 raise RuntimeError("section key must be the loader key")
             _section_pack_val = base64.b85encode(_ss_json).decode('ascii')
@@ -6265,6 +6318,10 @@ def native_ast_options(args):
         # actually reaches plaintext on -- DO carry the bait, wired
         # through the same resolver.
     }
+    _nx_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    _native_ast_opts.setdefault('seed', _nx_seed)
+    _native_ast_opts.setdefault('_build_seed', _nx_seed)
+    _native_ast_opts.setdefault('vm_seed', _nx_seed)
     return _native_ast_opts
 
 
@@ -6509,7 +6566,7 @@ def build_project(args):
                 blob_data, blob_name = build_local_cython(
                     open(source, 'r').read(), target_python=target_py,
                     ast_opts=_native_ast_opts)
-            blob_key = secrets.token_bytes(32)
+            blob_key = _build_bytes("pipeline.hybrid.blob-key", 32)
             args._inner_key = blob_key
             blob_key_hex = blob_key.hex()
             blobs = {'windows': '', 'linux': '', 'darwin': '', 'android': ''}
@@ -6828,6 +6885,10 @@ def build_project(args):
                 # the same thing everywhere.
                 **_anti_rea_ast_config(args),
             }
+            _fallback_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+            fallback_opts.setdefault('seed', _fallback_seed)
+            fallback_opts.setdefault('_build_seed', _fallback_seed)
+            fallback_opts.setdefault('vm_seed', _fallback_seed)
             fallback_opts['force_native'] = "False"
             # Phase-4 wiring: thread hwid/trial/macros into the fallback compile.
             _w_hwid = str(getattr(args, 'hwid', '') or '')
@@ -6934,7 +6995,7 @@ def build_project(args):
                 except Exception as e:
                     if _bc_try < 2:
                         t.update(value=f"Retry {_bc_try+1}/3 (seed reset)...")
-                        random.seed(secrets.token_bytes(32))
+                        random.seed(_build_bytes("pipeline.fallback-compile-retry-seed", 32))
                     else:
                         traceback.print_exc()
                         t.fail(f"Bytecode Compilation Failed: {e}")
@@ -6984,7 +7045,8 @@ def build_project(args):
             # operator environment variable.
             _rb_level = getattr(args, '_protection_level', None)
             if not isinstance(_rb_level, int) or _rb_level < 0:
-                _rb_level = int(time.time_ns())
+                _rb_level = (_build_protection_level() if _build_seed_configured()
+                             else int(time.time_ns()))
                 args._protection_level = _rb_level
             hybrid_loader_src, real_blobs_dict, real_fallback_str = generate_hybrid_loader_script(
                 blobs, real_fallback_enc, blob_key_hex, native_only=is_native_only,
@@ -7141,7 +7203,7 @@ def build_project(args):
     deployed_rpc = ""
     deployed_contract = ""
     bytecode_hex = None
-    runtime_key = secrets.token_hex(16)
+    runtime_key = _build_token_hex("pipeline.runtime-integrity-key", 16)
     # sha256, not md5. This value is a build identity that ends up in emitted
     # code and in the canary/registration path, so a collision-capable digest is
     # the wrong primitive even at 8 hex chars -- and an anti-analysis build
@@ -7173,7 +7235,7 @@ def build_project(args):
                 args._cf_hmac_key = f.read().strip()
             UI.dot_item("Master Key", "Loaded existing HMAC Key", "OK")
         except FileNotFoundError:
-            args._cf_hmac_key = secrets.token_hex(32)
+            args._cf_hmac_key = _build_token_hex("pipeline.cloudflare-hmac-key", 32)
             _write_private_key_file(key_file, args._cf_hmac_key)
             UI.dot_item("Master Key", "Generated new HMAC Key", "SAVED")
         # This legacy direct-credentials path must carry the same v2 keypair
@@ -7330,6 +7392,10 @@ def _VERIFY_INTEGRITY():
         'runtime_check_code': f"if globals().get('_RUNTIME_KEY') != bytes.fromhex('{runtime_key}'): import sys; sys.exit(1)",
         'force_native': repr(VARS.get("FORCE_NATIVE_EXEC", False))
     }
+    _ast_build_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    ast_options.setdefault('seed', _ast_build_seed)
+    ast_options.setdefault('_build_seed', _ast_build_seed)
+    ast_options.setdefault('vm_seed', _ast_build_seed)
     # The three gates whose class sources are conditional must be emitted
     # under the same condition.  Emitted unconditionally they referenced a
     # class that was not in the build and died in their bare except, so the
@@ -7381,7 +7447,7 @@ def _VERIFY_INTEGRITY():
     get_random_var_name('MEMFD')
     var_canary_url = get_random_var_name("WEBHOOK")
     var_func_canary = get_random_var_name("TRIG")
-    i_salt = secrets.token_bytes(32)
+    i_salt = _build_bytes("pipeline.integrity-salt", 32)
     morph_seed = random.randint(0, 1000000)
     morpher = OpcodeMorpher(morph_seed)
     runtime_morph_map = morpher.get_runtime_map()
@@ -7494,7 +7560,7 @@ def _VERIFY_INTEGRITY():
                 # failure -- an unstamped loader carries 64-zero slots
                 # and dies on EVERY host.
                 _candidate = _stamp_hybrid_selfcheck(
-                    _candidate, secrets.token_hex(32),
+                    _candidate, _build_token_hex("pipeline.hybrid.selfcheck-hmac", 32),
                     token_hash=str(_licence_token_hash or ''))
                 # EXECUTION PROVENANCE (§1): sign the artefact so it can verify
                 # its own origin at load. Measured 2026-11-19 (attack_chain): the
@@ -7632,7 +7698,7 @@ def _VERIFY_INTEGRITY():
             t.__exit__(None, None, None)
             continue
         build_dir = tempfile.mkdtemp()
-        swizzle_key = os.urandom(16)
+        swizzle_key = _build_bytes("pipeline.pack.swizzle-key", 16)
         secure_map_str = "{}"
         try:
             if os.path.isdir(source):
@@ -7737,7 +7803,7 @@ def _VERIFY_INTEGRITY():
                 swizzled_body = swizzle_bytecode(raw_source, bytes(swizzle_key))
                 with open(dest, "wb") as f: f.write(header + swizzled_body)
             buf = io.BytesIO()
-            inner_key = secrets.token_bytes(32)
+            inner_key = _build_bytes("pipeline.pack.inner-key", 32)
             inner_key_hex = inner_key.hex()
             with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
                 for root, dirs, files in os.walk(build_dir):
@@ -7790,9 +7856,9 @@ def _VERIFY_INTEGRITY():
             payload_mac = hmac.new(inner_key, zip_bytes,
                                    hashlib.sha256).hexdigest()
             raw = VARS["MAGIC"] + zip_bytes
-            entropy_marker = os.urandom(16)
+            entropy_marker = _build_bytes("pipeline.pack.entropy-marker", 16)
             padded_raw = inject_entropy_tlv(raw, entropy_marker)
-            key = getattr(args, '_inner_key', None) or os.urandom(32); nonce = os.urandom(CORE_NONCE_SIZE)
+            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32); nonce = _build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)
             # The artefact carries the RAW key; the loader re-applies this
             # mask at run time from the customer salt or the licence token's
             # key_material.  Encryption below uses the masked key, so an
@@ -7843,7 +7909,7 @@ def _VERIFY_INTEGRITY():
             outer_encoded = Nixon_Enc_onion(mid_buf.getvalue(), recipe_out)
             try: payload_str = outer_encoded.decode('utf-8')
             except Exception: payload_str = base64.b64encode(outer_encoded).decode('ascii'); recipe_out.append('b64')
-            s0_key = os.urandom(32)
+            s0_key = _build_bytes("pipeline.loader.stage0-key", 32)
             stage0_safe = base64.b64encode(bytes([ord(c) ^ s0_key[i % len(s0_key)] for i, c in enumerate(payload_str)])).decode('ascii')
             chunks = [stage0_safe[i:i+1000] for i in range(0, len(stage0_safe), 1000)]
             from io import StringIO
@@ -7869,13 +7935,13 @@ def _VERIFY_INTEGRITY():
             bc3_enc = bytearray(bc3)
             for i in range(len(bc3_enc)): bc3_enc[i] ^= vm2_key[i % len(vm2_key)]
             p_hash = hashlib.sha256(payload_str.encode()).digest()
-            part_a = os.urandom(32)
+            part_a = _build_bytes("pipeline.loader.key-part-a", 32)
             part_b = bytes([a^b^c for a,b,c in zip(part_a, p_hash, key)])
             dummy_checksum = "0" * 64
-            hmac_secret = secrets.token_hex(32)
-            hmac_key_hex = getattr(args, '_cf_hmac_key', None) or secrets.token_hex(32)
+            hmac_secret = _build_token_hex("pipeline.loader.hmac-secret", 32)
+            hmac_key_hex = getattr(args, '_cf_hmac_key', None) or _build_token_hex("pipeline.loader.network-hmac-key", 32)
             decoy_code = generate_decoy_code(); dead_code = generate_dead_code_paths()
-            magic_str = VARS["MAGIC"].decode('latin1'); build_id = uuid.uuid4().hex
+            magic_str = VARS["MAGIC"].decode('latin1'); build_id = _build_token_hex("pipeline.loader.build-id", 16)
             canary_final = CANARY_SOURCE.replace(get_random_var_name("CANARY"), var_func_canary)
             # Batch-B #27: audit-hook plant snippet (default ON unless
             # NIXON_AUDITHOOK_PLANT_OFF truthy; --no-audit-hook-plant opts
@@ -7902,7 +7968,7 @@ def _VERIFY_INTEGRITY():
             VARS["METHOD_CHECK_HW_BPS"] = var_hw_bp
             VARS["TOR_CLIENT_CLS"] = var_tor_cls
             VARS["VAR_TOR_CLIENT_CLS"] = var_tor_cls
-            session_token_bytes = secrets.token_bytes(32)
+            session_token_bytes = _build_bytes("pipeline.loader.session-token", 32)
             # The plaintext-dump debug aid.  It used to be a RUNTIME env
             # switch (NIXON_DUMP_RAW=1), which meant every release
             # artifact carried the ability to write its own decrypted
@@ -9639,7 +9705,7 @@ def main():
             if auto_cf:
                 print("\n[*] [Phase 1] Cloudflare Infrastructure...")
                 if not cf_token: print(" [!] Missing Cloudflare Token"); sys.exit(1)
-                hmac_key = secrets.token_hex(32)
+                hmac_key = _build_token_hex("pipeline.cloudflare-deploy-hmac", 32)
                 deployer = CloudflareDeployer(cf_token, cf_account)
                 deployed_url = deployer.deploy_master(hmac_key, ntru_priv=ntru_priv_key)
                 if deployed_url: print(f" [+] Worker Active: {deployed_url}")
@@ -9945,7 +10011,7 @@ def main():
                     # artefact whose self-check disagrees with itself
                     # would kill the artefact on every host.
                     _hl_src2 = _stamp_hybrid_selfcheck(
-                        _hl_src2, secrets.token_hex(32),
+                        _hl_src2, _build_token_hex("pipeline.hybrid.selfcheck-hmac-final", 32),
                         token_hash=str(getattr(args, "_licence_token_hash", "") or ""))
                     args._hybrid_loader_src = _hl_src2
                     _stem2 = os.path.splitext(os.path.basename(

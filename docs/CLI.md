@@ -340,7 +340,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--optimize` | Enable cost-aware protection optimizer |
-| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module, the AST transformer's RNG and its `secrets` patch, and several injectors. With the same payload, tool version and flags, the source emitter is byte-identical. It does **not** make the packed loader reproducible, and it is not key material. |
+| `--seed SEED` | seed every randomised domain: transform order, struct randomization, and the semantic-lowering kernel (reproducible builds) **Reproducibility seed.** Seeds the global `random` module before the heavy imports run, the AST transform layer and its scoped `secrets` patch, per-stage derivation, and the build-entropy authority that mints build-time keys, nonces, build ids and packaging metadata for the loader emitter. Byte-identical rebuilds under a pinned seed are enforced by test for the `python -m obfuscator.core.pipeline build` loader path (same payload, tool version and flags). The seed determines artifact key material: treat it as sensitive and never publish a release seed. |
 | `--validate [[fail]]` | SMT semantic validation is ON by default (non-fatal) since 2026-12-08; 'fail' also aborts the build when validation fails, false/no/0 opts out of the cost |
 
 ### Licensing, binding, watermarking and provenance

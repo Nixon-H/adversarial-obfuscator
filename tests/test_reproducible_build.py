@@ -15,23 +15,28 @@ the same seed produce identical bytes). Only the first is a property of the
 pipeline's correctness; the second is what the P2 row asks about, and it is
 measured here rather than asserted.
 
-Two separate layers, and they behave differently:
+Two separate layers, both measured:
 
   * the AST transform layer IS seeded: `build_pipeline(seed=...)` seeds
     `random` and patches `secrets` for the duration of the transform, and
     restores both in a `finally` (so a failed transform cannot leave the
     process drawing predictable nonces). Two transforms with the same seed
     produce the same source text.
-  * the emitted LOADER is not: it mints its helper name with
-    `secrets.token_hex(8)` and reads the clock for the trial gate at RUNTIME,
-    which is deliberate -- a loader whose identifiers are predictable from a
-    build seed would defeat the point. `NX_BUILD_SEED` seeds the transform,
-    not the loader's runtime draws.
+  * the shipped LOADER is byte-reproducible under `NX_BUILD_SEED` as well:
+    every build-time key, nonce and packaging byte frozen into the artefact
+    derives from the seed through the build-entropy authority
+    (`obfuscator/build_entropy.py`). Entropy drawn at artefact RUNTIME
+    (TOTP challenges, secure temp names, licence handshakes) is deliberately
+    not covered: it is not part of the artefact's bytes and stays OS-random.
+    Unseeded builds keep full per-build variation -- the authority delegates
+    to `secrets` when no seed is configured.
 
 So the honest status is: the transform layer is reproducible under a pinned
-seed, and the shipped artefact is not byte-identical across builds by
-design. Both facts are pinned below so a future change to either is a
-deliberate edit rather than a silent drift.
+seed, and the packed loader pipeline is byte-reproducible under
+`NX_BUILD_SEED` (pinned end-to-end in tests/test_section_split_cli.py).
+The seed is keying material and must be handled as such. Both facts are
+pinned below so a future change to either is a deliberate edit rather than
+a silent drift.
 """
 import hashlib
 import os
@@ -112,8 +117,11 @@ def test_the_reproducibility_status_is_documented_honestly():
         matrix = fh.read()
     assert "Reproducibility" in matrix, (
         "the compatibility matrix must state the reproducibility status")
-    assert ("not byte-identical" in matrix
-            or "not demonstrated" in matrix), (
-        "the matrix must not imply shipped builds are byte-reproducible")
+    assert "byte-identical" in matrix, (
+        "shipped artefacts ARE byte-identical under NX_BUILD_SEED -- pinned "
+        "end-to-end in tests/test_section_split_cli.py -- so the matrix "
+        "must not still carry the superseded non-reproducible verdict")
+    assert ("keying material" in matrix or "key material" in matrix), (
+        "the matrix must warn that a reproducibility seed is keying material")
     assert "NX_BUILD_SEED" in matrix, (
-        "the matrix must name the seed lever and what it does not cover")
+        "the matrix must name the seed lever")

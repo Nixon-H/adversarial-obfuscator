@@ -151,5 +151,19 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
     assert first == second, (
         "two seeded maximal builds of the same payload differ: the seed "
         "does not pin the whole pipeline")
+    artifact = _packed_artifact(src_dir)
+    for _ in range(2):
+        run = _run(artifact)
+        assert run.returncode == 0, run.stderr[-3000:]
+        assert "SECTION-CLI-OK" in run.stdout, run.stdout[-2000:]
+
+
+def test_unseeded_build_entropy_still_varies(monkeypatch):
+    """The reproducibility authority must not make ordinary builds weak."""
+    from obfuscator.build_entropy import build_bytes
+
+    monkeypatch.delenv("NX_BUILD_SEED", raising=False)
+    assert build_bytes("test.unseeded-live-entropy", 32) != \
+        build_bytes("test.unseeded-live-entropy", 32)
 
 

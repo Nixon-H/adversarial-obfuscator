@@ -45,10 +45,35 @@ import argparse
 # seeded builds still differed. NX_BUILD_SEED is read here, at the top.
 import os as _os_early
 import random as _random_early
+import sys as _sys_early
+_sys_early.path.insert(0, _os_early.path.dirname(_os_early.path.dirname(_os_early.path.abspath(__file__))))
+from obfuscator.build_entropy import (
+    build_bytes as _build_bytes,
+    build_randbelow as _build_randbelow,
+    configure_seed as _configure_build_seed,
+)
+
+def _early_cli_seed(argv):
+    """Read the pre-existing --seed flag before heavy imports run."""
+    for _i, _arg in enumerate(argv):
+        if _arg == "--seed" and _i + 1 < len(argv):
+            return argv[_i + 1]
+        if _arg.startswith("--seed="):
+            return _arg.split("=", 1)[1]
+    return None
+
 if _os_early.environ.get("NX_BUILD_SEED"):
     try:
         _random_early.seed(int(_os_early.environ["NX_BUILD_SEED"]))
     except ValueError:
+        pass
+_early_seed = _early_cli_seed(_sys_early.argv[1:])
+if _early_seed is not None:
+    try:
+        _early_seed = int(str(_early_seed).strip())
+        _random_early.seed(_early_seed)
+        _configure_build_seed(_early_seed)
+    except (TypeError, ValueError):
         pass
 import json
 import os
@@ -2251,7 +2276,7 @@ in config/default.json.
         # Generate runtime C source using rop_exec.h
         try:
             rop_runtime_path = os.path.join(BUILD_DIR, "rop_runtime.c")
-            rop_key = secrets.token_bytes(32)
+            rop_key = _build_bytes("native-pipeline.rop-runtime-key", 32)
             from scripts.rop.rop_compiler import GadgetFinder, RopCompiler, PayloadDisperser
             finder = GadgetFinder()
             finder.find_gadgets()
@@ -2409,7 +2434,7 @@ in config/default.json.
         log("FRAGMENT", "Applying micro-JIT fragment reassembly...")
         fragment_size = opts.fragment_size
         frag_functions = opts.fragment_functions or "auto"
-        chain_key = secrets.token_bytes(32)
+        chain_key = _build_bytes("native-pipeline.fragment-chain-key", 32)
         config = {
             "chain_key": chain_key.hex(),
             "fragment_size": fragment_size,
@@ -2513,7 +2538,7 @@ in config/default.json.
                     build_seed = hashlib.sha256(
                         ("ephemeral-isa:%s" % opts.seed).encode()).digest()
                 else:
-                    build_seed = secrets.token_bytes(32)
+                    build_seed = _build_bytes("native-pipeline.ephemeral-isa-seed", 32)
                 protection_cfg["opcode_map"] = generate_ephemeral_opcode_map(build_seed)
                 isa_path = os.path.join(BUILD_DIR, "ephemeral_isa.json")
                 atomic_write(isa_path, json.dumps({"opcode_map": {str(k): v for k, v in protection_cfg["opcode_map"].items()}}, indent=2))
@@ -2605,7 +2630,7 @@ in config/default.json.
                 for i in range(0, len(data), chunk_size)
             ]
 
-            chain_secret = secrets.token_bytes(32)
+            chain_secret = _build_bytes("native-pipeline.crypto-fragment-chain", 32)
             binder = CryptoFragmentBinder(chain_secret=chain_secret)
             bound = binder.bind_fragments(fragments)
 
@@ -2662,7 +2687,7 @@ in config/default.json.
         log("FLOW_ENTANGLE", "Recording flow-entanglement diagnostic state (not whitebox cryptography; no integrated payload transform)...")
         try:
             from scripts.whitebox.flow_entangle import FlowEntangler
-            fe = FlowEntangler(seed=secrets.token_bytes(16))
+            fe = FlowEntangler(seed=_build_bytes("native-pipeline.flow-entangle-seed", 16))
             fe.make_decision("init", 0)
             fe.make_decision("setup", 1)
             fe_state = fe.get_state_bytes()
@@ -3695,7 +3720,7 @@ in config/default.json.
     if opts.multi_host:
         log("DISTRIBUTED", "Multi-host execution graphs enabled")
         from scripts.distributed.multi_host import MultiHostExecutor
-        mhe = MultiHostExecutor(num_hosts=opts.multi_host_count, deployment_seed=secrets.randbits(32),
+        mhe = MultiHostExecutor(num_hosts=opts.multi_host_count, deployment_seed=_build_randbelow("native-pipeline.multi-host-deployment-seed", 1 << 32),
                                 mode=opts.distributed_mode)
         # LA-266: assign the payload's REAL functions and the call edges
         # between them, not hard-coded func_a/func_b/func_c.  Simulation
