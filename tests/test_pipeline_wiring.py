@@ -43,7 +43,11 @@ def test_build_help_defaults():
     )
     assert r.returncode == 0
     out = r.stdout + r.stderr
-    assert "--opt-level" in out  # ladder present (default 5 since 2026-12-08)
+    # Hard rule (2026-12-09): the ladder is fixed at maximum; the spelling
+    # must not exist on the CLI surface.
+    assert "--opt-level" not in out
+    assert "--lowering" not in out
+    assert "--fast" not in out
 
 
 def test_loader_signature_defaults():

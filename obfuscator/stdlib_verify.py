@@ -34,7 +34,6 @@ Python 3.10 compatible: no ``match``, no ``X | Y`` annotations.
 import hashlib
 import importlib
 import inspect
-import os
 import sys
 
 def _nx_semantic_code_digest(co, hashlib, depth=0):
