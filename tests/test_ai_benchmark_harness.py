@@ -466,6 +466,16 @@ def test_renderer_lists_zero_record_authorised_free_lane(tmp_path, monkeypatch):
 def test_host_evm_unix_proxy_enforces_read_only_at_socket(monkeypatch):
     import json, socket, threading
     proxy = _load('evm_readonly_unix_proxy_test', ROOT / 're-bench/tools/evm_readonly_unix_proxy.py')
+    # The production invariant is acquire-before-handle in the accept loop;
+    # this test drives handle() directly, so every finally-release would be
+    # unpaired -- and the very first one already over-releases the
+    # BoundedSemaphore(32).  The exception lands in the daemon thread, where
+    # pytest surfaces it as an unhandled-thread warning (an error under
+    # filterwarnings=error) with timing-dependent visibility: the CI
+    # cross-platform flake of 2026-12-10.  This test exercises read-only
+    # enforcement, not concurrency pairing, so substitute a plain Semaphore
+    # whose release never raises.
+    monkeypatch.setattr(proxy, '_sem', threading.Semaphore(32))
 
     class FakeUpstream:
         def __init__(self):

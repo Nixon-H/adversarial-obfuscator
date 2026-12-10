@@ -341,6 +341,19 @@ class TestExecutor:
                 libc = _ct.CDLL(None, use_errno=True)
                 pre = vmlck()
                 rc = libc.mlock(_ct.c_void_p(addr), _ct.c_size_t(4096))
+                if rc != 0:
+                    # The CI evidence hole (2026-12-10): an environment with
+                    # RLIMIT_MEMLOCK=0 accepts mlockall(MCL_FUTURE) vacuously
+                    # -- it is only a flag on future mappings -- while the
+                    # explicit probe on EXISTING memory is refused outright
+                    # (ENOMEM/EPERM).  The probe falling through to the assert
+                    # is exactly backwards: an environment that refuses even
+                    # one explicit page cannot validate future-locking at all.
+                    _err = _ct.get_errno()
+                    _pytest.skip(
+                        "explicit mlock refused (errno %d) -- locking is not "
+                        "permitted in this environment at all, so the "
+                        "future-lock measurement is not meaningful" % _err)
                 if rc == 0:
                     probe[0] = b"x"
                     post = vmlck()

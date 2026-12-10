@@ -179,7 +179,11 @@ def test_payload_memory_does_not_retain_sidecar_key_after_handoff(tmp_path):
 def test_memory_scan_positive_control_detects_deliberate_key_retention(tmp_path):
     probe = _compile_probe(tmp_path, "wipe_probe_contaminated", contaminated=True)
     contaminated = _encrypt_and_run(probe, tmp_path)
-    if contaminated.returncode in (72, 74, 75, 76):
+    if contaminated.returncode in (72, 73, 74, 75, 76):
+        # 73 = scan_parent exit 3 = ptrace(PTRACE_ATTACH) refused: yama scope
+        # or container seccomp -- environmental, exactly as in the clean-probe
+        # test above.  The 2026-12-10 CI lane died here because this tuple
+        # drifted out of sync with its sibling (72,73,74,75,76).
         pytest.skip("kernel or ptrace policy does not permit the memory scan: "
                     + contaminated.stderr[-300:])
     assert contaminated.returncode == 43, (

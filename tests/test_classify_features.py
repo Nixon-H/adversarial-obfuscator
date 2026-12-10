@@ -46,11 +46,13 @@ class TestClassifyFeatures:
             report = json.load(f)
         assert "summary" in report
         assert "features" in report
-        assert report["summary"]["total"] == 129
+        # excision-drift repair 2026-12-10: the weakening excision retired six
+# inventory entries; 123 is the measured post-excision total.
+        assert report["summary"]["total"] == 123
 
     def test_all_features_classified(self):
         report = _report()
-        assert len(report["features"]) == 129
+        assert len(report["features"]) == 123
         for f in report["features"]:
             assert f["classification"] in CLASSES, \
                 f"Item {f['id']} has invalid classification: {f['classification']}"
@@ -89,7 +91,7 @@ class TestClassifyFeatures:
         total = sum(s.get(k, 0) for k in (
             "live", "live_unverified", "enabled-unexercised",
             "gated-off", "compiled-unreachable", "dead_code"))
-        assert total == 129, f"Sum of categories ({total}) != 129"
+        assert total == 123, f"Sum of categories ({total}) != 123"
 
 
 class TestArchivedRuntimeFeatures:
