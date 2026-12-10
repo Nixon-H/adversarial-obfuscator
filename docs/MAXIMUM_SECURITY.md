@@ -533,7 +533,7 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --package native platform=github layers=25 zips=3
 ```
 
-Needs build-farm credentials (pipeline config or `--cf-token`) and network.
+Needs build-farm credentials (the `init` wizard's stored config or the environment) and network.
 The farm runs a 3-OS matrix (windows → `.pyd`, ubuntu → `.so`, macos →
 `.dylib`), each built with Cython → the C transform layer → the platform
 compiler, so the payload runs natively on every OS. The farm is triggered
@@ -891,7 +891,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | `--licence chain` | **cond** | token must carry signed `rpc`/`contract`/`token_id`/`owner`/`chain_id`; missing fields fail closed | `pipeline.py` `_missing` check |
 | `--transforms remote` | **payload** | no-op unless the payload declares module-level `@remote` functions; `remote-bundle=` required when present | `--transforms` help text |
 | `--transforms remote-cloudflare=` | **deploy** | writes the worker project; operator must deploy it and bind customers or client calls fail | `obfuscator/cloudflare_remote.py` |
-| `--package cloud`/`platform=github` | **deploy** | requires farm credentials (`--cf-token`/`--cf-account`) | parser |
+| `--package cloud`/`platform=github` | **deploy** | requires farm credentials (wizard-stored config or environment`) | parser |
 | `--licence token=` | **cond** | token file must exist at run time; missing token = payload cannot decrypt (fail closed by construction) | `obfuscator/licensing.py` |
 | string-key shard (`string-key-env=`) | **cond** | shard required at BOTH build and run time; without it the artefact is self-decryptable (measured 4/4 vs 0/4) | `--transforms` help; §5.3 measurement |
 | `--access webhook=`/`net-url=` | **deploy** | requires operator endpoints; unreachable endpoint degrades to local-only behaviour | `--access` sub-options |
@@ -1274,21 +1274,20 @@ Two counts, both measured:
 
 | Surface | Count | Reachable from CLI |
 |---|---|---|
-| CLI flags in source | 43 | 43 — zero dead parser entries |
+| CLI flags in source | 41 | 41 — zero dead parser entries |
 | `NIXON_*` variables read in code | 85 | n/a (environment) |
 
 Of the 85 variables, 70 were absent from this document before this revision.
 
 ### A. Build flags the earlier text omitted
 
-Five apply to `build` and therefore to the ABSOLUTE profiles:
+These apply to `build` and therefore to the ABSOLUTE profiles (the fifth row this table originally carried, `--cf-account`, was retired with the per-build Cloudflare credential flags: operator credentials are configured once through `init`, never as per-build spellings):
 
 | Flag | Effect | Why it matters here |
 |---|---|---|
 | `--bind` | Bind files inside the payload | Adds artefacts the payload requires; changes the load path |
 | `--private-key` | Deployment key | Key material for the deployment path |
 | `--in-place` | Writes `dist/` beside the source instead of staging | Affects where the deliverable lands, not what it contains |
-| `--cf-account` | Cloudflare account id override | Cloud path only |
 
 Seven more belong to the `obfuscate` subcommand and are reached from `build`
 through `--opt-level` (which resolves all 17 canonical transforms at level 5) or
