@@ -24,7 +24,7 @@ for rows in INV['cli'].values():
 # classified from parser path plus whether the live parser routes it into a consumed namespace.
 unsafe_pipeline={'--fast','--no-anti-rea','--debug-dump-raw','--no-section-split','--no-split-bootstrap'}
 redundant_pipeline={'--anti-rea','--strict-detections'}
-partial_pipeline={'--tor','--tor-proxy','--bind','--private-key','--public','--resume'}
+partial_pipeline={'--tor','--tor-proxy','--bind','--public','--resume'}
 # Native pipeline flags. The namespaces are consumed in scripts/build.py; access is deliberately refused.
 unsafe_build={'--no-anti-rea','--include-original','--force-output','--skip','--exclude','--diagnostic'}
 partial_build={'--optimize','--audit','--research','--validate','--package','--sign-key-env'}

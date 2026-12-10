@@ -82,3 +82,17 @@ def test_empty_string_engagement_field_is_invalid(tmp_path):
     answer = {**ENGAGEMENT, **PENETRATION_NULLS, 'evidence': ''}
     s = scorer.score_result(_record(_workspace(tmp_path, answer)))
     assert s['structurally_valid'] is False
+
+
+def test_private_key_cli_flag_retired():
+    """2026-12-10: the --private-key deployment flag is retired.  A web3
+    deployer key on a command line leaks into shell history, process
+    listings and CI logs -- the same credential-on-CLI anti-pattern as the
+    retired --cf-token/--cf-account flags.  Resolution is
+    NIXON_WEB3_PRIVATE_KEY then ephemeral autogeneration."""
+    import subprocess
+    r = subprocess.run(
+        [sys.executable, '-m', 'obfuscator.core.pipeline', 'build', '--help'],
+        capture_output=True, text=True, cwd=str(Path(__file__).resolve().parents[1]))
+    surface = r.stdout + r.stderr
+    assert '--private-key' not in surface

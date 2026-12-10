@@ -168,6 +168,11 @@ build-time environment variables:
   manifest (CI secret; never ship it beside the artefact)
 - `NIXON_REQUIRE_HYBRID` — when set to `1`, the build refuses to ship a
   non-hybrid fallback artefact at all: the hybrid loader is mandatory
+- `NIXON_WEB3_PRIVATE_KEY` — web3 deployer key for `--auto-deploy` contract
+  deployment against a real chain.  There is deliberately no CLI flag: a
+  deployer key on a command line leaks into shell history, process listings
+  and CI logs.  When unset, deployment autogenerates an ephemeral key,
+  which is the correct behaviour for benchmark and test chains
 $ echo $?
 1
 
@@ -1286,7 +1291,6 @@ These apply to `build` and therefore to the ABSOLUTE profiles (the fifth row thi
 | Flag | Effect | Why it matters here |
 |---|---|---|
 | `--bind` | Bind files inside the payload | Adds artefacts the payload requires; changes the load path |
-| `--private-key` | Deployment key | Key material for the deployment path |
 | `--in-place` | Writes `dist/` beside the source instead of staging | Affects where the deliverable lands, not what it contains |
 
 Seven more belong to the `obfuscate` subcommand and are reached from `build`

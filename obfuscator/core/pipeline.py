@@ -7250,7 +7250,13 @@ def build_project(args):
     if getattr(args, 'auto_deploy', False):
         deploy_rpc = getattr(args, 'deploy_rpc', 'http://localhost:8545')
         explorer_url = getattr(args, 'explorer', None)
-        private_key = getattr(args, 'private_key', None)
+        # Deployment key resolution is environment-then-autogenerate only:
+        # there is no CLI flag.  A web3 deployer key on a command line leaks
+        # into shell history, process listings and CI logs; the common path
+        # (benchmark/test chains) autogenerates an ephemeral key in
+        # auto_deploy_contract, so the env var is needed only for real-chain
+        # deployments where the operator controls the environment.
+        private_key = os.environ.get('NIXON_WEB3_PRIVATE_KEY') or None
         addr, rpc = auto_deploy_contract(deploy_rpc, explorer_url, private_key)
         if addr:
             deployed_contract = addr
@@ -9485,7 +9491,6 @@ def build_parser():
                             'stays clean -- a build directory is a different '
                             'trust boundary from the artefact)')
     build.add_argument('--bind', help='Bind files inside payload')
-    build.add_argument('--private-key', help='Deployment key')
     build.add_argument('--web3', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Web3 configuration: one flag for RPC, explorer, '
                             'contract, deployment and key shards. Sub-options: '
