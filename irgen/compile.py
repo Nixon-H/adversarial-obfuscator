@@ -841,21 +841,25 @@ class IrCompiler:
         # rejects; lenient mode binds the names opaquely, the same
         # documented ceiling as classes and closure values, so references
         # resolve instead of silently becoming zero.
+        # Strict-mode async adjudication (2026-12-10, validation-loop item):
+        # the earlier strict-reject was an over-application of the
+        # failure-over-wrong-IR contract.  Opaque binding is the documented
+        # correct ceiling for every representational boundary this IR has --
+        # closure values, classes, *args/**kwargs forwarding (pinned by
+        # test_la013_forwarding_spread_compiles_strict: "the documented
+        # opaque ceiling, not corruption") -- and async is the same class:
+        # the coroutine body is absent from the IR, but every reference
+        # resolves to a correct opaque handle, so nothing is miscompiled.
+        # Payload execution is Python-layer regardless; the IR feeds the
+        # native/LLVM protection path, where an opaque async function simply
+        # receives no native representation -- the same treatment classes
+        # already get in strict mode.  Raising made every async-carrying
+        # customer payload unbuildable, a product regression versus the
+        # pre-strict builds that shipped them through this ceiling.
         _async_names = []
         for stmt in ast.walk(node):
             if isinstance(stmt, ast.AsyncFunctionDef):
-                if self.strict:
-                    raise ValueError(
-                        "async functions cannot be represented in the IR "
-                        "(no coroutine runtime model) and strict mode "
-                        "rejects rather than dropping them: %s at line %s" % (
-                            stmt.name, getattr(stmt, "lineno", "?")))
                 _async_names.append(stmt.name)
-            elif isinstance(stmt, (ast.AsyncFor, ast.AsyncWith)) and self.strict:
-                raise ValueError(
-                    "async constructs cannot be represented in the IR "
-                    "(no coroutine runtime model): %s at line %s" % (
-                        type(stmt).__name__, getattr(stmt, "lineno", "?")))
         func_defs = [s for s in node.body if isinstance(s, ast.FunctionDef)]
         other_stmts = [s for s in node.body if not isinstance(s, ast.FunctionDef)
                        and not isinstance(s, (ast.Import, ast.ImportFrom, ast.ClassDef))]

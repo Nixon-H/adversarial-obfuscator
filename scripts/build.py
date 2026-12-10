@@ -1490,6 +1490,13 @@ in config/default.json.
             }, indent=2))
             log("OPTIMIZE", f"Optimizer assigned protections for {len(functions)} functions")
             log("OPTIMIZE", f"Report → {report_path}")
+            # Doctrine honesty: the assignment is ADVISORY ONLY.  Protection
+            # is never optional, so nothing downstream consumes
+            # optimizer_assignment -- the artefact ships unconditional
+            # protection regardless of budgets.  The report exists so an
+            # operator can see what a cost-bounded build WOULD have traded
+            # away; it must not read as if the trade happened.
+            log("OPTIMIZE", "advisory only: artefact protection is unconditional; no assignment is applied")
         except Exception as e:
             log("ERROR", f"Optimizer failed: {e}")
             import traceback
