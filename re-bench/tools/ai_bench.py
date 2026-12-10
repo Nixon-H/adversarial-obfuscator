@@ -1117,7 +1117,14 @@ def credential_leaks_in_workspace(ws):
     return sorted(set(labels))
 
 def run_solution_validation_isolated(ws, code):
-    base=Path(os.environ.get('ABSMAX_VALIDATION_TMP_ROOT','/home/nixon/absmax-tmp/solution-validation'))
+    # Portable default: honour the explicit override, else root under the
+    # ambient TMPDIR (the benchmark host exports TMPDIR=/home/nixon/absmax-tmp),
+    # else the system temp.  A hard-coded /home/nixon path cannot even be
+    # created on a clean CI runner (LA: rebench-orchestration CI failure).
+    base = Path(os.environ.get(
+        'ABSMAX_VALIDATION_TMP_ROOT',
+        os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()),
+                     'solution-validation')))
     base.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='candidate-',dir=base) as tmp:
         td=Path(tmp)
