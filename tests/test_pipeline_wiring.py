@@ -134,12 +134,22 @@ def test_macros_apply_hwid():
 
 
 def test_prepare_obfuscated_source_applies_macros(tmp_path):
+    # Macro expansion is a semantic contract: the markers must be gone and
+    # the hwid must reach the expanded code intact.  A literal-presence pin
+    # is impossible post-excision because the unconditional string layer
+    # fragments and seals every constant -- correctly.  Verify behaviorally:
+    # the expanded payload prints the hwid when executed.
     target = tmp_path / "payload.py"
-    target.write_text("if IS_OBFUSCATED:\n    x = GET_HWID()\n", encoding="utf-8")
+    target.write_text("if IS_OBFUSCATED:\n    print(GET_HWID())\n", encoding="utf-8")
     out = prepare_obfuscated_source(str(target), {"hwid": "HW-9"})
     assert "IS_OBFUSCATED" not in out
     assert "GET_HWID" not in out
-    assert "HW-9" in out
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        exec(compile(out, "<prepared>", "exec"), {"__name__": "__main__"})
+    assert buf.getvalue() == "HW-9\n"
 
 
 def test_prepare_obfuscated_source_no_macros_unchanged_semantics(tmp_path):

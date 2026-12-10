@@ -2275,7 +2275,12 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
     # early-return in the self-contained form then skipped the
     # import-strip step, leaving a dangling import in the shipped blob.
     print("    [+] Pre-obfuscating source for native build...")
-    protected_code, _ = apply_ast_mutation(source_code, options=ast_opts, strict=True)
+    # Route through the transform ladder so the unconditional protection
+    # baseline applies exactly as in the production path: composing the
+    # engine directly with bare caller options silently skipped every pass
+    # the caller did not explicitly enable (measured: degenerate inputs
+    # emitted untransformed output in ~35% of unseeded draws).
+    protected_code = ObfuscationTransformer().transform(source_code, options=ast_opts)
     return protected_code
 def rewrite_main_guard_for_native(source_content):
     """Rewrite the payload's ``__main__`` guard so it fires inside the
