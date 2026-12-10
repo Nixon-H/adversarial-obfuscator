@@ -72,3 +72,34 @@ def test_reaper_preserves_live_pid_dirs(packed_two_layer):
 def test_pid_marker_written_during_run(packed_two_layer):
     assert b'.nx-pid' in open(packed_two_layer, 'rb').read(), (
         "loader must record creator pid for liveness-aware cleanup")
+
+
+def test_python_members_never_written_to_disk(packed_two_layer):
+    """Memory-resident execution (2026-12-10 audit fix): the plaintext
+    python layer must never be written into the extraction dir -- a
+    same-uid observer copying it mid-run finds only binary machinery."""
+    import shutil as _sh
+    import subprocess as _sp
+    if not _sh.which("strace"):
+        # fallback: inspect residue surface after a run instead
+        r = _run(packed_two_layer)
+        assert r.returncode == 0
+        for d in glob.glob(os.path.join(tempfile.gettempdir(), "app_*")):
+            assert not os.path.exists(os.path.join(d, "__main__.py")), (
+                "plaintext __main__.py present in extraction dir %s" % d)
+        return
+    cap = tempfile.mktemp(suffix=".txt")
+    _sp.run(["strace", "-f", "-e", "trace=openat", "-o", cap,
+             sys.executable, packed_two_layer],
+            capture_output=True, timeout=90)
+    lines = open(cap, errors="replace").read().splitlines()
+    pywrites = [l for l in lines
+                if ("O_WRONLY" in l or "O_RDWR" in l) and "app_" in l
+                and ".py" in l]
+    assert pywrites == [], "python members written to disk: %s" % pywrites[:2]
+
+
+def test_execution_output_correct_with_memfd_path(packed_two_layer):
+    r = _run(packed_two_layer)
+    assert r.returncode == 0
+    assert b"RESIDUE-PIN-OK" in r.stdout

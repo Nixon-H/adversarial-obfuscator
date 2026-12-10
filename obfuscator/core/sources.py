@@ -1635,6 +1635,20 @@ def %(VAR_BOOTSTRAP)s():
         # archive_safety says this project confines every archive it extracts, and
         # this was the exception. Each member is resolved and rejected unless it
         # stays under the target.
+        _nx_main_bytes=None
+        # In-memory import channel for python members: the decoded archive
+        # bytes live in a memfd (Linux), and /proc/self/fd/N is a seekable
+        # file zipimport reads directly -- archive members become importable
+        # with zero filesystem exposure.  The fd stays open for the process
+        # lifetime since imports can happen lazily.
+        _nx_memfd_ok=False
+        try:
+            _nx_mfd=os.memfd_create("nxz",0) if hasattr(os,"memfd_create") else None
+            if _nx_mfd is not None:
+                os.write(_nx_mfd,%(VAR_DATA)s)
+                sys.path.insert(0,"/proc/self/fd/%%d"%%_nx_mfd)
+                _nx_memfd_ok=True
+        except OSError: pass
         with zipfile.ZipFile(io.BytesIO(%(VAR_DATA)s)) as z:
             _nx_root=os.path.realpath(%(VAR_TEMP)s)
             for _nx_m in z.namelist():
@@ -1643,6 +1657,28 @@ def %(VAR_BOOTSTRAP)s():
                     raise RuntimeError("archive member escapes the extraction root: %%r" %% (_nx_m,))
                 if _nx_m.endswith("/"):
                     os.makedirs(_nx_dst, exist_ok=True)
+                    continue
+                # MEMORY-RESIDENT PYTHON (2026-12-10 audit fix).  __main__.py
+                # is the plaintext next obfuscation layer -- written to disk
+                # it was copyable by any same-uid observer, and offline
+                # layer-by-layer peeling then bypassed every runtime
+                # protection (no anti-debug, no integrity enforcement, no
+                # time pressure).  Python members therefore never touch the
+                # filesystem: the source is read into memory here and exec'd
+                # below.  Only non-python binary members (nixon_core.so --
+                # public machinery that dlopen genuinely requires as a file)
+                # are extracted, and the residue reaper already covers those.
+                if _nx_m=="__main__.py" or _nx_m.endswith(".py"):
+                    if _nx_m=="__main__.py":
+                        _nx_main_bytes=z.read(_nx_m)
+                    elif not _nx_memfd_ok:
+                        # Platform fallback: no memfd (macOS/Windows), so
+                        # in-memory import is unavailable and python members
+                        # extract as before -- the residue reaper covers them.
+                        # The exposure ceiling there is documented, not hidden.
+                        os.makedirs(os.path.dirname(_nx_dst), exist_ok=True)
+                        with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
+                            shutil.copyfileobj(_nx_src,_nx_out)
                     continue
                 os.makedirs(os.path.dirname(_nx_dst), exist_ok=True)
                 with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
@@ -1669,7 +1705,23 @@ def %(VAR_BOOTSTRAP)s():
             except:pass
         atexit.register(%(VAR_CLEAN)s)
         %(VAR_MAIN)s=os.path.join(%(VAR_TEMP)s,"__main__.py")
-        if os.path.exists(%(VAR_MAIN)s): runpy.run_path(%(VAR_MAIN)s,run_name="__main__")
+        if _nx_main_bytes is not None:
+            # runpy-equivalent semantics without the file: fresh module as
+            # __main__ in sys.modules for the duration (restored after),
+            # __file__ pointing at the logical in-dir path so the FHE/ORAM
+            # bootstrap's dirname(__file__) nixon_core.so lookup resolves,
+            # compile() filename set for honest tracebacks.
+            import types as _nx_types
+            _nx_mod=_nx_types.ModuleType("__main__")
+            _nx_mod.__file__=%(VAR_MAIN)s
+            _nx_mod.__package__=None
+            _nx_mod.__cached__=None
+            _nx_prev=sys.modules.get("__main__")
+            sys.modules["__main__"]=_nx_mod
+            try:
+                exec(compile(_nx_main_bytes,%(VAR_MAIN)s,"exec"),_nx_mod.__dict__)
+            finally:
+                if _nx_prev is not None: sys.modules["__main__"]=_nx_prev
     except Exception as e:print("Err:",e,file=sys.stderr);sys.exit(78)
 if __name__=="__main__":%(VAR_BOOTSTRAP)s()
 '''
