@@ -2567,3 +2567,38 @@ shape: cryptographic failure as authentication, client-side detection as
 cost-raising, behavior as measured execution, and security resistance as
 lane-specific adversarial evidence. Any configuration described as "maximum"
 that cannot produce those artifacts is only a configuration guess.
+
+---
+
+## 15. Portable-artifact audit pass, 2026-12-09 (memfd residency chain)
+
+A blackbox/whitebox audit loop against post-excision portable artefacts
+surfaced three verified defect classes, all fixed with regression pins. The
+evidence here is artifact-level: strace, filesystem-state measurement,
+objdump-style symbol inspection, and tamper probes.
+
+| Finding | Evidence | Fix | Verification |
+|---|---|---|---|
+| Portable artefacts had **no self-integrity chain** — nothing hashed the loader scaffolding, so edited bytes ran unopposed (the exact surface a reverse engineer patches) | tamper probe: edited bytes accepted rc=0, zero nx-kill machinery in artifact | whole-file digest with normalized slot stamped at packaging, verified pre-extraction, mismatch dies through the kill ladder at rc=137 `nx-kill:self-digest-mismatch` | probe reports `STATUS: enforced` on byte-flipped artefact; inert trailing-comment edit also killed; CI tamper lanes green cross-platform |
+| Every run leaked a plaintext copy of the next obfuscated layer to `/tmp/app_*/` and never cleaned it (70+ accumulated directories; the atexit pid-guard was defeated by the fork-guard architecture) | filesystem-state measurement: +1 dir per run, mode 664, surviving clean exit | liveness-aware atexit cleanup plus a startup reaper over `.nx-pid` liveness markers | residue delta 0 after clean exit; dead-pid dirs reaped; live-pid dirs preserved |
+| `nixon_core.so` shipped unstripped **and** exported whitebox internals (`wb_derive_tables`, `WB_AES_SBOX`, feistel/sha256 construction) in `.dynsym` — locatable and directly callable by name regardless of stripping | objdump-style dynamic symbol inspection: 29 exports incl. 5 mangled C++ whitebox internals | `--strip-all` plus a linker version script restricting `.dynsym` to exactly the intended C API | 0 static symbols, 0 mangled exports, 20 C-API exports survive, `ctypes` load verified |
+| Plaintext Python layers extracted to the filesystem during execution — a same-uid observer copies them mid-run and peels every layer offline with zero interaction | strace: extraction writes of `.py` members visible per run | memory-resident execution: `__main__.py` executes in memory with runpy-equivalent semantics; additional Python members import via zipimport-over-memfd; only non-Python binaries touch disk | strace shows zero plaintext `.py` writes; one `memfd_create` + one symlink per run |
+| The `argv[0]`/`__file__` identity contract broke under memory execution: access-gated payloads died at the identity gate, and rollback-mark resolution escaped into memfd pseudo-space (`realpath` of a `/proc/self/fd` symlink) | reproduction: `execution context mismatch` then `nx-kill:rollback-mark-unwritable` | symlink farm: `/tmp/app_x/__main__.py -> /proc/self/fd/N` satisfies in-process identity while resolving to nothing in every foreign process (fd namespaces are per-process); rollback machinery detects fd/memfd pseudo-space after realpath and redirects through `NX_RB_BASE` | same-process read succeeds, foreign-process read fails ENOENT; packed access-gated artefact runs end-to-end with correct refusal semantics |
+| The verification harness and CI wrapper conflated nonzero exit with crashing — access-gated payloads (exit 2/3 by design) were unbuildable at any strength | app_sim artefact verified behaviorally correct yet reported INCONCLUSIVE | behavioural equivalence: artefact must reproduce the reference's exit code and output; crash signatures unchanged; timeout unconditional failure | divergence in either direction fails, stdout divergence fails, nonzero-matching-nonzero passes, crashing reference stays INCONCLUSIVE (LA-244 pins 7/7) |
+
+### What the pass establishes
+
+1. **The fail-closed gates have teeth in both directions.** Twice during the
+   pass the pipeline refused to ship artefacts whose verification was
+   INCONCLUSIVE; both times the refusal was correct-by-design and the fix was
+   in the verification semantics, never in the gate's conservatism.
+2. **Residency, not obfuscation depth, was the weakest portable link.** Every
+   layer of obfuscation is irrelevant if the plaintext layer below it is
+   readable off disk. The memfd chain closes the zero-interaction copy path;
+   what remains on disk is inert to foreign processes by fd-namespace
+   construction rather than by cleanup timing.
+3. **Symbol hygiene is a build-system property, not a postscript.** Stripping
+   only `payload_module.so` left the whitebox machinery exported in the core
+   runtime; export control now lives at the compile chokepoint every build
+   path funnels through.
+
