@@ -1605,6 +1605,31 @@ def %(VAR_BOOTSTRAP)s():
         if "NX_ORIGIN" not in os.environ: os.environ["NX_ORIGIN"] = os.path.abspath(__file__)
         %(VAR_DATA)s=%(DECODE_FUNC)s(%(VAR_PAYLOAD)s)
         %(VAR_TEMP)s=tempfile.mkdtemp(prefix="app_")
+        # RESIDUE REAPER. Enforcement deaths (os._exit, SIGKILL) run no atexit
+        # handlers, so killed runs always leaked their extraction dir; and the
+        # fork-guard's os.fork() means the surviving process is never the
+        # creator pid, so the original pid-equality guard skipped cleanup even
+        # on clean exit -- /tmp accumulated one plaintext inner-layer copy per
+        # run forever.  The reaper removes dirs whose creator pid is dead
+        # (recorded in .nx-pid at creation); pid-liveness is the only safe
+        # signal, since deleting a live extraction root kills its instance.
+        try:
+            with open(os.path.join(%(VAR_TEMP)s,".nx-pid"),"w") as _nxpf: _nxpf.write(str(os.getpid()))
+        except: pass
+        def _nx_reap_stale():
+            try:
+                _nx_td=os.path.dirname(%(VAR_TEMP)s)
+                for _nx_d in os.listdir(_nx_td):
+                    if not _nx_d.startswith("app_") or os.path.join(_nx_td,_nx_d)==%(VAR_TEMP)s: continue
+                    try:
+                        with open(os.path.join(_nx_td,_nx_d,".nx-pid")) as _nxpf2: _nx_opid=int(_nxpf2.read().strip())
+                        try: os.kill(_nx_opid,0)
+                        except ProcessLookupError: shutil.rmtree(os.path.join(_nx_td,_nx_d),ignore_errors=True)
+                        except PermissionError: pass
+                        except OSError: pass
+                    except: pass
+            except: pass
+        _nx_reap_stale()
         # CONFINED EXTRACTION. extractall() honours whatever paths the archive
         # carries, so a tampered archive can write outside the temp directory --
         # archive_safety says this project confines every archive it extracts, and
@@ -1625,12 +1650,22 @@ def %(VAR_BOOTSTRAP)s():
         sys.path.insert(0,%(VAR_TEMP)s)
         _nx_owner_pid=os.getpid()
         def %(VAR_CLEAN)s():
-            # A forked child inherits this atexit handler.  Without the
-            # pid guard the child deletes the directory its PARENT is
-            # still executing from, and the parent's later self-check
-            # fails closed (ENOENT, exit 137).
+            # A forked child inherits this atexit handler.  A child exiting
+            # while its creator-parent still runs must not delete the dir the
+            # parent executes from -- but the inverse also holds: the
+            # fork-guard's os.fork() means the final survivor is never the
+            # creator pid, so strict equality skips cleanup even at true
+            # end-of-run and the extraction leaks forever.  Liveness resolves
+            # both: delete when the creator is dead (post-fork survivor at
+            # real exit) or when self is the creator; a live creator means a
+            # mid-run child, which must skip.
             try:
-                if os.getpid()==_nx_owner_pid: shutil.rmtree(%(VAR_TEMP)s,ignore_errors=True)
+                _nx_own = (os.getpid()==_nx_owner_pid)
+                if not _nx_own:
+                    try: os.kill(_nx_owner_pid,0)
+                    except ProcessLookupError: _nx_own = True
+                    except OSError: pass
+                if _nx_own: shutil.rmtree(%(VAR_TEMP)s,ignore_errors=True)
             except:pass
         atexit.register(%(VAR_CLEAN)s)
         %(VAR_MAIN)s=os.path.join(%(VAR_TEMP)s,"__main__.py")
