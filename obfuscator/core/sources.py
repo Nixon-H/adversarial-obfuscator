@@ -1599,6 +1599,24 @@ def stamp_self_digest(src_text):
 
 
 ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy
+# EARLY MEMORY HARDENING (2026-12-10 audit fix).  The full memguard lives in
+# the innermost hybrid loader, so every layer-traversal second before it runs
+# is a window where gdb attach succeeds -- and a debugger attached inside the
+# window stays attached for the whole lifecycle, watching decryption happen.
+# Measured on a --package all artefact: ATTACH-OK from 0.07s to 3.05s, blocked
+# only after 3.44s.  Hardening must therefore apply in the first executable
+# code of the artefact itself, before any decode/extract work.  Best-effort:
+# non-Linux hosts simply cannot do this, which is no reason to die -- but on
+# Linux a same-uid gdb attach after this point fails with EPERM (verified
+# against gdb batch attach calibration).
+try:
+    import ctypes as _nx_ect, ctypes.util as _nx_ectu
+    _nx_elibc = _nx_ect.CDLL(_nx_ectu.find_library("c") or "libc.so.6")
+    _nx_elibc.prctl(4, 0, 0, 0, 0)
+    import resource as _nx_eres
+    _nx_eres.setrlimit(_nx_eres.RLIMIT_CORE, (0, 0))
+except Exception:
+    pass
 %(VAR_PAYLOAD)s="%(PAYLOAD_STR)s"
 def %(VAR_BOOTSTRAP)s():
     try:

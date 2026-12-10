@@ -128,3 +128,40 @@ def test_execution_output_correct_with_memfd_path(packed_two_layer):
     r = _run(packed_two_layer)
     assert r.returncode == 0
     assert b"RESIDUE-PIN-OK" in r.stdout
+
+
+def test_early_dumpable_hardening_in_template():
+    """AUD-6 (2026-12-10): gdb attach succeeded for the first ~3.4s of a
+    --package all artefact's life because memguard lives in the innermost
+    loader, behind the whole layer-traversal cost.  A debugger attached in
+    the window stays attached through decryption.  The zip template must
+    apply PR_SET_DUMPABLE in its first executable code."""
+    from obfuscator.core.sources import ZIP_LOADER_TEMPLATE
+    head = ZIP_LOADER_TEMPLATE[:ZIP_LOADER_TEMPLATE.find('%(VAR_PAYLOAD)s')]
+    assert 'prctl(4, 0, 0, 0, 0)' in head, (
+        "early PR_SET_DUMPABLE missing before payload decode in zip template")
+    assert 'RLIMIT_CORE' in head
+
+
+def test_attach_blocked_during_bootstrap(packed_two_layer):
+    """End-to-end: a same-uid gdb attach attempt inside the first fraction
+    of a second of execution must fail with EPERM/EACCES, not yield a
+    backtrace.  Skipped where gdb is absent."""
+    import shutil as _sh
+    if not _sh.which("gdb"):
+        return
+    import subprocess as _sp, time as _t
+    p = _sp.Popen(["python3", packed_two_layer], stdout=_sp.PIPE, stderr=_sp.PIPE)
+    try:
+        _t.sleep(0.3)
+        if p.poll() is not None:
+            return  # payload too fast to measure; template pin above covers it
+        r = _sp.run(["gdb", "-p", str(p.pid), "-batch", "-ex", "bt 1",
+                     "-ex", "detach", "-ex", "quit"],
+                    capture_output=True, timeout=20)
+        assert b"Operation not permitted" in r.stderr or b"not permitted" in r.stderr.lower(), (
+                "gdb attach during bootstrap was not blocked: %r" % r.stderr[:120])
+    finally:
+        try: p.kill()
+        except Exception: pass
+        p.wait()
