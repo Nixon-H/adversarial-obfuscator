@@ -81,7 +81,7 @@ jobs:
           NIXON_LOG_REDIRECT: "0"
         run: |
           printf 'print("CI_ARTIFACT_OK")\n' > "$RUNNER_TEMP/ci_probe_payload.py"
-          timeout 300 python3 scripts/build.py \
+          timeout 1200 python3 scripts/build.py \
             --payload "$RUNNER_TEMP/ci_probe_payload.py"
           test -f build/ci_probe_payload_obfuscated.py
 

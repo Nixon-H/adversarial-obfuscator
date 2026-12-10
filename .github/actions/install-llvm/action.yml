@@ -35,14 +35,25 @@ runs:
           Windows)
             # The runner images used to ship LLVM on PATH; current ones
             # do not (the lanes fail the dependency check).  Prefer a
-            # preinstalled tree if one exists, fall back to chocolatey.
+            # preinstalled tree; otherwise unpack the pinned official
+            # release tarball -- `choco install llvm` was tried first and
+            # silently installed 0/1 packages on the 2026-12 images.
             if [ -x "/c/Program Files/LLVM/bin/llc.exe" ]; then
               echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
               export PATH="/c/Program Files/LLVM/bin:$PATH"
             else
-              choco install llvm -y --no-progress
-              export PATH="/c/Program Files/LLVM/bin:$PATH"
-              echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+              LLVM_VER="18.1.8"
+              LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VER}/clang+llvm-${LLVM_VER}-x86_64-pc-windows-msvc.tar.xz"
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/llvm.tar.xz" "$LLVM_URL"
+              mkdir -p "$RUNNER_TEMP/llvm"
+              tar -xf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm"
+              LLCBIN="$(ls -d "$RUNNER_TEMP"/llvm/clang+llvm-*/bin 2>/dev/null | head -1)"
+              if [ -z "$LLCBIN" ] || [ ! -x "$LLCBIN/llc.exe" ]; then
+                echo "pinned LLVM tarball did not yield llc.exe" >&2
+                exit 1
+              fi
+              cygpath -w "$LLCBIN" >> "$GITHUB_PATH"
+              export PATH="$LLCBIN:$PATH"
             fi
             ;;
           *)

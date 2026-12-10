@@ -9619,10 +9619,13 @@ def main():
     # Explicit log setup: the redirect used to happen as a side effect
     # of importing obfuscator.core.utils, which created and truncated
     # ./build.log in whatever directory the tool happened to run in.
-    enable_log_redirect()
+    # It is deliberately NOT enabled yet: argparse writes its rejection
+    # ("unrecognized arguments", exit 2) to stderr, and with the redirect
+    # active that message landed in build.log while the terminal showed
+    # only silence -- the exact operator-invisibility class documented as
+    # AI-BUILD-002.  Argument validation must reach the real terminal, so
+    # the redirect arms only after a successful parse (below).
     is_help = '-h' in sys.argv or '--help' in sys.argv
-    if not is_help:
-        check_dependencies()
     try:
         cm = ConfigManager()
         if not is_help and len(sys.argv) < 2:
@@ -9650,6 +9653,11 @@ def main():
                     f"{', '.join(valid_cmds)}{UI.RESET}\n")
             parser.print_help(file=_nixon_utils._console)
             sys.exit(1)
+        # Parse succeeded: the invocation is well-formed, so the log
+        # redirect and the dependency panel may take over the console.
+        enable_log_redirect()
+        if not is_help:
+            check_dependencies()
         if args.command == 'build':
             # Unified --web3 / --licence sub-options land on the same
             # destinations the legacy flags write, before anything reads them.
