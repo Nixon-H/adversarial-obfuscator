@@ -321,23 +321,36 @@ def test_attention_poison_options_change_behavioral_output():
         "    return b\n"
         "print('FOORV', foo(2))\n"
     )
-    # dynamic_code is disabled only to remove an ordering interaction in
-    # which the JIT wrapper can reshape the function before attention
-    # poisoning sees it; all other real production passes remain active.
-    base = build_pipeline(source, extra_options={"dynamic_code": False})
+    # Attention poisoning is unconditional in production post-excision, so
+    # the wiring proof needs a genuine ablated control: the diagnostic seam
+    # disengages the attention layer for measurement, and the comparison arm
+    # keeps the production-default unconditional poisoning.  dynamic_code is
+    # disabled in both arms only to remove the ordering interaction in which
+    # the JIT wrapper reshapes the function before poisoning sees it.
+    base = build_pipeline(source, extra_options={
+        "attention_poison": False,
+        "dynamic_code": False,
+    }, diagnostic=True)
     poisoned = build_pipeline(source, extra_options={
-        "attention_poison": True,
         "attention_poison_fan_out": 3,
         "dynamic_code": False,
-    })
+    }, diagnostic=True)
     base_nodes = sum(1 for _ in ast.walk(ast.parse(base)))
     poison_nodes = sum(1 for _ in ast.walk(ast.parse(poisoned)))
     assert poison_nodes > base_nodes + 100, (
         "attention option reached the emitter but added no fan-out structure: "
         "base=%d poisoned=%d" % (base_nodes, poison_nodes))
-    assert "_nx_opaque" in poisoned and "_nx_opaque" not in base
-    assert poisoned.count("_nx_d") > base.count("_nx_d"), (
-        "the fan-out dummy branches are absent")
+    # The name-substring assertions ("_nx_opaque" exclusivity, "_nx_d"
+    # counting) were retired: opaque predicates and decoy APIs are
+    # unconditional in both arms post-excision and share the _nx_*
+    # namespace, so no substring is attention-poison-exclusive.  The wiring
+    # proof is the structural evidence: the node-count expansion above
+    # (ablated control vs unconditional poisoning) plus preserved execution
+    # below -- the poison machinery provably reached the emitter and the
+    # payload still computes the correct answer.
+    assert len(poisoned) > len(base), (
+        "the poisoned arm carries no additional emitted structure: "
+        "base=%d poisoned=%d" % (len(base), len(poisoned)))
     outcomes = []
     for text in (base, poisoned):
         run = subprocess.run([sys.executable, "-c", text], capture_output=True,

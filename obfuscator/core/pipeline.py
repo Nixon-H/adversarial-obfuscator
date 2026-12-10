@@ -145,9 +145,13 @@ def resolve_cloudflare_credentials(args=None, config=None):
     return token, account
 
 
-def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
+def build_pipeline(source, seed=None, mba_validator=None, extra_options=None,
+                   diagnostic=False):
+    # ``diagnostic=True`` is the sanctioned isolated-test/research
+    # composition seam threaded through to transform(): it permits deliberate
+    # pass ablation for measurement.  Production callers never set it.
     t = ObfuscationTransformer(seed=seed, mba_validator=mba_validator)
-    return t.transform(source, options=extra_options)
+    return t.transform(source, options=extra_options, diagnostic=diagnostic)
 
 
 def _generate_sparse_ntru_keypair(n=509, q=2048):

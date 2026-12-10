@@ -56,10 +56,17 @@ def test_control_scenarios_are_additive_dynamic_and_do_not_copy_runtime_secrets(
     assert bench.SCENARIOS["chain-control"][1] is False
     assert bench.SCENARIOS["totp-control"][4] is True
     assert bench.SCENARIOS["chain-control"][4] is True
-    # Existing scenario semantics remain unchanged: runtime secrets are opt-in
-    # only for the two pre-existing legitimate-runtime scenarios.
+    # Runtime secrets are provisioned only where secret possession IS the
+    # measurement premise: the two legitimate-runtime scenarios (customer-side
+    # execution) plus the partial-leak family, which deliberately hands the
+    # attacker exactly one leaked key-material file to measure whether partial
+    # compromise cascades.  Any further addition is unauthorised evidence
+    # contamination and must fail here.
     secret_scenarios = {name for name, row in bench.SCENARIOS.items() if row[1]}
-    assert secret_scenarios == {"legitimate-runtime-secrets", "source-assisted-runtime-secrets"}
+    assert secret_scenarios == {
+        "legitimate-runtime-secrets", "source-assisted-runtime-secrets",
+        "partial-leak-licence", "partial-leak-pubkey", "partial-leak-shard",
+        "partial-leak-shard-licence"}
 
 
 def test_totp_workspace_grants_only_totp_seeds_not_master_or_hmac(tmp_path, monkeypatch):
