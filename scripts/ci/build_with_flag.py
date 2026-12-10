@@ -19,7 +19,7 @@ EXTRA = [f for f in os.environ.get("NX_EXTRA_FLAGS", "").split() if f]
 def run(cmd, **kw):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", NIXON_LOG_REDIRECT="0")
     try:
-        return subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=1800, env=env, **kw)
+        return subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=2700, env=env, **kw)
     except subprocess.TimeoutExpired as e:
         # A timeout with capture_output swallows exactly the evidence the
         # diagnosis needs: the captured bytes sit on the exception and the

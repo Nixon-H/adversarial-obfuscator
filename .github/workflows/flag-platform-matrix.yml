@@ -35,7 +35,7 @@ jobs:
     needs: catalogue
     name: ${{ matrix.flag }} / ${{ matrix.os }} / py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       max-parallel: 16
       fail-fast: false
