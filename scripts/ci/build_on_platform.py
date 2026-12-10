@@ -219,10 +219,17 @@ def main():
     rc_s, out_s, _ = run_python(SOURCE, ROOT)
 
     failures = []
-    if rc_s != 0:
-        failures.append("source exited %d" % rc_s)
-    if rc_a != 0:
-        failures.append("artefact exited %d%s" % (rc_a, " (timeout)" if rc_a == -1 else ""))
+    # Behavioural equivalence, not exit-zero: payloads whose correct
+    # behaviour is a nonzero refusal exit (access-gated shapes exit 2/3 by
+    # design) are legitimate build inputs.  The artefact must reproduce
+    # whatever the source does -- same exit code, same output -- and a
+    # timeout is always failure regardless of what the source does.
+    if rc_a == -1:
+        failures.append("artefact timed out")
+        print("--- stderr ---")
+        print("\n".join(err_a.strip().splitlines()[:20]))
+    if rc_a != rc_s:
+        failures.append("artefact exit %d diverges from source exit %d" % (rc_a, rc_s))
         print("--- stderr ---")
         print("\n".join(err_a.strip().splitlines()[:20]))
     if out_a != out_s:
