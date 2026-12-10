@@ -2,14 +2,15 @@ name: CI
 
 on:
   workflow_call:
-  # PR + merge-queue coverage (review register, fourth pass, item 2): a
-  # required check must run for pull_request AND merge_group events, or
-  # GitHub's merge queue cannot use it as a gate.
-  pull_request:
-  merge_group:
-  # Weekly run: the full matrix (the `test` job has no schedule guard any
-  # more) plus the ruff-pin review. A green cron now means the suite is
-  # green, not merely that lint-pin ran.
+  # NO pull_request/merge_group triggers here -- All-checks is the single
+  # entry point and invokes this workflow as a reusable child.  With both
+  # paths live, every push spawned two instances of this workflow in the
+  # shared ci-<ref> concurrency group and they cancelled each other before
+  # a single test step ran (measured: the 2026-12-10 pushes each produced
+  # a direct instance and an umbrella instance, both dead, zero verdicts).
+  # The umbrella carries pull_request/merge_group/push coverage, so the
+  # checks still gate exactly those events -- through one run that can
+  # actually finish.
   workflow_dispatch:
 # Least privilege: the default GITHUB_TOKEN for this workflow is read-only.
 # Jobs that need more must declare it explicitly per-job.

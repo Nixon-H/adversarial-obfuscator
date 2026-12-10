@@ -30,12 +30,11 @@ on:
   # dispatchable standalone for a release-candidate run.
   workflow_call:
   workflow_dispatch:
-  merge_group:
-  pull_request:
-    paths:
-      - "obfuscator/**"
-      - "scripts/**"
-      - ".github/workflows/release.yml"
+  # No direct pull_request/merge_group triggers: the All-checks umbrella
+  # invokes this workflow as a reusable child for exactly those events, and
+  # duplicate instances share this workflow's concurrency group -- they
+  # cancelled each other before completion on every push (same race as the
+  # ci.yml one removed the same day).
 
 permissions:
   contents: read
