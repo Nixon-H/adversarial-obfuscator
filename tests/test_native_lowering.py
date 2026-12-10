@@ -430,3 +430,38 @@ def test_none_is_a_value_the_ir_can_store():
     )
     llvm = lower(source)
     assert "null" not in llvm, llvm
+
+
+def test_nop_is_spec_level_and_lowers_to_nothing():
+    """nop is a documented IR opcode (irgen/SPEC.md) with no result, no
+    operands and no effect -- pure padding the mutation layers inject.
+    It was unlowered, so every nop-carrying module died as a hard
+    lowering error: the CI watermark lane failed with 12,950
+    unexpressable instructions in a single function.  Correct lowering
+    emits nothing; nothing can reference a nop since it has no result."""
+    ir_text = (
+        "module @nop_test\n"
+        "  func @f() -> i32 {\n"
+        "    entry:\n"
+        "      nop\n"
+        "      nop\n"
+        "      ret i32 0\n"
+        "  }\n"
+    )
+    out = lower_ir_to_llvm(ir_text)
+    assert "ret" in out, "nop-carrying module must lower, not hard-error"
+    assert "nop" not in out, "no nop emission may leak into LLVM"
+
+
+def test_nop_heavy_mutation_output_lowers():
+    """Scale pin for the watermark-lane failure shape: thousands of nops
+    in one function (the mutation layers' padding density) must not
+    multiply into a lowering failure list."""
+    nops = "\n".join("      nop" for _ in range(2000))
+    ir_text = (
+        "module @nop_scale\n"
+        "  func @big() -> i32 {\n"
+        "    entry:\n" + nops + "\n      ret i32 0\n  }\n"
+    )
+    out = lower_ir_to_llvm(ir_text)
+    assert "ret" in out

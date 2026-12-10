@@ -702,6 +702,15 @@ def _emit_instruction(instr: dict) -> str:
     if instr.get("result"):
         result_prefix = f"  {instr['result']} = "
 
+    if opcode == "nop":
+        # nop is a spec-level IR opcode (irgen/SPEC.md): no result, no
+        # operands, no effect -- pure padding injected by the mutation
+        # layers.  Nothing can reference it, so correct lowering is to
+        # emit nothing at all.  It was previously unlowered, which made
+        # every nop-carrying module a hard lowering error (the CI
+        # watermark lane: 12950 unexpressable instructions).
+        return ""
+
     if opcode == "ret":
         if instr.get("void"):
             return "  ret void"
