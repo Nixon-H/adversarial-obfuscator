@@ -47,7 +47,55 @@ def platform_alias_name() -> str:
     return "nixon_core.so"
 
 
-def _platform_link_tail(libdir: str, libname: str) -> list:
+#: C API families intended for ctypes consumers.  Anything outside these is
+#: an implementation detail of the whitebox/FHE/ORAM internals and must not
+#: be dynamic-link visible: audit finding 2026-12-10 showed nixon_wb::
+#: wb_derive_tables, wb_feistel_block, WB_AES_SBOX and friends exported
+#: with full mangled names, locatable -- and worse, callable -- by any
+#: reverse engineer regardless of stripping, because strip never touches
+#: .dynsym.  New C API exports must extend this list deliberately.
+_C_API_EXPORTS = [
+    "CompileToMarshal", "FreeMarshalBuffer",
+    "FHE_new", "FHE_del", "FHE_encrypt_batch", "FHE_decrypt_batch",
+    "FHE_add_batch", "FHE_dec_batch", "FHE_free_array",
+    "ORAM_new", "ORAM_del", "ORAM_access",
+    "WBC_new", "WBC_del", "WBC_encrypt", "WBC_decrypt",
+    "WBC_encrypt_ex", "WBC_decrypt_ex",
+    "WBC_encrypted_size", "WBC_decrypted_size", "WBC_free_array",
+]
+
+
+def _export_control_flags(out_dir: str) -> list:
+    """Linker flags restricting the dynamic export surface to the C API.
+
+    Linux: a version script with explicit globals and ``local: *`` -- the
+    only mechanism that hides symbols already inside .dynsym.  macOS:
+    -exported_symbols_list (names need the leading-underscore convention).
+    Windows: pyd exports go through .def/dllexport at compile time, which
+    this build does not control; the surface there remains a documented
+    platform gap rather than a silent false promise.
+    """
+    import sys as _sys
+    if _sys.platform.startswith("win"):
+        return []
+    try:
+        if _sys.platform == "darwin":
+            lst = os.path.join(out_dir, ".nxcore-exports.txt")
+            with open(lst, "w") as fh:
+                fh.write("\n".join("_" + s for s in _C_API_EXPORTS) + "\n")
+            return ["-Wl,-exported_symbols_list," + lst]
+        ver = os.path.join(out_dir, ".nxcore.ver")
+        with open(ver, "w") as fh:
+            fh.write("{\n  global:\n")
+            for s in _C_API_EXPORTS:
+                fh.write("    " + s + ";\n")
+            fh.write("  local: *;\n};\n")
+        return ["-Wl,--version-script," + ver]
+    except OSError:
+        return []
+
+
+def _platform_link_tail(libdir: str, libname: str, out_dir: str = "") -> list:
     """Linker tail for the target platform.
 
     Linux: libdl/libm are separate; explicit python linkage.
@@ -114,6 +162,40 @@ def _root() -> str:
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def _strip_symbols(built_path: str) -> None:
+    """Strip the static symbol table from the built core in place.
+
+    Audit finding 2026-12-10: nixon_core.so shipped unstripped -- the
+    complete C++ symbol map (FHE_new, CompileToMarshal, and critically
+    the whitebox-crypto internals such as nixon_wb::WB_AES_SBOX) was
+    readable with plain `nm`, handing a reverse engineer the table
+    locations the whitebox construction exists to hide.  --strip-all
+    removes .symtab/.strtab but never .dynsym, so every dlopen/ctypes
+    export survives; macOS uses strip -x (its strip has no --strip-all
+    for dylibs) which likewise keeps the dynamic exports.  Windows has
+    no strip semantics for pyd; llvm-strip is attempted when present.
+    Failure is silent by design: stripping is hardening, and a missing
+    strip binary must not break a build the loader fallback can cover.
+    """
+    import shutil as _sh
+    import subprocess as _sp
+    import sys as _sys
+    strip = _sh.which("strip") or _sh.which("llvm-strip")
+    if not strip or not os.path.exists(built_path):
+        return
+    try:
+        if _sys.platform.startswith("win"):
+            flags = ["--strip-all"]
+        elif _sys.platform == "darwin":
+            flags = ["-x"]
+        else:
+            flags = ["--strip-all"]
+        _sp.run([strip] + flags + [built_path],
+                capture_output=True, timeout=120)
+    except Exception:
+        pass
+
+
 def _write_platform_alias(built_path: str) -> None:
     """Copy the built library to the platform-conventional alias name in
     the same directory (no-op when the alias IS the canonical name).
@@ -122,6 +204,7 @@ def _write_platform_alias(built_path: str) -> None:
     ctypes/LoadLibrary/dlopen are extension-agnostic. Failures are
     silent: the canonical artifact is already built, the alias is polish.
     """
+    _strip_symbols(built_path)
     try:
         alias = platform_alias_name()
         if alias == LIB_NAME:
@@ -181,7 +264,8 @@ def build_c_core(output_dir: str, root: str | None = None) -> str | None:
     _pic = [] if _sys.platform.startswith("win") else ["-fPIC"]
     cmd = (["g++", "-O2", "-shared", "-std=c++17"] + _pic +
            ["-DCORE_HAVE_PYTHON_H", "-o", out_path] + sources +
-           ["-I" + include] + _platform_link_tail(libdir, libname))
+           ["-I" + include] + _platform_link_tail(libdir, libname) +
+           _export_control_flags(os.path.dirname(out_path)))
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except Exception:
@@ -243,7 +327,8 @@ def _try_flattened_build(out_path, sources, include, libdir, libname):
         cmd = ([cxx, "-O2", "-shared", "-std=c++17"] + _pic +
                ["-DCORE_HAVE_PYTHON_H", "-fpass-plugin=" + plug,
                 "-o", out_path] + sources +
-               ["-I" + include] + _platform_link_tail(libdir, libname))
+               ["-I" + include] + _platform_link_tail(libdir, libname) +
+           _export_control_flags(os.path.dirname(out_path)))
         result = subprocess.run(cmd, capture_output=True, text=True,
                                 timeout=600)
         if result.returncode != 0:
