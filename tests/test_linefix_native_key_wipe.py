@@ -152,8 +152,9 @@ def _encrypt_and_run(binary, tmp_path):
     from encrypt.encrypt import encrypt_binary
 
     encrypted = tmp_path / (binary.name + ".enc")
-    encrypt_binary(str(binary), str(encrypted), block_size=64,
-                   enable_microjit=False)
+    # microjit protection is unconditional post-excision: the scan runs
+    # against the shipping protected configuration, not a stripped-down one.
+    encrypt_binary(str(binary), str(encrypted), block_size=64)
     return subprocess.run([str(encrypted)], capture_output=True, text=True,
                           timeout=30)
 

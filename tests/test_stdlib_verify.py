@@ -117,8 +117,11 @@ def test_snippet_same_version_ok():
 def test_snippet_tamper_mismatch_and_kill():
     import hashlib
     import json as _json
-    co = _json.loads.__code__
-    good = hashlib.sha256(bytes(co.co_code)).hexdigest()
+    from obfuscator.stdlib_verify import _nx_semantic_code_digest
+    # The gate compares the semantic digest (co_code + consts + names), not
+    # the bare co_code hash -- a bare-hash want never matches anything and
+    # the kill fires vacuously, proving nothing about tamper detection.
+    good = _nx_semantic_code_digest(_json.loads.__code__, hashlib)
     table = {"json.loads": good}
     from obfuscator.frozen_snapshot import build_tag as _tag
     src = emit_audit_snippet(table, _tag())
@@ -139,6 +142,35 @@ def test_snippet_tamper_mismatch_and_kill():
     assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
     assert "GATE:mismatch" in proc.stdout
     assert proc.stderr == ""  # silent kill
+
+
+def test_fresh_interpreter_resolution_is_not_vacuous():
+    """Regression pin for the 3.12 fail-open: in a fresh interpreter the
+    importlib package alias is absent from sys.modules (only the frozen
+    bootstrap is resident), the fallback resolution silently skipped every
+    entry, and the gate returned ok with NOTHING verified -- zeros for a
+    want still passed.  The pin: a fresh-interpreter gate with a correct
+    digest must say ok, and the same gate with a wrong digest must say
+    mismatch -- together they prove entries are genuinely resolved and
+    compared rather than skipped.
+    """
+    import hashlib
+    import json as _json
+    from obfuscator.stdlib_verify import _nx_semantic_code_digest
+    good = _nx_semantic_code_digest(_json.loads.__code__, hashlib)
+    from obfuscator.frozen_snapshot import build_tag as _tag
+    env = dict(os.environ)
+    env.pop("NIXON_STDLIB_AUDIT_OFF", None)
+    env.setdefault("NIXON_LOG_REDIRECT", "0")
+    verdicts = {}
+    for label, want in (("correct", good), ("wrong", "0" * 64)):
+        src = emit_audit_snippet({"json.loads": want}, _tag())
+        code = src + "\nprint('GATE:' + str(_nx_stdlib_gate()), flush=True)\n"
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                              text=True, timeout=60, env=env)
+        verdicts[label] = proc.stdout.strip()
+    assert verdicts["correct"] == "GATE:ok", verdicts
+    assert verdicts["wrong"] == "GATE:mismatch", verdicts
 
 
 def test_snippet_version_mismatch_report_only():

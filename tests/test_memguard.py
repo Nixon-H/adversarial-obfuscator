@@ -39,6 +39,26 @@ def test_memguard_snippet_is_emitted_in_the_loader():
     assert "RLIMIT_CORE" in src, "core limit not applied"
 
 
+def _first_plaintext_invocation(src):
+    """Position of the first invocation that can materialise payload plaintext.
+
+    Invocation lines only -- definitions and comments do not execute.  The
+    plaintext boundary in the loader is the decode/decrypt/decompress/exec
+    chain that turns ciphertext into a running payload; everything ahead of
+    it (including the zipfile-module integrity capture) handles ciphertext
+    or structure only.
+    """
+    pos = 0
+    for line in src.split('\n'):
+        stripped = line.strip()
+        if stripped and not stripped.startswith('#') and not stripped.startswith('def '):
+            for needle in ('decrypt(', 'decompress(', 'exec(', 'ZipFile('):
+                if needle in stripped:
+                    return pos + line.index(needle)
+        pos += len(line) + 1
+    return len(src)
+
+
 def test_memguard_enforcement_precedes_blob_operations():
     """Enforcement must land before the blob is decoded/dlopened, not after.
 
@@ -54,11 +74,15 @@ def test_memguard_enforcement_precedes_blob_operations():
         {"windows": "", "linux": "", "darwin": "", "android": ""},
         b"", "11" * 32, section_split=True)
     enforce_at = src.index("_NX_MEM_HARDENING = _nx_mem_harden()")
-    # The loader executes top to bottom, and zipfile decode is the first
-    # operation that materialises blob plaintext in memory.
-    first_decode = src.index("zipfile")
+    # The loader executes top to bottom; plaintext materialises at the first
+    # invocation of the decode/decrypt/exec machinery.  Measure invocation
+    # lines only: the capture-before-detection gate legitimately references
+    # the zipfile module earlier (it hooks the still-encrypted container --
+    # ciphertext in stage-0 is not plaintext), and a bare string search hits
+    # that gate and its comments rather than the decode the pin means.
+    first_decode = _first_plaintext_invocation(src)
     assert enforce_at < first_decode, \
-        "enforcement at %d does not precede zip decode at %d" % (
+        "enforcement at %d does not precede plaintext decode at %d" % (
             enforce_at, first_decode)
 
 
@@ -186,13 +210,13 @@ def test_fork_guard_is_emitted_after_enforcement():
     assert "_nx_fork_guard" in src, "fork-guard missing from loader"
     enforce_at = src.index("_NX_MEM_HARDENING = _nx_mem_harden()")
     fork_at = src.index("_NX_FORK_GUARD = _nx_fork_guard()")
-    first_decode = src.index("zipfile")
+    first_decode = _first_plaintext_invocation(src)
     assert enforce_at < fork_at, \
         "fork-guard at %d does not follow enforcement at %d -- the child " \
         "would inherit nothing" % (fork_at, enforce_at)
     assert fork_at < first_decode, \
-        "fork-guard at %d does not precede zip decode at %d -- plaintext " \
-        "would exist in the stage-0 process" % (fork_at, first_decode)
+        "fork-guard at %d does not precede plaintext decode at %d -- " \
+        "plaintext would exist in the stage-0 process" % (fork_at, first_decode)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"),
