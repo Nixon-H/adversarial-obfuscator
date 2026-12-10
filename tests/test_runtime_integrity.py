@@ -76,13 +76,28 @@ class TestAgainstTheRealBinary:
         shutil.copy2(RELAY, tmp_path / "relay")
         rc.write_config(str(tmp_path / "relay"), str(tmp_path))
         probe = tmp_path / "integrity_probe.py"
-        probe.write_text('print("INTEGRITY_PROBE_OK")\n')
+        marker = tmp_path / "probe-ran.marker"
+        # The CI lane of 2026-12-10 produced rc=0 with EMPTY stdout: either
+        # the payload never ran or its output was lost in the inheritance
+        # chain, and the bare assert could not say which.  Write a marker
+        # file as well -- filesystem evidence is independent of stdout
+        # inheritance, so the next failure distinguishes the two mechanisms.
+        probe.write_text(
+            'import pathlib\n'
+            'pathlib.Path(%r).write_text("ran")\n'
+            'print("INTEGRITY_PROBE_OK")\n' % str(marker))
         result = subprocess.run(
             [str(tmp_path / "relay"), "--payload", str(probe)],
             capture_output=True, text=True, timeout=30,
         )
         assert result.returncode == 0, result.stderr
-        assert "INTEGRITY_PROBE_OK" in result.stdout
+        ran = marker.exists()
+        assert "INTEGRITY_PROBE_OK" in result.stdout, (
+            "probe output missing from relay stdout; marker-file evidence: "
+            "payload %s; relay stderr tail: %s"
+            % ("RAN (output lost in inheritance chain)" if ran
+               else "NEVER RAN (relay accepted but did not launch)",
+               (result.stderr or "")[-300:]))
 
     def test_a_patched_binary_is_refused_with_a_non_zero_exit(self, tmp_path):
         binary = tmp_path / "relay"
