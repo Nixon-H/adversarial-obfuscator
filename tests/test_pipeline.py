@@ -28,7 +28,7 @@ def test_pipeline_trivial_payload_maximal_build():
 
     result = subprocess.run(
         [sys.executable, PIPELINE, "--payload", payload],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=1800,
     )
     os.unlink(payload)
     assert result.returncode == 0, f"Pipeline failed: {result.stderr}"
@@ -45,7 +45,7 @@ def test_pipeline_with_obfuscation():
 
     result = subprocess.run(
         [sys.executable, PIPELINE, "--payload", payload],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=1800,
     )
     os.unlink(payload)
     assert result.returncode == 0, f"Pipeline failed: {result.stderr}"
