@@ -52,8 +52,7 @@ def main():
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO + os.pathsep + env.get("PYTHONPATH", "")
     cmd = [sys.executable, "-m", "obfuscator.core.pipeline", "build", app_src,
-           "--in-place", "--package", "native-only",
-           "--opt-level", "1"]
+           "--in-place", "--package", "native-only"]
     t0 = time.time()
     proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=1200)
     blog = ""
