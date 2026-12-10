@@ -742,6 +742,74 @@ class IrCompiler:
                         elt = elt.value
                     yield from names_in_target(elt)
 
+        def module_scope_names(stmts):
+            """All names bound at module level, wherever the binding nests.
+
+            Python has no block scope: a name bound in a module-level
+            ``for`` target, ``with`` item, ``if``/``try`` body, walrus or
+            except handler is a module global exactly like a bare top-level
+            assignment.  The pre-scan used to see only simple top-level
+            assigns, so a function reading ``x`` from ``for x in ...:`` at
+            module level was misclassified unresolved and strict mode
+            rejected valid programs -- the vm-dispatch matrix-lane failure
+            of 2026-12-10 (the scrambled spelling ``v_8b0f2ba7`` was a
+            module-level binding of exactly this shape).  Nested function,
+            class, lambda and comprehension scopes do NOT contribute:
+            their bindings are not module globals.
+            """
+            for stmt in stmts:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                     ast.ClassDef, ast.Lambda)):
+                    continue
+                targets = []
+                if isinstance(stmt, ast.Assign):
+                    targets = list(stmt.targets)
+                elif isinstance(stmt, ast.AnnAssign):
+                    targets = [stmt.target]
+                elif isinstance(stmt, ast.AugAssign):
+                    targets = [stmt.target]
+                elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+                    targets = [stmt.target]
+                elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                    targets = [item.optional_vars for item in stmt.items
+                               if item.optional_vars is not None]
+                elif isinstance(stmt, ast.ExceptHandler):
+                    if stmt.name:
+                        yield stmt.name
+                for target in targets:
+                    for name in names_in_target(target):
+                        yield name
+                # Walrus and match captures: walk expressions without
+                # crossing into nested function/lambda/class scopes --
+                # their bindings are not module level.  Comprehensions
+                # are NOT pruned: PEP 572 binds a comprehension walrus in
+                # the containing scope, which here is the module.
+                def expr_walk(node):
+                    for child in ast.iter_child_nodes(node):
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                              ast.ClassDef, ast.Lambda)):
+                            continue
+                        if isinstance(child, ast.NamedExpr):
+                            for name in names_in_target(child.target):
+                                yield name
+                        elif isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name:
+                            yield child.name
+                        elif isinstance(child, ast.MatchMapping) and child.rest:
+                            yield child.rest
+                        yield from expr_walk(child)
+                for _expr_name in expr_walk(stmt):
+                    yield _expr_name
+                child_lists = []
+                for field in ("body", "orelse", "finalbody", "handlers"):
+                    child_lists.extend(getattr(stmt, field, []) or [])
+                for child in child_lists:
+                    if isinstance(child, ast.ExceptHandler):
+                        yield from module_scope_names([child])
+                        # The handler's own body statements are module level.
+                        yield from module_scope_names(child.body)
+                    elif isinstance(child, ast.stmt):
+                        yield from module_scope_names([child])
+
         for stmt in node.body:
             targets = []
             if isinstance(stmt, ast.Assign):
@@ -757,6 +825,12 @@ class IrCompiler:
                         safe = "g" + str(len(self.global_vars))
                         self.global_vars[name] = self.module.add_global(
                             "__nx_modvar_" + safe, "i32", "0")
+
+        for name in module_scope_names(node.body):
+            if name not in self.global_vars:
+                safe = "g" + str(len(self.global_vars))
+                self.global_vars[name] = self.module.add_global(
+                    "__nx_modvar_" + safe, "i32", "0")
 
     @staticmethod
     def _function_local_binding_names(node: ast.FunctionDef) -> set:
