@@ -18,10 +18,19 @@ runs:
         case "${{ runner.os }}" in
           Linux)
             sudo apt-get update -qq
-            sudo apt-get install -y -qq llvm
+            # The `llvm` meta-package is not uniform across runner images:
+            # some ubuntu lanes cannot locate it at all.  Try the meta
+            # package, then fall back through the versioned spellings --
+            # any of them ships llc under /usr/lib/llvm-*/bin/.
+            sudo apt-get install -y -qq llvm \
+              || sudo apt-get install -y -qq llvm-19 \
+              || sudo apt-get install -y -qq llvm-18 \
+              || sudo apt-get install -y -qq llvm-17 \
+              || sudo apt-get install -y -qq llvm-16 \
+              || sudo apt-get install -y -qq llvm-14
             # Debian/Ubuntu versioned layouts keep llc out of PATH.
             if ! command -v llc >/dev/null 2>&1; then
-              LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | head -1)"
+              LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | sort -V | tail -1)"
               if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
             fi
             ;;
