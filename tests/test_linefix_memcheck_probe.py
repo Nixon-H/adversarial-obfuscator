@@ -8,6 +8,8 @@ interference only inflates measurements) and reports True only when the
 ratio grossly exceeds the hardware envelope.
 """
 import re
+from pathlib import Path as _Pth
+_REPO_ROOT = _Pth(__file__).resolve().parents[1]
 
 SRC = None
 
@@ -15,7 +17,7 @@ SRC = None
 def _load():
     global SRC
     if SRC is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/core/sources.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/core/sources.py') as fh:
             SRC = fh.read()
     return SRC
 

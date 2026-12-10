@@ -154,21 +154,25 @@ class TestReachabilityAnalyzer:
         five shipped features report a missing CLI link.
         """
         analyzer = ReachabilityAnalyzer()
+        # Post-excision protection is never optional: every --skip spelling,
+        # staged or dash-form, is retired and must NOT resolve anywhere.
         for stage in ("obfuscate", "irgen", "llvmgen", "encrypt", "relay", "extras"):
-            paths = analyzer.trace_cli_flag(f"--skip {stage}")
-            assert paths, f"--skip {stage} did not resolve"
-            assert all("build.py" in p for p in paths)
+            assert analyzer.trace_cli_flag(f"--skip {stage}") == [], \
+                f"retired --skip {stage} must not resolve"
         assert analyzer.trace_cli_flag("--skip not-a-stage") == []
         assert analyzer.trace_cli_flag("--skip-irgen") == []
 
     def test_core_pipeline_features_are_reachable(self):
-        """No shipped feature may lose its CLI link to retired flag spelling."""
+        """Core features are unconditional post-excision: they carry no opt-out
+        CLI flag, so reachability is evidenced by stage/impl/runtime links with
+        zero missing links, not by flag presence."""
         analyzer = ReachabilityAnalyzer()
         for feature in ("obfuscation", "ir_compilation", "llvm_codegen",
                         "encryption", "rust_relay"):
             result = analyzer.analyze_feature(feature)
-            assert result.cli_flag_found, (feature, result.missing_links)
-            assert not any("cli_flag" in link for link in result.missing_links)
+            assert not result.cli_flag_found, \
+                f"{feature} must not regain an opt-out CLI flag"
+            assert not result.missing_links, (feature, result.missing_links)
 
     def test_trace_stage_found(self):
         analyzer = ReachabilityAnalyzer()
@@ -344,9 +348,9 @@ class TestFeatureMap:
 
     def test_obfuscation_feature(self):
         info = ALL_FEATURES["obfuscation"]
-        # The build CLI replaced dash-form skip flags with --skip <stage>;
-        # the registry must carry the form that actually parses.
-        assert info["cli_flag"] == "--skip obfuscate"
+        # Obfuscation is the unconditional default action post-excision:
+        # there is no opt-out CLI flag, and the registry must not invent one.
+        assert info["cli_flag"] is None
         assert info["stage_name"] == "stage_obfuscate"
         assert info["impl_module"] is not None
 

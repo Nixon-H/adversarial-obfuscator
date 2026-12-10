@@ -8,6 +8,8 @@ The embedded reader must gate on the same version, consume the qualname
 node, and decode strings with the producer's surrogatepass error handler.
 """
 import re
+from pathlib import Path as _Pth
+_REPO_ROOT = _Pth(__file__).resolve().parents[1]
 
 # Behavioral roundtrip coverage lives in
 # tests/test_hybrid_loader.py::test_nyser_embedded_path -- the reference
@@ -21,7 +23,7 @@ NYSER = None
 def _pipeline():
     global PIPELINE
     if PIPELINE is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/core/pipeline.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/core/pipeline.py') as fh:
             PIPELINE = fh.read()
     return PIPELINE
 
@@ -29,7 +31,7 @@ def _pipeline():
 def _nyser():
     global NYSER
     if NYSER is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/nyser.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/nyser.py') as fh:
             NYSER = fh.read()
     return NYSER
 
