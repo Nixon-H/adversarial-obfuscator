@@ -99,10 +99,10 @@ def test_the_inventory_section_exists():
 
 
 def test_the_undocumented_build_flags_are_present():
-    """The five build-subcommand flags the earlier text omitted."""
+    """The build-subcommand flags the earlier text omitted."""
     doc = _doc_text()
     for flag in ("--bind", "--private-key",
-                 "--in-place", "--cf-account"):
+                 "--in-place"):
         assert flag in doc, "%s is missing from the inventory" % flag
 
 

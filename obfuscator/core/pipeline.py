@@ -125,23 +125,21 @@ def resolve_github_farm_token(explicit_token=None):
 
 
 def resolve_cloudflare_credentials(args=None, config=None):
-    """Resolve ``(cf_token, cf_account)`` without weakening CLI precedence.
+    """Resolve ``(cf_token, cf_account)`` from environment then stored config.
 
-    Order is explicit CLI value, then environment
-    (``CLOUDFLARE_API_TOKEN``/``CF_API_TOKEN`` and
-    ``CLOUDFLARE_ACCOUNT_ID``/``CF_ACCOUNT_ID``), then the legacy flat store
-    written by ``obfuscator init``.  Token and account are independent inputs:
-    an explicit token does not block account discovery, and vice versa.
+    There is deliberately no CLI spelling: operator credentials are
+    configured once through the ``init`` onboarding wizard (or the
+    environment in automation), never scattered across per-build flags.
+
+    Order is environment (``CLOUDFLARE_API_TOKEN``/``CF_API_TOKEN`` and
+    ``CLOUDFLARE_ACCOUNT_ID``/``CF_ACCOUNT_ID``), then the flat store written
+    by ``obfuscator init``.  Token and account are independent inputs.
     """
     cfg = config if config is not None else ConfigManager()
-    explicit_token = getattr(args, "cf_token", None) if args is not None else None
-    explicit_account = getattr(args, "cf_account", None) if args is not None else None
-    token = (explicit_token
-             or os.environ.get("CLOUDFLARE_API_TOKEN")
+    token = (os.environ.get("CLOUDFLARE_API_TOKEN")
              or os.environ.get("CF_API_TOKEN")
              or cfg.get("cf_token"))
-    account = (explicit_account
-               or os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+    account = (os.environ.get("CLOUDFLARE_ACCOUNT_ID")
                or os.environ.get("CF_ACCOUNT_ID")
                or cfg.get("cf_account"))
     return token, account
@@ -9484,8 +9482,6 @@ def build_parser():
                             'trust boundary from the artefact)')
     build.add_argument('--bind', help='Bind files inside payload')
     build.add_argument('--private-key', help='Deployment key')
-    build.add_argument('--cf-token', help='Cloudflare API Token (overrides the stored config)')
-    build.add_argument('--cf-account', help='Cloudflare Account ID (overrides the stored config)')
     build.add_argument('--web3', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Web3 configuration: one flag for RPC, explorer, '
                             'contract, deployment and key shards. Sub-options: '
@@ -9729,9 +9725,9 @@ def main():
                      args.native = True
             deployed_url = args.net_url
             hmac_key = None
-            # The command line wins over the stored config: an
-            # explicit --cf-token/--cf-account must not be silently
-            # overridden by the saved settings.
+            # Credentials come from the environment or the wizard's
+            # stored config -- the per-build CLI spellings are retired,
+            # so nothing here can override the saved settings.
             cf_token, cf_account = resolve_cloudflare_credentials(args, cm)
             ntru_priv_key = None
             ntru_pub_key = None

@@ -241,8 +241,8 @@ Two different licensing surfaces exist and are easy to confuse:
 2. **The Cloudflare licence worker** — the network gate behind HWID/network
    authorisation. It is deployed automatically by the loader build when
    Cloudflare credentials are in play on the `--package cloud` path:
-   `--cf-token`/`--cf-account` win first, then the Cloudflare environment
-   variables, then the mode-0600 store written by `obfuscator init`. Author
+   the Cloudflare environment variables win first, then the mode-0600
+   store written by `obfuscator init`. Author
    HWIDs are registered with the `auth` subcommand, and `clean` tears the
    whole deployment down.
 
@@ -388,7 +388,7 @@ Every option `python3 -m obfuscator.core.pipeline build` accepts, generated from
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**18 options.**
+**16 options.**
 
 ### Input, output and build control
 
@@ -426,8 +426,6 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--bind BIND` | Bind files inside payload |
-| `--cf-account CF_ACCOUNT` | Cloudflare Account ID (overrides the stored config) |
-| `--cf-token CF_TOKEN` | Cloudflare API Token (overrides the stored config) |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
 | `--private-key PRIVATE_KEY` | Deployment key |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |

@@ -35,7 +35,6 @@ NEEDS_EXTERNAL = {
     "--benchmark-model": "needs a model", "--adversarial-bench": "needs a benchmark model",
     "--attack-corpus": "needs a corpus", "--attack-store": "needs an external store",
     "--llm-api-key": "needs a credential", "--gh-token": "needs a credential",
-    "--cf-token": "needs a credential", "--cf-account": "needs a credential",
     "--resume": "needs a previous run", "--watch": "never exits",
     # External tooling this harness does not install or drive.
     "--package cross=TARGETS": "needs a cross-compilation toolchain",

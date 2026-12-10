@@ -99,7 +99,13 @@ def test_build_farm_lane_delegates_to_shared_resolver():
     assert 'cm.get("github_token")' not in build_farm_branch
 
 
-def test_cloudflare_resolution_explicit_env_store_order(monkeypatch):
+def test_cloudflare_resolution_env_store_order(monkeypatch):
+    # Operator credentials deliberately have no CLI spelling: they are
+    # configured once through the `init` wizard (stored config) or the
+    # environment in automation.  This test pins the two surviving tiers --
+    # environment wins over the flat store -- and pins that even a namespace
+    # carrying legacy cf_token/cf_account attributes is ignored, so the
+    # retired per-build flags cannot silently re-enter the resolution order.
     from obfuscator.core.pipeline import resolve_cloudflare_credentials
     for name in ("CLOUDFLARE_API_TOKEN", "CF_API_TOKEN",
                  "CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID"):
@@ -107,17 +113,28 @@ def test_cloudflare_resolution_explicit_env_store_order(monkeypatch):
     cfg = {"cf_token": "stored-token", "cf_account": "stored-account"}
 
     args = types.SimpleNamespace(cf_token="explicit-token", cf_account=None)
-    assert resolve_cloudflare_credentials(args, cfg) == ("explicit-token", "stored-account")
+    assert resolve_cloudflare_credentials(args, cfg) == ("stored-token", "stored-account")
 
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "env-token")
     monkeypatch.setenv("CF_ACCOUNT_ID", "env-account")
-    assert resolve_cloudflare_credentials(types.SimpleNamespace(
-        cf_token=None, cf_account=None), cfg) == ("env-token", "env-account")
+    assert resolve_cloudflare_credentials(types.SimpleNamespace(), cfg) == ("env-token", "env-account")
 
     for name in ("CLOUDFLARE_API_TOKEN", "CF_ACCOUNT_ID"):
         monkeypatch.delenv(name, raising=False)
-    assert resolve_cloudflare_credentials(types.SimpleNamespace(
-        cf_token=None, cf_account=None), cfg) == ("stored-token", "stored-account")
+    assert resolve_cloudflare_credentials(types.SimpleNamespace(), cfg) == ("stored-token", "stored-account")
+
+
+def test_cloudflare_cli_flags_retired():
+    # The per-build --cf-token/--cf-account spellings are retired: `init` is
+    # the single configuration entry point.  Pin their absence from the
+    # parser so they cannot creep back.
+    import obfuscator.core.pipeline as pipeline
+    import inspect as _inspect
+    src = _inspect.getsource(pipeline)
+    assert "add_argument('--cf-token'" not in src
+    assert "add_argument('--cf-account'" not in src
+    assert 'add_argument("--cf-token"' not in src
+    assert 'add_argument("--cf-account"' not in src
 
 
 def test_cloudflare_deployer_validation_uses_read_only_subdomain_probe(monkeypatch):

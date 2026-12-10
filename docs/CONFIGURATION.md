@@ -25,10 +25,11 @@ Credential resolution is no longer split by build lane:
   then an authenticated `gh` session, then CI/wizard stored config, then the
   legacy flat `github_token` fallback. `build-farm` and `--package
   platform=github` use the same resolver.
-- Cloudflare resolves `--cf-token`/`--cf-account` first, then
-  `CLOUDFLARE_API_TOKEN`/`CF_API_TOKEN` and
-  `CLOUDFLARE_ACCOUNT_ID`/`CF_ACCOUNT_ID`, then the legacy flat store. CLI
-  flags always win over stored config.
+- Cloudflare resolves `CLOUDFLARE_API_TOKEN`/`CF_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID`/`CF_ACCOUNT_ID` first, then the flat store written
+  by `obfuscator init`. There is deliberately no CLI spelling: operator
+  credentials are configured once through the `init` onboarding wizard (or
+  the environment in automation), never scattered across per-build flags.
 
 ## Cloudflare (`--cf-token`, `--cf-account`) — remote-exec worker
 
