@@ -1434,7 +1434,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
     try:
         orig_result = subprocess.run([sys.executable, original_source], capture_output=True, timeout=120, text=True, encoding="utf-8", errors="replace")
         stdout = orig_result.stdout[:1024*1024] if orig_result.stdout else ""
-        results['original'] = {'status': 'PASS' if orig_result.returncode == 0 else 'FAIL', 'returncode': orig_result.returncode, 'stdout': stdout}
+        results['original'] = {'status': ('FAIL' if 'Traceback (most recent call last)' in orig_result.stderr else 'PASS'), 'returncode': orig_result.returncode, 'stdout': stdout}
     except subprocess.TimeoutExpired as exc:
         results['original'] = {
             'status': 'FAIL', 'returncode': 124,
@@ -1516,7 +1516,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
             raise
         obf_result = subprocess.CompletedProcess(
             [sys.executable, filepath], _proc.returncode, _out, _err)
-        has_error = obf_result.returncode != 0 or "Traceback (most recent call last)" in obf_result.stderr or "[FATAL]" in obf_result.stdout
+        has_error = ((obf_result.returncode != 0 and orig_result.returncode == 0) or "Traceback (most recent call last)" in obf_result.stderr or "[FATAL]" in obf_result.stdout)
         results['obfuscated'] = {
             'status': 'FAIL' if has_error else 'PASS', 
             'returncode': obf_result.returncode, 
@@ -1555,7 +1555,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
             import difflib
             for line in list(difflib.unified_diff(orig_lines, obf_filtered, fromfile='Original', tofile='Obfuscated', lineterm=''))[:10]:
                  print(f"      {line}")
-        results['comparison'] = {'outputs_match': orig_lines == obf_filtered, 'return_codes_match': results['original']['returncode'] == results['obfuscated']['returncode'], 'cipher_engine': cipher_engine}
+        results['comparison'] = {'outputs_match': (orig_lines == obf_filtered and results['original']['returncode'] == results['obfuscated']['returncode']), 'return_codes_match': results['original']['returncode'] == results['obfuscated']['returncode'], 'cipher_engine': cipher_engine}
     return results
 def test_command(args, skip_header=False):
     obfuscated_file = args.obfuscated; original_file = args.original
