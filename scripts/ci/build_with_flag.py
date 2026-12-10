@@ -18,7 +18,23 @@ EXTRA = [f for f in os.environ.get("NX_EXTRA_FLAGS", "").split() if f]
 
 def run(cmd, **kw):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", NIXON_LOG_REDIRECT="0")
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=1800, env=env, **kw)
+    try:
+        return subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=1800, env=env, **kw)
+    except subprocess.TimeoutExpired as e:
+        # A timeout with capture_output swallows exactly the evidence the
+        # diagnosis needs: the captured bytes sit on the exception and the
+        # lane log shows only a bare TimeoutExpired traceback (measured on
+        # the 2026-12-10 matrix lanes: a black-box 30 minutes, no stage
+        # attribution).  Emit the tail of each stream BEFORE re-raising so
+        # the lane log carries which pipeline stage consumed the window.
+        for label, blob in (("stdout", e.stdout), ("stderr", e.stderr)):
+            if blob:
+                text = blob.decode("utf-8", "replace") if isinstance(blob, bytes) else str(blob)
+                tail = text.strip().splitlines()[-40:]
+                print("TIMEOUT-CAPTURED-%s-TAIL (last %d lines):" % (label, len(tail)))
+                for line in tail:
+                    print("  " + line)
+        raise
 
 
 def norm(text):
