@@ -260,6 +260,17 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'NIXON_ARTEFACT_SIGN_KEY':prov_key,
         'NIXON_BUILD_MANIFEST_KEY':manifest_key,
         'NIXON_REQUIRE_PROVENANCE':'1',
+        # The release policy makes the artefact require the out-of-band
+        # provenance pin at RUNTIME (attestation.py: missing pin is fatal
+        # under the policy).  The pipeline's internal verification harness
+        # inherits os.environ, so the pin must be present in the build
+        # environment itself -- otherwise every release-policy artefact dies
+        # rc=137 inside verification ("provenance: run-time pin missing")
+        # and the build refuses to ship correct bytes.  Measured on the
+        # first maximum-packed continuation build 2026-12-10.  The pin is
+        # public key material; the private signing key never enters the
+        # runtime environment.
+        'NIXON_PROVENANCE_PUBKEY':_pubh(_pkfh(prov_key)),
         'NIXON_VM_DISPATCH':'alternate',
         'NX_SEAL_SHARD':seal_shard,
         'NX_HONEY_SECRET':honey_secret,

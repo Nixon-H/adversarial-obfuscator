@@ -1594,9 +1594,25 @@ def test_command(args, skip_header=False):
         return
     if not skip_header and not getattr(args, 'silent', False):
         UI.section("PHASE 3: VERIFICATION SUITE")
+    # Licence path resolution for the verification harness.  The legacy
+    # spelling populates args.licence_token directly; the `--licence
+    # token=FILE` accumulate-list spelling lands in the args.licence string
+    # list instead, and nothing copied it across -- so builds invoked with
+    # the documented sub-option form (every benchmark matrix profile does)
+    # ran verification WITHOUT the licence, the artefact died rc=137 at the
+    # licence gate, and the build refused to ship correct bytes.  Resolve
+    # both spellings; the harness then presents NIXON_LICENCE exactly as a
+    # deployment would.
+    _verify_licence_path = str(getattr(args, 'licence_token', '') or '')
+    if not _verify_licence_path:
+        for _lic_opt in (getattr(args, 'licence', None) or []):
+            _lic_opt = str(_lic_opt)
+            if _lic_opt.startswith('token='):
+                _verify_licence_path = _lic_opt[len('token='):]
+                break
     results = test_protected_file(
         obfuscated_file, original_file,
-        licence_path=str(getattr(args, 'licence_token', '') or '') or None)
+        licence_path=_verify_licence_path or None)
     orig = results.get('original', {})
     obf = results.get('obfuscated', {})
     comp = results.get('comparison', {})
