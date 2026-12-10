@@ -63,9 +63,13 @@ def try_flag(entry, src_out):
     lane = lane_dir(entry)
     out = os.path.join(lane, "%s_iso.py" % stem)
     lane_env = {"NX_BUILD_DIR": lane}
+    # 2026-12-10: `--skip` and `--opt-level` are RETIRED spellings -- the
+    # excision made every stage unconditional, so there is nothing left to
+    # skip and no level to choose.  Passing them made EVERY lane die with
+    # "unrecognized arguments" (the "argument shape misread" signature in
+    # the flag-matrix lanes) regardless of the flag under test.
     cmd = [sys.executable, "scripts/build.py", "--payload", SOURCE,
-           "-o", out, "--force-output", "--opt-level", LEVEL,
-           "--skip", "irgen", "llvmgen", "encrypt", "relay", "extras"] \
+           "-o", out, "--force-output"] \
            + (["--seed", SEED] if SEED else []) + entry["argv"]
     built = run(cmd, ROOT, BUILD_TIMEOUT, extra_env=lane_env)
     if built is None:
