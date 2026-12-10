@@ -48,6 +48,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
           python-version: "3.13"
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Install builder dependencies
         run: pip install --require-hashes -r requirements.lock
       - name: Build and run 10 flags on this platform

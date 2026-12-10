@@ -38,17 +38,8 @@ jobs:
       # llc, same as the ci.yml and build.yml lanes: without it the
       # IR -> LLVM regression tests skip, and this lane was green while
       # never running them.  A skipped test is a test CI is not running.
-      - name: Install LLVM (llc for the lowering tests)
-        run: |
-          if ! command -v llc >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq llvm
-          fi
-          if ! command -v llc >/dev/null 2>&1; then
-            LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | head -1)"
-            if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
-          fi
-          command -v llc
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - run: cargo check --manifest-path runtime/Cargo.toml
       - run: cargo check --manifest-path relay/Cargo.toml
       - run: cargo test --manifest-path runtime/Cargo.toml
