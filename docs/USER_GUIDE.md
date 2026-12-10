@@ -9,6 +9,27 @@ with the payload. For the complete flag reference see
 [`CLI.md`](CLI.md); for the current quick start and research overview see
 [`../README.md`](../README.md).
 
+## 0. Onboarding — one entry point
+
+Credentials and external-service configuration are not per-build flags.
+Run the wizard once:
+
+```bash
+python3 -m obfuscator.core.pipeline init
+```
+
+It walks nine independent steps in dependency order: pinned
+digest-verified `gh`/`glab` install, GitHub auth, GitLab auth (browser
+sign-in or a personal access token — the wizard never implements OAuth
+itself), validated Cloudflare worker credentials, TOTP posture, licence
+issuer identity, artefact-signing identity, optional web3/onchain chain
+defaults (contract, RPC endpoint), and docker detection. Secrets are read
+with `getpass` (never echoed, never logged) and land in
+`~/.config/obfuscator/` written atomically with owner-only permissions;
+builds read the store, so subsequent invocations need no credential flags
+at all. Every step is skippable and re-runnable — re-run `init` any time
+to rotate or repair one piece.
+
 ## Two CLIs
 
 | CLI | Produces | Use it for |

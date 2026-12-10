@@ -84,6 +84,6 @@ def test_classify_registry_dead_flag_count_does_not_grow():
     live |= set(_re.findall(r"add_argument\([^)]*?[\"'](--[a-z0-9-]+)[\"']",
                             pipe_src))
     dead = [f for f in flags if f not in live]
-    assert len(dead) <= 91, (
+    assert len(dead) <= 81, (
         "dead-flag registry entries grew beyond the adjudicated baseline: "
-        "%d > 91" % len(dead))
+        "%d > 81" % len(dead))
