@@ -244,7 +244,7 @@ e2e:
 # among them that dropped a call (those are the ones that can change
 # behaviour).
 audit-commit:
-	@python3 scripts/lint/audit_commit_removals.py --calls-only HEAD
+	@python3 scripts/lint/check_commit_removals.py --calls-only HEAD
 
 # Re-run the deterministic lint cleanups (unused imports / unused locals).
 # These are idempotent and only remove code the linter proves unused.
