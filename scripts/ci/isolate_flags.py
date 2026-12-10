@@ -177,6 +177,17 @@ def main():
             except Exception:
                 pass
         print("%-13s %-40s %s" % (verdict, entry["flag"], detail))
+        # Disk hygiene: the lane tree (native objects, blobs, kernel
+        # fragments -- hundreds of MB per maximal build) is ephemeral by
+        # design: the workflow uploads only ci-artifacts/, where the FAIL
+        # rescue above already copied whatever is diagnosable.  Sequential
+        # lanes otherwise accumulate tens of GB over a shard, pressuring
+        # runner disk.  Cleanup failure must never kill the shard.
+        try:
+            import shutil as _sh2
+            _sh2.rmtree(lane_dir(entry), ignore_errors=True)
+        except Exception:
+            pass
         if verdict == "FAIL":
             failures.append(entry["flag"])
         elif verdict == "NONSTANDALONE":
