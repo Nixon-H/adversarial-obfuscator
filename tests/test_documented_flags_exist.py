@@ -46,6 +46,9 @@ FOREIGN_FLAGS = frozenset({
     "--apply", "--calls-only", "--range", "--only",
     # scripts/run_test_partitions.py (documented in DEVELOPER.md)
     "--test-timeout", "--out-dir",
+    # binutils strip (THREAT_MODEL.md cites the exact hardening mode the
+    # c-core build applies to nixon_core.so)
+    "--strip-all",
 })
 
 #: Prose fragments, not flags: the docs write "--no-" and "--skip-" when

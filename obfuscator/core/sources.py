@@ -1598,7 +1598,7 @@ def stamp_self_digest(src_text):
     return stamped
 
 
-ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit
+ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy
 %(VAR_PAYLOAD)s="%(PAYLOAD_STR)s"
 def %(VAR_BOOTSTRAP)s():
     try:
@@ -1635,20 +1635,34 @@ def %(VAR_BOOTSTRAP)s():
         # archive_safety says this project confines every archive it extracts, and
         # this was the exception. Each member is resolved and rejected unless it
         # stays under the target.
-        _nx_main_bytes=None
-        # In-memory import channel for python members: the decoded archive
-        # bytes live in a memfd (Linux), and /proc/self/fd/N is a seekable
-        # file zipimport reads directly -- archive members become importable
-        # with zero filesystem exposure.  The fd stays open for the process
-        # lifetime since imports can happen lazily.
-        _nx_memfd_ok=False
-        try:
-            _nx_mfd=os.memfd_create("nxz",0) if hasattr(os,"memfd_create") else None
-            if _nx_mfd is not None:
-                os.write(_nx_mfd,%(VAR_DATA)s)
-                sys.path.insert(0,"/proc/self/fd/%%d"%%_nx_mfd)
-                _nx_memfd_ok=True
-        except OSError: pass
+        # MEMORY-RESIDENT PYTHON VIA SYMLINK FARM (2026-12-10 audit fix,
+        # second iteration).  Plaintext python members must never exist as
+        # filesystem content, but the hybrid loader inside needs __file__
+        # open()-able byte-identically (self-check) and runpy needs a real
+        # path.  Resolution: each python member's bytes go into a memfd;
+        # the extraction tree carries only a SYMLINK to /proc/self/fd/N.
+        # In the artifact process the kernel resolves the chain to the
+        # memfd and every consumer (runpy, open, import, ctypes) sees the
+        # exact bytes; in EVERY OTHER process context the same symlink is
+        # inert -- /proc/self/fd resolves against the reader, where the fd
+        # is absent or unrelated -- so copying the dir yields dead links,
+        # and even a live same-uid observer cannot read through them.
+        # (Reading /proc/<pid>/fd directly is the memory-forensic class
+        # already documented as residual.)  Non-Linux fallback below.
+        _nx_memfd_ok=hasattr(os,"memfd_create")
+        _nx_mfds=[]
+        def _nx_plant_memfd(data,dst):
+            try:
+                _fd=os.memfd_create("nxm",0)
+                os.write(_fd,data)
+                _nx_mfds.append(_fd)
+                os.makedirs(os.path.dirname(dst),exist_ok=True)
+                try: os.symlink("/proc/self/fd/%%d"%%_fd,dst)
+                except FileExistsError:
+                    os.unlink(dst); os.symlink("/proc/self/fd/%%d"%%_fd,dst)
+                return True
+            except OSError:
+                return False
         with zipfile.ZipFile(io.BytesIO(%(VAR_DATA)s)) as z:
             _nx_root=os.path.realpath(%(VAR_TEMP)s)
             for _nx_m in z.namelist():
@@ -1665,17 +1679,15 @@ def %(VAR_BOOTSTRAP)s():
                 # protection (no anti-debug, no integrity enforcement, no
                 # time pressure).  Python members therefore never touch the
                 # filesystem: the source is read into memory here and exec'd
-                # below.  Only non-python binary members (nixon_core.so --
+                # below.  Only non-python binary members (the native core library --
                 # public machinery that dlopen genuinely requires as a file)
                 # are extracted, and the residue reaper already covers those.
                 if _nx_m=="__main__.py" or _nx_m.endswith(".py"):
-                    if _nx_m=="__main__.py":
-                        _nx_main_bytes=z.read(_nx_m)
-                    elif not _nx_memfd_ok:
-                        # Platform fallback: no memfd (macOS/Windows), so
-                        # in-memory import is unavailable and python members
-                        # extract as before -- the residue reaper covers them.
-                        # The exposure ceiling there is documented, not hidden.
+                    # Python members are plaintext layers: never filesystem
+                    # content where memfd exists.  Fallback (macOS/Windows):
+                    # extraction as before, residue-reaper covered, ceiling
+                    # documented rather than hidden.
+                    if not (_nx_memfd_ok and _nx_plant_memfd(z.read(_nx_m),_nx_dst)):
                         os.makedirs(os.path.dirname(_nx_dst), exist_ok=True)
                         with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
                             shutil.copyfileobj(_nx_src,_nx_out)
@@ -1684,6 +1696,11 @@ def %(VAR_BOOTSTRAP)s():
                 with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
                     shutil.copyfileobj(_nx_src,_nx_out)
         sys.path.insert(0,%(VAR_TEMP)s)
+        # Rollback-mark redirection base for memfd-resident inner layers:
+        # their realpath resolves into fd/memfd pseudo-space, so the mark
+        # machinery needs the real extraction dir explicitly.  Only consumed
+        # under memfd-residency detection; real-file artefacts ignore it.
+        os.environ["NX_RB_BASE"]=%(VAR_TEMP)s
         _nx_owner_pid=os.getpid()
         def %(VAR_CLEAN)s():
             # A forked child inherits this atexit handler.  A child exiting
@@ -1705,23 +1722,12 @@ def %(VAR_BOOTSTRAP)s():
             except:pass
         atexit.register(%(VAR_CLEAN)s)
         %(VAR_MAIN)s=os.path.join(%(VAR_TEMP)s,"__main__.py")
-        if _nx_main_bytes is not None:
-            # runpy-equivalent semantics without the file: fresh module as
-            # __main__ in sys.modules for the duration (restored after),
-            # __file__ pointing at the logical in-dir path so the FHE/ORAM
-            # bootstrap's dirname(__file__) nixon_core.so lookup resolves,
-            # compile() filename set for honest tracebacks.
-            import types as _nx_types
-            _nx_mod=_nx_types.ModuleType("__main__")
-            _nx_mod.__file__=%(VAR_MAIN)s
-            _nx_mod.__package__=None
-            _nx_mod.__cached__=None
-            _nx_prev=sys.modules.get("__main__")
-            sys.modules["__main__"]=_nx_mod
-            try:
-                exec(compile(_nx_main_bytes,%(VAR_MAIN)s,"exec"),_nx_mod.__dict__)
-            finally:
-                if _nx_prev is not None: sys.modules["__main__"]=_nx_prev
+        # Back to runpy over the symlinked path: runpy's own sys.argv[0]
+        # shim is what the identity gate's execution-context binding expects
+        # (measured: manual exec without the argv shim died exit 2), and
+        # open(__file__) in the inner self-check resolves the symlink to the
+        # memfd bytes exactly.
+        if os.path.exists(%(VAR_MAIN)s): runpy.run_path(%(VAR_MAIN)s,run_name="__main__")
     except Exception as e:print("Err:",e,file=sys.stderr);sys.exit(78)
 if __name__=="__main__":%(VAR_BOOTSTRAP)s()
 '''
