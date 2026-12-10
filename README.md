@@ -285,6 +285,22 @@ python3 -m pip install -r requirements.txt
 The dependency lock (`requirements.lock`) is hash-pinned; CI installs it with
 `--require-hashes`.
 
+### Operator configuration (one entry point)
+
+All operator credentials and identities are configured once through the
+unified onboarding wizard — GitHub authentication (browser sign-in or PAT),
+Cloudflare Workers credentials, licence/artefact signing identities, and
+web3/oracle defaults:
+
+```bash
+python3 -m obfuscator.core.pipeline init
+```
+
+Every step is skippable and the wizard is safe to re-run. There are no
+per-build credential flags: builds resolve operator credentials from the
+wizard's mode-0600 store (or the environment in automation), never from
+the command line.
+
 ### Build (verified)
 
 Every stage runs in every build — obfuscation, IR, LLVM, encryption,
