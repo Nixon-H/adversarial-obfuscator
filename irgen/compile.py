@@ -1089,7 +1089,7 @@ class IrCompiler:
         the runtime's constructor (``list`` / ``tuple``).  It used to
         compile to the integer 0, which silently lost the contents.
         """
-        args = [self._compile_expr(e) for e in elements
+        args = [self._materialize_if_string(self._compile_expr(e)) for e in elements
                 if not isinstance(e, ast.Starred)]
         return self.current_block.call(ctor, args, IrType.i32()).result
 
@@ -2165,6 +2165,26 @@ class IrCompiler:
             return value.name
         return None
 
+    def _materialize_if_string(self, val: IrValue) -> IrValue:
+        """Materialize a compile-time string constant as its runtime handle.
+
+        Strings are runtime objects in this IR: every value in the model
+        is an i32 handle produced by ``__str_const``.  A raw constant that
+        reaches a call operand position leaks straight through -- the
+        lowering interns it as a ``ptr @.str.N`` global, the callee stores
+        a pointer into what the calling convention treats as an i32 slot,
+        llvmgen widens the slot, and every load comes out ptr-typed while
+        call sites still wire i32 (the `%44 defined with type ptr but
+        expected i32` llc failure).  Decoy code passes URL/attestation
+        literals directly as call arguments, which is exactly how the
+        corruption entered.  Binop/compare/boolop/ifexp/store all
+        materialize already; call arguments and sequence-literal elements
+        were the remaining leak paths.
+        """
+        if self._const_string(val) is not None:
+            return self.current_block.call("__str_const", [val], IrType.i32()).result
+        return val
+
     def _compile_compare(self, node: ast.Compare) -> IrValue:
         """
         Compile a comparison expression.
@@ -2483,7 +2503,8 @@ class IrCompiler:
         Handles built-in calls (print), user-defined function calls,
         and method calls via __method_ prefix.
         """
-        args = [self._compile_expr(arg) for arg in node.args]
+        args = [self._materialize_if_string(self._compile_expr(arg))
+                for arg in node.args]
         # Keyword arguments used to vanish silently: only node.args was
         # compiled, so ``f(a=1)`` emitted a zero-argument call even in
         # strict mode (line audit LA-013).  The IR calling convention is
@@ -2494,7 +2515,8 @@ class IrCompiler:
         # miscompile; lenient mode keeps the positional prefix, the best
         # positional approximation available.
         if node.keywords:
-            kw_exprs = [(kw.arg, self._compile_expr(kw.value)) for kw in node.keywords]
+            kw_exprs = [(kw.arg, self._materialize_if_string(self._compile_expr(kw.value)))
+                        for kw in node.keywords]
             callee = None
             if isinstance(node.func, ast.Name):
                 callee = self.compiled_functions.get(
