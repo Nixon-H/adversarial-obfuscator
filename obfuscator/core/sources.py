@@ -1598,7 +1598,7 @@ def stamp_self_digest(src_text):
     return stamped
 
 
-ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy
+ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit
 %(VAR_PAYLOAD)s="%(PAYLOAD_STR)s"
 def %(VAR_BOOTSTRAP)s():
     try:
@@ -1825,7 +1825,7 @@ def _finalize_zip_layer(raw_zip_bytes, encoding_type):
     # construction.  Insert after the import line, post-format: the gate
     # text carries literal '%' characters that the template interpolation
     # would misread.
-    _import_anchor = "import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy\n"
+    _import_anchor = "import sys,os,base64,zipfile,io,tempfile,shutil,atexit\n"
     if _import_anchor in formatted:
         formatted = formatted.replace(
             _import_anchor,
