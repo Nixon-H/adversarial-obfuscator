@@ -1458,6 +1458,19 @@ def test_protected_file(filepath, original_source, licence_path=None):
         # with the verification gate now failing the build, could never ship.
         if licence_path:
             ver_env['NIXON_LICENCE'] = licence_path
+        # A TOTP-gated artefact dies through the kill ladder without a valid
+        # code, so verification must present one exactly as the operator
+        # would.  The seed is only knowable when the build pinned it through
+        # NX_TOTP_BUILD_SEED; a random-minted seed is enrolment-only by design
+        # and such artefacts require the enrolment flow to verify.
+        _ver_totp_seed = os.environ.get('NX_TOTP_BUILD_SEED', '').strip()
+        if _ver_totp_seed:
+            try:
+                from obfuscator.totp import totp_code as _totp_code
+                from obfuscator.totp_gate import canonical_seed as _canon_seed
+                ver_env['NX_TOTP_CODE'] = _totp_code(_canon_seed(_ver_totp_seed))
+            except Exception:
+                pass
         _verify_budget = 300
         # Popen + faulthandler rather than subprocess.run: a verification
         # run that hangs must name the frame it is stuck in.  On the
