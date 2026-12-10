@@ -1613,20 +1613,60 @@ def %(VAR_BOOTSTRAP)s():
         # run forever.  The reaper removes dirs whose creator pid is dead
         # (recorded in .nx-pid at creation); pid-liveness is the only safe
         # signal, since deleting a live extraction root kills its instance.
+        # FLOCK LIVENESS (2026-12-10 audit-loop fix).  The first reaper used
+        # pid-liveness over the pid recorded at bootstrap time -- but the
+        # fork-guard means the surviving process is never that pid, so once
+        # the creator exited the dir read as dead while still in use, and a
+        # later run's reaper deleted live extraction roots mid-execution
+        # (observed: marker files gone from live dirs, positive-access runs
+        # flaky-killed at rc=137 when stale residue gave the reaper work).
+        # The correct signal is an flock on the marker: fork() inherits the
+        # open file description, so the lock is held exactly as long as ANY
+        # post-fork descendant survives, and is released no matter how the
+        # processes die (SIGKILL/os._exit included).  Windows has no fork --
+        # the bootstrap pid there IS the lifetime pid -- so the pid-liveness
+        # fallback stays correct on that platform.
+        _nx_marker=None
         try:
-            with open(os.path.join(%(VAR_TEMP)s,".nx-pid"),"w") as _nxpf: _nxpf.write(str(os.getpid()))
+            _nx_marker=open(os.path.join(%(VAR_TEMP)s,".nx-pid"),"w")
+            _nx_marker.write(str(os.getpid()))
+            _nx_marker.flush()
+            try:
+                import fcntl as _nx_fcntl
+                _nx_fcntl.flock(_nx_marker.fileno(),_nx_fcntl.LOCK_EX|_nx_fcntl.LOCK_NB)
+            except ImportError: pass
+            except OSError: pass
         except: pass
+        if _nx_marker is not None: globals()["_NX_RESMARK"]=globals().get("_NX_RESMARK",[])+[_nx_marker]
         def _nx_reap_stale():
+            try:
+                import fcntl as _nx_fcntl2
+                def _nx_live(_nx_mp):
+                    try:
+                        _nx_fd=os.open(_nx_mp,os.O_RDWR)
+                    except OSError: return False
+                    try:
+                        try:
+                            _nx_fcntl2.flock(_nx_fd,_nx_fcntl2.LOCK_EX|_nx_fcntl2.LOCK_NB)
+                            _nx_fcntl2.flock(_nx_fd,_nx_fcntl2.LOCK_UN)
+                            return False
+                        except OSError: return True
+                    finally: os.close(_nx_fd)
+            except ImportError:
+                def _nx_live(_nx_mp):
+                    try:
+                        with open(_nx_mp) as _nx_pf2: _nx_opid=int(_nx_pf2.read().strip())
+                        try: os.kill(_nx_opid,0)
+                        except ProcessLookupError: return False
+                        except (PermissionError,OSError): return True
+                        return True
+                    except: return False
             try:
                 _nx_td=os.path.dirname(%(VAR_TEMP)s)
                 for _nx_d in os.listdir(_nx_td):
                     if not _nx_d.startswith("app_") or os.path.join(_nx_td,_nx_d)==%(VAR_TEMP)s: continue
                     try:
-                        with open(os.path.join(_nx_td,_nx_d,".nx-pid")) as _nxpf2: _nx_opid=int(_nxpf2.read().strip())
-                        try: os.kill(_nx_opid,0)
-                        except ProcessLookupError: shutil.rmtree(os.path.join(_nx_td,_nx_d),ignore_errors=True)
-                        except PermissionError: pass
-                        except OSError: pass
+                        if not _nx_live(os.path.join(_nx_td,_nx_d,".nx-pid")): shutil.rmtree(os.path.join(_nx_td,_nx_d),ignore_errors=True)
                     except: pass
             except: pass
         _nx_reap_stale()

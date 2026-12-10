@@ -59,14 +59,39 @@ def test_reaper_removes_dead_pid_dirs(packed_two_layer):
 
 
 def test_reaper_preserves_live_pid_dirs(packed_two_layer):
+    """Flock liveness (2026-12-10): pid-liveness was wrong because the
+    fork-guard means the surviving process is never the bootstrap pid, so
+    live extraction roots read as dead and were reaped mid-execution.  The
+    correct invariant: a dir whose marker is flock-held is live and must
+    survive; the lock is inherited across fork and released on any death.
+    This test holds the lock exactly as a running artifact does."""
+    import fcntl
     live = tempfile.mkdtemp(prefix="app_")
+    fh = open(os.path.join(live, ".nx-pid"), "w")
     try:
-        with open(os.path.join(live, ".nx-pid"), "w") as fh:
-            fh.write(str(os.getpid()))  # this test process is alive
+        fh.write(str(os.getpid()))
+        fh.flush()
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         _run(packed_two_layer)
-        assert os.path.exists(live), "reaper deleted an active extraction root"
+        assert os.path.exists(live), "reaper deleted a flock-held (live) extraction root"
     finally:
+        fh.close()
         shutil.rmtree(live, ignore_errors=True)
+
+
+def test_reaper_removes_unlocked_dirs(packed_two_layer):
+    """The complement: a marker with no flock holder is residue -- even if
+    the pid inside happens to be alive (the fork-guard means a live pid in
+    the marker proves nothing).  Death releases locks no matter how the
+    process dies, so absence of the lock is the safe reap signal."""
+    dead = tempfile.mkdtemp(prefix="app_")
+    try:
+        with open(os.path.join(dead, ".nx-pid"), "w") as fh:
+            fh.write(str(os.getpid()))  # live pid, but NO lock: residue shape
+        _run(packed_two_layer)
+        assert not os.path.exists(dead), "reaper preserved an unlocked extraction root"
+    finally:
+        shutil.rmtree(dead, ignore_errors=True)
 
 
 def test_pid_marker_written_during_run(packed_two_layer):
