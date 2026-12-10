@@ -30,7 +30,22 @@ def run(cmd, **kw):
         for label, blob in (("stdout", e.stdout), ("stderr", e.stderr)):
             if blob:
                 text = blob.decode("utf-8", "replace") if isinstance(blob, bytes) else str(blob)
-                tail = text.strip().splitlines()[-40:]
+                lines = text.strip().splitlines()
+                # Stage-marker lines across the WHOLE capture first: the
+                # tail alone fills with per-file scan noise (measured on
+                # the 2026-12-10 --seed lane: 40/40 lines of one repeated
+                # false-confidence warning, zero stage attribution).  The
+                # stage timeline is what reveals which phase ate the window.
+                import re as _re
+                markers = [ln for ln in lines
+                           if _re.match(r"\s*\[?\d{2}:\d{2}:\d{2}\]?\s*\[", ln)
+                           or _re.match(r"\s*\[[A-Z][A-Z_]{3,}\]", ln)]
+                if markers:
+                    print("TIMEOUT-CAPTURED-%s-STAGES (%d markers, first/last):" % (label, len(markers)))
+                    shown = markers[:6] + (["  ..."] if len(markers) > 12 else []) + markers[-6:]
+                    for line in shown:
+                        print("  " + line[:200])
+                tail = lines[-40:]
                 print("TIMEOUT-CAPTURED-%s-TAIL (last %d lines):" % (label, len(tail)))
                 for line in tail:
                     print("  " + line)
