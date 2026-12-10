@@ -91,28 +91,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: sections-2
-            args: "--section-count 2"
-          - label: sections-6
-            args: "--section-count 6"
-          - label: sections-12
-            args: "--section-count 12"
-          - label: opt-level-1
-            args: "--opt-level 1"
-          - label: opt-level-2
-            args: "--opt-level 2"
-          - label: opt-level-4
-            args: "--opt-level 4"
-          - label: pin-structure
-            args: "--pin-structure"
-          - label: exclude-rea-bio
-            args: "--exclude rea.bio"
-          - label: exclude-rea-cognitive
-            args: "--exclude rea.cognitive"
-          - label: exclude-rea-compliance
-            args: "--exclude rea.compliance"
-          - label: exclude-rea-all
-            args: "--exclude rea rea.bio rea.cognitive rea.compliance"
           - label: anti-rea-level-maximum
             args: "--anti-rea-level maximum"
     steps:

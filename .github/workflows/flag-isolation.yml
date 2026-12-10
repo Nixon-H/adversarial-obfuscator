@@ -18,10 +18,6 @@ on:
         description: "Number of parallel shards (30 catalogue flags, 10 per shard)"
         default: "3"
         required: false
-      level:
-        description: "opt-level used for the isolated builds"
-        default: "3"
-        required: false
 permissions:
   contents: read
 
@@ -73,7 +69,6 @@ jobs:
       - name: Build and run each flag in this shard
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py
-          NX_OPT_LEVEL: ${{ github.event.inputs.level || '3' }}
           # Pin both kinds of process randomness: str hashing (PYTHONHASHSEED)
           # and the transform order (NX_BUILD_SEED).
           PYTHONHASHSEED: "0"

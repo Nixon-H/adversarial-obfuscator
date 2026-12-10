@@ -17,7 +17,6 @@ DEFAULT_PAYLOAD = os.path.join(ROOT, "tests", "fixtures", "portable", "construct
 # becomes mixed separators ("D:\\a\\...\\adversarial-obfuscator/tests/..."). Downstream
 # stages failed on that and the builder exited 1 after CLASSIFY with no message.
 SOURCE = os.path.normpath(os.environ.get("NX_PAYLOAD", DEFAULT_PAYLOAD))
-LEVEL = os.environ.get("NX_OPT_LEVEL", "3")
 BUILD_TIMEOUT = int(os.environ.get("NX_BUILD_TIMEOUT", "600"))
 # Builds are NOT yet reproducible: two identical commands produce different
 # artefacts, so a CI failure cannot be rebuilt locally. --seed exists and pins
@@ -142,9 +141,9 @@ def main():
 
     entries = catalogue()
     shard = entries[start:start + count]
-    print("catalogue=%d shard=%d..%d (%d flags) payload=%s level=%s"
+    print("catalogue=%d shard=%d..%d (%d flags) payload=%s"
           % (len(entries), start, start + len(shard) - 1, len(shard),
-             os.path.basename(SOURCE), LEVEL))
+             os.path.basename(SOURCE)))
 
     src = run([sys.executable, SOURCE], ROOT, RUN_TIMEOUT)
     if src is None or src.returncode != 0:

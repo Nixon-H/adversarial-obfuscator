@@ -13,10 +13,6 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
-      level:
-        description: "opt-level for the isolated builds"
-        default: "5"
-        required: false
 permissions:
   contents: read
 
@@ -61,7 +57,6 @@ jobs:
       - name: Build with this one flag and run the artefact
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py
-          NX_OPT_LEVEL: ${{ github.event.inputs.level || '5' }}
           NX_EXTRA_FLAGS: ${{ matrix.flag }}
         run: python scripts/ci/build_with_flag.py
       - name: Keep the failing artefact

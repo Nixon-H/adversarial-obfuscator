@@ -53,7 +53,6 @@ jobs:
       - name: Build and run 10 flags on this platform
         env:
           NX_PAYLOAD: ${{ github.workspace }}/tests/fixtures/portable/constructs_source.py
-          NX_OPT_LEVEL: "3"
           NX_BUILD_TIMEOUT: "1800"
           PYTHONHASHSEED: "0"
           NX_BUILD_SEED: "12345"
