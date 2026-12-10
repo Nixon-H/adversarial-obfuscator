@@ -31,7 +31,7 @@ jobs:
         name: Measure the real catalogue size
         run: |
           FLAGS=$(python -c "import sys; sys.path.insert(0, 'scripts/ci'); import flag_catalogue as fc; print(len(fc.collect()))" 2>/dev/null || echo 30)
-          SHARDS=$(( (FLAGS + 9) / 10 ))
+          SHARDS=$(( (FLAGS + 4) / 5 ))
           MATRIX=$(python -c "import json,sys;print(json.dumps(list(range(int(sys.argv[1])))))" "$SHARDS")
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
@@ -74,7 +74,7 @@ jobs:
           NX_BUILD_TIMEOUT: "1800"
           PYTHONHASHSEED: "0"
           NX_BUILD_SEED: "12345"
-        run: python scripts/ci/isolate_flags.py --start $(( ${{ matrix.shard }} * 10 )) --count 10
+        run: python scripts/ci/isolate_flags.py --start $(( ${{ matrix.shard }} * 5 )) --count 5
       - name: Keep the failing artefact
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
