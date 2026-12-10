@@ -61,6 +61,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; crates live in runtime/ + relay/ with no top-level Cargo.toml, so cleanup fails and kills lanes after green tests
       - name: Install LLVM (llc for the mandatory lowering stage)
         uses: ./.github/actions/install-llvm
       - name: Install dependencies

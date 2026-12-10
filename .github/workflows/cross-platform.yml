@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false  # rust-cache post-job cargo metadata fails without a root Cargo.toml (crates in runtime/ + relay/) and kills lanes after green tests
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -59,6 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
         with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; with no top-level Cargo.toml (crates live in runtime/ + relay/) the cleanup step fails and kills lanes AFTER all tests pass -- measured 2026-12-10 cross-platform exit-101
           target: aarch64-unknown-linux-gnu
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
@@ -80,6 +83,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
         with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; with no top-level Cargo.toml (crates live in runtime/ + relay/) the cleanup step fails and kills lanes AFTER all tests pass -- measured 2026-12-10 cross-platform exit-101
           target: x86_64-pc-windows-gnu
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
