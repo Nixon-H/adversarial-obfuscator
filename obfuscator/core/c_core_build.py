@@ -288,7 +288,10 @@ def _which_any(names):
     return None
 
 
-def _try_flattened_build(out_path, sources, include, libdir, libname):
+FLATTEN_FAILURE_REASONS = []
+
+def _try_flattened_build(out_path, sources, include, libdir, libname,
+                         _reasons=None):
     """Compile the nxcff pass plugin on demand and build the core through
     it. Returns the output path on success, None when no clang+llvm-config
     pair exists or any step fails (caller then uses the g++ path). The pass
@@ -296,12 +299,49 @@ def _try_flattened_build(out_path, sources, include, libdir, libname):
     plugins are exact-version artifacts.
     """
     cxx = cfg = None
-    for ver in ("19", "18", "17", "16", ""):
+    def _llvm_major(binary, args):
+        try:
+            out = subprocess.run([binary] + args, capture_output=True,
+                                 text=True, timeout=20)
+            import re as _re
+            m = _re.search(r"(\d+)\.", out.stdout) or _re.search(
+                r"version\s+(\d+)\.", out.stdout)
+            return int(m.group(1)) if m else None
+        except Exception:
+            return None
+    cxx = cfg = None
+    # Unversioned first: runner images increasingly carry LLVM versions
+    # outside the historical 16-19 band (LLVM 23 on the 2026-12 ubuntu
+    # images, which this loop never even tried -- the silent-fallback CI
+    # red).  Congruence verification below makes probing order safe: a
+    # mismatched pair is rejected regardless of where it came from.
+    for ver in ("", "23", "22", "21", "20", "19", "18", "17", "16"):
         cxx = _which_any(["clang++-" + ver] if ver else ["clang++"])
         cfg = _which_any(["llvm-config-" + ver] if ver else ["llvm-config"])
         if cxx and cfg:
-            break
+            # Suffixes are not proof of congruence (CI 2026-12-10): the
+            # runner's preinstalled unversioned clang++ can be one major
+            # ahead of the apt-installed llvm-config, and a pass plugin is
+            # an exact-version artifact -- clang refuses to load a plugin
+            # built against a different LLVM major, so the mismatched pair
+            # silently produced the unflattened fallback.  Verify the major
+            # versions really match before accepting the pair.
+            cxx_major = _llvm_major(cxx, ["--version"])
+            cfg_major = None
+            try:
+                vout = subprocess.run([cfg, "--version"], capture_output=True,
+                                      text=True, timeout=20).stdout.strip()
+                cfg_major = int(vout.split(".")[0])
+            except Exception:
+                cfg_major = None
+            if cxx_major is not None and cfg_major is not None \
+                    and cxx_major == cfg_major:
+                break
+            cxx = cfg = None
     if not (cxx and cfg):
+        if _reasons is not None:
+            _reasons.append("no congruent clang++/llvm-config pair")
+        FLATTEN_FAILURE_REASONS.append("no congruent clang++/llvm-config pair")
         return None
     pass_src = os.path.join(_root(), "native", "obfpass", "nxcff.cc")
     if not os.path.exists(pass_src):
@@ -321,6 +361,11 @@ def _try_flattened_build(out_path, sources, include, libdir, libname):
                 + cxxflags + ldflags,
                 capture_output=True, text=True, timeout=300)
             if build.returncode != 0 or not os.path.exists(plug):
+                _why = "pass-plugin compile failed rc=%s: %s" % (
+                    build.returncode, (build.stderr or "")[-400:])
+                if _reasons is not None:
+                    _reasons.append(_why)
+                FLATTEN_FAILURE_REASONS.append(_why)
                 return None
         import sys as _sys
         _pic = [] if _sys.platform.startswith("win") else ["-fPIC"]
@@ -332,6 +377,11 @@ def _try_flattened_build(out_path, sources, include, libdir, libname):
         result = subprocess.run(cmd, capture_output=True, text=True,
                                 timeout=600)
         if result.returncode != 0:
+            _why = "core compile through pass failed rc=%s: %s" % (
+                result.returncode, (result.stderr or "")[-400:])
+            if _reasons is not None:
+                _reasons.append(_why)
+            FLATTEN_FAILURE_REASONS.append(_why)
             return None
         return out_path if os.path.exists(out_path) else None
     except Exception:

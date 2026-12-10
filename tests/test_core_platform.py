@@ -98,10 +98,13 @@ class TestFlattenedPathLinux:
         base = _root()
         sources = [_os.path.join(base, s) for s in SOURCES]
         assert all(_os.path.exists(s) for s in sources), "core sources missing"
+        from obfuscator.core.c_core_build import FLATTEN_FAILURE_REASONS
+        FLATTEN_FAILURE_REASONS.clear()
         flat = _try_flattened_build(out_path, sources, include, libdir, libname)
         assert flat is not None, (
             "flattened build path must engage on a clang+llvm-config host; "
-            "silent fallback means the shipped core is unflattened")
+            "silent fallback means the shipped core is unflattened. "
+            "recorded reasons: " + "; ".join(FLATTEN_FAILURE_REASONS[-3:]))
 
     def test_roundtrip_correctness_through_flattened_core(self, tmp_path):
         import shutil
