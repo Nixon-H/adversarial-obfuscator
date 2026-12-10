@@ -1889,11 +1889,23 @@ def _finalize_zip_layer(raw_zip_bytes, encoding_type):
     # construction.  Insert after the import line, post-format: the gate
     # text carries literal '%' characters that the template interpolation
     # would misread.
-    _import_anchor = "import sys,os,base64,zipfile,io,tempfile,shutil,atexit\n"
-    if _import_anchor in formatted:
-        formatted = formatted.replace(
-            _import_anchor,
-            _import_anchor + integrity_gate_source_with_bindings(), 1)
+    # FAIL-CLOSED anchor (2026-12-10): the exact-match anchor silently
+    # stopped matching when the import line gained `runpy`, so every zip
+    # layer shipped with NO gate and the capture shim wrote its log before
+    # detection -- the precise defeat this injection exists to prevent.
+    # Match the zipfile-bearing import line structurally, and treat a
+    # miss as a build failure, never a silent skip.
+    import re as _nx_anchor_re
+    _m = _nx_anchor_re.search(
+        r"^import [^\n]*\bzipfile\b[^\n]*\n", formatted, _nx_anchor_re.M)
+    if _m is None:
+        raise RuntimeError(
+            "zip-layer template carries no zipfile import line; refusing "
+            "to ship an ungated layer (interpreter-integrity injection "
+            "anchor missing)")
+    formatted = (formatted[:_m.end()]
+                 + integrity_gate_source_with_bindings()
+                 + formatted[_m.end():])
     return formatted
 def create_exec_layer(input_code_string, encoding_type):
     compressed_data = lzma.compress(input_code_string.encode('utf-8'))

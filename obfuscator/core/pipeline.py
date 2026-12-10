@@ -5220,8 +5220,17 @@ if __name__ in ("__main__", "__mp_main__"):
     # none of them.  A name the gate needs that no binding covers is a
     # build failure, not a runtime NameError -- fail closed.
     if "_check_interpreter_integrity_reason" not in loader_template:
-        _bound = re.findall(r"^(_nixon_\w+)\s*=", loader_template, re.M)
-        _phase4_suffix += integrity_gate_source_with_bindings(_bound)
+        # Front-placement, not suffix: the gate must fire BEFORE the
+        # template body's first zipfile.ZipFile construction, or a
+        # sitecustomize capture shim logs the layer-container open before
+        # detection -- the exact capture-before-detection window this gate
+        # exists to close (proven 2026-12-10: a suffix-placed gate let the
+        # bench capture shim record ZipFile() initialisation on both the
+        # shipped matrix artefacts and the CI e2e lane).  Bindings are
+        # fully self-generated (empty bound-names) because at the front of
+        # the loader NOTHING the template binds later exists yet.
+        _phase4_prefix = (integrity_gate_source_with_bindings(())
+                          + "\n" + _phase4_prefix)
     if licence_chain:
         import inspect as _nx_chain_inspect
         from obfuscator.licensing import (
