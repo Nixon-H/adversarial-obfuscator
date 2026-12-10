@@ -191,7 +191,12 @@ is armed with those values unless the explicit `--web3 contract=...` /
 `--web3 rpc=...` sub-options override them. The wizard no longer writes
 `chain_id` because the legacy `--web3` bytecode gate has no chain-id input;
 the signed ERC-721 licence-token path carries chain-id inside the token's
-signed metadata instead. `NIXON_DEPLOY_KEY` is intentionally environment-only
+signed metadata instead. The token's signed metadata also carries the chain
+RPC endpoint: at runtime the artefact queries the endpoint embedded in the
+token (defaulting to a public Ethereum RPC at issuance when the issuer does
+not pin one), so a private or test chain must be pinned with `rpc=` at
+`licensing.py issue` time — the `--web3 rpc=` build value does not override
+the token's signed endpoint for the ownership check. `NIXON_DEPLOY_KEY` is intentionally environment-only
 for `scripts/deploy_erc721_licence.py` and is never stored by the wizard.
 
 ## Access gates (`--access`) — runtime environment requirements
