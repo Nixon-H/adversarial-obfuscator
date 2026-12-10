@@ -217,3 +217,36 @@ channel and no prctl (protection there is `PT_DENY_ATTACH` inside the native
 blob); Windows has neither channel nor fork. Full implementation reference,
 failure modes, and validation anchors: `docs/SECURITY_FEATURES.md` §3.3a/§3.3b.
 
+
+## Portable-artifact protection chain (2026-12-10 audit pass)
+
+The recursive-packaging path (`obfuscator/core/sources.py::recursive_package`,
+the portable artefact shape) gained three controls after the 2026-12-10
+blackbox/whitebox audit found the chain absent. Status per row uses the
+taxonomy above; every ADVERSARIAL_TESTED row cites the forcing test.
+
+| Surface | Control | Status | Evidence |
+|---|---|---|---|
+| Artefact bytes patched offline (loader scaffolding, ciphertext, even inert appended comments) | Whole-file self-digest in the outermost layer: sha256 over the artefact with the digest slot normalised, verified at startup before any packaging logic, mismatch dies 137 with `nx-kill` evidence | ADVERSARIAL_TESTED | `tests/test_portable_self_integrity.py::test_syntax_preserving_probe_finds_enforcement`; CI strict probe reports `enforced` on all-platform lanes |
+| Plaintext inner layer copied from `/tmp/app_*/` mid-run, then peeled offline with no runtime protection | Memory-resident python execution: `__main__.py` exec'd from memory with runpy-equivalent semantics; further `.py` members import through zipimport over a memfd — python never touches the filesystem on Linux | TESTED | `tests/test_zip_loader_residue.py::test_python_members_never_written_to_disk` (strace pin: zero plaintext writes) |
+| Extraction residue accumulation (fork-guard pid mismatch skipped atexit; enforcement deaths run no atexit) | Liveness-aware cleanup (creator-dead ⇒ post-fork survivor cleans) + startup reaper over `.nx-pid` markers | ADVERSARIAL_TESTED | `tests/test_zip_loader_residue.py` dead-pid-reaped / live-preserved / zero-residue pins |
+| `nixon_core.so` whitebox internals readable+callable (`.dynsym` exported `wb_derive_tables`, `WB_AES_SBOX`) | `--strip-all` plus linker version script restricting exports to the 24-name C API, `local:*` hiding the rest | TESTED | `tests/test_core_strip.py` (static 0, mangled 0, ctypes loads) |
+
+### Honest residuals for the portable path
+
+- The self-digest is **tamper-evidence, not authentication**: sha256 is a
+  public function, so a fully knowledgeable attacker who understands the
+  construction can recompute or strip the check. Its value is that silent
+  patching is impossible and patching requires first understanding the
+  obfuscated layers — cryptographic authentication remains the licence /
+  on-chain layer's job, never the self-check's.
+- `/proc/<pid>/mem` memory forensics by a same-uid observer remain outside
+  the portable path's enforcement; memory encryption is a native-path
+  property. Root and kernel-level adversaries are out of scope entirely.
+- macOS/Windows lack memfd: python members fall back to filesystem
+  extraction there (covered by the reaper). This is a documented platform
+  ceiling, not hidden coverage — the CI tamper lanes still pass because
+  the self-digest covers the artefact regardless of extraction mechanics.
+- Windows pyd export control is compile-time (`.def`/dllexport), which the
+  c-core build does not yet drive: the mangled-internals hiding is
+  Linux/macOS-verified only.
