@@ -1487,6 +1487,117 @@ except Exception:
     _nx_id_sys.exit(2)
 '''
 
+#: Outermost-layer self-digest block (2026-12-10).  The portable artefact
+#: shipped with NO integrity chain over its own bytes: the strict tamper
+#: probe (LA-354) showed single-byte edits and syntax-preserving variants
+#: dying in the generic ``except: sys.exit(78)`` handler -- a death shape
+#: indistinguishable from incidental corruption, with no evidence the
+#: integrity layer fired.  Worse, nothing hashed the loader scaffolding at
+#: all, so patching the bootstrap logic itself (the reverse-engineer patch
+#: surface) was undetectable by construction.  This block recomputes the
+#: artefact's own sha256 at startup with the digest slot normalised back
+#: to zeros and refuses through the kill code (137, nx-kill marker under
+#: NIXON_LADDER_DEBUG) on any mismatch -- never through the generic
+#: handler.  It is injected into the FINAL outermost layer only (inner
+#: layers run exec'd inside the artefact, where whole-file verification
+#: is the outermost layer's job), and it covers every byte of the file:
+#: scaffolding edits, ciphertext edits, even semantically inert appended
+#: comments.
+#:
+#: A note on strength: a self-contained artefact cannot do better than
+#: tamper-evidence here -- sha256 is public, so a fully-equipped attacker
+#: who understands this mechanism can recompute the digest.  That is the
+#: obfuscation doctrine: the digest forces the attacker to find, understand
+#: and recompute, and the check itself rides inside the same obfuscated
+#: layers as everything else.  External keying (licence/chain) is where
+#: cryptographic authentication lives; this layer makes silent patching
+#: impossible and noisy patching expensive.
+SELF_DIGEST_ZERO = "0" * 64
+
+SELF_CHECK_BLOCK = '_NX_SELF_DIGEST = "' + SELF_DIGEST_ZERO + '"\n' + r'''def _nx_self_integrity_check():
+    import hashlib as _nx_sc_hl, os as _nx_sc_os, sys as _nx_sc_sys, re as _nx_sc_re
+    try:
+        with open(_nx_sc_os.path.realpath(__file__), "rb") as _nx_sc_f:
+            _nx_sc_raw = _nx_sc_f.read()
+        _nx_sc_norm = _nx_sc_re.sub(
+            rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"',
+            b'_NX_SELF_DIGEST = "' + b"0" * 64 + b'"',
+            _nx_sc_raw, count=1)
+        if _nx_sc_hl.sha256(_nx_sc_norm).hexdigest() != _NX_SELF_DIGEST:
+            if _nx_sc_os.environ.get("NIXON_LADDER_DEBUG"):
+                try:
+                    _nx_sc_sys.stderr.write("nx-kill:self-digest-mismatch\n")
+                    _nx_sc_sys.stderr.flush()
+                except Exception:
+                    pass
+            _nx_sc_os._exit(137)
+    except BaseException:
+        # Fail closed: a file-context or read failure must never become a
+        # bypass lane.  Legitimate direct execution always has __file__;
+        # foreign exec was already the identity gate's refusal case.
+        try:
+            import os as _nx_sc_os2
+            _nx_sc_os2._exit(137)
+        except BaseException:
+            pass
+_nx_self_integrity_check()
+'''
+
+
+def inject_self_check_block(src_text):
+    """Insert the unstamped self-digest block into final artefact source.
+
+    The block goes immediately after the identity gate: foreign-exec
+    refusals keep their precise exit-2 semantics, and genuine direct
+    execution proceeds straight into whole-file verification before any
+    packaging logic runs.  Every artefact template begins with the stage
+    identity gate by construction; anything else means the caller handed
+    us a non-artefact and injection must refuse rather than silently
+    ship an unchecked file.
+    """
+    if not src_text.startswith(IDENTITY_GATE_STAGE):
+        raise ValueError(
+            "artefact does not start with the stage identity gate -- "
+            "refusing to inject a self-check into an unrecognised shape")
+    return (IDENTITY_GATE_STAGE + SELF_CHECK_BLOCK
+            + src_text[len(IDENTITY_GATE_STAGE):])
+
+
+def stamp_self_digest(src_text):
+    """Replace the zero digest slot with the artefact's real self-digest.
+
+    The hash input is the artefact bytes with the slot zeroed -- exactly
+    what the runtime reconstructs before re-hashing -- so the stamped
+    value is stable across the stamp/verify round trip by construction.
+    Length invariance (64 hex chars either way) means stamping never
+    shifts a single byte offset.  The post-stamp verification re-runs
+    the runtime's own normalisation and refuses to ship a mismatch:
+    a disagreement means every run of the artefact dies, so it must
+    never leave the build host.
+    """
+    import hashlib as _sd_hl
+    slot = '_NX_SELF_DIGEST = "' + SELF_DIGEST_ZERO + '"'
+    if src_text.count(slot) != 1:
+        raise ValueError(
+            "self-digest zero slot count is %d, expected exactly 1"
+            % src_text.count(slot))
+    digest = _sd_hl.sha256(src_text.encode("utf-8")).hexdigest()
+    stamped = src_text.replace(
+        slot, '_NX_SELF_DIGEST = "%s"' % digest, 1)
+    # Runtime-side verification replay: normalise the stamped bytes the
+    # way the artefact will, re-hash, compare.
+    import re as _sd_re
+    renorm = _sd_re.sub(
+        rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"',
+        b'_NX_SELF_DIGEST = "' + b"0" * 64 + b'"',
+        stamped.encode("utf-8"), count=1)
+    if _sd_hl.sha256(renorm).hexdigest() != digest:
+        raise ValueError(
+            "self-digest stamp/verify round trip disagrees -- "
+            "the artefact would die on every host; refusing to ship")
+    return stamped
+
+
 ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy
 %(VAR_PAYLOAD)s="%(PAYLOAD_STR)s"
 def %(VAR_BOOTSTRAP)s():
@@ -1707,6 +1818,11 @@ def recursive_package(initial_source, final_output, layers=100, zip_count=0, bin
         size_kb = len(current_code.encode('utf-8')) / 1024
         if i % 10 == 0: gc.collect()
         print(f"  [+] Layer {i} ({enc_choice}) [{mode_str}]: {size_kb:.2f} KB")
+    # Whole-file self-integrity: the outermost layer is final here, so the
+    # digest block goes in and is stamped before anything is written.  This
+    # is unconditional -- a portable artefact without it cannot show
+    # positive tamper evidence, and protection is never optional.
+    current_code = stamp_self_digest(inject_self_check_block(current_code))
     with open(final_output, 'w', encoding='utf-8', newline="") as f: f.write(current_code)
     print(f"[SUCCESS] Packed payload generated: {final_output}")
     print(f"Total size: {os.path.getsize(final_output)/1024:.2f} KB")

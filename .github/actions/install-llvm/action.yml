@@ -44,10 +44,14 @@ runs:
             else
               LLVM_VER="18.1.8"
               LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VER}/clang+llvm-${LLVM_VER}-x86_64-pc-windows-msvc.tar.xz"
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/llvm.tar.xz" "$LLVM_URL"
-              mkdir -p "$RUNNER_TEMP/llvm"
-              tar -xf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm"
-              LLCBIN="$(ls -d "$RUNNER_TEMP"/llvm/clang+llvm-*/bin 2>/dev/null | head -1)"
+              # tar on Windows reads the drive-letter colon in D:\... as a
+              # remote-host spec ("Cannot connect to D: resolve failed");
+              # cygpath -u gives the posix shape tar accepts.
+              RTMP_U="$(cygpath -u "$RUNNER_TEMP")"
+              curl -fsSL --retry 3 -o "$RTMP_U/llvm.tar.xz" "$LLVM_URL"
+              mkdir -p "$RTMP_U/llvm"
+              tar -xf "$RTMP_U/llvm.tar.xz" -C "$RTMP_U/llvm"
+              LLCBIN="$(ls -d "$RTMP_U"/llvm/clang+llvm-*/bin 2>/dev/null | head -1)"
               if [ -z "$LLCBIN" ] || [ ! -x "$LLCBIN/llc.exe" ]; then
                 echo "pinned LLVM tarball did not yield llc.exe" >&2
                 exit 1
