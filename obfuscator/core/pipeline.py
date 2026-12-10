@@ -9688,10 +9688,20 @@ def main():
             parser.print_help(file=_nixon_utils._console)
             sys.exit(1)
         # Parse succeeded: the invocation is well-formed, so the log
-        # redirect and the dependency panel may take over the console.
-        enable_log_redirect()
-        if not is_help:
-            check_dependencies()
+        # redirect and the dependency panel may take over the console --
+        # for BUILD-class commands only.  build.log is build diagnostics:
+        # arming the redirect for interactive operator commands dup2()s
+        # their entire output into the log and leaves the console silent,
+        # which is the AI-BUILD-002 invisibility class one layer up.
+        # Measured 2026-12-10: `pipeline init` printed the SYSTEM CHECK
+        # panel (UI writes through the saved console fd) then swallowed
+        # the wizard banner, prompts and state report; `pipeline version`
+        # lost its version line the same way.  init/auth/clean/version are
+        # console conversations, not builds.
+        if args.command in ('build', 'obfuscate', 'build-farm'):
+            enable_log_redirect()
+            if not is_help:
+                check_dependencies()
         if args.command == 'build':
             # Unified --web3 / --licence sub-options land on the same
             # destinations the legacy flags write, before anything reads them.
