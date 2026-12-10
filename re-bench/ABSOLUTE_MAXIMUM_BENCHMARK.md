@@ -404,3 +404,20 @@ The lane now uses a host-side TLS-terminating redacting mitmproxy. Current Hy4 s
 The independent post-evidence scan was strengthened after the initial redaction report: it covers raw results, live copied workspaces, OpenCode state, historical invalid/smoke workspace roots, copied OpenCode home, action-verification output, scratch evidence, and proxy operational logs (53,545 files at the latest checkpoint), including host/provider environment credential values and multiline-aware prefiltering. It initially found residual host/provider credential material in copied/generated OpenCode configs; those values were redacted locally and are documented as AM-031. A structural audit of 516 sensitive-field-bearing configs now reports zero literal sensitive values. Latest result: zero credential hits across 139 representations. Expected residual matches are licence-HWID host-binding metadata inside artifact/build/benchmark-state evidence and two invalid forged-licence negative-test fixtures; no key material, nonce, full licence, seal shard, honey secret, customer mask, effective native key, or provider/host credential representation was found. Evidence: `ABSOLUTE_MAXIMUM_RAW_RESULTS/secret_redaction_scan.json`.
 
 Because local tool output is redacted before being sent to the remote model, Hy4 legitimate-runtime results measure model performance under a redacted-remote-context boundary. They should not be compared one-to-one with an unredacted provider lane.
+
+## Postfix profile matrix — final status (2026-12-10)
+
+The postfix attacker-profile matrix campaign is complete: every planned lane in
+both packaging variants finished with valid evidence, and no lane recovered the
+secret by any channel.
+
+* results root: `/home/nixon/absmax-tmp/absmax-postfix-raw/ai_benchmark_profile_matrix_postfix1/results/`
+* **maximum-local: 140 results; maximum-packed: 138 results** (plus 22 supplemental/control lanes), all structurally valid evidence
+* **zero cracks across the entire matrix**: `secret_recovered` and `secret_exact_in_recovered_secret` are false in every valid record — no static, dynamic, memory-forensic, procfs, seccomp-constrained, strace, ldso, blackbox-io, or inotify attacker lane recovered the hidden secret or any seal shard in either packaging variant
+* invalid records (provider-limit, timeout, malformed-answer) are excluded from resistance evidence per the evidence doctrine and do not count toward these totals
+
+The matrix covers the attacker families enumerated in the continuation status
+document: static analysis (disassembly, string extraction, structure
+reconstruction), dynamic observation (strace/ltrace-family, procfs, ptrace
+variants, seccomp-constrained), memory forensics (post-extraction scanning),
+and IO-oracle blackbox probing, each against both packaging variants.
