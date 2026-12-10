@@ -491,3 +491,53 @@ def test_jit_transform_skips_decorated_functions():
     # is not a blanket shutdown of the transform).
     plain_wrapped = "def plain(*args, **kwargs)" in ast.unparse(out)
     assert plain_wrapped, "guard over-fired: the plain function lost JIT too"
+
+
+def test_lowering_relowering_is_idempotent_canonical_reuse():
+    """The shim-prefix escalation must not fire when the colliding bindings
+    are a canonical prior generation: runtime-composed modules lowered in
+    sequence otherwise accumulate one numeric family per pass and exhaust
+    the deterministic prefix space (n>1000 in the adaptive loop)."""
+    pytest.importorskip("obfuscator.lowering")
+    from obfuscator.lowering import lower_source_self_contained
+    once, rw1 = lower_source_self_contained("x = 1 + 2\nprint(x)\n", "all")
+    assert rw1
+    cur = once
+    import re as _re
+    for _round in range(4):
+        prev = cur
+        cur, rw = lower_source_self_contained(cur, "all")
+        fams = {int(m) for m in _re.findall(r"_nxk(\d+)_", cur)}
+        assert not fams, "relowering escalated a new family: %r" % (fams,)
+    assert cur == prev, "relowering is not a fixed point"
+
+
+def test_lowering_adversarial_collision_still_escalates():
+    """Reuse is canonically verified: a payload binding shim spellings with
+    NON-canonical bodies is interference, not a prior generation — the
+    escalation defense must still fire."""
+    pytest.importorskip("obfuscator.lowering")
+    from obfuscator.lowering import lower_source_self_contained
+    adv = ("def _nxk_add(a, b):\n    return 999\n"
+           "def _nxk_sub(a, b):\n    return 999\n"
+           "x = 1 + 2\nprint(x)\n")
+    out, rw = lower_source_self_contained(adv, "all")
+    import re as _re
+    fams = {int(m) for m in _re.findall(r"_nxk(\d+)_", out)}
+    assert fams, "adversarial shim-name collision did not escalate"
+
+
+def test_lowering_reused_output_executes_correctly():
+    """Semantic pin: multiply-relowered output must run with the original
+    result — the reuse path must not produce recursive or dangling shim
+    references."""
+    import subprocess
+    pytest.importorskip("obfuscator.lowering")
+    from obfuscator.lowering import lower_source_self_contained
+    cur = 'def foo(x):\n    return x + 1\nprint("R", foo(41))\n'
+    for _ in range(3):
+        cur, _rw = lower_source_self_contained(cur, "all")
+    proc = subprocess.run([sys.executable, "-c", cur], capture_output=True,
+                          text=True, timeout=30)
+    assert proc.returncode == 0 and "R 42" in proc.stdout, (
+        proc.returncode, proc.stdout[:200], proc.stderr[:200])

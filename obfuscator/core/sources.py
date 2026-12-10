@@ -581,19 +581,26 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         _low_spec = options.get('lowering')
         _low_active = _resolve_lowering(_low_spec)
         _payload_bound = _low_bound_names(ast.parse(source_code))
-        _low_prefix = "_nxk_"
-        _low_n = 1
-        while True:
-            _candidate_names = {
-                _low_op_token(o, _low_prefix) for o in _low_active_ops(_low_active)
-            }
-            if not (_payload_bound & _candidate_names) and not any(
-                    b.startswith(_low_prefix) for b in _payload_bound):
-                break
-            _low_n += 1
-            _low_prefix = "_nxk%d_" % _low_n
-            if _low_n > 1000:
-                raise ValueError("no collision-free shim prefix available")
+        # Idempotent re-lowering (2026-12-10): reuse a prior canonical shim
+        # generation instead of escalating — blind escalation exhausts the
+        # deterministic prefix space when runtime-composed modules are
+        # lowered in sequence (the adaptive-classifier CI failure, n>1000).
+        from obfuscator.lowering import _prior_shim_prefix as _low_prior_prefix
+        _low_prefix = _low_prior_prefix(source_code, _payload_bound)
+        if _low_prefix is None:
+            _low_prefix = "_nxk_"
+            _low_n = 1
+            while True:
+                _candidate_names = {
+                    _low_op_token(o, _low_prefix) for o in _low_active_ops(_low_active)
+                }
+                if not (_payload_bound & _candidate_names) and not any(
+                        b.startswith(_low_prefix) for b in _payload_bound):
+                    break
+                _low_n += 1
+                _low_prefix = "_nxk%d_" % _low_n
+                if _low_n > 1000:
+                    raise ValueError("no collision-free shim prefix available")
         source_code, _lowering_rewrites = _lower_source(
             source_code, _low_active, _low_prefix)
         if _lowering_rewrites:
