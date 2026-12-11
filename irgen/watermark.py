@@ -653,6 +653,24 @@ def _rewrite_phi_predecessor(func, target_label, old_label, new_label):
         ]
 
 
+def _unique_block_label(func, prefix, rand):
+    """Mint a block label that does not collide inside ``func``.
+
+    The previous ``%04x`` spelling drew from a 16-bit space: with ~72 dead
+    blocks per watermarked function (one per embedded bit) the birthday
+    bound put per-build duplicate-label probability around 4% — and
+    IrFunction.new_block appends without checking, so a collision emitted
+    two blocks with the same label and llc rejected the module.  Draws
+    widen to 48 bits and redraw on collision, so duplicates cannot occur
+    regardless of seed.
+    """
+    existing = {b.label for b in func.blocks}
+    while True:
+        label = f"{prefix}_{rand.randint(0, 0xFFFFFFFFFFFF):012x}"
+        if label not in existing:
+            return label
+
+
 def _make_watermark_block(
     func: IrFunction,
     pattern_type: str,
@@ -697,7 +715,7 @@ def _make_watermark_block(
 
     pred_cond = predicate.result
 
-    dead_block = func.new_block(label=f"_wm_dead_{rand.randint(0, 0xFFFF):04x}")
+    dead_block = func.new_block(label=_unique_block_label(func, "_wm_dead", rand))
     dead_val = IrValue.const_int(rand.randint(0, 0xFFFFFF))
     # The IR's ret format is `ret <type> <value>`; dropping the type
     # operand made IrInstruction.__str__ raise IndexError.
@@ -838,7 +856,7 @@ def embed_watermark(
                     splice_victim = cand
                     break
             if splice_victim is not None:
-                cont = func.new_block(label=f"_wm_cont_{rand.randint(0, 0xFFFF):04x}")
+                cont = func.new_block(label=_unique_block_label(func, "_wm_cont", rand))
                 moved = splice_victim.terminator
                 cont.terminator = moved
                 moved.parent_block = cont
