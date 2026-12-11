@@ -349,7 +349,20 @@ class TestExecutor:
                 "mlockall refused while a single-page mlock succeeds -- "
                 "the permission environment is fine, so this is an "
                 "implementation failure")
-            buf = bytearray(512 * 1024)
+            # The measurement allocation MUST be a fresh mmap, not a
+            # bytearray: mlockall(MCL_FUTURE) only locks NEW mappings, and
+            # glibc malloc serves large requests from mmap only below its
+            # dynamically-adjusted threshold.  In a long-running pytest
+            # process (the CI lane faults gigabytes before reaching this
+            # test) the threshold is raised, a 512KiB bytearray comes out
+            # of the pre-existing heap mapping -- which predates the
+            # mlockall and is therefore never locked -- and the measurement
+            # reads VmLck 0 -> 0 even though future-locking works fine.
+            # Reproduced 2026-12-11: cold process 0 -> 516, warmed
+            # allocator static, explicit mmap always +512.  mmap.mmap(-1)
+            # is a brand-new mapping in every allocator state.
+            import mmap as _mmap_mod
+            buf = _mmap_mod.mmap(-1, 512 * 1024)
             for i in range(0, len(buf), 4096):
                 buf[i] = 1
             locked = vmlck()
