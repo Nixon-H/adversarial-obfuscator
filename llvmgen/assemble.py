@@ -9,8 +9,16 @@ def assemble(llvm_ir: str, output_path: str) -> str:
     llc_cmd = os.environ.get("LLC", "llc")
     as_cmd = os.environ.get("AS", "as")
 
+    # Intermediates for full-size builds reach hundreds of MB (pass inflation
+    # plus the integrity blob); the system temp dir is a small tmpfs on many
+    # machines, where the write dies ENOSPC and the failure surfaces as an
+    # llvmgen error nowhere near its cause.  Write beside the output instead:
+    # the operator chose that filesystem for the artefact, so it is at least
+    # as big as the artefact itself.
+    _tmp_dir = os.path.dirname(os.path.abspath(output_path)) or None
     with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".ll", delete=False, prefix="nixon_", encoding="utf-8"
+        mode="w", suffix=".ll", delete=False, prefix="nixon_", encoding="utf-8",
+        dir=_tmp_dir,
     ) as f:
         ir_path = f.name
         f.write(llvm_ir)
