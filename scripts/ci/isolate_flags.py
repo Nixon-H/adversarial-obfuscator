@@ -93,10 +93,11 @@ def try_flag(entry, src_out):
         # 2026-12-11 was undiagnosable from CI output for exactly this
         # reason.  Surface diagnostic lines from anywhere in the output
         # ahead of the tail.
-        diag = [ln.strip() for ln in (err_only.splitlines() or tail)
+        diag = [ln.strip() for ln in (err_only.splitlines() + tail)
                 if any(marker in ln for marker in
                      ("Error lowering", "Assembly failed", "Error:",
-                      "stderr:", "unlowered instruction", "error:"))]
+                      "stderr:", "unlowered instruction", "error:",
+                      "timed out", "TimeoutExpired"))]
         tail_txt = " | ".join([ln.strip() for ln in src_tail[-10:] if ln.strip()])
         diag_txt = (" <<diag: " + " | ".join(diag[-4:]) + ">> ") if diag else ""
         last = (diag_txt + tail_txt)[:1600]

@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import time
 import sys
 import tempfile
 
@@ -38,13 +39,28 @@ def assemble(llvm_ir: str, output_path: str) -> str:
             _ll_mb = os.path.getsize(ir_path) / (1024 * 1024)
         except OSError:
             _ll_mb = 0.0
-        _llc_timeout = max(120, int(120 + 3 * _ll_mb))
+        # Measured 2026-12-12: the seed=2 lane input (42MB IR, inflated to
+        # ~200MB of post-pass assembly) compiles in 285s wall on a fast local
+        # host.  Shared 2-vCPU CI runners run 2-5x slower, which put the
+        # legitimate compile at or beyond the earlier 3s/MB slope — the
+        # macOS tier-A1 lane failure was exactly this: a correct build
+        # killed by its own hang-bound.  The timeout exists to bound genuine
+        # hangs, never to budget legitimate work, so the slope must sit
+        # beyond the slowest plausible legitimate compile: 10s/MB with a
+        # 300s floor.  Duration is logged so future failures carry
+        # quantitative evidence instead of guesses.
+        _llc_timeout = max(300, int(120 + 10 * _ll_mb))
+        _llc_start = time.monotonic()
         llc_result = subprocess.run(
             [llc_cmd, ir_path, "-o", asm_path],
             capture_output=True,
             text=True,
             timeout=_llc_timeout,
         )
+        sys.stderr.write(
+            "llvmgen: llc completed rc=%d in %.1fs (%.1fMB input, timeout %ds)\n"
+            % (llc_result.returncode, time.monotonic() - _llc_start,
+               _ll_mb, _llc_timeout))
 
         if llc_result.returncode != 0:
             error_msg = llc_result.stderr.strip()
