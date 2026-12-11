@@ -81,11 +81,11 @@ def _export_control_flags(out_dir: str) -> list:
     try:
         if _sys.platform == "darwin":
             lst = os.path.join(out_dir, ".nxcore-exports.txt")
-            with open(lst, "w") as fh:
+            with open(lst, "w", encoding="utf-8") as fh:
                 fh.write("\n".join("_" + s for s in _C_API_EXPORTS) + "\n")
             return ["-Wl,-exported_symbols_list," + lst]
         ver = os.path.join(out_dir, ".nxcore.ver")
-        with open(ver, "w") as fh:
+        with open(ver, "w", encoding="utf-8") as fh:
             fh.write("{\n  global:\n")
             for s in _C_API_EXPORTS:
                 fh.write("    " + s + ";\n")

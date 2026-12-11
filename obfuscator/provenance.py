@@ -201,7 +201,7 @@ def replace_error_messages(ast_tree: ast.Module,
         # The inverse map is the only way to decode the stripped artifact.
         # A write failure must be loud; silently dropping it used to leave a
         # transformed artifact whose E0001-style diagnostics were unreadable.
-        with open(target, "w") as f:
+        with open(target, "w", encoding="utf-8") as f:
             json.dump(error_codes, f, indent=2)
 
     return result
@@ -762,7 +762,7 @@ def main():
         except ImportError:
             output = ast.unparse(tree)
 
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(output)
         print(f"Stripped source written to {args.output}")
 

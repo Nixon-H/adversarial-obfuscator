@@ -468,7 +468,7 @@ def main():
     report = generate_classification_report(classifications, source)
 
     if args.output:
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(report)
         print(f"Report written to {args.output}")
     else:

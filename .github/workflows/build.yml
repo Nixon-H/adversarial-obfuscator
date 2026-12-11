@@ -35,7 +35,7 @@ jobs:
         # red without a deliberate bump of the pin.
         run: make lint
       - name: Run Python tests
-        run: python3 -m pytest tests/ -v
+        run: python3 scripts/run_sharded_tests.py --shards 4 -- -v
       - name: Install LLVM (llc for the mandatory lowering stage)
         timeout-minutes: 10
         uses: ./.github/actions/install-llvm

@@ -114,7 +114,7 @@ jobs:
           # on the suite, and the gate meant the deepest end-to-end
           # coverage never ran anywhere in CI.
           NIXON_E2E_NATIVE: "1"
-        run: python3 -u -m pytest tests/ -v -rs
+        run: python3 scripts/run_sharded_tests.py --shards 4 -- -v -rs
       - name: End-to-end artifact check
         # Build a payload on THIS Python version, run the artifact, and
         # assert the output.  The unit suite proves the modules import

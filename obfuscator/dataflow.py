@@ -802,7 +802,7 @@ def _cli_encode(pargs):
 
     result_tree = encode_variables_affine(tree, variables, seed)
 
-    with open(pargs.output, "w") as f:
+    with open(pargs.output, "w", encoding="utf-8") as f:
         f.write(ast.unparse(result_tree))
 
     print(f"Encoded variables: {variables}")
@@ -818,7 +818,7 @@ def _cli_split(pargs):
 
     result_tree = split_value(tree, pargs.var, pargs.parts, seed)
 
-    with open(pargs.output, "w") as f:
+    with open(pargs.output, "w", encoding="utf-8") as f:
         f.write(ast.unparse(result_tree))
 
     print(f"Split '{pargs.var}' into {pargs.parts} parts")
@@ -843,7 +843,7 @@ def _cli_pipeline(pargs):
 
     result_tree = obfuscate_dataflow(tree, config)
 
-    with open(pargs.output, "w") as f:
+    with open(pargs.output, "w", encoding="utf-8") as f:
         f.write(ast.unparse(result_tree))
 
     print(f"Pipeline complete: method={pargs.method} vars={sensitive_vars or 'auto'}")

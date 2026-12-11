@@ -535,7 +535,7 @@ class AdaptiveRewriter:
 
     def _save_history(self):
         os.makedirs(os.path.dirname(self.history_path), exist_ok=True)
-        with open(self.history_path, "w") as f:
+        with open(self.history_path, "w", encoding="utf-8") as f:
             json.dump(self._history, f, indent=2)
 
     def rewrite(self, profile, source: str) -> str:

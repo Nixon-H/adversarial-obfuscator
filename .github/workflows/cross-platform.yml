@@ -46,7 +46,7 @@ jobs:
       - run: cargo check --manifest-path relay/Cargo.toml
       - run: cargo test --manifest-path runtime/Cargo.toml
       # -rs: a skip with no visible reason is coverage nobody can audit.
-      - run: python3 -m pytest tests/ -q --tb=short -rs
+      - run: python3 scripts/run_sharded_tests.py --shards 4 -- -q --tb=short -rs
 
   # NOTE (python pins): test-linux-arm64 and test-windows-x86_64 pin a
   # single python (3.11) intentionally — they are cargo-check-only
