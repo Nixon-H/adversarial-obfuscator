@@ -8,7 +8,6 @@ import tempfile
 
 def assemble(llvm_ir: str, output_path: str) -> str:
     llc_cmd = os.environ.get("LLC", "llc")
-    as_cmd = os.environ.get("AS", "as")
 
     # Intermediates for full-size builds reach hundreds of MB (pass inflation
     # plus the integrity blob); the system temp dir is a small tmpfs on many
@@ -25,8 +24,6 @@ def assemble(llvm_ir: str, output_path: str) -> str:
         f.write(llvm_ir)
 
     try:
-        asm_path = ir_path.replace(".ll", ".s")
-
         # Scale the timeout to the IR text size: the integrity blob and the
         # obfuscation passes inflate full-size builds to hundreds of MB of
         # assembly input, and llc parse+compile cost grows superlinearly --
@@ -41,18 +38,27 @@ def assemble(llvm_ir: str, output_path: str) -> str:
             _ll_mb = 0.0
         # Measured 2026-12-12: the seed=2 lane input (42MB IR, inflated to
         # ~200MB of post-pass assembly) compiles in 285s wall on a fast local
-        # host.  Shared 2-vCPU CI runners run 2-5x slower, which put the
-        # legitimate compile at or beyond the earlier 3s/MB slope — the
-        # macOS tier-A1 lane failure was exactly this: a correct build
-        # killed by its own hang-bound.  The timeout exists to bound genuine
-        # hangs, never to budget legitimate work, so the slope must sit
-        # beyond the slowest plausible legitimate compile: 10s/MB with a
-        # 300s floor.  Duration is logged so future failures carry
-        # quantitative evidence instead of guesses.
+        # host, and shared 2-vCPU CI runners run 2-5x slower.  The timeout
+        # exists to bound genuine hangs, never to budget legitimate work, so
+        # the slope must sit beyond the slowest plausible legitimate compile:
+        # 10s/MB with a 300s floor.  Duration is logged so future failures
+        # carry quantitative evidence instead of guesses.
         _llc_timeout = max(300, int(120 + 10 * _ll_mb))
         _llc_start = time.monotonic()
+        # -filetype=obj: llc writes the ELF object itself instead of
+        # emitting assembly text for `as`.  The two-step path was not
+        # portable: the IR deliberately targets x86_64-pc-linux-gnu (the
+        # pipeline extracts .text machine code, so the ELF container is
+        # load-bearing), but the host assembler on Windows/macOS targets
+        # COFF/Mach-O and rejected the ELF-flavoured assembly outright --
+        # the windows/macos seed-lane failures of 2026-12-11 ("junk at end
+        # of line" inside the .s).  llc is a cross-compiler: the x86 ELF
+        # object writer is registered in every stock LLVM build regardless
+        # of host, so direct emission produces the identical object format
+        # on every platform AND removes the assembler round-trip (the .s
+        # write plus a full re-parse of hundreds of MB) from the compile.
         llc_result = subprocess.run(
-            [llc_cmd, ir_path, "-o", asm_path],
+            [llc_cmd, "-filetype=obj", ir_path, "-o", output_path],
             capture_output=True,
             text=True,
             timeout=_llc_timeout,
@@ -68,23 +74,10 @@ def assemble(llvm_ir: str, output_path: str) -> str:
                 f"LLVM assembly failed (llc):\n{error_msg}"
             )
 
-        as_result = subprocess.run(
-            [as_cmd, asm_path, "-o", output_path],
-            capture_output=True,
-            text=True,
-            timeout=_llc_timeout,
-        )
-
-        if as_result.returncode != 0:
-            error_msg = as_result.stderr.strip()
-            raise RuntimeError(
-                f"Assembly failed (as):\n{error_msg}"
-            )
-
         return output_path
 
     except FileNotFoundError as e:
-        missing = llc_cmd if "llc" in str(e) else as_cmd
+        missing = llc_cmd
         raise RuntimeError(
             f"Required tool not found: {missing}. "
             f"Install LLVM toolchain: apt install llvm-dev"
@@ -96,25 +89,23 @@ def assemble(llvm_ir: str, output_path: str) -> str:
     finally:
         # On failure the .ll is the only thing that says WHICH construct llc
         # rejected -- and it used to be deleted, so the error named a file
-        # that no longer existed.  Keep it (and the .s) for any non-zero
-        # exit, and say where it went.
+        # that no longer existed.  Keep it for any non-zero exit, and say
+        # where it went.
         _failed = sys.exc_info()[0] is not None
         _kept = []
         if _failed:
             try:
-                for _p in (ir_path, ir_path.replace(".ll", ".s")):
-                    if os.path.exists(_p):
-                        _dest = os.path.join(tempfile.gettempdir(),
-                                             "nixon_failed_" + os.path.basename(_p))
-                        shutil.copyfile(_p, _dest)
-                        _kept.append(_dest)
+                if os.path.exists(ir_path):
+                    _dest = os.path.join(tempfile.gettempdir(),
+                                         "nixon_failed_" + os.path.basename(ir_path))
+                    shutil.copyfile(ir_path, _dest)
+                    _kept.append(_dest)
             except OSError:
                 pass
             if _kept:
                 sys.stderr.write("preserved IR: %s\n" % ", ".join(_kept))
-        for p in [ir_path, ir_path.replace(".ll", ".s")]:
-            try:
-                if os.path.exists(p):
-                    os.unlink(p)
-            except OSError:
-                pass
+        try:
+            if os.path.exists(ir_path):
+                os.unlink(ir_path)
+        except OSError:
+            pass
