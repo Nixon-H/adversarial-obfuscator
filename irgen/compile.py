@@ -1064,6 +1064,16 @@ class IrCompiler:
             pass
         elif isinstance(stmt, ast.Try):
             self._compile_try(stmt)
+        elif hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar):
+            # except* (PEP 654, 3.11+) is a distinct AST node, not a Try
+            # subclass -- without explicit dispatch the whole statement
+            # silently matched nothing and its body vanished from the IR
+            # (lexically pre-registered locals then read as the opaque
+            # zero, a fail-open miscompile).  The IR has no exception
+            # model for either construct, so the honest approximation is
+            # the same one try already uses: body inline, handlers
+            # unreachable-but-preserved.
+            self._compile_try(stmt)
         elif isinstance(stmt, ast.Assert):
             self._compile_assert(stmt)
         elif isinstance(stmt, ast.Raise):

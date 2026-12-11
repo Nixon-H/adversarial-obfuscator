@@ -145,3 +145,51 @@ def test_handler_internal_unresolvable_read_compiles_strict():
         "    except Exception:\n"
         "        x = v_8b0f2ba7\n"
     )
+
+
+# ── TryStar (except*) dispatch — silent-drop miscompile fixed 2026-12-11 ──
+#
+# ast.TryStar is not a subclass of ast.Try, and no dispatch matched it:
+# the whole statement was silently skipped, so body statements vanished
+# from the IR while lexically pre-registered locals read back as the
+# opaque zero — a fail-open miscompile.  These pins require 3.11+.
+
+
+def test_trystar_body_statements_compile():
+    pytest.importorskip("ast", minversion=None)  # ast always present
+    import sys as _sys
+    if _sys.version_info < (3, 11):
+        pytest.skip("except* requires Python 3.11+")
+    import irgen.compile as C
+    seen = []
+    orig = C.IrCompiler._compile_stmt
+    def traced(self, stmt):
+        seen.append(type(stmt).__name__)
+        return orig(self, stmt)
+    C.IrCompiler._compile_stmt = traced
+    try:
+        _strict(
+            "def f():\n"
+            "    try:\n"
+            "        x = 1\n"
+            "    except* Exception:\n"
+            "        pass\n"
+            "    return x\n"
+        )
+    finally:
+        C.IrCompiler._compile_stmt = orig
+    assert "Assign" in seen, "except* body statements still dropped from the IR"
+
+
+def test_trystar_unresolvable_read_inside_compiles_strict():
+    import sys as _sys
+    if _sys.version_info < (3, 11):
+        pytest.skip("except* requires Python 3.11+")
+    _strict(
+        "def f():\n"
+        "    try:\n"
+        "        x = v_foreign_ts\n"
+        "    except* Exception:\n"
+        "        pass\n"
+        "    return 1\n"
+    )
