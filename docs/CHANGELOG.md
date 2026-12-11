@@ -12,6 +12,21 @@ checks they agree).
 
 ## Unreleased
 ### Fixed (2026-12-11)
+- **AEAD decryptor stub compiles through clang/ld.lld cross-compilation off
+  Linux; the host-native gcc/objcopy pair is Linux-only.**  Same defect class
+  as the llvmgen two-step: the stub ELF is a machine-code *container* (objcopy
+  extracts raw x86-64 bytes; the ELF never executes on the build host), so a
+  host-native toolchain on Windows (MinGW targets PE) or macOS (`gcc` is a
+  clang shim targeting Mach-O) cannot consume the ELF linker-script invocation
+  -- the windows `--seed` lane failed exactly there once direct llc emission
+  unblocked the stage.  Selection is platform-gated: GNU on Linux (unchanged,
+  proven), `clang --target=x86_64-linux-gnu -fuse-ld=lld` + `llvm-objcopy`
+  everywhere else (the LLVM toolchain is already a hard dependency for llc);
+  neither present fails closed with a named diagnosis.  Machine-code bytes
+  verified layout-compatible (decryptor entry prologue identical across
+  compilers).  (`encrypt/stub.py`, pinned by
+  `tests/test_aead_stub_cross_compile.py`)
+
 - **llvmgen objects now emit directly with `llc -filetype=obj`; the host
   assembler is out of the chain.** The IR deliberately targets
   x86_64-pc-linux-gnu on every platform (the pipeline extracts `.text`
