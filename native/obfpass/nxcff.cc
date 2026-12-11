@@ -184,7 +184,12 @@ extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
                     return false;
                 });
             PB.registerOptimizerLastEPCallback(
-                [](ModulePassManager &MPM, OptimizationLevel) {
+                [](ModulePassManager &MPM, OptimizationLevel, auto &&...) {
+                    // variadic tail: llvm-21 EP callbacks pass a
+                    // ThinOrFullLTOPhase third argument that earlier
+                    // versions do not -- the generic form converts to
+                    // either std::function signature, so the pass
+                    // builds against both header generations
                     // function pass wrapped in a module adaptor: flattening
                     // runs at the end of the optimization pipeline so it is
                     // never undone by later cleanup passes

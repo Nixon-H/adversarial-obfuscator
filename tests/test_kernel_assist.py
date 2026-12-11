@@ -319,7 +319,36 @@ class TestExecutor:
                 return 0
 
             before = vmlck()
-            assert mg.lock_memory() is True, "mlockall failed despite caps"
+            if not mg.lock_memory():
+                # mlockall(MCL_FUTURE) refusal is a permission question,
+                # not a measurement one: environments with
+                # RLIMIT_MEMLOCK=0 and no CAP_IPC_LOCK refuse outright
+                # (the CI evidence hole of 2026-12-10 again).  Confirm
+                # with an explicit single-page probe -- the same
+                # discrimination the measurement path below already
+                # uses -- before declaring the environment incapable.
+                # A probe that succeeds while mlockall is refused is
+                # NOT environmental: both calls share the same
+                # permission checks, so that combination is a genuine
+                # implementation failure and must still fail the test.
+                import ctypes as _ct
+                _libc_probe = _ct.CDLL(None, use_errno=True)
+                _probe_buf = _ct.create_string_buffer(4096)
+                _probe_addr = _ct.addressof(_probe_buf)
+                _rc = _libc_probe.mlock(_ct.c_void_p(_probe_addr),
+                                        _ct.c_size_t(4096))
+                if _rc != 0:
+                    _err = _ct.get_errno()
+                    _pytest.skip(
+                        "mlockall and explicit mlock both refused (errno "
+                        "%d) -- locking is not permitted in this "
+                        "environment at all" % _err)
+                _libc_probe.munlock(_ct.c_void_p(_probe_addr),
+                                    _ct.c_size_t(4096))
+            assert mg.lock_memory() is True, (
+                "mlockall refused while a single-page mlock succeeds -- "
+                "the permission environment is fine, so this is an "
+                "implementation failure")
             buf = bytearray(512 * 1024)
             for i in range(0, len(buf), 4096):
                 buf[i] = 1
