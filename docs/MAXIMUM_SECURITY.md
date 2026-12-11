@@ -902,7 +902,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | `--access webhook=`/`net-url=` | **deploy** | requires operator endpoints; unreachable endpoint degrades to local-only behaviour | `--access` sub-options |
 | `--lowering` + packed loader | **compat** | lowering applies in the source emitter; loader packing is orthogonal | ARCHITECTURE §3.2 |
 | `--research` metadata-only names | **silent-by-design** | cfg-mutation/class-dispatch/ssa-mutation/state-isa/per-exec-recompile/self-healing write JSON no runtime consumes | §4 measurement; LIMITATIONS.md |
-| `--seed` + packed loader | **partial** | pins source-emitter draws only; loader keys/packaging stay random | REPRODUCIBILITY.md measurement |
+| `--seed` + packed loader | **yes (seeded)** | under `NX_BUILD_SEED` the build is byte-reproducible end to end — source emitter, llvmgen pass selection (pinned 2026-12-11), loader keys and packaging all derive from the seed; unseeded builds deliberately keep per-build unique keys/nonces | `tests/test_section_split_cli.py::test_seeded_builds_are_byte_reproducible` |
 
 The strongest valid configuration is therefore not one command: it is the
 ABSOLUTE form for the artefact plus, where the payload and deployment model
@@ -929,7 +929,11 @@ Recorded because they are evidence:
    same-seed O4 builds gave 29,805 / 29,800 / 29,805 bytes and the first
    difference was the string key. `stage01_obfuscate.py` now passes `seed=`
    into `build_pipeline`; three builds are byte-identical at 29,802 bytes. The
-   packed loader is still not reproducible (random keys/packaging).
+   packed-loader caveat is superseded: since 2026-12-10 (`NX_BUILD_SEED`
+   end-to-end, pinned in `tests/test_section_split_cli.py`) and 2026-12-11
+   (llvmgen pass entropy pinned from the same seed) the seeded build is
+   byte-reproducible end to end; only unseeded builds keep random
+   keys/packaging, deliberately.
 7. **`--pin-structure` does not reproduce a build.** 1,882,254 / 1,882,385
    bytes.
 8. **`--fast` (removed 2026-12-02: strict enforcement is unconditional) is a reduced profile**, not a faster maximum. It warns, twice.
