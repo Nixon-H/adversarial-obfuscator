@@ -3935,6 +3935,18 @@ class VMDispatchTransformer(ast.NodeTransformer):
                 capture = candidate
                 break
         self._module_globals_capture = capture
+        if capture:
+            # The capture name is referenced by the VM scaffolding/runtime
+            # machinery itself, not by any payload operand -- so the
+            # _record_refs scan never sees it, and without explicit
+            # protection the downstream renamer rewrote the plaintext
+            # ``_nx_vm_module_globals = globals()`` binding to a mangled
+            # name while the encrypted scaffolding kept referencing the
+            # original: artefact startup died with
+            # ``NameError: name '_nx_vm_module_globals' is not defined``
+            # (the --vm-dispatch matrix lane failure).  Protect it exactly
+            # like the payload globals the scaffolding references.
+            self.referenced_globals.add(capture)
         before = self.stats["virtualized"]
         self.generic_visit(node)
         if self.stats["virtualized"] > before and capture:
