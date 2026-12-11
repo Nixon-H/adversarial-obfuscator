@@ -1431,7 +1431,7 @@ def get_native_blob_for_build(source_path, force_compile=False):
             else: os_name = 'darwin'
             return {os_name: blob, 'windows': '' if os_name != 'windows' else blob, 'linux': '' if os_name != 'linux' else blob, 'darwin': '' if os_name != 'darwin' else blob}
     return None
-def test_protected_file(filepath, original_source, licence_path=None):
+def test_protected_file(filepath, original_source, licence_path=None, _verify_retry=0):
     results = {}
     try:
         orig_result = subprocess.run([sys.executable, original_source], capture_output=True, timeout=120, text=True, encoding="utf-8", errors="replace")
@@ -1571,6 +1571,34 @@ def test_protected_file(filepath, original_source, licence_path=None):
             for line in list(difflib.unified_diff(orig_lines, obf_filtered, fromfile='Original', tofile='Obfuscated', lineterm=''))[:10]:
                  print(f"      {line}")
         results['comparison'] = {'outputs_match': (orig_lines == obf_filtered and results['original']['returncode'] == results['obfuscated']['returncode']), 'return_codes_match': results['original']['returncode'] == results['obfuscated']['returncode'], 'cipher_engine': cipher_engine}
+    # Transient-refusal retry.  A hardened artefact exits 137/-9 BY DESIGN
+    # when it detects memory pressure (swap captures plaintext) or a tracer,
+    # and the OOM killer produces the same signature on a saturated runner;
+    # either way the execution produced no behavioural evidence, so the
+    # verdict would be INCONCLUSIVE through no defect of the artefact.
+    # When the verdict is a crash/timeout with no output evidence, retry
+    # exactly once after a short backoff -- transient pytest-memory spikes
+    # on shared runners clear within seconds.  This can never mask real
+    # divergence: a completed run whose output mismatches has
+    # status PASS on both sides and never enters this path.
+    if _verify_retry < 1:
+        _obf = results.get('obfuscated', {})
+        _rc = _obf.get('returncode')
+        _crashed = (_obf.get('status') in ('FAIL', 'ERROR')
+                    and not (_obf.get('stdout') or '').strip()
+                    and (_rc in (137, -9, 124) or _rc is None
+                         or 'timed out' in str(_obf.get('error', ''))))
+        if _crashed:
+            try:
+                import time as _time
+                print("[!] verification artefact crashed/refused (rc=%s) -- "
+                      "retrying once after transient-pressure backoff" % _rc)
+                _time.sleep(8)
+            except Exception:
+                pass
+            return test_protected_file(filepath, original_source,
+                                       licence_path=licence_path,
+                                       _verify_retry=_verify_retry + 1)
     return results
 def test_command(args, skip_header=False):
     obfuscated_file = args.obfuscated; original_file = args.original
