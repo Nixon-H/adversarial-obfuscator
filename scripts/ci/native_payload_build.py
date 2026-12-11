@@ -144,9 +144,9 @@ def main():
     # binary is valid ONLY for the exact payload it was compiled from. This is
     # independent of the repo commit (operators build uncommitted payloads).
     m["payload_sha256"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
-    with open(os.path.join(args.out, "manifest.json"), "w") as f:
+    with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as f:
         f.write(dump_manifest(m))
-    with open(os.path.join(args.out, "checksums.txt"), "w") as f:
+    with open(os.path.join(args.out, "checksums.txt"), "w", encoding="utf-8") as f:
         f.write("%s  %s\n" % (sha, filename))
     print("BUILD-OK %s %s abi=%s sha=%s" % (os_key, normalize_arch(), abi_tag(), sha[:16]))
 

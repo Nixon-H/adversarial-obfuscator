@@ -18,11 +18,24 @@ def assemble(llvm_ir: str, output_path: str) -> str:
     try:
         asm_path = ir_path.replace(".ll", ".s")
 
+        # Scale the timeout to the IR text size: the integrity blob and the
+        # obfuscation passes inflate full-size builds to hundreds of MB of
+        # assembly input, and llc parse+compile cost grows superlinearly --
+        # a flat 120s was enough for small inputs but structuraly timed out
+        # correct full-size builds on shared CI runners (the tier-B shard-2
+        # failure class of 2026-12-11).  The timeout bounds hangs, it is not
+        # a performance budget: 3s/MB is the measured-cost curve with margin
+        # on a 2-vCPU shared runner; the floor stays 120s.
+        try:
+            _ll_mb = os.path.getsize(ir_path) / (1024 * 1024)
+        except OSError:
+            _ll_mb = 0.0
+        _llc_timeout = max(120, int(120 + 3 * _ll_mb))
         llc_result = subprocess.run(
             [llc_cmd, ir_path, "-o", asm_path],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=_llc_timeout,
         )
 
         if llc_result.returncode != 0:
@@ -35,7 +48,7 @@ def assemble(llvm_ir: str, output_path: str) -> str:
             [as_cmd, asm_path, "-o", output_path],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=_llc_timeout,
         )
 
         if as_result.returncode != 0:
@@ -54,7 +67,7 @@ def assemble(llvm_ir: str, output_path: str) -> str:
         ) from e
 
     except subprocess.TimeoutExpired:
-        raise RuntimeError("Compilation timed out (120s)")
+        raise RuntimeError("Compilation timed out (%ds)" % _llc_timeout)
 
     finally:
         # On failure the .ll is the only thing that says WHICH construct llc

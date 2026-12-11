@@ -155,7 +155,7 @@ def main():
 def finalize(work):
     report["finished"] = int(time.time())
     out = os.path.join(work, "e2e-report.json")
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, sort_keys=True)
     print("\nreport: %s" % out)
     ok = sum(1 for s in report["stages"].values() if s["ok"])
