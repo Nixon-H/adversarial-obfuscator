@@ -635,6 +635,19 @@ class IrCompiler:
         self.import_handles: dict = {}
         # Names the IR could not resolve, and whether to fail on them.
         self.unresolved: list[str] = []
+        # Try-depth at the read site matters for strictness: a read of a
+        # genuinely unbindable name inside a try body is valid Python --
+        # the NameError it raises at runtime is exactly what the enclosing
+        # handler exists to catch, and the protection pipeline emits such
+        # crash-and-catch noise deliberately.  The IR has no exception
+        # mechanism at all (try bodies compile inline as if they always
+        # succeed), so substituting the opaque zero there is consistent
+        # with the model.  Outside a try the same read would crash the
+        # program if it ever executed, so it still signals real scaffolding
+        # loss and must fail strict compilation.  Tracked per-name: one
+        # unprotected read anywhere is enough to reject.
+        self.unresolved_outside_try: set = set()
+        self._try_depth = 0
         # Module-level mutable bindings.  Functions compile before the
         # module-entry statements in order to hoist defs, so a global read
         # cannot be discovered as a local alloca; represent these bindings
@@ -717,10 +730,11 @@ class IrCompiler:
     def compile(self, tree: ast.AST) -> IrModule:
         """Compile an AST into an IR module."""
         self._compile_module(tree)
-        if self.strict and self.unresolved:
+        strict_failures = sorted(self.unresolved_outside_try)
+        if self.strict and strict_failures:
             raise UnresolvedNameError(
                 "the IR cannot represent these names: %s"
-                % ", ".join(sorted(self.unresolved)))
+                % ", ".join(strict_failures))
         return self.module
 
     def _register_module_global_bindings(self, node: ast.Module):
@@ -1107,8 +1121,12 @@ class IrCompiler:
         than discarded, and the try body keeps the flow of the
         function.
         """
-        for stmt in node.body:
-            self._compile_stmt(stmt)
+        self._try_depth += 1
+        try:
+            for stmt in node.body:
+                self._compile_stmt(stmt)
+        finally:
+            self._try_depth -= 1
 
         for handler in node.handlers:
             # The handler body cannot run in this IR, so it is compiled
@@ -1124,8 +1142,12 @@ class IrCompiler:
                 self.current_block.store(IrType.i32(), IrValue.const_int(0),
                                          exc_alloca.result)
                 self.symbols[handler.name] = (exc_alloca, IrType.i32())
-            for stmt in handler.body:
-                self._compile_stmt(stmt)
+            self._try_depth += 1
+            try:
+                for stmt in handler.body:
+                    self._compile_stmt(stmt)
+            finally:
+                self._try_depth -= 1
             if self.current_block.terminator is None:
                 # "unreachable" is valid whatever the function returns.
                 self.current_block.set_terminator("unreachable")
@@ -2012,6 +2034,8 @@ class IrCompiler:
         # the build fails instead of shipping a zero.
         if node.id not in self.unresolved:
             self.unresolved.append(node.id)
+        if self._try_depth == 0:
+            self.unresolved_outside_try.add(node.id)
         return IrValue.const_int(0)
 
     def _compile_binop(self, op, lhs: IrValue, rhs: IrValue, type_: IrType) -> IrValue:

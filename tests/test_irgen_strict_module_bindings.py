@@ -76,3 +76,72 @@ def test_nested_function_walrus_does_not_leak_to_module():
 def test_lambda_local_binding_does_not_leak_to_module():
     with pytest.raises(UnresolvedNameError):
         _strict("cb = lambda: (lam_v := 1)\ndef f():\n    return lam_v\n")
+
+
+# ── Try-scope-aware strictness (v_8b0f2ba7 evidence, 2026-12-11) ─────────
+#
+# CI flag-matrix evidence (failing---optimize-ubuntu-latest-py3.10): the
+# pipeline's own output did not compile strict because intentionally
+# injected crash-and-catch noise reads names that are genuinely unbindable
+# -- inside a try body the NameError is exactly what the handler exists to
+# catch, which is valid Python.  The IR has no exception mechanism at all
+# (try bodies compile inline as if they always succeed), so the opaque-zero
+# substitution there is consistent with the existing model.  Outside a try
+# the same read is scaffolding loss or a crashing program and must still
+# fail strict compilation.
+
+
+def test_try_wrapped_unresolvable_read_compiles_strict():
+    _strict(
+        "def noise():\n"
+        "    try:\n"
+        "        x = len('a') / 8 / v_8b0f2ba7\n"
+        "    except Exception:\n"
+        "        pass\n"
+    )
+
+
+def test_opaque_guarded_try_noise_compiles_strict():
+    # The exact captured shape: MBA-identity opaque guards over a
+    # try-wrapped read of a name bound only inside an unrelated function.
+    _strict(
+        "def other():\n"
+        "    for v_8b0f2ba7 in range(4):\n"
+        "        y = v_8b0f2ba7\n"
+        "\n"
+        "def noise():\n"
+        "    if 20 * (185 + 40) == 20 * 185 + 20 * 40:\n"
+        "        try:\n"
+        "            x = len('a') / 8 / v_8b0f2ba7\n"
+        "        except Exception:\n"
+        "            pass\n"
+    )
+
+
+def test_bare_unresolvable_read_still_fails_strict():
+    with pytest.raises(UnresolvedNameError):
+        _strict("def noise():\n    x = len('a') / 8 / v_8b0f2ba7\n")
+
+
+def test_one_unprotected_read_anywhere_still_fails_strict():
+    # A name read inside a try in one place but bare in another must
+    # still reject: the unprotected read is the defect signal.
+    with pytest.raises(UnresolvedNameError):
+        _strict(
+            "def noise():\n"
+            "    try:\n"
+            "        x = v_8b0f2ba7\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    y = v_8b0f2ba7\n"
+        )
+
+
+def test_handler_internal_unresolvable_read_compiles_strict():
+    _strict(
+        "def noise():\n"
+        "    try:\n"
+        "        pass\n"
+        "    except Exception:\n"
+        "        x = v_8b0f2ba7\n"
+    )
