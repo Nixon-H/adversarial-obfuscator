@@ -218,7 +218,7 @@ def _ollvm_passes_from_config():
     return list(DEFAULT_OLLVM_PASSES)
 
 
-def stage_llvm_codegen(input_ir, output_o):
+def stage_llvm_codegen(input_ir, output_o, seed=None):
     """
     Generate LLVM object code from IR with OLLVM obfuscation passes.
 
@@ -233,5 +233,24 @@ def stage_llvm_codegen(input_ir, output_o):
     """
     passes = _ollvm_passes_from_config()
     log("LLVMGEN", f"{input_ir} → {output_o} (passes: {', '.join(passes)})")
-    run([sys.executable, "-m", "llvmgen", input_ir, "-o", output_o,
-         "--ollvm-passes", *passes], cwd=ROOT)
+    # llvmgen seeds its pass-selection RNG from NIXON_LLVM_SEED; nothing
+    # used to set it, so every build was an unseeded fuzz draw -- a rare
+    # invalid-IR or llc-timeout draw failed CI lanes for reasons unrelated
+    # to the change under test, and a failure could not be reproduced from
+    # the build parameters.  When the pipeline runs seeded, pin the draw
+    # so the same seed produces the same object and a CI failure rebuilds
+    # locally to the identical defect.
+    if seed is not None:
+        prev = os.environ.get("NIXON_LLVM_SEED")
+        os.environ["NIXON_LLVM_SEED"] = str(seed)
+        try:
+            run([sys.executable, "-m", "llvmgen", input_ir, "-o", output_o,
+                 "--ollvm-passes", *passes], cwd=ROOT)
+        finally:
+            if prev is None:
+                os.environ.pop("NIXON_LLVM_SEED", None)
+            else:
+                os.environ["NIXON_LLVM_SEED"] = prev
+    else:
+        run([sys.executable, "-m", "llvmgen", input_ir, "-o", output_o,
+             "--ollvm-passes", *passes], cwd=ROOT)

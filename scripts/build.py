@@ -2228,7 +2228,8 @@ in config/default.json.
     # Stage 4: LLVM Codegen
     # =========================================================================
     _diag_mark(opts, "llvmgen")
-    stage_llvm_codegen(ir_output, obj_output)
+    stage_llvm_codegen(ir_output, obj_output,
+                       seed=_stage_seed(opts, "llvmgen"))
 
     # Preservation check: IR -> LLVM
     if opts.verify_preservation:
