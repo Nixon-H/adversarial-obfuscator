@@ -12,6 +12,18 @@ checks they agree).
 
 ## Unreleased
 ### Fixed (2026-12-11)
+- **llvmgen objects now emit directly with `llc -filetype=obj`; the host
+  assembler is out of the chain.** The IR deliberately targets
+  x86_64-pc-linux-gnu on every platform (the pipeline extracts `.text`
+  machine code, so the ELF container is load-bearing), but the two-step
+  llc-then-as chain asked the HOST assembler to consume ELF-flavoured
+  assembly — and the assemblers on Windows/macOS target COFF/Mach-O, so
+  the seed lanes there died with "junk at end of line" inside the `.s`.
+  `llc` is a cross-compiler: the x86 ELF object writer is registered in
+  every stock LLVM build regardless of host, so direct emission produces
+  the identical object format on every platform and removes the assembler
+  round-trip (write + full re-parse of hundreds of MB) from the compile.
+  (`llvmgen/assemble.py`, pinned by `tests/test_llvmgen_direct_object_emission.py`)
 - **JIT-wrapped functions could not resolve renamed module globals.** The
   JIT transform encrypts a function's source into a template replayed in a
   fresh exec namespace seeded with `dict(globals())` — a snapshot keyed by
@@ -40,8 +52,10 @@ checks they agree).
   inflation plus the integrity blob inflate full-size builds to
   hundreds of MB of assembly input (measured 206MB `.ll` for a 42MB
   IR); the flat 120s was enough on fast hosts but structurally timed
-  out correct builds on shared CI runners. Timeout is now 3s/MB with
-  a 120s floor, and llvmgen's intermediates are written beside the
+  out correct builds on shared CI runners. Timeout is now
+  `max(300, 120 + 10s/MB)` (a hang bound well above the measured
+  3s/MB cost curve, so only a true hang can trip it), and llvmgen's
+  intermediates are written beside the
   output rather than into the (often small tmpfs) system temp dir.
 - **Seeded builds are reproducible through the LLVM codegen stage.**
   llvmgen's pass-selection entropy was never pinned in production, so
