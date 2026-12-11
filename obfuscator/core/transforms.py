@@ -3084,10 +3084,21 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         # "name '_nx_tmpl_N' is not defined". Keeping it local makes the wrapper
         # valid at module scope AND inside a class, which is what restores
         # coverage for methods.
+        # XOR ciphertext bytes are arbitrary: for many keys the output
+        # contains a raw double-quote byte, which unicode_escape does NOT
+        # escape.  Embedded unescaped it terminated the literal early and
+        # the remaining ciphertext spilled into executable code — either
+        # syntactically invalid (the wrapper silently never applied, a
+        # coverage hole) or, worse, valid-but-wrong (the windows py3.14
+        # TypeError: 'not all arguments converted' when spilled bytes
+        # parsed as `% 4` applied to a specifier-less ciphertext string).
+        # Escape the quote explicitly after unicode_escape handles
+        # backslashes and non-printables.
+        _enc_lit = encrypted.encode('unicode_escape').decode('ascii').replace('"', '\\"')
         return f'''
 def {node.name}(*args, **kwargs):
     import builtins
-    {template_name} = "{encrypted.encode('unicode_escape').decode('ascii')}"
+    {template_name} = "{_enc_lit}"
     _code = "".join(chr(ord(c) ^ {key}) for c in {template_name})
     # Exec into the MODULE's namespace, not an empty dict. A function that reads
     # any global -- a masking key, a lookup table, a constant -- raised
