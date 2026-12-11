@@ -2822,6 +2822,9 @@ def ir_module_to_text(module: IrModule) -> str:
 
 def ir_module_to_file(module: IrModule, path: str):
     """Write an IR module to a text file."""
-    with open(path, 'w') as f:
+    # utf-8 explicitly: IR text carries the same unicode-mimic identifiers
+    # as the source, and an unqualified write dies with UnicodeEncodeError
+    # under the Windows cp1252 locale default.
+    with open(path, 'w', encoding='utf-8') as f:
         f.write(str(module))
     return path

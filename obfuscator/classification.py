@@ -443,7 +443,7 @@ def main():
         print(f"Error: file not found: {args.source}", file=sys.stderr)
         sys.exit(1)
 
-    with open(args.source, "r") as f:
+    with open(args.source, "r", encoding="utf-8") as f:
         source = f.read()
 
     config = {
