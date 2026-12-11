@@ -43,6 +43,7 @@ _CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "config", "default.json"
 )
 _ADVANCED_PROTECTION_ENABLED = True
+_canonical_gate = None
 try:
     # Import-time snapshot of the canonical master gate (shadow_config
     # resolves the consolidated advanced_protection master
@@ -50,14 +51,11 @@ try:
     # structure is unchanged: gates in this module read the module
     # global, and any failure to resolve leaves the historical
     # fail-open default in place.
-    try:
-        from shadow_config import advanced_protection_enabled as _canonical_gate
-    except ImportError:
-        import sys as _sys
-        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if _root not in _sys.path:
-            _sys.path.insert(0, _root)
-        from shadow_config import advanced_protection_enabled as _canonical_gate
+    import sys as _sys
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _root not in _sys.path:
+        _sys.path.insert(0, _root)
+    from shadow_config import advanced_protection_enabled as _canonical_gate
     _ADVANCED_PROTECTION_ENABLED = bool(_canonical_gate())
 except Exception:
     pass

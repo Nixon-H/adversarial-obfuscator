@@ -241,11 +241,20 @@ def test_a_call_with_no_arguments_is_still_a_call():
 
 
 def test_a_string_argument_is_not_swallowed_by_the_callee():
-    """``call i32 @f("x")`` is a call to f with one string argument."""
+    """``call i32 @f("x")`` is a call to f with one string argument.
+
+    Strings materialise as interned handles: ``__str_const`` takes the
+    raw constant pointer and the callee receives the resulting handle
+    as a proper operand.  The argument must survive as a call operand
+    rather than being dropped or folded into the callee.
+    """
     source = "def f():\n    return __import__('hashlib')\n"
     llvm = lower(source)
     assert "@__import__" in llvm
-    assert 'declare i32 @__import__(ptr)' in llvm, llvm
+    assert 'declare i32 @__str_const(ptr)' in llvm, llvm
+    assert 'declare i32 @__import__(i32)' in llvm, llvm
+    assert 'call i32 @__import__(i32 %' in llvm, (
+        "the interned string handle must reach __import__ as an operand")
 
 
 def test_try_body_is_not_dropped():

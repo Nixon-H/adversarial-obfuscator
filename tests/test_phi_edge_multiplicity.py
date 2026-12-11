@@ -57,24 +57,39 @@ def _lane_compile(seed: int):
     return apply_all(llvm0, LANE_PASSES)
 
 
+def _llc_binary():
+    import shutil
+    for name in ("llc", "llc-19", "llc-18", "llc-17", "llc-20", "llc-21"):
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
+_LLC = _llc_binary()
+_requires_llc = pytest.mark.skipif(_LLC is None, reason="llc not installed")
+
+
 def _llc_accepts(llvm: str) -> tuple:
     with tempfile.NamedTemporaryFile("w", suffix=".ll", delete=False) as fp:
         fp.write(llvm)
         path = fp.name
     try:
-        r = subprocess.run(["llc-19", "-o", "/dev/null", path],
+        r = subprocess.run([_LLC, "-o", "/dev/null", path],
                            capture_output=True, text=True)
         return r.returncode == 0, r.stderr
     finally:
         os.unlink(path)
 
 
+@_requires_llc
 def test_phi_multiplicity_survives_lane_passes():
     llvm = _lane_compile(1)
     ok, err = _llc_accepts(llvm)
     assert ok, "llc rejected lane-pass output: %s" % err[:200]
 
 
+@_requires_llc
 def test_phi_multiplicity_multiple_seeds():
     for seed in (2, 3, 4):
         llvm = _lane_compile(seed)
