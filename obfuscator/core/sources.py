@@ -993,6 +993,20 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 '_nx_totp_gate', '_NX_TOTP_GATE', '_NX_TOTP_SEED_MASK',
                 '_NX_TOTP_SEED_ENC',
             })
+            # VM module-globals capture (the --vm-dispatch matrix lane
+            # NameError): the capture binding and every plaintext reference
+            # rename consistently, but JIT-encrypted templates freeze the
+            # ORIGINAL spelling inside ciphertext the renamer cannot reach —
+            # at runtime the decrypted scaffolding references
+            # ``_nx_vm_module_globals`` while the binding was renamed away,
+            # and the artefact dies at startup.  The typed VM-table rewrite
+            # only covers instruction tables, not JIT template strings, so
+            # this name can never be renamed consistently: it must survive
+            # verbatim.  The candidate pool is the plain spelling plus the
+            # numbered fallbacks vm_dispatch picks on collision.
+            renamer.reserved.update(
+                {'_nx_vm_module_globals'}
+                | {'_nx_vm_module_globals_%d' % _i for _i in range(128)})
             # V10 kernel-driver gate (SAFE read-only gate): helper + marker
             # names must survive whole-artifact renames (same shape as
             # #52/#75) or the armed gate breaks at runtime.

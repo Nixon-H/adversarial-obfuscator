@@ -2984,9 +2984,16 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         #
         # So there is no gap here to close. A name the static pass cannot see is a
         # name the original could not have resolved as a closure either.
-        _free = set()
-        if _depth > 0:
-            _free = _free_names(node, _scope_stack)
+        #
+        # Module-global reads must be injected too, at ANY depth: the exec
+        # namespace snapshot ``dict(globals())`` keys bindings by their FINAL
+        # (post-rename) spellings, while the encrypted template freezes the
+        # original ones.  Without injection under the original key, a renamed
+        # module global is invisible to the decrypted template — the
+        # --vm-dispatch matrix lane NameError.  ``_global_load_names`` is a
+        # superset of the closure set: every closure free variable is a
+        # non-local, non-builtin load.
+        _free = _global_load_names(node)
         # A function that declares `nonlocal` (or `global`) cannot be round-tripped
         # through this transform: it unparses the function and exec()s the text in
         # a NEW scope, where the enclosing cell the `nonlocal` refers to does not
@@ -3071,11 +3078,7 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         # same scope as the original def, so each name is resolvable here and can
         # be placed in the exec namespace before the template is compiled.
         # Sorted for reproducibility; the loop is only emitted when non-empty.
-        free_inject = ""
-        if free_names:
-            free_inject = (
-                "".join("    _ns[%r] = %s\n" % (n, n) for n in sorted(free_names))
-            )
+        free_inject = _jit_free_inject_lines(free_names)
         # The encrypted template is a LOCAL, declared inside the function.
         #
         # It used to be a module-level assignment emitted alongside the def. In a
@@ -3140,11 +3143,7 @@ def {node.name}(*args, **kwargs):
         # closure replayed through this path would see its free variables as
         # undefined. The compiled/interpreted tail below is shared, so one
         # injection covers every way this path executes the template.
-        free_inject = ""
-        if free_names:
-            free_inject = (
-                "".join("    _ns[%r] = %s\n" % (n, n) for n in sorted(free_names))
-            )
+        free_inject = _jit_free_inject_lines(free_names)
         # Same reason as the Python wrapper: the encoded blob is a LOCAL so the
         # wrapper is valid inside a class body as well as at module scope.
         return f'''
@@ -3725,6 +3724,56 @@ def _bound_names(node):
             for _al in child.names:
                 bound.add(_al.asname or _al.name)
     return bound
+
+
+def _jit_free_inject_lines(free_names):
+    """Emit the exec-namespace injection lines for a JIT wrapper.
+
+    Each name is injected under its ORIGINAL spelling with the plaintext
+    reference as the value: a downstream renamer rewrites the plaintext side
+    consistently with the binding, while the string key — pure data — keeps
+    the spelling the encrypted template was sealed with.  The per-name
+    try/except is load-bearing, not decoration: a name the static scan saw
+    may still be absent at run time (a dead branch's reference, a binding
+    created after the call), and a raising injection would break functions
+    whose template never evaluates that reference — a regression against the
+    uninjected behaviour, which fails only when the name is truly used.
+    """
+    if not free_names:
+        return ""
+    out = []
+    for n in sorted(free_names):
+        out.append(
+            "    try:\n"
+            "        _ns[%r] = %s\n"
+            "    except NameError:\n"
+            "        pass\n" % (n, n)
+        )
+    return "".join(out)
+
+
+def _global_load_names(node):
+    """Names the body loads that resolve through module globals at run time.
+
+    Every load not bound inside the function itself and not a builtin is a
+    global read.  JIT template replay needs these injected into the exec
+    namespace under their ORIGINAL spellings: a downstream whole-tree renamer
+    rewrites the module-level binding and every plaintext reference, but the
+    encrypted template freezes the spelling it was sealed with — the
+    --vm-dispatch matrix lane NameError (`_nx_vm_module_globals` renamed to a
+    `v_<hex>` shape in plaintext while the decrypted template still loaded
+    the original).  The injection line's right-hand side is plaintext, so the
+    renamer keeps it consistent with the binding; the string key is data and
+    never renames, so the template's frozen spelling keeps resolving.
+    """
+    own = _bound_names(node)
+    builtin_names = set(dir(builtins))
+    return {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+        and child.id not in own and child.id not in builtin_names
+    }
 
 
 def _free_names(node, enclosing):
