@@ -62,11 +62,39 @@ def _split_functions(llvm_ir: str) -> tuple[list[str], list[tuple[str, str, list
             i += 1
             while i < len(lines) and brace_depth > 0:
                 body_lines.append(lines[i])
-                for ch in lines[i]:
-                    if ch == "{":
+                # The scan must be string- and comment-aware: LLVM IR
+                # embeds string constants (c"...", with \\XX hex escapes)
+                # and semicolon-to-end-of-line comments, and braces inside
+                # either are not structure.  The raw count truncated the
+                # body at constants like c"}\\00" — the trailing blocks
+                # fell out of the function's block list while branch
+                # references to them survived, orphaning the targets in
+                # every downstream pass (the bb63/bb64 corrupt-module
+                # failure in the watermark lane).  Same hazard class as
+                # port_entangle's LA-036 scan; LLVM strings cannot span
+                # lines, so the string state resets per line here.
+                in_str = False
+                j = 0
+                ln = lines[i]
+                while j < len(ln):
+                    ch = ln[j]
+                    if in_str:
+                        if ch == '\\':
+                            j += 2
+                            continue
+                        if ch == '"':
+                            in_str = False
+                        j += 1
+                        continue
+                    if ch == ';':
+                        break
+                    if ch == '"':
+                        in_str = True
+                    elif ch == '{':
                         brace_depth += 1
-                    elif ch == "}":
+                    elif ch == '}':
                         brace_depth -= 1
+                    j += 1
                 i += 1
             if body_lines and body_lines[-1].strip() == "}":
                 body_lines = body_lines[:-1]
