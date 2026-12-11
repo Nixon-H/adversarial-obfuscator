@@ -42,7 +42,11 @@ def _vm_b_source():
 def test_handlers_unpack_threaded_state():
     """Every emitted handler unpacks the shared state from the state list
     instead of closing over the dispatcher frame."""
-    out = _vm_b_source().replace(" ", "")
+    # ast.unparse parenthesises tuple-unpack targets on some python
+    # versions and not others; the machinery being pinned is identical
+    # either way, so match whitespace- and paren-normalised text.
+    out = (_vm_b_source()
+           .replace(" ", "").replace("(", "").replace(")", ""))
     assert "_st=[_slots,_stack,_code,0,_ret,_hs,_missing]" in out
     assert "_s,_k,_c,_p,_r,_hs,_missing=st" in out
     assert "_s,_k,_c,_p,_r=st\n" not in out

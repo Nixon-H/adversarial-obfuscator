@@ -1,6 +1,8 @@
 """LA-250/251 regression pins: offline ASCII renaming must produce
 runnable output -- class members rename consistently at all accesses,
 and PEP 695 type-parameter declarations rename in step with uses."""
+import sys
+import pytest
 import importlib.util
 import os
 
@@ -20,6 +22,7 @@ def test_class_member_access_renamed_consistently():
     exec(out, ns)  # must not raise AttributeError
 
 
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="pep695 syntax requires python 3.12+")
 def test_pep695_typevar_declaration_renamed():
     src = "def f[渋](x: 渋) -> 渋:\n    return x\nprint(f(1))\n"
     out = mod.deobfuscate_offline_ascii(src)
@@ -29,6 +32,7 @@ def test_pep695_typevar_declaration_renamed():
     exec(out, ns)  # must not raise NameError for the type param
 
 
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="pep695 syntax requires python 3.12+")
 def test_pep695_class_typevar_renamed():
     src = "class Box[渋]:\n    def get(self, x: 渋) -> 渋:\n        return x\nprint(Box().get(3))\n"
     out = mod.deobfuscate_offline_ascii(src)
