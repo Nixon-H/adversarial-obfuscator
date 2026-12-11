@@ -64,5 +64,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # pinned immutable; original actions/upload-artifact@v7
         with:
           name: failing-${{ matrix.flag }}-${{ matrix.os }}-py${{ matrix.python }}
-          path: ci-artifacts/
+          path: |
+            ci-artifacts/
+            /tmp/nixon_*.ll
           if-no-files-found: ignore
