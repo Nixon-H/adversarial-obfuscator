@@ -67,4 +67,8 @@ jobs:
           path: |
             ci-artifacts/
             /tmp/nixon_*.ll
+            build/
           if-no-files-found: ignore
+          # the irgen-compile input is build/.build_tmp_* — hidden — and
+          # is exactly the evidence strict-binder failures need.
+          include-hidden-files: true
