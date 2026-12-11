@@ -10,7 +10,7 @@ def assemble(llvm_ir: str, output_path: str) -> str:
     as_cmd = os.environ.get("AS", "as")
 
     with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".ll", delete=False, prefix="nixon_"
+        mode="w", suffix=".ll", delete=False, prefix="nixon_", encoding="utf-8"
     ) as f:
         ir_path = f.name
         f.write(llvm_ir)

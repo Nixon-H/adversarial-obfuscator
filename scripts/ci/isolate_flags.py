@@ -86,7 +86,20 @@ def try_flag(entry, src_out):
         # traceback lands.
         err_only = (built.stderr or b"").decode("utf-8", "replace").strip()
         src_tail = err_only.splitlines() if err_only else tail
-        last = " | ".join([ln.strip() for ln in src_tail[-10:] if ln.strip()])[:1200]
+        # The traceback tail alone is often content-free: build.py's run()
+        # logs the failing subprocess's own stderr (the line that says WHY
+        # llvmgen/irgen died) several lines above it, and a bare tail-10
+        # truncates that away -- the windows --seed lane failure of
+        # 2026-12-11 was undiagnosable from CI output for exactly this
+        # reason.  Surface diagnostic lines from anywhere in the output
+        # ahead of the tail.
+        diag = [ln.strip() for ln in (err_only.splitlines() or tail)
+                if any(marker in ln for marker in
+                     ("Error lowering", "Assembly failed", "Error:",
+                      "stderr:", "unlowered instruction", "error:"))]
+        tail_txt = " | ".join([ln.strip() for ln in src_tail[-10:] if ln.strip()])
+        diag_txt = (" <<diag: " + " | ".join(diag[-4:]) + ">> ") if diag else ""
+        last = (diag_txt + tail_txt)[:1600]
         # The builder deliberately refuses combinations it knows are unsound
         # ("[CONFLICT] Blocking conflicts found"). That is the product protecting
         # itself, not a defect: the flag needs companion flags this harness does

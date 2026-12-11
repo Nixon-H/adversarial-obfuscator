@@ -35,7 +35,7 @@ def main():
         if not os.path.exists(args.input):
             print(f"Error: input file not found: {args.input}", file=sys.stderr)
             sys.exit(1)
-        with open(args.input, "r") as f:
+        with open(args.input, "r", encoding="utf-8") as f:
             ir_text = f.read()
     else:
         ir_text = sys.stdin.read()
@@ -65,7 +65,7 @@ def main():
 
     if args.keep_ll:
         ll_path = args.output + ".ll" if not args.output.endswith(".o") else args.output[:-2] + ".ll"
-        with open(ll_path, "w") as f:
+        with open(ll_path, "w", encoding="utf-8") as f:
             f.write(llvm_ir)
         print(f"LLVM IR saved to {ll_path}", file=sys.stderr)
 
