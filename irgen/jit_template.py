@@ -292,7 +292,7 @@ def main():
         sys.exit(1)
 
     if args.command == "generate":
-        with open(args.input) as f:
+        with open(args.input, encoding="utf-8") as f:
             source = f.read()
         from .compile import compile_py_to_ir
         mod = compile_py_to_ir(source)
@@ -304,7 +304,7 @@ def main():
                 template = generate_template(func, [p[0] for p in func.params], seed)
                 print(json.dumps(template, indent=2))
     elif args.command == "encrypt":
-        with open(args.input) as f:
+        with open(args.input, encoding="utf-8") as f:
             template = json.load(f)
         if not args.key:
             print("Error: --key is required; refusing to encrypt with an "

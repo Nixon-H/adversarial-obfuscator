@@ -6591,7 +6591,7 @@ def build_project(args):
             try:
                 from obfuscator.cibuild.integrate import resolve_blobs_for_targets
                 import hashlib as _nx_h2
-                _nx_src_text = open(source, 'r').read()
+                _nx_src_text = open(source, 'r', encoding='utf-8').read()
                 _nx_dgst = _nx_h2.sha256(_nx_src_text.encode('utf-8')).hexdigest()
                 _nx_hos = {"linux": "linux", "windows": "windows",
                            "darwin": "darwin"}.get(platform.system().lower())
@@ -6609,7 +6609,7 @@ def build_project(args):
                 blob_data = None
             if not blob_data:
                 blob_data, blob_name = build_local_cython(
-                    open(source, 'r').read(), target_python=target_py,
+                    open(source, 'r', encoding='utf-8').read(), target_python=target_py,
                     ast_opts=_native_ast_opts)
             blob_key = _build_bytes("pipeline.hybrid.blob-key", 32)
             args._inner_key = blob_key
@@ -7001,7 +7001,7 @@ def build_project(args):
             _bc_ok = False
             for _bc_try in range(3):
                 try:
-                    _fallback_raw = open(source, 'r').read()
+                    _fallback_raw = open(source, 'r', encoding='utf-8').read()
                     try:
                         from obfuscator.macros import collect_macros as _cm, apply_macros as _am
                         if _cm(_fallback_raw):
