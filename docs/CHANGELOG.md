@@ -12,6 +12,20 @@ checks they agree).
 
 ## Unreleased
 ### Fixed (2026-12-11)
+- **JIT-wrapped functions could not resolve renamed module globals.** The
+  JIT transform encrypts a function's source into a template replayed in a
+  fresh exec namespace seeded with `dict(globals())` — a snapshot keyed by
+  the FINAL (post-rename) spellings, while the ciphertext freezes the
+  original ones. Any module-global read inside a wrapped function — payload
+  or machinery — was a latent NameError; the `--vm-dispatch` matrix lane
+  surfaced it as `_nx_vm_module_globals` renamed to a `v_<hex>` shape in
+  plaintext while the decrypted template still loaded the original. The
+  transform now injects every non-local, non-builtin load into the exec
+  namespace under its original key (the plaintext value side renames
+  consistently; the string key is data and cannot), tolerantly so a name
+  absent at runtime costs nothing. The vm module-globals capture family
+  also joins the renamer reserved set as defence in depth.
+
 - **JIT-wrapper ciphertext literals could corrupt or silently drop the
   transform.** XOR-encrypted function source was embedded in a
   double-quoted literal after `unicode_escape`, which does not escape
