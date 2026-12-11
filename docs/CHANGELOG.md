@@ -11,6 +11,41 @@ checks they agree).
 > compared.
 
 ## Unreleased
+### Fixed (2026-12-11)
+- **JIT-wrapper ciphertext literals could corrupt or silently drop the
+  transform.** XOR-encrypted function source was embedded in a
+  double-quoted literal after `unicode_escape`, which does not escape
+  raw double-quote bytes; for keys whose ciphertext contained one, the
+  literal terminated early and remaining ciphertext spilled into
+  executable code — usually a syntax error that silently disabled the
+  transform for that function, rarely valid-but-wrong code that broke
+  the artefact at runtime (`TypeError: not all arguments converted`
+  in `test_decoy_api_options_forwarded`). Quote bytes are now escaped;
+  regression pins include an exhaustive 255-key round-trip.
+- **llvmgen compile-time timeout now scales with input size.** Pass
+  inflation plus the integrity blob inflate full-size builds to
+  hundreds of MB of assembly input (measured 206MB `.ll` for a 42MB
+  IR); the flat 120s was enough on fast hosts but structurally timed
+  out correct builds on shared CI runners. Timeout is now 3s/MB with
+  a 120s floor, and llvmgen's intermediates are written beside the
+  output rather than into the (often small tmpfs) system temp dir.
+- **Seeded builds are reproducible through the LLVM codegen stage.**
+  llvmgen's pass-selection entropy was never pinned in production, so
+  every build was an unseeded fuzz draw and a CI failure could not be
+  rebuilt locally to the same defect. The pipeline seed now derives a
+  per-stage deterministic stream for llvmgen.
+- **Build verification retries once on transient artefact refusal.** A
+  hardened artefact exits 137 by design under memory pressure or
+  tracing; on saturated shared runners the verification harness then
+  recorded INCONCLUSIVE and refused to ship correct bytes. The harness
+  retries exactly once after a short backoff, strictly for
+  crash/timeout outcomes with no output evidence — completed runs
+  never enter the path, so retrying cannot mask real divergence.
+- **Unicode-bearing pipeline files are read and written as UTF-8
+  everywhere.** irgen, llvmgen and the pipeline compile paths used
+  locale-default encoding in places; on cp1252 Windows the unicode
+  mimic identifiers either failed decoding or silently mojibake'd.
+
 ### Changed (2026-12-05)
 - **Retired ordinal/umbrella vocabulary purged from code and docs.** The
   2026-12 structural rename consolidated the protection configuration into
