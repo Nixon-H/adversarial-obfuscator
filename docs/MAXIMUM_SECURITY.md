@@ -173,6 +173,11 @@ build-time environment variables:
   deployer key on a command line leaks into shell history, process listings
   and CI logs.  When unset, deployment autogenerates an ephemeral key,
   which is the correct behaviour for benchmark and test chains
+- `NIXON_LLVM_SEED` — pins the llvmgen pass-selection RNG so a build is
+  reproducible from the same seed.  The pipeline sets it automatically
+  from the build seed; setting it by hand is only useful for replaying a
+  CI failure with the identical pass draw.  Unpinned runs draw a random
+  pass selection, which is the intended default behaviour
 $ echo $?
 1
 
