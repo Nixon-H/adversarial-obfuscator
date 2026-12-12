@@ -170,11 +170,22 @@ def _compile_aead_template(text_size: int, path_len: int,
             ]
             dump_cmd = "objcopy"
         elif _clang is not None and _lld is not None and _llvm_objcopy is not None:
-            compile_cmd = [
-                "clang", "--target=x86_64-linux-gnu", "-Os", "-fPIE",
-                "-nostdlib", "-static", "-fno-stack-protector", "-fno-builtin",
-                "-fuse-ld=lld", "-Wl,--build-id=none", "-Wl,-z,noseparate-code",
-                "-Wl,-T", str(script_path), "-o", str(elf_path), str(c_path),
+            # Two-step compile+link with ld.lld invoked DIRECTLY.  Do not go
+            # through `clang -fuse-ld=lld`: on Windows the clang driver maps
+            # that flag to a bare `ld.lld` executable lookup that does not try
+            # the .exe suffix (the LLVM D43621 defect class), so the link dies
+            # with "invalid linker name in argument" even when ld.lld.exe is
+            # present on PATH -- which is exactly the configuration the
+            # selector above verified with shutil.which.  Compile-only cannot
+            # fail for linker reasons, and the explicit ld.lld invocation is
+            # byte-identical to what the driver would have run.
+            obj_path = scratch / "stub.o"
+            compile_cmds = [
+                [_clang, "--target=x86_64-linux-gnu", "-Os", "-fPIE",
+                 "-nostdlib", "-fno-stack-protector", "-fno-builtin",
+                 "-c", "-o", str(obj_path), str(c_path)],
+                [_lld, "--build-id=none", "-z", "noseparate-code", "-static",
+                 "-T", str(script_path), "-o", str(elf_path), str(obj_path)],
             ]
             objcopy_cmd = [
                 "llvm-objcopy", "-O", "binary", "--only-section=.text.stub_main",
@@ -189,13 +200,27 @@ def _compile_aead_template(text_size: int, path_len: int,
                 "for the llc lowering stage); neither pair is on PATH.  "
                 "Refusing to ship an artifact without its decryptor."
             )
-        subprocess.run(compile_cmd, check=True, capture_output=True, timeout=60)
-        subprocess.run(objcopy_cmd, check=True, capture_output=True, timeout=30)
+        if _use_gnu:
+            compile_cmds = [compile_cmd]
+
+        def _run_stub_step(cmd, step_timeout):
+            proc = subprocess.run(cmd, capture_output=True, timeout=step_timeout)
+            if proc.returncode != 0:
+                err = proc.stderr.decode("utf-8", "replace")[:600]
+                raise SystemExit(
+                    "AEAD stub toolchain step failed rc=%d: %s\n%s"
+                    % (proc.returncode,
+                       " ".join(str(c) for c in cmd)[:240], err)
+                )
+
+        for _cmd in compile_cmds:
+            _run_stub_step(_cmd, 60)
+        _run_stub_step(objcopy_cmd, 30)
         blob = bin_path.read_bytes()
         rodata_path = scratch / "rodata.bin"
-        subprocess.run([
+        _run_stub_step([
             dump_cmd, "--dump-section", f".rodata={rodata_path}", str(elf_path),
-        ], check=True, capture_output=True, timeout=30)
+        ], 30)
         if not blob or not rodata_path.exists():
             raise RuntimeError("compiled AEAD stub is empty")
         rodata = rodata_path.read_bytes()
