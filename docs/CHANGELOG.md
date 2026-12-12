@@ -20,12 +20,27 @@ checks they agree).
   clang shim targeting Mach-O) cannot consume the ELF linker-script invocation
   -- the windows `--seed` lane failed exactly there once direct llc emission
   unblocked the stage.  Selection is platform-gated: GNU on Linux (unchanged,
-  proven), `clang --target=x86_64-linux-gnu -fuse-ld=lld` + `llvm-objcopy`
+  proven), clang compile-only + **direct `ld.lld` link** + `llvm-objcopy`
   everywhere else (the LLVM toolchain is already a hard dependency for llc);
-  neither present fails closed with a named diagnosis.  Machine-code bytes
-  verified layout-compatible (decryptor entry prologue identical across
-  compilers).  (`encrypt/stub.py`, pinned by
+  neither present fails closed with a named diagnosis.  The link must not go
+  through `clang -fuse-ld=lld`: on Windows the driver resolves the flag through
+  a bare `ld.lld` executable lookup that never tries the `.exe` suffix (the
+  LLVM D43621 defect class), so the link dies with "invalid linker name in
+  argument" even when `ld.lld.exe` is present on PATH — the exact failure the
+  windows `--seed` lane then showed.  Every stub toolchain step also surfaces
+  captured stderr through a named `SystemExit`; `capture_output=True` had been
+  swallowing the compiler/linker diagnostics that make CI failures diagnosable.
+  Machine-code bytes verified layout-compatible (decryptor entry prologue
+  identical across compilers; remaining divergence is self-consistent internal
+  layout).  (`encrypt/stub.py`, pinned by
   `tests/test_aead_stub_cross_compile.py`)
+- **`test_timing_test_loop_different_seeds` hardened against TSC quantisation
+  flake.**  The result mixes a real rdtsc delta with the seed-derived register
+  states; on shared/virtualised runners the TSC quantises coarsely enough that
+  one pair of draws can collide even though the seed demonstrably enters the
+  arithmetic (the 2026-12-12 CI flake).  The test now requires at least one
+  differing pair across eight independent seed pairs — full strength against
+  genuine seed-feeding defects, immune to quantisation noise.
 
 - **llvmgen objects now emit directly with `llc -filetype=obj`; the host
   assembler is out of the chain.** The IR deliberately targets
