@@ -83,10 +83,10 @@ jobs:
         if: always()
         run: |
           shopt -s nullglob globstar 2>/dev/null || true
-          artifacts=$(ls crash-* leak-* timeout-* oom-* **/crash-* **/leak-* 2>/dev/null || true)
-          if [ -n "$artifacts" ]; then
+          artifacts=(crash-* leak-* timeout-* oom-* **/crash-* **/leak-*)
+          if (( ${#artifacts[@]} )); then
             echo "libFuzzer found crashes -- lane must be red (LA-1060):"
-            echo "$artifacts"
+            printf '%s\n' "${artifacts[@]}"
             exit 1
           fi
       - name: Upload fuzz crashers
