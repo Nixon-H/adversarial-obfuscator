@@ -42,6 +42,17 @@ checks they agree).
   differing pair across eight independent seed pairs — full strength against
   genuine seed-feeding defects, immune to quantisation noise.
 
+- **Runtime-key publish no longer opens the containing directory for fsync on
+  Windows.** `_write_key_file` fsynced the directory after the atomic
+  `os.link` publish; `os.open` on a directory raises `PermissionError`
+  (Errno 13) on Windows where Unix gives `EISDIR` — the exact `PermissionError`
+  the windows `--seed` lane's new stderr surfacing exposed inside
+  `python -m encrypt`. The file itself is already fsynced and the link publish
+  is atomic, so the directory fsync is now skipped on `win32` (POSIX semantics
+  unchanged). (`encrypt/encrypt.py`, pinned by
+  `tests/test_crypto_encrypt_hardening.py
+  ::test_key_file_survives_windows_directory_open_refusal`)
+
 - **llvmgen objects now emit directly with `llc -filetype=obj`; the host
   assembler is out of the chain.** The IR deliberately targets
   x86_64-pc-linux-gnu on every platform (the pipeline extracts `.text`

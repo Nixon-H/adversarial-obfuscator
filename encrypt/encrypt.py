@@ -22,6 +22,7 @@ Dependencies:
 import hashlib
 import os
 import struct
+import sys
 import tempfile
 
 from . import aes
@@ -399,12 +400,18 @@ def _write_key_file(path: str, key: bytes) -> None:
             target_created = True
             # fsync the directory after publishing so the key artifact is
             # durable on the same boundary as the encrypted ELF write.
-            dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-            dir_fd = os.open(directory, dir_flags)
-            try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
+            # Windows cannot open/fsync a directory through os.open at all
+            # (Errno 13); directory durability there needs the Win32
+            # FILE_FLAG_BACKUP_SEMANTICS+FlushFileBuffers path, which adds
+            # nothing a crash-safe consumer depends on -- the file itself
+            # is already fsynced and the link publish is atomic.
+            if sys.platform != "win32":
+                dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                dir_fd = os.open(directory, dir_flags)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
         except BaseException:
             if target_created:
                 try:
