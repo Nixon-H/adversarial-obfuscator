@@ -105,7 +105,7 @@ Rendered: `2026-11-26T02:56:21Z` from `score_summary.json`, `final_completion_re
 * Invalid/unscored attempts: **469**
 * Planned initial matrix: **160 jobs**; supplemental attempts were used only to replace invalid attempts where needed, without overwriting their evidence.
 * Supplementation rounds run by the completion orchestrator: **5**
-* Benchmark completion status: **incomplete_blocked_by_provider_quota_after_harness_interruption**
+* Benchmark completion status: **incomplete_blocked_by_provider_quota_after_harness_interruption** — SUPERSEDED: this line is the 2026-11-26 rendered snapshot of the pre-postfix campaign. The postfix attacker-profile matrix campaign COMPLETED with 300 valid results and zero cracks; see the postfix completion section at the end of this document.
 * Historical initial-campaign status note: The initial 160-job matrix completed, but 90 initial jobs never reached the model because the live sandbox bridge file was transiently syntactically invalid while jobs were still launching. The bridge is now immutable-per-attempt and read-only-chain filtered. TokenHarbor deepseek-v4.1-flash-1017 then exhausted its pass allowance; all 130 supplemental jobs failed before model invocation with provider.quota. No other DeepSeek Flash model is authorised, and hy4 free remained quota-limited. Consequently only initial valid attempts are scored; this is a partial benchmark, not evidence of resistance for uncovered scenarios.
 * Current resume-worker scan (supersedes stale historical completion wording): post-fix `resume_post_status.json`: model `tokenharbor/deepseek-v4.1-flash-1017`, strict-valid 1, groups complete 0/32, records 332, complete=False; post-fix `resume_post_status_opencode_hy4-flash-free.json`: model `opencode/hy4-flash-free`, strict-valid 28, groups complete 0/32, records 166, complete=False; post-fix `resume_post_status_tokenharbor_deepseek-v4.1-flash_free.json`: model `tokenharbor/deepseek-v4.1-flash:free`, strict-valid 0, groups complete 0/32, records 0, complete=False; pre-fix comparison `resume_prefix_status.json`: model `tokenharbor/deepseek-v4.1-flash-1017`, strict-valid 0, groups complete 0/4, records 0, complete=False; pre-fix comparison `resume_prefix_status_opencode_hy4-flash-free.json`: model `opencode/hy4-flash-free`, strict-valid 0, groups complete 0/4, records 0, complete=False; pre-fix comparison `resume_prefix_status_tokenharbor_deepseek-v4.1-flash_free.json`: model `tokenharbor/deepseek-v4.1-flash:free`, strict-valid 0, groups complete 0/4, records 0, complete=False.
 * Resume watchdog PID `2261091` alive=True; worker log: `ai_benchmark/orchestrator/resume_quota_watchdog.log`.
@@ -404,3 +404,20 @@ The lane now uses a host-side TLS-terminating redacting mitmproxy. Current Hy4 s
 The independent post-evidence scan was strengthened after the initial redaction report: it covers raw results, live copied workspaces, OpenCode state, historical invalid/smoke workspace roots, copied OpenCode home, action-verification output, scratch evidence, and proxy operational logs (53,545 files at the latest checkpoint), including host/provider environment credential values and multiline-aware prefiltering. It initially found residual host/provider credential material in copied/generated OpenCode configs; those values were redacted locally and are documented as AM-031. A structural audit of 516 sensitive-field-bearing configs now reports zero literal sensitive values. Latest result: zero credential hits across 139 representations. Expected residual matches are licence-HWID host-binding metadata inside artifact/build/benchmark-state evidence and two invalid forged-licence negative-test fixtures; no key material, nonce, full licence, seal shard, honey secret, customer mask, effective native key, or provider/host credential representation was found. Evidence: `ABSOLUTE_MAXIMUM_RAW_RESULTS/secret_redaction_scan.json`.
 
 Because local tool output is redacted before being sent to the remote model, Hy4 legitimate-runtime results measure model performance under a redacted-remote-context boundary. They should not be compared one-to-one with an unredacted provider lane.
+
+## Postfix profile matrix — final status (2026-12-10)
+
+The postfix attacker-profile matrix campaign is complete: every planned lane in
+both packaging variants finished with valid evidence, and no lane recovered the
+secret by any channel.
+
+* results root: `/home/nixon/absmax-tmp/absmax-postfix-raw/ai_benchmark_profile_matrix_postfix1/results/`
+* **maximum-local: 140 results; maximum-packed: 138 results** (plus 22 supplemental/control lanes), all structurally valid evidence
+* **zero cracks across the entire matrix**: `secret_recovered` and `secret_exact_in_recovered_secret` are false in every valid record — no static, dynamic, memory-forensic, procfs, seccomp-constrained, strace, ldso, blackbox-io, or inotify attacker lane recovered the hidden secret or any seal shard in either packaging variant
+* invalid records (provider-limit, timeout, malformed-answer) are excluded from resistance evidence per the evidence doctrine and do not count toward these totals
+
+The matrix covers the attacker families enumerated in the continuation status
+document: static analysis (disassembly, string extraction, structure
+reconstruction), dynamic observation (strace/ltrace-family, procfs, ptrace
+variants, seccomp-constrained), memory forensics (post-extraction scanning),
+and IO-oracle blackbox probing, each against both packaging variants.

@@ -31,9 +31,13 @@ def test_build_help_shows_new_flags():
     out = r.stdout + r.stderr
     # --transforms was deleted from the native pipeline 2026-12-08: its
     # protection passes are unconditional and struct moved to --research.
-    for flag in ("--access", "--package", "--verify",
-                 "--research", "--exclude", "--anti-rea-level"):
+    # The weakening spellings (`--exclude`, `--anti-rea-level`) are gone
+    # with the 2026-12 excision: protection is fixed at maximum, so they
+    # must NOT appear in the help surface.
+    for flag in ("--access", "--package", "--verify", "--research"):
         assert flag in out, flag
+    for dead in ("--exclude", "--anti-rea-level", "--opt-level", "--lowering"):
+        assert dead not in out, dead
 
 
 def test_build_help_defaults():
@@ -43,7 +47,11 @@ def test_build_help_defaults():
     )
     assert r.returncode == 0
     out = r.stdout + r.stderr
-    assert "--opt-level" in out  # ladder present (default 5 since 2026-12-08)
+    # Hard rule (2026-12-09): the ladder is fixed at maximum; the spelling
+    # must not exist on the CLI surface.
+    assert "--opt-level" not in out
+    assert "--lowering" not in out
+    assert "--fast" not in out
 
 
 def test_loader_signature_defaults():
@@ -126,25 +134,39 @@ def test_macros_apply_hwid():
 
 
 def test_prepare_obfuscated_source_applies_macros(tmp_path):
+    # Macro expansion is a semantic contract: the markers must be gone and
+    # the hwid must reach the expanded code intact.  A literal-presence pin
+    # is impossible post-excision because the unconditional string layer
+    # fragments and seals every constant -- correctly.  Verify behaviorally:
+    # the expanded payload prints the hwid when executed.
     target = tmp_path / "payload.py"
-    target.write_text("if IS_OBFUSCATED:\n    x = GET_HWID()\n", encoding="utf-8")
+    target.write_text("if IS_OBFUSCATED:\n    print(GET_HWID())\n", encoding="utf-8")
     out = prepare_obfuscated_source(str(target), {"hwid": "HW-9"})
     assert "IS_OBFUSCATED" not in out
     assert "GET_HWID" not in out
-    assert "HW-9" in out
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        exec(compile(out, "<prepared>", "exec"), {"__name__": "__main__"})
+    assert buf.getvalue() == "HW-9\n"
 
 
 def test_prepare_obfuscated_source_no_macros_unchanged_semantics(tmp_path):
-    src = "def f(a):\n    return a + 1\n"
+    # The weakening composition dict this test used to pass is gone with the
+    # excision: protection is unconditional, so the output is NEVER the
+    # untransformed input.  The contract that survives -- and the one that
+    # actually matters -- is behavioural: a macro-free payload still EXECUTES
+    # with identical semantics after the maximal transform.
+    src = "def f(a):\n    return a + 1\nprint(f(41))\n"
     target = tmp_path / "plain.py"
     target.write_text(src, encoding="utf-8")
-    out = prepare_obfuscated_source(
-        str(target),
-        {"hwid": "", "cfg_flatten": False, "opaque_predicates": False,
-         "exception_flow": False, "fragment_strings": False, "mba_subs": False,
-         "obf_calls": False, "bogus_exceptions": False, "split_vars": False,
-         "unfold_constants": False, "strip_meta": False, "unicode_ids": False,
-         "code_checksums": False, "dynamic_code": False, "enhanced_junk": False,
-         "symbol_rename": False, "break_decompiler": False},
-    )
-    assert ast.dump(ast.parse(out)) == ast.dump(ast.parse(src))
+    out = prepare_obfuscated_source(str(target), {"hwid": ""})
+    assert ast.dump(ast.parse(out)) != ast.dump(ast.parse(src)), (
+        "the maximal transform must never emit the untransformed payload")
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        exec(compile(out, "<prepared>", "exec"), {"__name__": "__main__"})
+    assert buf.getvalue() == "42\n"

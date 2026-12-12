@@ -412,5 +412,5 @@ def test_variant_pool_stage_is_python_wired_and_injects():
 
     import scripts.stages.stage07_advanced_protection as st7
     s7 = inspect.getsource(st7.stage_variant_pool)
-    assert "select_variant" in s7, "seeded selection missing — injection incomplete"
+    assert "_strategy_suffixes" in s7, "seeded selection missing — injection incomplete"
     assert "atomic_write(source" in s7, "no write-back — variants cannot reach the artifact"

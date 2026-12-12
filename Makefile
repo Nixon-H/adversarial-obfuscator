@@ -22,7 +22,14 @@ MAKEFLAGS  += -j$(NPROC)
 
 SRC       := native/core.cpp
 WB_SRC    := native/whitebox_feistel.cpp
-BUILD_DIR := build
+# NX_BUILD_DIR redirect: the pipeline's scripts/common.py resolves BUILD_DIR
+# from the environment (every CI isolation/matrix lane builds in a per-lane
+# tree), but this Makefile used to hardcode build/ -- so a redirected build
+# compiled the relay into the hardcoded tree and then failed with
+# "Rust build failed -- binary not found" looking in the redirected one.
+# Environment variables are visible to make automatically; the default
+# preserves the historical layout for unset invocations.
+BUILD_DIR := $(or $(NX_BUILD_DIR),build)
 RELAY_DIR := relay
 
 CORES_O    := $(BUILD_DIR)/nixon_core.so
@@ -237,7 +244,7 @@ e2e:
 # among them that dropped a call (those are the ones that can change
 # behaviour).
 audit-commit:
-	@python3 scripts/lint/audit_commit_removals.py --calls-only HEAD
+	@python3 scripts/lint/check_commit_removals.py --calls-only HEAD
 
 # Re-run the deterministic lint cleanups (unused imports / unused locals).
 # These are idempotent and only remove code the linter proves unused.

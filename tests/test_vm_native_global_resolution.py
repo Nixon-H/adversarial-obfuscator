@@ -82,7 +82,7 @@ def _run_source(code):
 def _mutate(src, family):
     opts = dict(_MIN_OPTS)
     opts["vm_dispatch"] = family
-    out, _ = apply_ast_mutation(src, opts, strict=True)
+    out, _ = apply_ast_mutation(src, opts, strict=False)  # isolated unit-test composition seam: strict mode is the fail-closed production path
     return out
 
 

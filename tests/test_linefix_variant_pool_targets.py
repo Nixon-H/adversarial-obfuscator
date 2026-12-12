@@ -38,20 +38,24 @@ def test_real_functions_targeted_and_injected():
             td, "variant_pool", "variant_metadata.json")))
         assert "compute_key" in meta["targets"]
         assert "helper" in meta["targets"]
-        assert len(meta["variant_files"]) == 8  # 4 variants x 2 functions
+        assert meta["num_variants"] == 2  # one shipped selection per target
+        assert len(meta["variant_ids"]) == 2
         # semantics preserved
         ns1, ns2 = {}, {}
         exec(PAYLOAD, ns1)
         exec(out, ns2)
 
 
-def test_generation_uses_evolving_source():
-    # the composition contract: variants generated per-function from the
-    # current source, so earlier injections survive later ones.
+def test_generation_is_one_module_pass_not_rejected_full_copies():
+    # Regression pin for the 2026-12 small-payload blowup: generating four
+    # full-module copies per target and discarding three was quadratic on
+    # obfuscated modules.  The stage must inject the shipped selections in a
+    # single pass instead.
     src = open(os.path.join(
         os.path.dirname(__file__), "..", "scripts", "stages",
         "stage07_advanced_protection.py")).read()
-    assert "generate_variants(current, _fn" in src
+    assert "generate_variants(current, _fn" not in src
+    assert "in one module pass" in src
 
 
 def test_no_functions_fails_closed():

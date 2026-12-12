@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.hook_detector import (
     CANARY_EVENT,
-    OPT_OUT_VAR,
     TIMING_VAR,
     TIMING_FACTOR,
     TIMING_FLOOR_NS,
@@ -33,7 +32,7 @@ from obfuscator.kill_ladder import REASON_CODES
 def _run_snippet_lines(lines, env_extra=None, timeout=60):
     snippet = emit_snippet() + "\n" + "\n".join(lines) + "\n"
     env = dict(os.environ)
-    for var in (OPT_OUT_VAR, TIMING_VAR):
+    for var in ("NIXON_AUDITHOOK_PLANT_OFF", TIMING_VAR):
         if not (env_extra and var in env_extra):
             env.pop(var, None)
     # Keep the harness quiet: loader paths may honour the redirect flag.
@@ -146,7 +145,7 @@ def test_foreign_raising_hook_preinstalled_kills_137():
     )
     code = prelude + emit_snippet() + "\nprint('SHOULD-NOT-REACH')\n"
     env = dict(os.environ)
-    env.pop(OPT_OUT_VAR, None)
+    env.pop("NIXON_AUDITHOOK_PLANT_OFF", None)
     env.pop(TIMING_VAR, None)
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run(

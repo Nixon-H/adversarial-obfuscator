@@ -52,8 +52,7 @@ def main():
     env["NIXON_LOG_REDIRECT"] = "0"
     env["PYTHONPATH"] = REPO + os.pathsep + env.get("PYTHONPATH", "")
     cmd = [sys.executable, "-m", "obfuscator.core.pipeline", "build", app_src,
-           "--in-place", "--package", "native-only",
-           "--opt-level", "1"]
+           "--in-place", "--package", "native-only"]
     t0 = time.time()
     proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=1200)
     blog = ""
@@ -156,7 +155,7 @@ def main():
 def finalize(work):
     report["finished"] = int(time.time())
     out = os.path.join(work, "e2e-report.json")
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, sort_keys=True)
     print("\nreport: %s" % out)
     ok = sum(1 for s in report["stages"].values() if s["ok"])

@@ -1,7 +1,10 @@
-"""opt_levels.py — O0..O5 optimization/protection ladder.
+"""Fixed-maximum transform posture.
 
-Canonical flag set (17 flags): the 6 pipeline base flags plus 11 extras.
-Levels are monotonic: each level is a superset of the previous one.
+This module previously implemented an O0..O5 ladder.  Levels below O5 were a
+weakening surface: they disabled protection passes and made the least-protected
+artefact a supported product tier.  The ladder is therefore gone.  The small
+API remains as a compatibility seam for internal callers, but it exposes only
+one valid posture: every canonical protection flag enabled.
 """
 
 from __future__ import annotations
@@ -34,96 +37,41 @@ ALL_FLAGS = BASE_FLAGS + EXTRA_FLAGS
 if not (len(ALL_FLAGS) == 17):
     raise RuntimeError(f"expected 17 canonical flags, got {len(ALL_FLAGS)}")
 
+MAXIMUM_LEVEL = 5
+_MAXIMUM = {flag: True for flag in ALL_FLAGS}
 
-def _level(base_on=(), extra_on=()) -> dict:
-    cfg = {f: False for f in ALL_FLAGS}
-    for f in list(base_on) + list(extra_on):
-        if f not in cfg:
-            raise ValueError(f"unknown flag: {f}")
-        cfg[f] = True
-    return cfg
-
-
-_L0 = _level()
-_L1 = _level(base_on=BASE_FLAGS, extra_on=["minify"])
-_L2 = _level(
-    base_on=BASE_FLAGS,
-    extra_on=["minify", "junk", "const_unfold", "call_indirection", "reflection"],
-)
-_L3 = _level(
-    base_on=BASE_FLAGS,
-    extra_on=[
-        "minify",
-        "junk",
-        "const_unfold",
-        "call_indirection",
-        "reflection",
-        "decoys",
-    ],
-)
-_L4 = _level(
-    base_on=BASE_FLAGS,
-    extra_on=[
-        "minify",
-        "junk",
-        "const_unfold",
-        "call_indirection",
-        "reflection",
-        "decoys",
-        "dataflow",
-        "provenance",
-    ],
-)
-_L5 = _level(base_on=BASE_FLAGS, extra_on=EXTRA_FLAGS)
-
-LEVELS: dict[int, dict] = {
-    0: _L0,
-    1: _L1,
-    2: _L2,
-    3: _L3,
-    4: _L4,
-    5: _L5,
-}
-
-_LEVEL_NAMES = {
-    0: "O0 (none)",
-    1: "O1 (safe)",
-    2: "O2 (balanced)",
-    3: "O3 (strong)",
-    4: "O4 (recommended)",
-    5: "O5 (aggressive)",
-}
+# Keep the public mapping name for callers that inspect it, but do not expose
+# submaximal entries: a level that can weaken protection must not exist even
+# as data.
+LEVELS: dict[int, dict] = {MAXIMUM_LEVEL: dict(_MAXIMUM)}
 
 
-def resolve(level: int) -> dict:
-    """Return a copy of the flag dict for *level*. Rejects unknown levels."""
-    if not isinstance(level, int) or isinstance(level, bool) or level not in LEVELS:
-        raise ValueError(f"unknown opt level: {level!r} (valid: 0-5)")
-    return dict(LEVELS[level])
+def resolve(level: int = MAXIMUM_LEVEL) -> dict:
+    """Return the fixed maximum flag dict.
+
+    Only level 5 is valid.  Lower values are rejected rather than coerced or
+    honoured: coercion would hide caller error, while honouring them would
+    weaken the artefact.
+    """
+    if not isinstance(level, int) or isinstance(level, bool) or level != MAXIMUM_LEVEL:
+        raise ValueError(f"unknown opt level: {level!r} (valid: 5 only)")
+    return dict(_MAXIMUM)
 
 
-def describe(level: int) -> str:
-    """Return a one-line human-readable description of *level*."""
-    cfg = resolve(level)  # validates
-    on = sorted(f for f, v in cfg.items() if v)
-    off = sorted(f for f, v in cfg.items() if not v)
-    name = _LEVEL_NAMES.get(level, f"O{level}")
+def describe(level: int = MAXIMUM_LEVEL) -> str:
+    """Return a one-line human-readable description of the fixed posture."""
+    resolve(level)  # validates
     return (
-        f"--opt-level {level} {name}: "
-        f"{len(on)}/{len(cfg)} enabled "
-        f"[on: {', '.join(on) if on else 'none'}; "
-        f"off: {', '.join(off) if off else 'none'}]"
+        "protection level 5 (fixed maximum): "
+        f"{len(ALL_FLAGS)}/{len(ALL_FLAGS)} enabled "
+        f"[on: {', '.join(sorted(ALL_FLAGS))}; off: none]"
     )
 
 
-def apply_to_args(args, level: int):
-    """Set flag attributes on an argparse Namespace from *level*."""
+def apply_to_args(args, level: int = MAXIMUM_LEVEL):
+    """Set the fixed maximum flag attributes on an argparse Namespace."""
     cfg = resolve(level)  # validates
     for flag, value in cfg.items():
         setattr(args, flag, value)
-    # Also expose the level itself for downstream logging.
-    try:
-        setattr(args, "opt_level", level)
-    except Exception:
-        pass
+    setattr(args, "opt_level", MAXIMUM_LEVEL)
     return args

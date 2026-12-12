@@ -85,8 +85,17 @@ def test_pipeline_artifacts_execute(tmp_path):
     assert outs[0] != outs[1]
 
 
-def test_pipeline_opt_out_preserves_literals():
+def test_pipeline_no_opt_out_exists_for_residue():
+    # residue randomisation is unconditional protection: smuggling the
+    # retired opt-out key in with a false value fails closed rather than
+    # being silently ignored -- the rejection IS the no-opt-out proof.
+    import pytest
     src = "_NX_BUILD_ID = 1\nprint(6 * 7)\n"
-    out = build_pipeline(src, seed=11,
-                         extra_options={"residue_random": False})
-    assert "_NX_BUILD_ID" in out
+    with pytest.raises(ValueError, match="residue_random"):
+        build_pipeline(src, seed=11,
+                       extra_options={"residue_random": False})
+    # and the default build rewrites the arithmetic residue: the bare
+    # `6 * 7` must not survive -- the operand is opaque-decomposed
+    out = build_pipeline(src, seed=11, extra_options={})
+    assert "6 * 7" not in out
+    assert "6 *" in out  # the multiply survives, the operand does not

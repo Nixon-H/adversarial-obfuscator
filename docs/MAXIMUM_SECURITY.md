@@ -1,20 +1,22 @@
 # Maximum Security Configuration
 
-> **2026-12-08 control-surface note.** The **operational commands in §5.3 and
-> the split-execution runbook are normalized to the post-increment CLI** — they
-> can be copied today. Everything dated is a snapshot, not a spelling reference:
-> the measured matrices (§2), the interaction analyses that mention pre-removal
-> flags (§4, §5.7, §6), the bounded attack measurement (§7), the 2026-11-24
-> flag/environment inventory, and the dated addenda record what was measured or
-> accepted *on those dates*. The first security-default increment removed the
-> individual `--no-<transform>` opt-outs and the protection tokens under
-> `--transforms`, made the protection passes default-on, defaulted `--lowering`
-> to `all`, and raised the source-emitter default to O5 — so several rows in the
-> dated tables reference spellings that no longer parse, which is exactly why
-> they are retained as history rather than edited in place. Use [`CLI.md`](CLI.md)
-> for spelling and [`FEATURES.md`](FEATURES.md) for the current implementation
-> catalog. The campaign-hardening architecture in §14 is independent of those
-> spelling changes.
+> **2026-12-09 control-surface note.** Everything dated is a snapshot, not a
+> spelling reference: the measured matrices (§2), the interaction analyses that
+> mention pre-removal flags (§4, §5.7, §6), the bounded attack measurement (§7),
+> the 2026-11-24 flag/environment inventory, and the dated addenda record what
+> was measured or accepted *on those dates*. The 2026-12-09 excision completed
+> what the 2026-12-08 increment started — `--opt-level`, `--lowering`,
+> `--anti-rea-level`, `--exclude`, `--skip`, `--fast`, `--rename-internal` and
+> every other weakening control are gone entirely: protection is fixed at
+> maximum and anything that reduces security does not exist as an option at
+> all. Many rows in the dated tables therefore reference spellings that no
+> longer parse, which is exactly why they are retained as history rather than
+> edited in place. Use [`CLI.md`](CLI.md) for spelling and
+> [`FEATURES.md`](FEATURES.md) for the current implementation catalog. The
+> campaign-hardening architecture in §14 is independent of those spelling
+> changes. Operational commands below are normalized to the post-excision CLI
+> where they appear; any that still mention removed flags are part of the
+> dated record.
 
 **Status:** current investigation, 2026-11-10; **commands and addendum
 updated 2026-11-20** (§5.3 below and the 2026-11-20 addendum at the end of
@@ -134,19 +136,23 @@ include:
 
 - the full 17-transform ladder (no `--opt-level` means full set);
 - section splitting, on by default, 4 sections;
-- counter-REA shields at `balanced`;
+- counter-REA shields at maximum, unconditionally (the level system is retired);
 - strict detections (sandbox, emulator, debugger frame, geo-fence, licence);
 - frozen-stdlib snapshot, stdlib audit, audit-hook plant detector;
 - traceback suppression;
 - 100 recursive packaging layers.
 
-`--opt-level 5` and (removed: sections unconditional) in the old "maximum-security" recipe were
-therefore **redundant**: both are already the default on this path. The recipe's
-real additions were `--section-count 6`, `--anti-rea-level maximum`,
-
-The four (removed: use --exclude rea) switches disable bait layers selectively: (removed: use --exclude rea) turns off all three (compliance, cognitive, classifier); (removed: use --exclude rea-bio), (removed: use --exclude rea-cognitive) and (removed: use --exclude rea-compliance) each turn off one layer. They exist for measuring what each layer contributes; a production artefact should keep all three on.
+The retired `--opt-level` and section-splitting flags in the old "maximum-security"
+recipe were therefore **redundant** even when they existed: both were already the
+default on this path, and both spellings are now removed entirely — protection is
+not optional. The recipe's real additions were `--section-count 6`,
 `--access trial=7d`, and `--watermark`. It did not mention the licence gate, which is
 the strongest key binding.
+
+The retired `--exclude rea*` switches once disabled bait layers selectively for
+measurement. They no longer exist: the compliance, cognitive, and classifier bait
+layers are unconditional in every build. Per-layer contribution measurement now
+lives in benchmark tooling only, never in the production surface.
 
 ### 3.2 Licensing is not obfuscation
 
@@ -162,6 +168,16 @@ build-time environment variables:
   manifest (CI secret; never ship it beside the artefact)
 - `NIXON_REQUIRE_HYBRID` — when set to `1`, the build refuses to ship a
   non-hybrid fallback artefact at all: the hybrid loader is mandatory
+- `NIXON_WEB3_PRIVATE_KEY` — web3 deployer key for `--auto-deploy` contract
+  deployment against a real chain.  There is deliberately no CLI flag: a
+  deployer key on a command line leaks into shell history, process listings
+  and CI logs.  When unset, deployment autogenerates an ephemeral key,
+  which is the correct behaviour for benchmark and test chains
+- `NIXON_LLVM_SEED` — pins the llvmgen pass-selection RNG so a build is
+  reproducible from the same seed.  The pipeline sets it automatically
+  from the build seed; setting it by hand is only useful for replaying a
+  CI failure with the identical pass draw.  Unpinned runs draw a random
+  pass selection, which is the intended default behaviour
 $ echo $?
 1
 
@@ -205,16 +221,12 @@ can be less availability.**
 
 | Combination | Result | Evidence |
 |---|---|---|
-| `--opt-level 5` on the loader | **Redundant**; loader defaults to full set when `--opt-level` is absent | parser default `None`; `_loader_level` resolves full set |
-| (removed: sections unconditional) on the loader | **Redundant**; default is on | parser `default=True` |
-| `--section-count N` without (removed: sections unconditional) | Works, because split is on by default | parser test |
-| (removed: sections unconditional) + `--lowering native` (no fallback payload) | **Silently skipped**; sections need a fallback payload | code: `if section_split and _plain and not native_only` |
-| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **Order-dependent**; both write the same dest; last wins | parser test: fast→strict = True, strict→fast = False |
-| `--anti-rea-level maximum` + (removed: anti-REA shields are unconditional) | **(removed: anti-REA shields are unconditional) wins**; level is ignored | parser test; `anti_rea` false |
+| `--opt-level` / section-split toggle / `--lowering` / `--anti-rea-level` | **Retired**; all removed 2026-12. Protection is unconditional at maximum — no weakening spelling exists on any surface | excision commits; `tests/test_documented_flags_exist.py` |
+| `--fast` (removed 2026-12-02: strict enforcement is unconditional) | **Removed**; strict enforcement unconditional | parser test |
 | `--access hwid-lock` without `hwid=STR` | **Silently disabled** | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `--licence salt=` | **Token wins**; its `key_material` becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=7d expire=DATE` | Two time gates; prefer one | both parsed; no conflict check |
-| `--watermark` + `--skip irgen` (build.py) | **Watermark not embedded**; conflict report; build succeeds | `grep` count 0 in artifact |
+| `--watermark` | Embedded unconditionally through the full pipeline; the retired `--skip` spelling no longer exists | artifact inspection |
 | `--research temporal-keys` | **Inert**; ~24 s of hashing, metadata nothing reads | stage log; CLI note |
 | `--research crypto-binding` | **Build-time only**; nothing decrypts at run time | CLI note; stage log |
 | `--research cfg-mutation` / `class-dispatch` / `ssa-mutation` / `state-isa` / `per-exec-recompile` / `self-healing` | **Metadata-only**; the stage writes JSON, no runtime consumer | config files have no readers |
@@ -470,8 +482,6 @@ export NIXON_VM_DISPATCH=alternate
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
 python3 -m obfuscator.core.pipeline build payload.py \
   --skip-cloud \
-  --anti-rea-level maximum \
-  --section-count 8 \
   --watermark NX-MAX-001 \
   --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
@@ -525,7 +535,6 @@ toolchain). For win/mac/mac-arm blobs, use CLOUD or ABSOLUTE.
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
-  --section-count 8 \
   --watermark NX-001 \
   --transforms string-key-env=NX_SEAL_SHARD \
   --access trial=7d expire=2027-12-31 \
@@ -534,7 +543,7 @@ python3 -m obfuscator.core.pipeline build payload.py \
   --package native platform=github layers=25 zips=3
 ```
 
-Needs build-farm credentials (pipeline config or `--cf-token`) and network.
+Needs build-farm credentials (the `init` wizard's stored config or the environment) and network.
 The farm runs a 3-OS matrix (windows → `.pyd`, ubuntu → `.so`, macos →
 `.dylib`), each built with Cython → the C transform layer → the platform
 compiler, so the payload runs natively on every OS. The farm is triggered
@@ -569,7 +578,6 @@ retention escape hatch entirely.
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD NX_SEAL_SHARD=$NX_SEAL_SHARD \
 python3 -m obfuscator.core.pipeline build payload.py \
-  --section-count 8 \
   --watermark NX-001 \
   --lowering all \
   --transforms string-key-env=NX_SEAL_SHARD \
@@ -868,8 +876,7 @@ weaker posture — that trade-off is now measured rather than assumed.
 - `--research temporal-keys` is inert and costs ~24 s.
 - `--research crypto-binding` does not decrypt at run time.
 - `--research code-genome` at defaults is 1,500 evaluations and can stall a build.
-- `--opt-level 5`, (removed: sections unconditional) are redundant on the loader.
-- `--fast` (removed 2026-12-02: strict enforcement is unconditional) and `--strict-detections` fight over one dest.
+- The retired `--opt-level`/section-toggle/anti-REA-level spellings were redundant on the loader even before removal: the defaults are maximum.
 - At 100 layers, the maximum-flags build exceeded 600 s.
 - Licensing/trial/watermark do not make the code harder to read.
 
@@ -886,9 +893,7 @@ operator infrastructure), **payload** (requires payload cooperation),
 | Feature | Class | Interaction | Evidence |
 |---|---|---|---|
 | Memory hardening | **auto** | no flag exists; enforcement leads every loader | `obfuscator/memguard.py`; ARCHITECTURE invariant 8 |
-| `--package native-only` + (removed: sections unconditional) | **silent** | sections need the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
-| `--fast` (removed 2026-12-02: strict enforcement is unconditional) + `--strict-detections` | **order-dependent** | both write the same dest; the later flag wins | parser; `action='store_false'` shared dest |
-| (removed: anti-REA shields are unconditional) + `--anti-rea-level` | **silent** | (removed: anti-REA shields are unconditional) wins; the level is ignored | parser test |
+| `--package native-only` | **silent** | section splitting needs the Python fallback payload; split is skipped when `native_only` | `pipeline.py` `if section_split and _plain and not native_only` |
 | `--access hwid-lock` without `hwid=` | **silent** | the lock is disabled when no HWID value exists | `hwid_lock=(flag and bool(hwid))` |
 | `--licence token=` + `salt=` | **precedence** | token wins; its key material becomes the salt | pipeline: `_customer_salt = _lic_key_material` |
 | `--access trial=` + `expire=` | **compat, unchecked** | both parsed; no conflict check — prefer one | parser; §4 measurement |
@@ -896,13 +901,13 @@ operator infrastructure), **payload** (requires payload cooperation),
 | `--licence chain` | **cond** | token must carry signed `rpc`/`contract`/`token_id`/`owner`/`chain_id`; missing fields fail closed | `pipeline.py` `_missing` check |
 | `--transforms remote` | **payload** | no-op unless the payload declares module-level `@remote` functions; `remote-bundle=` required when present | `--transforms` help text |
 | `--transforms remote-cloudflare=` | **deploy** | writes the worker project; operator must deploy it and bind customers or client calls fail | `obfuscator/cloudflare_remote.py` |
-| `--package cloud`/`platform=github` | **deploy** | requires farm credentials (`--cf-token`/`--cf-account`) | parser |
+| `--package cloud`/`platform=github` | **deploy** | requires farm credentials (wizard-stored config or environment`) | parser |
 | `--licence token=` | **cond** | token file must exist at run time; missing token = payload cannot decrypt (fail closed by construction) | `obfuscator/licensing.py` |
 | string-key shard (`string-key-env=`) | **cond** | shard required at BOTH build and run time; without it the artefact is self-decryptable (measured 4/4 vs 0/4) | `--transforms` help; §5.3 measurement |
 | `--access webhook=`/`net-url=` | **deploy** | requires operator endpoints; unreachable endpoint degrades to local-only behaviour | `--access` sub-options |
 | `--lowering` + packed loader | **compat** | lowering applies in the source emitter; loader packing is orthogonal | ARCHITECTURE §3.2 |
 | `--research` metadata-only names | **silent-by-design** | cfg-mutation/class-dispatch/ssa-mutation/state-isa/per-exec-recompile/self-healing write JSON no runtime consumes | §4 measurement; LIMITATIONS.md |
-| `--seed` + packed loader | **partial** | pins source-emitter draws only; loader keys/packaging stay random | REPRODUCIBILITY.md measurement |
+| `--seed` + packed loader | **yes (seeded)** | under `NX_BUILD_SEED` the build is byte-reproducible end to end — source emitter, llvmgen pass selection (pinned 2026-12-11), loader keys and packaging all derive from the seed; unseeded builds deliberately keep per-build unique keys/nonces | `tests/test_section_split_cli.py::test_seeded_builds_are_byte_reproducible` |
 
 The strongest valid configuration is therefore not one command: it is the
 ABSOLUTE form for the artefact plus, where the payload and deployment model
@@ -915,9 +920,9 @@ Recorded because they are evidence:
 
 1. **Maximum flags + 100 layers did not finish in 600 s.** The build was in
    recursive packaging at layer 61. No artefact was produced.
-2. **`--opt-level 5` and (removed: sections unconditional) are redundant on the loader.** They
-   were in the old maximum-security recipe as if they added protection; they do
-   not.
+2. **The retired `--opt-level`/section-toggle spellings were redundant on the loader.** They
+   appeared in the old maximum-security recipe as if they added protection; the
+   defaults were already maximum, and the spellings no longer exist.
 3. **`--watermark` with `--skip irgen` does not watermark the AST artefact.**
    The log says "Watermarking" and writes `program_wm.ir`, but `grep` finds no
    watermark string in the emitted artefact.
@@ -929,7 +934,11 @@ Recorded because they are evidence:
    same-seed O4 builds gave 29,805 / 29,800 / 29,805 bytes and the first
    difference was the string key. `stage01_obfuscate.py` now passes `seed=`
    into `build_pipeline`; three builds are byte-identical at 29,802 bytes. The
-   packed loader is still not reproducible (random keys/packaging).
+   packed-loader caveat is superseded: since 2026-12-10 (`NX_BUILD_SEED`
+   end-to-end, pinned in `tests/test_section_split_cli.py`) and 2026-12-11
+   (llvmgen pass entropy pinned from the same seed) the seeded build is
+   byte-reproducible end to end; only unseeded builds keep random
+   keys/packaging, deliberately.
 7. **`--pin-structure` does not reproduce a build.** 1,882,254 / 1,882,385
    bytes.
 8. **`--fast` (removed 2026-12-02: strict enforcement is unconditional) is a reduced profile**, not a faster maximum. It warns, twice.
@@ -1013,9 +1022,9 @@ The full addendum-by-measurement lives in
 
 * **Anti-REA is at maximum by default now** (`--anti-rea-level` parser
   default), and sectioned sealing is on by default (4 sections; the
-  commands above raise it to 8). The §4 rows calling `--opt-level 5` and
-  (removed: sections unconditional) redundant still hold; the row "hwid-lock without hwid
-  is silently disabled" still holds.
+  commands above raise it to 8). The §4 row "hwid-lock without hwid
+  is silently disabled" still holds; the retired-flag rows are gone with the
+  flags.
 * **Enforcement moved into the blob** (§5l boundary push): every
   locally-built blob compiles `native/enforcement.c`
   (`nx_apply_protections()` — dumpable off, core limit zero, deny-attach
@@ -1279,22 +1288,19 @@ Two counts, both measured:
 
 | Surface | Count | Reachable from CLI |
 |---|---|---|
-| CLI flags in source | 43 | 43 — zero dead parser entries |
+| CLI flags in source | 41 | 41 — zero dead parser entries |
 | `NIXON_*` variables read in code | 85 | n/a (environment) |
 
 Of the 85 variables, 70 were absent from this document before this revision.
 
 ### A. Build flags the earlier text omitted
 
-Five apply to `build` and therefore to the ABSOLUTE profiles:
+These apply to `build` and therefore to the ABSOLUTE profiles (the fifth row this table originally carried, `--cf-account`, was retired with the per-build Cloudflare credential flags: operator credentials are configured once through `init`, never as per-build spellings):
 
 | Flag | Effect | Why it matters here |
 |---|---|---|
 | `--bind` | Bind files inside the payload | Adds artefacts the payload requires; changes the load path |
-| `--private-key` | Deployment key | Key material for the deployment path |
-| (removed: the Shamir split bootstrap is unconditional) | Ships the bootstrap key as one string instead of the default Shamir (n=3,k=2) split | **WEAKENS protection.** Documented here so it is not used by accident |
 | `--in-place` | Writes `dist/` beside the source instead of staging | Affects where the deliverable lands, not what it contains |
-| `--cf-account` | Cloudflare account id override | Cloud path only |
 
 Seven more belong to the `obfuscate` subcommand and are reached from `build`
 through `--opt-level` (which resolves all 17 canonical transforms at level 5) or
@@ -1368,7 +1374,7 @@ logs, or test reports.
 | `NIXON_DUMP_RAW` | Debug aid: writes the decrypted payload to a 0600 temp file. **Never ship with this** |
 | `NIXON_VERIFY_SKIP_VERSION_CHECK` | Version gate bypass — requires an additional CI/ALLOW var |
 | `NIXON_ALLOW_SKIP`, `NIXON_CI` | Together form the CI bypass; NATIVE-ONLY builds deliberately get no bypass |
-| `NIXON_SNAPSHOT_OFF`, `NIXON_STDLIB_AUDIT_OFF`, `NIXON_AUDITHOOK_PLANT_OFF` | Disable the corresponding integrity gate. **Weaken protection** |
+| `NIXON_SNAPSHOT_OFF`, `NIXON_STDLIB_AUDIT_OFF`, `NIXON_AUDITHOOK_PLANT_OFF` | **RETIRED 2026-12-09** — these runtime opt-outs were removed entirely; setting them now has no effect. The gates are unconditional. |
 | `NIXON_REMOTE_URL`, `NIXON_REMOTE_UNLOCK_ENROLL`, `NIXON_REMOTE_UNLOCK_TRANSPORT` | Remote-unlock endpoint and enrolment |
 | `NIXON_LICENSES` | Licence search path |
 | `NIXON_DRIVER_CHECK`, `NIXON_KOD` | Runtime gate toggles |
@@ -1873,9 +1879,6 @@ artefact runs; "operator" = operator tooling only.
 | `NX_TOTP_CODE` | run | current six-digit artifact-TOTP code for `--access totp`; absent on a TTY the artifact prompts hidden, absent non-interactively fails closed |
 | `NIXON_KOD` | run | arms kill-on-detect for VM/confidence gates (default monitor-only) |
 | `NIXON_DRIVER_CHECK` | run | arms the BYOVD driver blocklist gate live (default off) |
-| `NIXON_SNAPSHOT_OFF` | run | opt out of frozen-stdlib snapshot enforcement |
-| `NIXON_STDLIB_AUDIT_OFF` | run | opt out of stdlib monkeypatch audit |
-| `NIXON_AUDITHOOK_PLANT_OFF` | run | opt out of audit-hook plant detection |
 | `NIXON_MEM_REPORT` | run | path for the memory-protection self-report JSON |
 | `NIXON_TRACEBACKS` | run | permit tracebacks in a failing artefact (default silent) |
 | `NIXON_VERIFY_SKIP_VERSION_CHECK` + (`NIXON_CI` or `NIXON_ALLOW_SKIP`) | CI only | cross-version fixture testing; BOTH required; never production |
@@ -2576,3 +2579,38 @@ shape: cryptographic failure as authentication, client-side detection as
 cost-raising, behavior as measured execution, and security resistance as
 lane-specific adversarial evidence. Any configuration described as "maximum"
 that cannot produce those artifacts is only a configuration guess.
+
+---
+
+## 15. Portable-artifact audit pass, 2026-12-09 (memfd residency chain)
+
+A blackbox/whitebox audit loop against post-excision portable artefacts
+surfaced three verified defect classes, all fixed with regression pins. The
+evidence here is artifact-level: strace, filesystem-state measurement,
+objdump-style symbol inspection, and tamper probes.
+
+| Finding | Evidence | Fix | Verification |
+|---|---|---|---|
+| Portable artefacts had **no self-integrity chain** — nothing hashed the loader scaffolding, so edited bytes ran unopposed (the exact surface a reverse engineer patches) | tamper probe: edited bytes accepted rc=0, zero nx-kill machinery in artifact | whole-file digest with normalized slot stamped at packaging, verified pre-extraction, mismatch dies through the kill ladder at rc=137 `nx-kill:self-digest-mismatch` | probe reports `STATUS: enforced` on byte-flipped artefact; inert trailing-comment edit also killed; CI tamper lanes green cross-platform |
+| Every run leaked a plaintext copy of the next obfuscated layer to `/tmp/app_*/` and never cleaned it (70+ accumulated directories; the atexit pid-guard was defeated by the fork-guard architecture) | filesystem-state measurement: +1 dir per run, mode 664, surviving clean exit | liveness-aware atexit cleanup plus a startup reaper over `.nx-pid` liveness markers | residue delta 0 after clean exit; dead-pid dirs reaped; live-pid dirs preserved |
+| `nixon_core.so` shipped unstripped **and** exported whitebox internals (`wb_derive_tables`, `WB_AES_SBOX`, feistel/sha256 construction) in `.dynsym` — locatable and directly callable by name regardless of stripping | objdump-style dynamic symbol inspection: 29 exports incl. 5 mangled C++ whitebox internals | `--strip-all` plus a linker version script restricting `.dynsym` to exactly the intended C API | 0 static symbols, 0 mangled exports, 20 C-API exports survive, `ctypes` load verified |
+| Plaintext Python layers extracted to the filesystem during execution — a same-uid observer copies them mid-run and peels every layer offline with zero interaction | strace: extraction writes of `.py` members visible per run | memory-resident execution: `__main__.py` executes in memory with runpy-equivalent semantics; additional Python members import via zipimport-over-memfd; only non-Python binaries touch disk | strace shows zero plaintext `.py` writes; one `memfd_create` + one symlink per run |
+| The `argv[0]`/`__file__` identity contract broke under memory execution: access-gated payloads died at the identity gate, and rollback-mark resolution escaped into memfd pseudo-space (`realpath` of a `/proc/self/fd` symlink) | reproduction: `execution context mismatch` then `nx-kill:rollback-mark-unwritable` | symlink farm: `/tmp/app_x/__main__.py -> /proc/self/fd/N` satisfies in-process identity while resolving to nothing in every foreign process (fd namespaces are per-process); rollback machinery detects fd/memfd pseudo-space after realpath and redirects through `NX_RB_BASE` | same-process read succeeds, foreign-process read fails ENOENT; packed access-gated artefact runs end-to-end with correct refusal semantics |
+| The verification harness and CI wrapper conflated nonzero exit with crashing — access-gated payloads (exit 2/3 by design) were unbuildable at any strength | app_sim artefact verified behaviorally correct yet reported INCONCLUSIVE | behavioural equivalence: artefact must reproduce the reference's exit code and output; crash signatures unchanged; timeout unconditional failure | divergence in either direction fails, stdout divergence fails, nonzero-matching-nonzero passes, crashing reference stays INCONCLUSIVE (LA-244 pins 7/7) |
+
+### What the pass establishes
+
+1. **The fail-closed gates have teeth in both directions.** Twice during the
+   pass the pipeline refused to ship artefacts whose verification was
+   INCONCLUSIVE; both times the refusal was correct-by-design and the fix was
+   in the verification semantics, never in the gate's conservatism.
+2. **Residency, not obfuscation depth, was the weakest portable link.** Every
+   layer of obfuscation is irrelevant if the plaintext layer below it is
+   readable off disk. The memfd chain closes the zero-interaction copy path;
+   what remains on disk is inert to foreign processes by fd-namespace
+   construction rather than by cleanup timing.
+3. **Symbol hygiene is a build-system property, not a postscript.** Stripping
+   only `payload_module.so` left the whitebox machinery exported in the core
+   runtime; export control now lives at the compile chokepoint every build
+   path funnels through.
+

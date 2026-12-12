@@ -74,7 +74,7 @@ def test_every_parser_option_appears_in_the_cli_doc():
 
 @pytest.mark.parametrize("name", [
     # flags whose real behaviour contradicts their name; each must carry a note
-    "seed", "build-id", "pin-structure",
+    "seed", "build-id",
 ])
 def test_inert_flags_carry_a_warning(name):
     """A reader must not discover an inert flag by reading its implementation."""

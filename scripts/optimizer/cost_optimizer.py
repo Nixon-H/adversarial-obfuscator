@@ -266,6 +266,9 @@ class CostOptimizer:
         W = 60
         lines.append('┌' + '─' * W + '┐')
         lines.append('│  Protection Cost Optimizer Report' + ' ' * (W - 36) + '│')
+        for advisory in ('ADVISORY ONLY -- not applied: protection',
+                         'ships unconditionally in every artefact.'):
+            lines.append('│  ' + advisory + ' ' * (W - 2 - len(advisory)) + '│')
         lines.append('├' + '─' * W + '┤')
         lines.append(f'│  Max CPU Overhead:  {self.max_overhead*100:>5.1f}%'
                      f'    Used: {cpu_pct:>5.1f}%{"":>12s}│')

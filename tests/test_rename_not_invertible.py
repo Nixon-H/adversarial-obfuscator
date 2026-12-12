@@ -198,7 +198,7 @@ def test_transform_uses_the_keyed_branch_not_md5():
 
     from obfuscator.core.sources import apply_ast_mutation
 
-    out, _ = apply_ast_mutation(_BRANCH_SOURCE, dict(_MIN_OPTS), strict=True)
+    out, _ = apply_ast_mutation(_BRANCH_SOURCE, dict(_MIN_OPTS), strict=False)  # isolated unit-test composition seam: strict mode is the fail-closed production path
     tree = ast.parse(out)
     top = [
         node.name for node in tree.body

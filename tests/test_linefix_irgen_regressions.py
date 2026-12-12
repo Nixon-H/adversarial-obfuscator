@@ -57,13 +57,25 @@ def test_la018_inversion_uses_operand_width():
     assert "xor(IrType.i32(), operand, IrValue.const_int(-1))" not in src
 
 
-def test_la019_async_strict_rejects_lenient_binds():
-    """strict rejects async; lenient binds names opaquely without crashing."""
+def test_la019_async_opaque_ceiling_in_both_modes():
+    """Async is a representational boundary, not corruption: opaque ceiling in BOTH modes.
+
+    LA-019 originally pinned strict-rejects for async.  That was an
+    over-application of the failure-over-wrong-IR contract: strict mode
+    already accepts the documented opaque ceiling for every other
+    representational boundary (closure values, classes, *args/**kwargs
+    forwarding -- see test_la013_forwarding_spread_compiles_strict), and
+    payload execution is Python-layer regardless of IR representation.
+    The reject made every async-carrying customer payload unbuildable --
+    a product regression exposed by the CI flag lanes building the
+    async-carrying coverage fixture.  Both modes now bind async names
+    opaquely; strictness still applies to genuine miscompilation classes
+    (unresolvable names, kwargs to unknown signatures).
+    """
     from irgen.compile import compile_py_to_ir
-    with pytest.raises(ValueError, match="async functions cannot be represented"):
-        compile_py_to_ir("async def g():\n    return 1\n", strict=True)
-    mod = compile_py_to_ir("async def g():\n    return 1\ndef h():\n    return 2\n", strict=False)
-    assert mod is not None
+    for strict in (True, False):
+        mod = compile_py_to_ir("async def g():\n    return 1\ndef h():\n    x = g\n    return 2\n", strict=strict)
+        assert mod is not None, "async payload must compile in strict=%s through the opaque ceiling" % strict
 
 
 def test_la013_kwargs_map_to_positional_order():

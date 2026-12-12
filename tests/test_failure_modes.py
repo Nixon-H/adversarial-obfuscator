@@ -227,9 +227,7 @@ def test_env_defaults_fail_safe():
     (uncatchable in-process, so probed in a subprocess)."""
     import subprocess
     from obfuscator import driver_blocklist as db
-    from obfuscator import frozen_snapshot as fs
     assert db.is_armed({}) is False
-    assert fs.is_opted_out({}) is False
     ns = {}
     exec(db.emit_driver_snippet(armed=False), ns)
     assert ns["driver_check"](["rtcore64"]) == ["rtcore64"]  # no exit

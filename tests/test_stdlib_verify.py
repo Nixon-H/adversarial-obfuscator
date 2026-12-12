@@ -4,8 +4,8 @@ Build-time records {qualified_name: sha256} (source hash + bytecode
 hash; runtime enforces the bytecode subset only — fast, no source
 reads). A monkeypatched stdlib function changes co_code -> mismatch ->
 _nx_kill("stdlib-tamper"). Version-bound: enforced only on tag match,
-else DISABLED/report-only. Opt-outs: NIXON_STDLIB_AUDIT_OFF (runtime)
-+ --no-stdlib-audit (build flag, stdlib_verify_off=True).
+else report-only. No opt-out (hard rule 2026-12-09): no runtime env var
+and no build flag can disable the gate.
 """
 import ast
 import os
@@ -16,12 +16,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.stdlib_verify import (
     CRITICAL_FUNCTIONS,
-    OPT_OUT_VAR,
     build_audit_context,
     build_tag,
     emit_audit_snippet,
     fingerprint_of,
-    is_opted_out,
     verify_audit,
 )
 from obfuscator.kill_ladder import REASON_CODES, nx_kill
@@ -98,20 +96,13 @@ def test_unresolvable_skipped_not_failed():
     assert verify_audit(table, build_tag()) == "ok"
 
 
-def test_opt_out_helper():
-    assert is_opted_out({}) is False
-    assert is_opted_out({OPT_OUT_VAR: "1"}) is True
-    assert is_opted_out({OPT_OUT_VAR: "TRUE"}) is True
-    assert is_opted_out({OPT_OUT_VAR: "0"}) is False
-
-
 def test_snippet_compiles_and_310():
     ctx = build_audit_context()
     src = emit_audit_snippet(ctx["runtime"], ctx["tag"])
     compile(src, "<nx_stdlib_gate>", "exec")
     ast.parse(src, feature_version=(3, 10))
     assert "def _nx_stdlib_gate(" in src
-    assert OPT_OUT_VAR in src
+    assert "NIXON_STDLIB_AUDIT_OFF" not in src
     assert "version-mismatch" in src
 
 
@@ -126,8 +117,11 @@ def test_snippet_same_version_ok():
 def test_snippet_tamper_mismatch_and_kill():
     import hashlib
     import json as _json
-    co = _json.loads.__code__
-    good = hashlib.sha256(bytes(co.co_code)).hexdigest()
+    from obfuscator.stdlib_verify import _nx_semantic_code_digest
+    # The gate compares the semantic digest (co_code + consts + names), not
+    # the bare co_code hash -- a bare-hash want never matches anything and
+    # the kill fires vacuously, proving nothing about tamper detection.
+    good = _nx_semantic_code_digest(_json.loads.__code__, hashlib)
     table = {"json.loads": good}
     from obfuscator.frozen_snapshot import build_tag as _tag
     src = emit_audit_snippet(table, _tag())
@@ -141,7 +135,7 @@ def test_snippet_tamper_mismatch_and_kill():
             "if _r == 'mismatch':\n"
             "    _nx_kill('stdlib-tamper')\n")
     env = dict(os.environ)
-    env.pop(OPT_OUT_VAR, None)
+    env.pop("NIXON_STDLIB_AUDIT_OFF", None)
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
@@ -150,12 +144,41 @@ def test_snippet_tamper_mismatch_and_kill():
     assert proc.stderr == ""  # silent kill
 
 
+def test_fresh_interpreter_resolution_is_not_vacuous():
+    """Regression pin for the 3.12 fail-open: in a fresh interpreter the
+    importlib package alias is absent from sys.modules (only the frozen
+    bootstrap is resident), the fallback resolution silently skipped every
+    entry, and the gate returned ok with NOTHING verified -- zeros for a
+    want still passed.  The pin: a fresh-interpreter gate with a correct
+    digest must say ok, and the same gate with a wrong digest must say
+    mismatch -- together they prove entries are genuinely resolved and
+    compared rather than skipped.
+    """
+    import hashlib
+    import json as _json
+    from obfuscator.stdlib_verify import _nx_semantic_code_digest
+    good = _nx_semantic_code_digest(_json.loads.__code__, hashlib)
+    from obfuscator.frozen_snapshot import build_tag as _tag
+    env = dict(os.environ)
+    env.pop("NIXON_STDLIB_AUDIT_OFF", None)
+    env.setdefault("NIXON_LOG_REDIRECT", "0")
+    verdicts = {}
+    for label, want in (("correct", good), ("wrong", "0" * 64)):
+        src = emit_audit_snippet({"json.loads": want}, _tag())
+        code = src + "\nprint('GATE:' + str(_nx_stdlib_gate()), flush=True)\n"
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                              text=True, timeout=60, env=env)
+        verdicts[label] = proc.stdout.strip()
+    assert verdicts["correct"] == "GATE:ok", verdicts
+    assert verdicts["wrong"] == "GATE:mismatch", verdicts
+
+
 def test_snippet_version_mismatch_report_only():
     ctx = build_audit_context()
     src = emit_audit_snippet(ctx["runtime"], "0.0.0-none")
     code = src + "\nprint('GATE:' + str(_nx_stdlib_gate()))\n"
     env = dict(os.environ)
-    env.pop(OPT_OUT_VAR, None)
+    env.pop("NIXON_STDLIB_AUDIT_OFF", None)
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
@@ -163,17 +186,21 @@ def test_snippet_version_mismatch_report_only():
     assert "GATE:version-mismatch" in proc.stdout
 
 
-def test_snippet_opt_out_honored():
+def test_retired_env_var_has_no_effect():
+    # Regression pin (hard rule 2026-12-09): NIXON_STDLIB_AUDIT_OFF once
+    # disabled the gate at runtime. The escape hatch is removed; setting it
+    # must not change the verdict.
     ctx = build_audit_context()
-    src = emit_audit_snippet(ctx["runtime"], ctx["tag"])
+    src = emit_audit_snippet(ctx["runtime"], ctx["tag"],
+                             identity_table=ctx.get("runtime_identity"))
     code = src + "\nprint('GATE:' + str(_nx_stdlib_gate()))\n"
     env = dict(os.environ)
-    env[OPT_OUT_VAR] = "1"
+    env["NIXON_STDLIB_AUDIT_OFF"] = "1"
     env.setdefault("NIXON_LOG_REDIRECT", "0")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                           text=True, timeout=60, env=env)
     assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
-    assert "GATE:disabled" in proc.stdout
+    assert "GATE:disabled" not in proc.stdout
 
 
 def test_loader_default_on_has_gate():
@@ -189,22 +216,13 @@ def test_loader_default_on_has_gate():
     assert '_NX_STDLIB_GATE = "DISABLED"' not in src
 
 
-def test_loader_opt_out_disabled():
-    from obfuscator.core.pipeline import generate_hybrid_loader_script
-    src, _, _ = generate_hybrid_loader_script(dict(_BLANK_BLOBS), b"",
-                                              _RAW_KEY.hex(),
-                                              build_id="sa-off-01",
-                                              stdlib_verify_off=True)
-    compile(src, "<sa_off>", "exec")
-    assert "_NX_STDLIB_GATE = \"DISABLED\"" in src
-    assert "def _nx_stdlib_gate" not in src
-
-
-def test_loader_signature_default_on():
+def test_loader_stdlib_verify_off_kwarg_absent():
+    # Regression pin (hard rule 2026-12-09): the build-time switch that
+    # emitted a disabled gate no longer exists as a parameter at all.
     import inspect
     from obfuscator.core.pipeline import generate_hybrid_loader_script
-    assert inspect.signature(
-        generate_hybrid_loader_script).parameters["stdlib_verify_off"].default is False
+    assert "stdlib_verify_off" not in inspect.signature(
+        generate_hybrid_loader_script).parameters
 
 
 def test_loader_default_gate_ok_in_process():
@@ -219,11 +237,18 @@ def test_loader_default_gate_ok_in_process():
     assert ns.get("_NX_STDLIB_GATE") == "ok"
 
 
-def test_build_flag_present():
+def test_build_help_has_no_weakening_flags():
+    # Hard rule (2026-12-09): integrity gates are unconditional in every
+    # build; the exclusion spellings that once consolidated them must not
+    # exist on the CLI surface.
     out = subprocess.run([sys.executable, BUILD_PY, "--help"],
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert "--exclude" in (out.stdout + out.stderr)  # integrity gates, consolidated
+    text = out.stdout + out.stderr
+    assert "--exclude" not in text
+    assert "--no-stdlib-audit" not in text
+    assert "--no-snapshot" not in text
+    assert "--no-audit-hook-plant" not in text
 
 
 def test_gate_names_survive_rename_passes():

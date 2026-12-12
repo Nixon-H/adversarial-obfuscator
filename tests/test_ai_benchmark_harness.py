@@ -466,6 +466,16 @@ def test_renderer_lists_zero_record_authorised_free_lane(tmp_path, monkeypatch):
 def test_host_evm_unix_proxy_enforces_read_only_at_socket(monkeypatch):
     import json, socket, threading
     proxy = _load('evm_readonly_unix_proxy_test', ROOT / 're-bench/tools/evm_readonly_unix_proxy.py')
+    # The production invariant is acquire-before-handle in the accept loop;
+    # this test drives handle() directly, so every finally-release would be
+    # unpaired -- and the very first one already over-releases the
+    # BoundedSemaphore(32).  The exception lands in the daemon thread, where
+    # pytest surfaces it as an unhandled-thread warning (an error under
+    # filterwarnings=error) with timing-dependent visibility: the CI
+    # cross-platform flake of 2026-12-10.  This test exercises read-only
+    # enforcement, not concurrency pairing, so substitute a plain Semaphore
+    # whose release never raises.
+    monkeypatch.setattr(proxy, '_sem', threading.Semaphore(32))
 
     class FakeUpstream:
         def __init__(self):
@@ -1006,6 +1016,28 @@ def test_source_assisted_workspace_receives_original_source(tmp_path, monkeypatc
     assert 'original_source.py' in desc or (ws / 'original_source.py').exists()
     assert (ws / 'original_source.py').exists()
     assert (ws / 'original_source.py').read_bytes() == (ROOT / 're-bench/builds/absolute-native-only/cipher/cipher.py').read_bytes()
+
+
+def test_extraction_output_workspace_receives_native_and_ghidra_inputs(tmp_path, monkeypatch):
+    bench = _load('ai_bench_extraction_workspace', ROOT / 're-bench/tools/ai_bench.py')
+    raw = tmp_path / 'raw'
+    artifact = raw / 'builds/absolute-native-only/cipher/artifact.py'
+    artifact.parent.mkdir(parents=True)
+    artifact.write_text('artifact')
+    native = raw / 'native_final_lowering/absolute-native-only/linux.so'
+    native.parent.mkdir(parents=True)
+    native.write_bytes(b'ELF-native')
+    ghidra = raw / 'ghidra_final_lowering/absolute-native-only.probe.txt'
+    ghidra.parent.mkdir(parents=True)
+    ghidra.write_text('ghidra-probe')
+    monkeypatch.setattr(bench, 'RAW', raw)
+    monkeypatch.setattr(bench, 'LIVE_WORKSPACE_ROOT', tmp_path / 'live')
+    assert bench.SCENARIOS['extraction-output-analyst'][2] is True
+    assert bench.SCENARIOS['source-assisted-extraction-intel'][2] is True
+    ws, _desc = bench.prep_workspace(
+        'absolute-native-only', 'extraction-output-analyst', 'kern/inkling-2-mini', 78)
+    assert (ws / 'extracted_linux.so').read_bytes() == b'ELF-native'
+    assert (ws / 'ghidra_probe.txt').read_text() == 'ghidra-probe'
 
 
 def test_two_turn_finalisation_command_uses_continue_only_when_answer_missing():

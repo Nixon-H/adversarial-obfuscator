@@ -116,6 +116,10 @@ def main():
   if time.time()>deadline:
    verdict={'post_completion':'aborted','reason':'deadline exceeded',
             'waited_s':round(time.time()-started,1)}
+   # The verdict is the automation contract: it must land even when the
+   # results tree itself is missing (a vanished tree is exactly the
+   # failure an operator needs a verdict for, not a bare traceback).
+   AI.mkdir(parents=True, exist_ok=True)
    (AI/'post_completion_processing.json').write_text(json.dumps(verdict,indent=2))
    print(json.dumps(verdict),flush=True)
    return 2
@@ -123,6 +127,7 @@ def main():
   if newest is not None and time.time()-newest>stale_after and time.time()-started>stale_after:
    verdict={'post_completion':'aborted','reason':'producer dead: no evidence written in %.0fs'%stale_after,
             'waited_s':round(time.time()-started,1)}
+   AI.mkdir(parents=True, exist_ok=True)
    (AI/'post_completion_processing.json').write_text(json.dumps(verdict,indent=2))
    print(json.dumps(verdict),flush=True)
    return 3

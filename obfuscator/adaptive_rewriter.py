@@ -490,6 +490,20 @@ def build_binding_rename_map(tree, repl, builtin_names):
                 continue
             if name in global_names and name not in module_bound:
                 continue
+            # The ``_nx`` machinery namespace is emitted by the protection
+            # pipeline itself (VM scaffolding, dispatcher units, runtime
+            # helpers, the module-globals capture) and referenced from
+            # inside encrypted instruction tables and opaque runtime layers
+            # that no source-level rewrite can reach. This pass runs AFTER
+            # the VM transform and its reservation machinery, so renaming
+            # these bindings — even consistently in the plaintext — orphans
+            # the opaque references and the artefact dies at startup with
+            # NameError (the --vm-dispatch matrix lane failure shape:
+            # `_nx_vm_module_globals` rewritten while encrypted scaffolding
+            # keeps the original spelling). Machinery names carry no
+            # payload semantics, so leaving them costs nothing.
+            if name.startswith('_nx'):
+                continue
             candidate = repl(name)
             # collision iff the target spelling is ALREADY a different
             # binding in this scope, anywhere in the enclosing/nested
@@ -521,7 +535,7 @@ class AdaptiveRewriter:
 
     def _save_history(self):
         os.makedirs(os.path.dirname(self.history_path), exist_ok=True)
-        with open(self.history_path, "w") as f:
+        with open(self.history_path, "w", encoding="utf-8") as f:
             json.dump(self._history, f, indent=2)
 
     def rewrite(self, profile, source: str) -> str:

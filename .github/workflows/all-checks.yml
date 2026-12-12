@@ -43,18 +43,22 @@ permissions:
 
 concurrency:
   group: all-checks-${{ github.ref }}
-  # SUPERSEDED PUSHES ARE CANCELLED.
+  # MASTER PUSH RUNS ARE NEVER CANCELLED MID-FLIGHT.
   #
-  # This workflow runs the full job set across every OS and Python version, so a run takes
-  # hours. With cancel-in-progress: false, the next push waited for that run to
-  # finish -- and with pushes arriving faster than runs complete, nothing ever
-  # started: two runs sat queued for over an hour with zero jobs scheduled, and
-  # cancelling the stale one unblocked the newer one immediately.
+  # cancel-in-progress: true measured as total validation loss on master:
+  # 40 consecutive All-checks runs on 2026-12-08/09 were either cancelled by
+  # the next push or left queued behind one; zero completed.  The full matrix
+  # is hours long and the push cadence was minutes-to-tens-of-minutes, so the
+  # "superseded" policy never produced even one green/red verdict.
   #
-  # A push that has been superseded by a newer commit does not need to finish; the
-  # newer commit's run proves the same thing against newer code. Deployments are a
-  # separate concern and this workflow publishes nothing.
-  cancel-in-progress: true
+  # For master/main pushes the running workflow is therefore allowed to
+  # finish.  GitHub keeps only one pending run per concurrency group, so a
+  # burst still collapses to the newest pending tip rather than building an
+  # unbounded queue: the older run completes, then the newest master tip is
+  # validated.  Pull requests and feature branches keep the cancellation
+  # behavior because their feedback loop is interactive and their refs are
+  # not the release line.
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') }}
 
 jobs:
   # --- correctness -------------------------------------------------------

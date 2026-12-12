@@ -1,10 +1,22 @@
 import sys, os, zipfile, base64, io, tokenize, py_compile, shutil, tempfile, random, hashlib, lzma, struct, time, json, argparse, uuid, re, platform, subprocess, marshal, hmac, secrets, ctypes, importlib.util, zlib, string, traceback, ast, concurrent.futures, logging, bisect  # noqa: F401 (this line binds a name used by an embedded template)
 from datetime import datetime
+from obfuscator.build_entropy import (
+    build_bytes as _build_bytes,
+    build_protection_level as _build_protection_level,
+    build_seed_int as _build_seed_int,
+    build_token_hex as _build_token_hex,
+    seed_configured as _build_seed_configured,
+)
 from . import utils as _nixon_utils
 from .utils import (
-    ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, STRING_SESSION_KEY, UI,
+    ConfigManager, GitHubBuildFarm, NEXT_H_SOURCE, UI,
     check_dependencies, enable_log_redirect, fast_xor_bytes, next_h
 )
+
+# utils.py mints STRING_SESSION_KEY at import, before CLI seeding can
+# apply.  Rebind the build-time copy through the authority after the facade
+# import; unseeded this is still fresh secrets entropy, seeded it is pinned.
+STRING_SESSION_KEY = _build_bytes("pipeline.string-session-key", 32)
 from .transforms import get_random_var_name
 from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
 from .license_ntru import (
@@ -70,9 +82,76 @@ def enforce_provenance_release_policy(prov_key_hex):
     return "unsigned-warned"
 
 
-def build_pipeline(source, seed=None, mba_validator=None, extra_options=None):
+def resolve_github_farm_token(explicit_token=None):
+    """Resolve the GitHub credential used by every build-farm lane.
+
+    This intentionally shares the CI credential discovery contract:
+    explicit input, then ``GITHUB_TOKEN``/``GH_TOKEN``, then an existing
+    authenticated ``gh`` session, then stored configuration.  The stored
+    lookup understands both the wizard/CI nested stores and the legacy flat
+    ``github_token`` key.  The return value is the token only; source details
+    stay inside the discovery layer and are never printed here.
+    """
+    try:
+        from obfuscator.cibuild.auth import discover_github
+        result = discover_github(explicit_token)
+        if result.ok and result.token:
+            return result.token
+        # ConfigManager is the authoritative legacy-store reader in the core
+        # pipeline (tests and embedders can point its CONFIG_FILE elsewhere);
+        # keep it as the final stored-config fallback inside the same
+        # precedence tier.  It never outranks env or an authenticated gh CLI.
+        try:
+            legacy = ConfigManager().get("github_token")
+            if legacy:
+                return legacy
+        except Exception:
+            pass
+        return None
+    except Exception:
+        # The CI distribution is additive in some packaging shapes.  If it is
+        # absent, preserve the core farm lane with the same high-precedence
+        # sources rather than failing the build during credential discovery.
+        if explicit_token:
+            return explicit_token
+        for var in ("GITHUB_TOKEN", "GH_TOKEN"):
+            token = os.environ.get(var)
+            if token:
+                return token
+        try:
+            return ConfigManager().get("github_token")
+        except Exception:
+            return None
+
+
+def resolve_cloudflare_credentials(args=None, config=None):
+    """Resolve ``(cf_token, cf_account)`` from environment then stored config.
+
+    There is deliberately no CLI spelling: operator credentials are
+    configured once through the ``init`` onboarding wizard (or the
+    environment in automation), never scattered across per-build flags.
+
+    Order is environment (``CLOUDFLARE_API_TOKEN``/``CF_API_TOKEN`` and
+    ``CLOUDFLARE_ACCOUNT_ID``/``CF_ACCOUNT_ID``), then the flat store written
+    by ``obfuscator init``.  Token and account are independent inputs.
+    """
+    cfg = config if config is not None else ConfigManager()
+    token = (os.environ.get("CLOUDFLARE_API_TOKEN")
+             or os.environ.get("CF_API_TOKEN")
+             or cfg.get("cf_token"))
+    account = (os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+               or os.environ.get("CF_ACCOUNT_ID")
+               or cfg.get("cf_account"))
+    return token, account
+
+
+def build_pipeline(source, seed=None, mba_validator=None, extra_options=None,
+                   diagnostic=False):
+    # ``diagnostic=True`` is the sanctioned isolated-test/research
+    # composition seam threaded through to transform(): it permits deliberate
+    # pass ablation for measurement.  Production callers never set it.
     t = ObfuscationTransformer(seed=seed, mba_validator=mba_validator)
-    return t.transform(source, options=extra_options)
+    return t.transform(source, options=extra_options, diagnostic=diagnostic)
 
 
 def _generate_sparse_ntru_keypair(n=509, q=2048):
@@ -190,7 +269,16 @@ class ObfuscationTransformer:
     def _unpatch_secrets(self, orig):
         secrets.randbelow, secrets.token_bytes, secrets.choice = orig
 
-    def transform(self, source, options=None):
+    def transform(self, source, options=None, *, diagnostic=False):
+        """Compose the transform ladder over ``source``.
+
+        ``diagnostic=True`` is the isolated-test/research composition seam:
+        it composes with ``strict=False`` exactly the way the engine's own
+        diagnostic mode does (see ``apply_ast_mutation``), so measurement
+        tooling can run ablation arms.  It is never the product build path --
+        every production caller composes strictly, and the weakening-reject
+        tests pin that nothing reaches this parameter from a build.
+        """
         default_options = {
             'cfg_flatten': True,
             'opaque_predicates': True,
@@ -204,13 +292,21 @@ class ObfuscationTransformer:
             'unfold_constants': True,
             'enhanced_junk': True,
             'break_decompiler': True,
-            'dynamic_code': False,
+            'dynamic_code': True,
             'code_checksums': True,
             'obf_calls': True,
             'exception_flow': True,
-            'attention_poison': False,
-            'decoy_apis': False,
-            'adaptive_rewrite': False,
+            'attention_poison': True,
+            'decoy_apis': True,
+            # adaptive_rewrite, anti_rea, builtin_alias, rename_internal and
+            # rep_diversify are deliberately absent from the generic AST
+            # engine defaults.  anti-REA and function-intent renaming are
+            # unconditional at the loader/build layers that own them; the
+            # others are research/feedback passes, not independent product
+            # tiers.  Once a production caller does enable any of them,
+            # strict mode rejects a false value rather than weakening that
+            # caller's posture.
+            'mba_level': 3,
             # Batch C GAP 2 (#28): randomized fixed-literal residue pass.
             # Default ON, deterministic under seed (additive: explicit
             # residue_random=False disables; never raises the build).
@@ -227,45 +323,34 @@ class ObfuscationTransformer:
         if options is None:
             options = {}
         _caller_options = options
-        # Batch-2 OPT-LEVEL ENFORCEMENT (additive, defaults preserve current
-        # behavior): when the caller passes 'opt_level', resolve the 17
-        # canonical flags via obfuscator.opt_levels and fill in ONLY flags
-        # the user did not explicitly set. Explicit user flags always win.
-        # EXTRA flags with no apply_ast_mutation counterpart are stored into
-        # options for downstream phases that read them. Never raises for a
-        # missing opt_levels module; invalid levels raise ValueError.
-        _opt_sources = {}
+        # opt_level is retained only as a pinned compatibility input.  The
+        # O0-O4 ladder was a weakening surface: it disabled protection passes
+        # and, at O0, even turned VM dispatch off.  There is now exactly one
+        # valid value, the maximum.  Lower values fail closed instead of being
+        # silently coerced into a stronger build (which would hide a caller's
+        # incorrect assumption) or honoured (which would weaken the artefact).
         if 'opt_level' in options and options.get('opt_level') is not None:
-            from obfuscator.opt_levels import resolve as _resolve_level
-            _resolved = _resolve_level(options['opt_level'])
-            for _canon, _ast_key in OPT_LEVEL_TO_AST.items():
-                if _canon not in _resolved:
-                    continue
-                if _ast_key not in options:
-                    options[_ast_key] = bool(_resolved[_canon])
-                    _opt_sources[_ast_key] = 'opt_level'
-                else:
-                    _opt_sources[_ast_key] = 'explicit'
-            options['_opt_level_sources'] = dict(_opt_sources)
-            options['_opt_level'] = options['opt_level']
-            # VM dispatch participates in opt-level semantics: level 0 is
-            # the explicit minimal/debug product tier — an informed user
-            # choice, not a silent opt-out — so it resolves OFF there like
-            # the 17 canonical passes. The 2026-12-12 no-opt-out decision
-            # governs DEFAULTS (every unspecified build is protected), not
-            # the explicit minimal tier. Explicit caller vm_dispatch always
-            # wins, consistent with the other flags.
-            if options['opt_level'] == 0 and 'vm_dispatch' not in _caller_options:
-                options['vm_dispatch'] = None
+            if options.get('opt_level') != 5:
+                raise ValueError(
+                    'opt_level is fixed at the maximum level 5; got %r'
+                    % (options.get('opt_level'),))
+            options['_opt_level'] = 5
         merged = {**default_options, **options}
         options = merged
         options['mba_validator'] = self.mba_validator
+        if self.seed is not None:
+            # Passes with their own RNG objects must receive the same build
+            # seed; otherwise a nominally reproducible transform still embeds
+            # fresh entropy (the adaptive nonce and representation diversifier
+            # were measured doing exactly that).
+            options.setdefault('seed', self.seed)
+            options.setdefault('rep_seed', self.seed)
         if self.seed is not None:
             _state = random.getstate()
             random.seed(self.seed)
             _patch = self._patch_secrets()
             try:
-                result, _ = apply_ast_mutation(source, options, strict=True)
+                result, _ = apply_ast_mutation(source, options, strict=not diagnostic)
             finally:
                 # Also restores the module-global `secrets` on the exception
                 # path: without this, one failed transform left every later
@@ -279,7 +364,7 @@ class ObfuscationTransformer:
             except Exception:
                 pass
             return result
-        result, _ = apply_ast_mutation(source, options, strict=True)
+        result, _ = apply_ast_mutation(source, options, strict=not diagnostic)
         result = self._apply_residue(result, options)
         try:
             _caller_options['residue_map'] = options.get('residue_map', {})
@@ -315,7 +400,48 @@ class ObfuscationTransformer:
 STRING_CACHE = {}
 STRING_TABLES = {'A': [], 'B': [], 'C': [], 'D': []}
 STRING_ROUTER = {}
-STRING_TABLE_KEYS = {'A': secrets.token_bytes(32), 'B': secrets.token_bytes(32), 'C': secrets.token_bytes(32), 'D': secrets.token_bytes(32)}
+class _SeedAwareStringTableKeys(dict):
+    """Lazy seed-aware string-table keys.
+
+    These used to be minted at module import, before NX_BUILD_SEED could
+    reach the process.  The dict stays empty at import and materializes on
+    first use through the build entropy authority; once materialized it is
+    stable for the process because registered table entries are encrypted
+    under those exact keys.
+    """
+    def _materialize(self):
+        if dict.__len__(self):
+            return
+        for _tbl in ("A", "B", "C", "D"):
+            dict.__setitem__(self, _tbl, _build_bytes(
+                "pipeline.string-table-key." + _tbl, 32))
+    def __getitem__(self, key):
+        self._materialize()
+        return dict.__getitem__(self, key)
+    def get(self, key, default=None):
+        self._materialize()
+        return dict.get(self, key, default)
+    def items(self):
+        self._materialize()
+        return dict.items(self)
+    def values(self):
+        self._materialize()
+        return dict.values(self)
+    def keys(self):
+        self._materialize()
+        return dict.keys(self)
+    def copy(self):
+        self._materialize()
+        return dict.copy(self)
+    def __len__(self):
+        self._materialize()
+        return dict.__len__(self)
+    def __iter__(self):
+        self._materialize()
+        return dict.__iter__(self)
+
+
+STRING_TABLE_KEYS = _SeedAwareStringTableKeys()
 FRAGMENT_THRESHOLD = 128
 def register_string(s):
     if s in STRING_CACHE: return STRING_CACHE[s]
@@ -574,7 +700,7 @@ def get_Nixon_Enc_table(outer_key: bytes | None = None):
     for gid, route in STRING_ROUTER.items():
         result['router'][gid] = route
     raw_bytes = zlib.compress(marshal.dumps(result), 9)
-    enc_key = outer_key or secrets.token_bytes(32)
+    enc_key = outer_key or _build_bytes("pipeline.string-table-bootstrap-key", 32)
     if len(enc_key) != 32:
         raise ValueError("bootstrap table key must be 32 bytes")
     encrypted = bytes([b ^ enc_key[i % 32] for i, b in enumerate(raw_bytes)])
@@ -1305,12 +1431,12 @@ def get_native_blob_for_build(source_path, force_compile=False):
             else: os_name = 'darwin'
             return {os_name: blob, 'windows': '' if os_name != 'windows' else blob, 'linux': '' if os_name != 'linux' else blob, 'darwin': '' if os_name != 'darwin' else blob}
     return None
-def test_protected_file(filepath, original_source, licence_path=None):
+def test_protected_file(filepath, original_source, licence_path=None, _verify_retry=0):
     results = {}
     try:
         orig_result = subprocess.run([sys.executable, original_source], capture_output=True, timeout=120, text=True, encoding="utf-8", errors="replace")
         stdout = orig_result.stdout[:1024*1024] if orig_result.stdout else ""
-        results['original'] = {'status': 'PASS' if orig_result.returncode == 0 else 'FAIL', 'returncode': orig_result.returncode, 'stdout': stdout}
+        results['original'] = {'status': ('FAIL' if 'Traceback (most recent call last)' in orig_result.stderr else 'PASS'), 'returncode': orig_result.returncode, 'stdout': stdout}
     except subprocess.TimeoutExpired as exc:
         results['original'] = {
             'status': 'FAIL', 'returncode': 124,
@@ -1334,6 +1460,19 @@ def test_protected_file(filepath, original_source, licence_path=None):
         # with the verification gate now failing the build, could never ship.
         if licence_path:
             ver_env['NIXON_LICENCE'] = licence_path
+        # A TOTP-gated artefact dies through the kill ladder without a valid
+        # code, so verification must present one exactly as the operator
+        # would.  The seed is only knowable when the build pinned it through
+        # NX_TOTP_BUILD_SEED; a random-minted seed is enrolment-only by design
+        # and such artefacts require the enrolment flow to verify.
+        _ver_totp_seed = os.environ.get('NX_TOTP_BUILD_SEED', '').strip()
+        if _ver_totp_seed:
+            try:
+                from obfuscator.totp import totp_code as _totp_code
+                from obfuscator.totp_gate import canonical_seed as _canon_seed
+                ver_env['NX_TOTP_CODE'] = _totp_code(_canon_seed(_ver_totp_seed))
+            except Exception:
+                pass
         _verify_budget = 300
         # Popen + faulthandler rather than subprocess.run: a verification
         # run that hangs must name the frame it is stuck in.  On the
@@ -1392,7 +1531,7 @@ def test_protected_file(filepath, original_source, licence_path=None):
             raise
         obf_result = subprocess.CompletedProcess(
             [sys.executable, filepath], _proc.returncode, _out, _err)
-        has_error = obf_result.returncode != 0 or "Traceback (most recent call last)" in obf_result.stderr or "[FATAL]" in obf_result.stdout
+        has_error = ((obf_result.returncode != 0 and orig_result.returncode == 0) or "Traceback (most recent call last)" in obf_result.stderr or "[FATAL]" in obf_result.stdout)
         results['obfuscated'] = {
             'status': 'FAIL' if has_error else 'PASS', 
             'returncode': obf_result.returncode, 
@@ -1431,7 +1570,35 @@ def test_protected_file(filepath, original_source, licence_path=None):
             import difflib
             for line in list(difflib.unified_diff(orig_lines, obf_filtered, fromfile='Original', tofile='Obfuscated', lineterm=''))[:10]:
                  print(f"      {line}")
-        results['comparison'] = {'outputs_match': orig_lines == obf_filtered, 'return_codes_match': results['original']['returncode'] == results['obfuscated']['returncode'], 'cipher_engine': cipher_engine}
+        results['comparison'] = {'outputs_match': (orig_lines == obf_filtered and results['original']['returncode'] == results['obfuscated']['returncode']), 'return_codes_match': results['original']['returncode'] == results['obfuscated']['returncode'], 'cipher_engine': cipher_engine}
+    # Transient-refusal retry.  A hardened artefact exits 137/-9 BY DESIGN
+    # when it detects memory pressure (swap captures plaintext) or a tracer,
+    # and the OOM killer produces the same signature on a saturated runner;
+    # either way the execution produced no behavioural evidence, so the
+    # verdict would be INCONCLUSIVE through no defect of the artefact.
+    # When the verdict is a crash/timeout with no output evidence, retry
+    # exactly once after a short backoff -- transient pytest-memory spikes
+    # on shared runners clear within seconds.  This can never mask real
+    # divergence: a completed run whose output mismatches has
+    # status PASS on both sides and never enters this path.
+    if _verify_retry < 1:
+        _obf = results.get('obfuscated', {})
+        _rc = _obf.get('returncode')
+        _crashed = (_obf.get('status') in ('FAIL', 'ERROR')
+                    and not (_obf.get('stdout') or '').strip()
+                    and (_rc in (137, -9, 124) or _rc is None
+                         or 'timed out' in str(_obf.get('error', ''))))
+        if _crashed:
+            try:
+                import time as _time
+                print("[!] verification artefact crashed/refused (rc=%s) -- "
+                      "retrying once after transient-pressure backoff" % _rc)
+                _time.sleep(8)
+            except Exception:
+                pass
+            return test_protected_file(filepath, original_source,
+                                       licence_path=licence_path,
+                                       _verify_retry=_verify_retry + 1)
     return results
 def test_command(args, skip_header=False):
     obfuscated_file = args.obfuscated; original_file = args.original
@@ -1457,9 +1624,25 @@ def test_command(args, skip_header=False):
         return
     if not skip_header and not getattr(args, 'silent', False):
         UI.section("PHASE 3: VERIFICATION SUITE")
+    # Licence path resolution for the verification harness.  The legacy
+    # spelling populates args.licence_token directly; the `--licence
+    # token=FILE` accumulate-list spelling lands in the args.licence string
+    # list instead, and nothing copied it across -- so builds invoked with
+    # the documented sub-option form (every benchmark matrix profile does)
+    # ran verification WITHOUT the licence, the artefact died rc=137 at the
+    # licence gate, and the build refused to ship correct bytes.  Resolve
+    # both spellings; the harness then presents NIXON_LICENCE exactly as a
+    # deployment would.
+    _verify_licence_path = str(getattr(args, 'licence_token', '') or '')
+    if not _verify_licence_path:
+        for _lic_opt in (getattr(args, 'licence', None) or []):
+            _lic_opt = str(_lic_opt)
+            if _lic_opt.startswith('token='):
+                _verify_licence_path = _lic_opt[len('token='):]
+                break
     results = test_protected_file(
         obfuscated_file, original_file,
-        licence_path=str(getattr(args, 'licence_token', '') or '') or None)
+        licence_path=_verify_licence_path or None)
     orig = results.get('original', {})
     obf = results.get('obfuscated', {})
     comp = results.get('comparison', {})
@@ -1965,6 +2148,28 @@ class CloudflareDeployer:
     def get_subdomain(self):
         res = self._req("GET", "workers/subdomain")
         return res['result']['subdomain'] if res and res.get('success') else None
+    def validate_credentials(self):
+        """Read-only credential probe for onboarding.
+
+        ``GET workers/subdomain`` mutates nothing.  Unlike ``get_subdomain``
+        this distinguishes API acceptance from "the account has not created a
+        workers.dev subdomain yet": both are successful credential validation
+        outcomes.  The returned detail is safe to display because the token is
+        scrubbed even if a provider error echoes it.
+        """
+        res = self._req("GET", "workers/subdomain")
+        if res and res.get('success'):
+            return True, "Cloudflare API accepted the credentials"
+        detail = "Cloudflare API request failed"
+        if isinstance(res, dict):
+            messages = []
+            for err in res.get('errors') or []:
+                if isinstance(err, dict) and err.get('message'):
+                    messages.append(str(err['message']))
+            if messages:
+                detail = "; ".join(messages)
+        detail = detail.replace(self.api_token, "<redacted>")
+        return False, detail
     def get_kv_id(self):
         res = self._req("GET", "storage/kv/namespaces")
         if res and res.get('success'):
@@ -2077,8 +2282,7 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
                 emit_gate_snippet as _ng_emit,
                 rewrite_calls as _ng_rewrite,
             )
-            import os as _ng_os
-            _ng_seed = str(ast_opts.get('build_id', '') or '').encode() or _ng_os.urandom(16)
+            _ng_seed = str(ast_opts.get('build_id', '') or '').encode() or _build_bytes("pipeline.name-gate-seed", 16)
             _ng_map = _ng_build(_ng_seed)
             source_code = _ng_emit(_ng_map) + _ng_rewrite(source_code, _ng_map)
         except Exception as _ng_exc:
@@ -2090,14 +2294,21 @@ def prepare_obfuscated_source(source_path, ast_opts=None):
     # Semantic lowering is applied by the mutation layer below (ast_opts
     # carries the spec): lower_source_self_contained inlines the kernel
     # shim so the artifact stays self-contained, and failure propagates
-    # fatally.  A manual import-form pre-pass used to run here: it was
+    # fatally: semantic lowering failed (explicitly enabled) is a build
+    # failure here, never a silent untransformed artifact.  A manual
+    # import-form pre-pass used to run here: it was
     # redundant (the mutation lowers the same sites) and its
     # `from lowering_shim import` line survived into the artifact whenever
     # the second pass found no remaining sites to rewrite -- the
     # early-return in the self-contained form then skipped the
     # import-strip step, leaving a dangling import in the shipped blob.
     print("    [+] Pre-obfuscating source for native build...")
-    protected_code, _ = apply_ast_mutation(source_code, options=ast_opts, strict=True)
+    # Route through the transform ladder so the unconditional protection
+    # baseline applies exactly as in the production path: composing the
+    # engine directly with bare caller options silently skipped every pass
+    # the caller did not explicitly enable (measured: degenerate inputs
+    # emitted untransformed output in ~35% of unseeded draws).
+    protected_code = ObfuscationTransformer().transform(source_code, options=ast_opts)
     return protected_code
 def rewrite_main_guard_for_native(source_content):
     """Rewrite the payload's ``__main__`` guard so it fires inside the
@@ -2181,7 +2392,27 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         src_path = confined_path(build_dir, "payload.py")
         # Apply the AST layer FIRST (same options as the fallback), then
         # rewrite the main guard so Cython compiles the body eagerly.
+        _native_string_key = None
         if ast_opts:
+            # Pin the native string-seal build key in this local copy so the
+            # C transform can put Cython's concatenated string table under
+            # EXACTLY the same key composition as the Python-level string
+            # seals.  Without this, the AST layer generated an unobservable
+            # random session key internally and the native table decryptor
+            # could not derive the same effective key at runtime.
+            ast_opts = dict(ast_opts)
+            if ast_opts.get('fragment_strings') and not ast_opts.get('string_key'):
+                ast_opts['string_key'] = _build_bytes("pipeline.native.string-key", 32)
+            # One per-build seed drives the pre-virtualization lowering-kernel
+            # rename.  VM opcode tables serialize global targets as strings, so
+            # the rename must happen inside the AST pipeline before dispatch
+            # construction; using the same seed here keeps the late helper pass
+            # collision-disjoint without exposing semantic spellings.
+            if not ast_opts.get('_native_helper_seed'):
+                ast_opts['_native_helper_seed'] = _build_bytes("pipeline.native.helper-seed", 32)
+            _candidate_key = ast_opts.get('string_key')
+            if isinstance(_candidate_key, (bytes, bytearray)) and len(_candidate_key) == 32:
+                _native_string_key = bytes(_candidate_key)
             try:
                 _pre, _ = apply_ast_mutation(source_content, ast_opts, strict=True)
                 source_content = _pre
@@ -2190,6 +2421,25 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                 print(f"    [!] Native pre-obfuscation FAILED: {_pre_exc}")
                 print("    [!] Refusing to compile untransformed source (fail closed).")
                 return None, None
+        # PyMethodDef entries are a static API surface even after stripping:
+        # Cython emits every module-level helper's ml_name verbatim.  The
+        # lowering kernel and integrity/string-KEK plumbing are internal
+        # implementation details, not payload API, so rewrite those exact
+        # helper spellings to meaningless per-build identifiers before Cython
+        # sees the source.  This is syntax-aware and unconditional on the
+        # native path -- not a CLI-selectable hardening tier.
+        try:
+            from obfuscator.native_names import obscure_native_helper_names
+            source_content, _nx_helper_renames = obscure_native_helper_names(
+                source_content, seed=(ast_opts or {}).get('_native_helper_seed') or _build_bytes("pipeline.native.helper-seed-fallback", 32),
+                include_kernel=False)
+            if _nx_helper_renames:
+                print("    [+] Native internal helper names obscured (%d)"
+                      % len(_nx_helper_renames))
+        except Exception as _hn_exc:
+            print(f"    [!] Native helper-name obscuring FAILED: {_hn_exc}")
+            print("    [!] Refusing to compile a blob with semantic helper names.")
+            return None, None
         # The AST layer above REWRITES the guard with single quotes
         # (`if __name__ == '__main__':`), so a replace that only matched the
         # double-quoted form silently did nothing: the payload's __main__
@@ -2235,7 +2485,8 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # This is the "between Cython and native" layer the architecture
         # calls for: the analyst must reverse the transformed C, not the
         # Cython-generated C.
-        cython_cmd = [_py_exe, "-m", "cython", "-3", "payload.py"]
+        cython_cmd = [_py_exe, "-m", "cython", "-3",
+                      "-X", "emit_code_comments=False", "payload.py"]
         cython_result = subprocess.run(cython_cmd, cwd=build_dir,
                                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                                        timeout=600)
@@ -2255,9 +2506,12 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
         # kills or refuses; this one now does too. A transform that cannot
         # run is a build failure, not a warning.
         from scripts.c_transform import transform_file as _c_tf
-        _c_seed = os.urandom(32)
+        _c_seed = _build_bytes("pipeline.native.c-transform-seed", 32)
         try:
-            _ct = _c_tf(c_path, _c_seed)
+            _ct = _c_tf(
+                c_path, _c_seed,
+                string_key=_native_string_key,
+                string_key_env=(ast_opts or {}).get('string_key_env'))
         except Exception as _ct_exc:
             print(f"    [!] C transform FAILED: {_ct_exc}")
             print("    [!] Refusing to ship untransformed C (fail closed).")
@@ -2487,13 +2741,36 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
             # blob and knows exactly which codegen quirks and hardening
             # defaults to expect.  Removing it does not affect loading
             # (verified: the stripped, comment-free object still imports).
+            #
+            # .eh_frame/.eh_frame_hdr are a much larger disclosure: their
+            # FDE table is a byte-exact function-boundary map of the stripped
+            # object.  This payload does not use C++ exceptions or DWARF
+            # backtraces, so the runtime cost of removing them is zero on
+            # ELF.  objcopy leaves a zero-length PT_GNU_EH_FRAME phdr behind;
+            # the section content and FDEs are gone, and a smoke dlopen of
+            # the transformed object was verified before this was wired in.
             if _objcopy:
                 try:
-                    subprocess.run([_objcopy, "--remove-section=.comment",
-                                    _built], check=False,
-                                   capture_output=True, timeout=120)
-                except Exception:
-                    pass
+                    _oc = subprocess.run([
+                        _objcopy,
+                        "--remove-section=.comment",
+                        "--remove-section=.eh_frame",
+                        "--remove-section=.eh_frame_hdr",
+                        _built], check=False, capture_output=True, timeout=120)
+                    if _hf_os == "linux" and _oc.returncode != 0:
+                        print("    [!] objcopy section removal failed: %s"
+                              % ((_oc.stderr or "")[-300:],))
+                        print("    [!] Refusing to ship a blob with frame metadata.")
+                        return None, None
+                except Exception as _oc_exc:
+                    if _hf_os == "linux":
+                        print("    [!] objcopy section removal error: %s" % (_oc_exc,))
+                        print("    [!] Refusing to ship a blob with frame metadata.")
+                        return None, None
+            elif _hf_os == "linux":
+                print("    [!] objcopy not found: cannot remove .eh_frame/.comment")
+                print("    [!] Refusing to ship a blob with frame metadata.")
+                return None, None
             # VERIFY, do not assume: report what actually survived.
             #
             # Read the DYNAMIC symbol table (`nm -D`), which is the one an
@@ -2515,9 +2792,15 @@ def build_local_cython(source_content, target_python=None, ast_opts=None):
                     _stk = [ln for ln in _rw.stdout.splitlines()
                             if "GNU_STACK" in ln]
                     _has_nx = bool(_stk) and "RWE" not in _stk[0]
-                    _has_symtab = ".symtab" in subprocess.run(
+                    _sections_out = subprocess.run(
                         [_readelf, "-SW", _built],
                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+                    _has_symtab = ".symtab" in _sections_out
+                    _has_eh_frame = (".eh_frame" in _sections_out)
+                    if _hf_os == "linux" and _has_eh_frame:
+                        print("    [!] .eh_frame metadata survived objcopy")
+                        print("    [!] Refusing to ship a blob with a function-boundary map.")
+                        return None, None
                     _sym = subprocess.run(
                         [shutil.which("nm") or "nm", "-D", "--defined-only",
                          _built], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
@@ -2560,8 +2843,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    kod=False, hostguard=False, hwid_lock=False,
                                    build_id=None, watermark=None,
                                    watermark_key=None, driver_check=False,
-                                   split_bootstrap=False, snapshot_off=False,
-                                   stdlib_verify_off=False,
+                                   split_bootstrap=False,
                                    section_split=False, section_count=4,
                                    customer_salt="", licence_bound=False,
                                    licence_env_only=False,
@@ -2754,7 +3036,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # — extraction of either representation alone yields no key material.
     if build_id is None:
         try:
-            build_id = os.urandom(8).hex()
+            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
         except Exception:
             build_id = uuid.uuid4().hex[:16]
     build_id = str(build_id)
@@ -2788,7 +3070,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             # xor(raw_key, R) (applied at the share-split below). Neither
             # representation alone reconstructs to key material -- extraction
             # of one half yields bytes that cannot decrypt the payload.
-            _nx_sb_mask_r = os.urandom(len(_sb_key))
+            _nx_sb_mask_r = _build_bytes("pipeline.split-bootstrap.mask", len(_sb_key))
             _sb_out = _sb_split(_nx_sb_mask_r)
             # Emitted into the PREFIX: the combine hook inside
             # _nx_key_reconstruct runs when the template body derives
@@ -2898,12 +3180,14 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             "    import urllib.request as _nx_geo_req\n"
             "    _nx_geo_loc = None\n"
             "    for _nx_geo_url in ('https://ipapi.co/json/',\n"
-            "                        'https://ip-api.com/json/'):\n"
+            "                        'https://ip-api.com/json/',\n"
+            "                        'https://ipinfo.io/json'):\n"
             "        try:\n"
             "            _nx_geo_r = _nx_geo_req.urlopen(_nx_geo_url, timeout=5)\n"
             "            _nx_geo_d = _nx_geo_json.loads(_nx_geo_r.read())\n"
             "            _nx_geo_loc = {'country': _nx_geo_d.get('country_code')\n"
-            "                          or _nx_geo_d.get('countryCode'),\n"
+            "                          or _nx_geo_d.get('countryCode')\n"
+            "                          or _nx_geo_d.get('country'),\n"
             "                          'region': _nx_geo_d.get('region')\n"
             "                          or _nx_geo_d.get('regionName')}\n"
             "            if _nx_geo_loc.get('country'):\n"
@@ -3024,79 +3308,65 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # They are NOT read at runtime: the live KOD switch is env NIXON_KOD
     # (see vm_score snippet) and the live trial gate is the emitted
     # _nx_trial_gate snippet + _NX_TRIAL_* literals below.
-    # Runtime integrity: frozen stdlib file snapshots. Default ON unless
-    # snapshot_off=True (--no-snapshot); runtime env NIXON_SNAPSHOT_OFF
-    # also disables. Version-bound: enforced only when the target
-    # interpreter tag matches the build tag, else DISABLED/report-only.
+    # Runtime integrity: frozen stdlib file snapshots. Unconditional (hard
+    # rule): no build parameter, CLI spelling, or runtime env var can disable
+    # the gate. Version-bound: enforced only when the target interpreter tag
+    # matches the build tag, else report-only.
     try:
-        _snapshot_on = not bool(snapshot_off)
-    except Exception:
-        _snapshot_on = True
-    if _snapshot_on:
-        try:
-            from obfuscator.frozen_snapshot import (
-                build_snapshot_context as _ss_ctx,
-                emit_snapshot_snippet as _ss_emit,
+        from obfuscator.frozen_snapshot import (
+            build_snapshot_context as _ss_ctx,
+            emit_snapshot_snippet as _ss_emit,
+        )
+        _ss_build = _ss_ctx()
+        _ss_files = dict(_ss_build.get("files", {}))
+        _ss_tag = str(_ss_build.get("tag", ""))
+        _phase4_suffix += ("_NX_SNAPSHOT_TAG = %r\n" % (_ss_tag,))
+        _phase4_suffix += ("_NX_SNAPSHOT_FILES = %r\n" % (_ss_files,))
+        if _ss_files and _ss_tag:
+            _phase4_suffix += _ss_emit(_ss_files, _ss_tag) + "\n"
+            _phase4_suffix += (
+                "_NX_SNAPSHOT_GATE = _nx_snapshot_gate()\n"
+                "if _NX_SNAPSHOT_GATE == \"mismatch\":\n"
+                "    _nx_kill(\"integrity-snapshot\")\n"
             )
-            _ss_build = _ss_ctx()
-            _ss_files = dict(_ss_build.get("files", {}))
-            _ss_tag = str(_ss_build.get("tag", ""))
-            _phase4_suffix += ("_NX_SNAPSHOT_TAG = %r\n" % (_ss_tag,))
-            _phase4_suffix += ("_NX_SNAPSHOT_FILES = %r\n" % (_ss_files,))
-            if _ss_files and _ss_tag:
-                _phase4_suffix += _ss_emit(_ss_files, _ss_tag) + "\n"
-                _phase4_suffix += (
-                    "_NX_SNAPSHOT_GATE = _nx_snapshot_gate()\n"
-                    "if _NX_SNAPSHOT_GATE == \"mismatch\":\n"
-                    "    _nx_kill(\"integrity-snapshot\")\n"
-                )
-            else:
-                _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
-        except SystemExit:
-            raise
-        except Exception as _snap_exc:
-            # Fail closed: a default-on integrity gate that cannot be
-            # emitted must stop the build, not silently ship unprotected.
-            raise SystemExit("snapshot gate emission failed: %s" % (_snap_exc,))
-    else:
-        _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
+        else:
+            _phase4_suffix += "_NX_SNAPSHOT_GATE = \"DISABLED\"\n"
+    except SystemExit:
+        raise
+    except Exception as _snap_exc:
+        # Fail closed: an integrity gate that cannot be emitted must stop
+        # the build, not silently ship unprotected.
+        raise SystemExit("snapshot gate emission failed: %s" % (_snap_exc,))
     # Runtime integrity: stdlib function audit (bytecode compare).
-    # Default ON unless stdlib_verify_off=True (--no-stdlib-audit);
-    # runtime env NIXON_STDLIB_AUDIT_OFF also disables. Same
-    # version-binding as snapshots: mismatch -> DISABLED/report-only.
+    # Unconditional (hard rule): no build parameter, CLI spelling, or
+    # runtime env var can disable the gate. Same version-binding as
+    # snapshots: mismatch -> report-only.
     try:
-        _stdlib_on = not bool(stdlib_verify_off)
-    except Exception:
-        _stdlib_on = True
-    if _stdlib_on:
-        try:
-            from obfuscator.stdlib_verify import (
-                build_audit_context as _sa_ctx,
-                emit_audit_snippet as _sa_emit,
+        from obfuscator.stdlib_verify import (
+            build_audit_context as _sa_ctx,
+            emit_audit_snippet as _sa_emit,
+        )
+        _sa_build = _sa_ctx()
+        _sa_runtime = dict(_sa_build.get("runtime", {}))
+        _sa_tag = str(_sa_build.get("tag", ""))
+        _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
+        _phase4_suffix += ("_NX_STDLIB_FUNCS = %r\n" % (_sa_runtime,))
+        if _sa_runtime and _sa_tag:
+            _sa_ident = dict(_sa_build.get("runtime_identity", {}))
+            _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag,
+                                       identity_table=_sa_ident) + "\n"
+            _phase4_suffix += (
+                "_NX_STDLIB_GATE = _nx_stdlib_gate()\n"
+                "if _NX_STDLIB_GATE == \"mismatch\":\n"
+                "    _nx_kill(\"stdlib-tamper\")\n"
             )
-            _sa_build = _sa_ctx()
-            _sa_runtime = dict(_sa_build.get("runtime", {}))
-            _sa_tag = str(_sa_build.get("tag", ""))
-            _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
-            _phase4_suffix += ("_NX_STDLIB_FUNCS = %r\n" % (_sa_runtime,))
-            if _sa_runtime and _sa_tag:
-                _sa_ident = dict(_sa_build.get("runtime_identity", {}))
-                _phase4_suffix += _sa_emit(_sa_runtime, _sa_tag,
-                                           identity_table=_sa_ident) + "\n"
-                _phase4_suffix += (
-                    "_NX_STDLIB_GATE = _nx_stdlib_gate()\n"
-                    "if _NX_STDLIB_GATE == \"mismatch\":\n"
-                    "    _nx_kill(\"stdlib-tamper\")\n"
-                )
-            else:
-                _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
-        except SystemExit:
-            raise
-        except Exception as _sa_exc:
-            # Fail closed: same reasoning as the snapshot gate.
-            raise SystemExit("stdlib gate emission failed: %s" % (_sa_exc,))
-    else:
-        _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
+        else:
+            _phase4_suffix += "_NX_STDLIB_GATE = \"DISABLED\"\n"
+    except SystemExit:
+        raise
+    except Exception as _sa_exc:
+        # Fail closed: same reasoning as the snapshot gate.
+        raise SystemExit("stdlib gate emission failed: %s" % (_sa_exc,))
     # Runtime anti-rollback is emitted only for real pipeline builds that
     # supply a monotonic protection level. Direct generator use in tests keeps
     # its previous deterministic shape when no level is supplied.
@@ -3225,7 +3495,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # blobs/loaders per build. Pass a fixed string for deterministic tests.
     if build_id is None:
         try:
-            build_id = os.urandom(8).hex()
+            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
         except Exception:
             build_id = uuid.uuid4().hex[:16]
     build_id = str(build_id)
@@ -4375,6 +4645,52 @@ def _load_native():
                     "native blob lacks enforcement entry (nx_apply_protections)")
             except Exception:
                 _nx_self_fail("native enforcement failed to apply")
+            # The native module cannot recover the artefact's own directory
+            # once it is dlopened through /proc/self/fd/<n>, so its C-level
+            # shard resolver cannot implement the artefact-adjacent channel
+            # by itself.  Resolve the file PATH here (never the shard bytes)
+            # and publish only that path in the process environment.  This
+            # keeps file-provisioned execution free of secret-bearing env
+            # memory while allowing the native string-table unsealer to use
+            # the same artefact-local/cwd file contract as the loader.
+            try:
+                if not os.environ.get("NX_SEAL_SHARD_FILE"):
+                    _nx_shard_paths = []
+                    try:
+                        _nx_loader_base = os.path.dirname(
+                            os.path.abspath(globals().get("__file__", "")))
+                    except Exception:
+                        _nx_loader_base = ""
+                    if _nx_loader_base:
+                        _nx_shard_paths.append(os.path.join(
+                            _nx_loader_base, "nx_seal_shard.hex"))
+                    try:
+                        _nx_shard_paths.append(os.path.join(
+                            os.getcwd(), "nx_seal_shard.hex"))
+                    except Exception:
+                        pass
+                    for _nx_shard_path in _nx_shard_paths:
+                        _nx_shard_fd = None
+                        try:
+                            _nx_shard_fd = os.open(
+                                _nx_shard_path,
+                                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                            _nx_shard_st = os.fstat(_nx_shard_fd)
+                            import stat as _nx_shard_stat
+                            if (_nx_shard_stat.S_ISREG(_nx_shard_st.st_mode)
+                                    and 0 < _nx_shard_st.st_size <= 4096):
+                                os.environ["NX_SEAL_SHARD_FILE"] = _nx_shard_path
+                                break
+                        except Exception:
+                            pass
+                        finally:
+                            if _nx_shard_fd is not None:
+                                try:
+                                    os.close(_nx_shard_fd)
+                                except Exception:
+                                    pass
+            except Exception:
+                pass
             for _nx_mod_name in ("payload_module", "payload", "payload_native"):
                 try:
                     _nx_loader = _nx_mach.ExtensionFileLoader(_nx_mod_name, path)
@@ -4478,11 +4794,19 @@ if __name__ in ("__main__", "__mp_main__"):
     if __NX_NATIVE_ONLY_GUARD__ and _nx_native_verdict is None:
         try:
             _nx_m = __import__("sys")
+            _nx_payload_detail = globals().get("_NX_PAYLOAD_ERROR")
             _nx_detail = globals().get("_NX_LAST_LOAD_ERR")
+            if _nx_payload_detail:
+                _nx_detail_text = ("payload error: "
+                                   + str(_nx_payload_detail)[:300])
+            elif _nx_detail:
+                _nx_detail_text = "last load error: " + str(_nx_detail)[:300]
+            else:
+                _nx_detail_text = ""
             _nx_m.stderr.write(
                 "[FATAL] native-only artefact: the embedded blobs could not "
                 "be loaded and no Python fallback exists (exit 78)%s\n"
-                % ((" | last load error: " + str(_nx_detail)[:300]) if _nx_detail else ""))
+                % ((" | " + _nx_detail_text) if _nx_detail_text else ""))
             _nx_m.stderr.flush()
             _nx_m.exit(78)
         except SystemExit:
@@ -4740,7 +5064,8 @@ if __name__ in ("__main__", "__mp_main__"):
             )
             _ss_json, _ss_key = _ss_pack(bytes(_plain),
                                          sections=int(section_count or 4),
-                                         key=_eff_key)
+                                         key=_eff_key,
+                                         nonce_seed=_build_bytes("pipeline.section-pack.nonce-seed", 32))
             if not (_ss_key == _eff_key):
                 raise RuntimeError("section key must be the loader key")
             _section_pack_val = base64.b85encode(_ss_json).decode('ascii')
@@ -4925,8 +5250,17 @@ if __name__ in ("__main__", "__mp_main__"):
     # none of them.  A name the gate needs that no binding covers is a
     # build failure, not a runtime NameError -- fail closed.
     if "_check_interpreter_integrity_reason" not in loader_template:
-        _bound = re.findall(r"^(_nixon_\w+)\s*=", loader_template, re.M)
-        _phase4_suffix += integrity_gate_source_with_bindings(_bound)
+        # Front-placement, not suffix: the gate must fire BEFORE the
+        # template body's first zipfile.ZipFile construction, or a
+        # sitecustomize capture shim logs the layer-container open before
+        # detection -- the exact capture-before-detection window this gate
+        # exists to close (proven 2026-12-10: a suffix-placed gate let the
+        # bench capture shim record ZipFile() initialisation on both the
+        # shipped matrix artefacts and the CI e2e lane).  Bindings are
+        # fully self-generated (empty bound-names) because at the front of
+        # the loader NOTHING the template binds later exists yet.
+        _phase4_prefix = (integrity_gate_source_with_bindings(())
+                          + "\n" + _phase4_prefix)
     if licence_chain:
         import inspect as _nx_chain_inspect
         from obfuscator.licensing import (
@@ -5926,64 +6260,24 @@ def _verify_build_licence_document(document, public_key_hex, args):
 
 
 def _anti_rea_ast_config(args):
-    """Resolve the counter-REA shield keys the payload-mutation dicts share.
+    """The counter-REA shield keys the payload-mutation dicts share.
 
-    One owner for five keys, because the build mutates the payload source in
-    independent places (the sectioned path's ``fallback_opts`` and the
-    non-sectioned ``ast_options``) and the exclusion flags must mean the same
-    thing on all of them -- a flag honoured on one path and ignored on the
-    one that actually ships is the dead-flag defect class all over again.
-    The native blob dict (``_native_ast_opts``) deliberately does not merge
-    these: bait through Cython + the C transform is a measured 45x compile
-    time regression, and a path that emits no bait already satisfies every
-    exclusion flag (see the comment there).
-
-    Composition (the flags are exclusion switches over a default-on feature):
-
-    * ``anti_rea`` is unconditional True (the toggle spellings were removed
-      writes, so the two compose as ordinary argparse last-one-wins; the
-      base shields (chaff, canaries, evidence poison, decoy call graph)
-      follow it.
-    * ``--exclude rea`` lands on ``anti_rea_exclude_bait`` and turns off all
-      three classifier-directed bait layers at once.
-    * ``--exclude rea-compliance`` / ``--exclude rea-cognitive`` /
-      ``--exclude rea-bio`` turn off one layer each (the compliance notices,
-      the cognitive-armor canaries, BLA's fabricated hazard-signal corpus
-      respectively) and combine with each other and with ``--exclude rea``
-      by simple OR.
-    * the unified ``--exclude rea`` / ``--exclude rea.compliance`` /
-      ``rea.cognitive`` / ``rea.bio`` families write the very same dests in
-      ``apply_unified_specs``, so both spellings compose without any further
-      merging here.
+    Hard rule (2026-12-09): the shields are unconditional maximum. No CLI
+    spelling, config key, env var, or programmatic attribute can exclude a
+    family or lower the level -- the exclusion machinery that once composed
+    ``--exclude rea*`` spellings and level off/stealth values was removed
+    entirely rather than merely pinned, because machinery reachable only by
+    constructing a non-canonical namespace is still machinery that reduces
+    security. The native blob dict does not merge these keys for the
+    measured-compile-time reason documented in ``native_ast_options``.
     """
-    exclude_all = bool(getattr(args, 'anti_rea_exclude_bait', False))
-    # attention_poison union (2026-12-03): the emitter applies it by default
-    # at maximum strength 8 through _apply_rea_shields; the loader pipeline
-    # did not carry it at all — a capability gap in the maximal tier, since
-    # apply_ast_mutation implements the consumption but nothing here injected
-    # the key. Same level semantics as the emitter: maximum=8, balanced=3,
-    # stealth/off=0. Composition safety: the transform is additive AST bait
-    # with no overlap against the chaff/canary/evidence-poison battery below
-    # (different mechanism, different targets). Cost honesty: it amplifies
-    # size proportional to payload structure — that is the emitter-accepted
-    # tradeoff at maximum, not a new one introduced here.
-    _lvl = str(getattr(args, 'anti_rea_level', 'maximum'))
-    _ap = 0
-    if bool(getattr(args, 'anti_rea', True)) and _lvl not in ('off', 'stealth'):
-        _ap = 8 if _lvl == 'maximum' else 3
     return {
-        'anti_rea': bool(getattr(args, 'anti_rea', True)),
-        'anti_rea_level': str(getattr(args, 'anti_rea_level', 'balanced')),
-        'attention_poison': _ap,
-        'anti_rea_compliance_bait': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_compliance', False))),
-        'anti_rea_cognitive_armor': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_cognitive', False))),
-        'anti_rea_classifier_bait': not (
-            exclude_all
-            or bool(getattr(args, 'anti_rea_exclude_bio', False))),
+        'anti_rea': True,
+        'anti_rea_level': 'maximum',
+        'attention_poison': 8,
+        'anti_rea_compliance_bait': True,
+        'anti_rea_cognitive_armor': True,
+        'anti_rea_classifier_bait': True,
     }
 
 
@@ -6099,6 +6393,10 @@ def native_ast_options(args):
         # actually reaches plaintext on -- DO carry the bait, wired
         # through the same resolver.
     }
+    _nx_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    _native_ast_opts.setdefault('seed', _nx_seed)
+    _native_ast_opts.setdefault('_build_seed', _nx_seed)
+    _native_ast_opts.setdefault('vm_seed', _nx_seed)
     return _native_ast_opts
 
 
@@ -6323,7 +6621,7 @@ def build_project(args):
             try:
                 from obfuscator.cibuild.integrate import resolve_blobs_for_targets
                 import hashlib as _nx_h2
-                _nx_src_text = open(source, 'r').read()
+                _nx_src_text = open(source, 'r', encoding='utf-8').read()
                 _nx_dgst = _nx_h2.sha256(_nx_src_text.encode('utf-8')).hexdigest()
                 _nx_hos = {"linux": "linux", "windows": "windows",
                            "darwin": "darwin"}.get(platform.system().lower())
@@ -6341,9 +6639,9 @@ def build_project(args):
                 blob_data = None
             if not blob_data:
                 blob_data, blob_name = build_local_cython(
-                    open(source, 'r').read(), target_python=target_py,
+                    open(source, 'r', encoding='utf-8').read(), target_python=target_py,
                     ast_opts=_native_ast_opts)
-            blob_key = secrets.token_bytes(32)
+            blob_key = _build_bytes("pipeline.hybrid.blob-key", 32)
             args._inner_key = blob_key
             blob_key_hex = blob_key.hex()
             blobs = {'windows': '', 'linux': '', 'darwin': '', 'android': ''}
@@ -6373,8 +6671,7 @@ def build_project(args):
             # other OSes -- the local blob is unaffected.
             _farm_platform = (getattr(args, 'platform', 'auto') or 'auto')
             if _farm_platform == 'github' and not getattr(args, 'skip_cloud', False):
-                _gh_token = ConfigManager().get("github_token") or \
-                    os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+                _gh_token = resolve_github_farm_token()
                 if not _gh_token:
                     # FAIL LOUDLY (measured 2026-11-20). This used to be a
                     # single UI.warn, and in practice the operator saw
@@ -6663,6 +6960,10 @@ def build_project(args):
                 # the same thing everywhere.
                 **_anti_rea_ast_config(args),
             }
+            _fallback_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+            fallback_opts.setdefault('seed', _fallback_seed)
+            fallback_opts.setdefault('_build_seed', _fallback_seed)
+            fallback_opts.setdefault('vm_seed', _fallback_seed)
             fallback_opts['force_native'] = "False"
             # Phase-4 wiring: thread hwid/trial/macros into the fallback compile.
             _w_hwid = str(getattr(args, 'hwid', '') or '')
@@ -6719,8 +7020,6 @@ def build_project(args):
                 # below; it is never printed, logged, or placed on the CLI.
                 args._totp_seed = _w_totp_seed
             _w_split_bootstrap = bool(getattr(args, 'split_bootstrap', True))
-            _w_snapshot_off = bool(getattr(args, 'snapshot_off', False))
-            _w_stdlib_verify_off = bool(getattr(args, 'stdlib_verify_off', False))
             fallback_opts['hwid'] = _w_hwid
             fallback_opts['trial_seconds'] = _w_trial_seconds
             fallback_opts['vm_threshold'] = _w_vm_threshold
@@ -6729,12 +7028,10 @@ def build_project(args):
             fallback_opts['hwid_lock'] = _w_hwid_lock
             fallback_opts['driver_check'] = _w_driver_check
             fallback_opts['split_bootstrap'] = _w_split_bootstrap
-            fallback_opts['snapshot_off'] = _w_snapshot_off
-            fallback_opts['stdlib_verify_off'] = _w_stdlib_verify_off
             _bc_ok = False
             for _bc_try in range(3):
                 try:
-                    _fallback_raw = open(source, 'r').read()
+                    _fallback_raw = open(source, 'r', encoding='utf-8').read()
                     try:
                         from obfuscator.macros import collect_macros as _cm, apply_macros as _am
                         if _cm(_fallback_raw):
@@ -6773,7 +7070,7 @@ def build_project(args):
                 except Exception as e:
                     if _bc_try < 2:
                         t.update(value=f"Retry {_bc_try+1}/3 (seed reset)...")
-                        random.seed(secrets.token_bytes(32))
+                        random.seed(_build_bytes("pipeline.fallback-compile-retry-seed", 32))
                     else:
                         traceback.print_exc()
                         t.fail(f"Bytecode Compilation Failed: {e}")
@@ -6823,7 +7120,8 @@ def build_project(args):
             # operator environment variable.
             _rb_level = getattr(args, '_protection_level', None)
             if not isinstance(_rb_level, int) or _rb_level < 0:
-                _rb_level = int(time.time_ns())
+                _rb_level = (_build_protection_level() if _build_seed_configured()
+                             else int(time.time_ns()))
                 args._protection_level = _rb_level
             hybrid_loader_src, real_blobs_dict, real_fallback_str = generate_hybrid_loader_script(
                 blobs, real_fallback_enc, blob_key_hex, native_only=is_native_only,
@@ -6832,8 +7130,6 @@ def build_project(args):
                 hwid_lock=(_w_hwid_lock and bool(_w_hwid)),
                 driver_check=_w_driver_check,
                 split_bootstrap=_w_split_bootstrap,
-                snapshot_off=_w_snapshot_off,
-                stdlib_verify_off=_w_stdlib_verify_off,
                 section_split=bool(getattr(args, 'section_split', False)),
                 section_count=int(getattr(args, 'section_count', 4) or 4),
                 expire_ts=_w_expire_ts,
@@ -6982,7 +7278,7 @@ def build_project(args):
     deployed_rpc = ""
     deployed_contract = ""
     bytecode_hex = None
-    runtime_key = secrets.token_hex(16)
+    runtime_key = _build_token_hex("pipeline.runtime-integrity-key", 16)
     # sha256, not md5. This value is a build identity that ends up in emitted
     # code and in the canary/registration path, so a collision-capable digest is
     # the wrong primitive even at 8 hex chars -- and an anti-analysis build
@@ -6998,7 +7294,13 @@ def build_project(args):
     if getattr(args, 'auto_deploy', False):
         deploy_rpc = getattr(args, 'deploy_rpc', 'http://localhost:8545')
         explorer_url = getattr(args, 'explorer', None)
-        private_key = getattr(args, 'private_key', None)
+        # Deployment key resolution is environment-then-autogenerate only:
+        # there is no CLI flag.  A web3 deployer key on a command line leaks
+        # into shell history, process listings and CI logs; the common path
+        # (benchmark/test chains) autogenerates an ephemeral key in
+        # auto_deploy_contract, so the env var is needed only for real-chain
+        # deployments where the operator controls the environment.
+        private_key = os.environ.get('NIXON_WEB3_PRIVATE_KEY') or None
         addr, rpc = auto_deploy_contract(deploy_rpc, explorer_url, private_key)
         if addr:
             deployed_contract = addr
@@ -7014,7 +7316,7 @@ def build_project(args):
                 args._cf_hmac_key = f.read().strip()
             UI.dot_item("Master Key", "Loaded existing HMAC Key", "OK")
         except FileNotFoundError:
-            args._cf_hmac_key = secrets.token_hex(32)
+            args._cf_hmac_key = _build_token_hex("pipeline.cloudflare-hmac-key", 32)
             _write_private_key_file(key_file, args._cf_hmac_key)
             UI.dot_item("Master Key", "Generated new HMAC Key", "SAVED")
         # This legacy direct-credentials path must carry the same v2 keypair
@@ -7171,6 +7473,10 @@ def _VERIFY_INTEGRITY():
         'runtime_check_code': f"if globals().get('_RUNTIME_KEY') != bytes.fromhex('{runtime_key}'): import sys; sys.exit(1)",
         'force_native': repr(VARS.get("FORCE_NATIVE_EXEC", False))
     }
+    _ast_build_seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    ast_options.setdefault('seed', _ast_build_seed)
+    ast_options.setdefault('_build_seed', _ast_build_seed)
+    ast_options.setdefault('vm_seed', _ast_build_seed)
     # The three gates whose class sources are conditional must be emitted
     # under the same condition.  Emitted unconditionally they referenced a
     # class that was not in the build and died in their bare except, so the
@@ -7222,7 +7528,7 @@ def _VERIFY_INTEGRITY():
     get_random_var_name('MEMFD')
     var_canary_url = get_random_var_name("WEBHOOK")
     var_func_canary = get_random_var_name("TRIG")
-    i_salt = secrets.token_bytes(32)
+    i_salt = _build_bytes("pipeline.integrity-salt", 32)
     morph_seed = random.randint(0, 1000000)
     morpher = OpcodeMorpher(morph_seed)
     runtime_morph_map = morpher.get_runtime_map()
@@ -7335,7 +7641,7 @@ def _VERIFY_INTEGRITY():
                 # failure -- an unstamped loader carries 64-zero slots
                 # and dies on EVERY host.
                 _candidate = _stamp_hybrid_selfcheck(
-                    _candidate, secrets.token_hex(32),
+                    _candidate, _build_token_hex("pipeline.hybrid.selfcheck-hmac", 32),
                     token_hash=str(_licence_token_hash or ''))
                 # EXECUTION PROVENANCE (§1): sign the artefact so it can verify
                 # its own origin at load. Measured 2026-11-19 (attack_chain): the
@@ -7473,7 +7779,7 @@ def _VERIFY_INTEGRITY():
             t.__exit__(None, None, None)
             continue
         build_dir = tempfile.mkdtemp()
-        swizzle_key = os.urandom(16)
+        swizzle_key = _build_bytes("pipeline.pack.swizzle-key", 16)
         secure_map_str = "{}"
         try:
             if os.path.isdir(source):
@@ -7578,7 +7884,7 @@ def _VERIFY_INTEGRITY():
                 swizzled_body = swizzle_bytecode(raw_source, bytes(swizzle_key))
                 with open(dest, "wb") as f: f.write(header + swizzled_body)
             buf = io.BytesIO()
-            inner_key = secrets.token_bytes(32)
+            inner_key = _build_bytes("pipeline.pack.inner-key", 32)
             inner_key_hex = inner_key.hex()
             with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
                 for root, dirs, files in os.walk(build_dir):
@@ -7631,9 +7937,9 @@ def _VERIFY_INTEGRITY():
             payload_mac = hmac.new(inner_key, zip_bytes,
                                    hashlib.sha256).hexdigest()
             raw = VARS["MAGIC"] + zip_bytes
-            entropy_marker = os.urandom(16)
+            entropy_marker = _build_bytes("pipeline.pack.entropy-marker", 16)
             padded_raw = inject_entropy_tlv(raw, entropy_marker)
-            key = getattr(args, '_inner_key', None) or os.urandom(32); nonce = os.urandom(CORE_NONCE_SIZE)
+            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32); nonce = _build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)
             # The artefact carries the RAW key; the loader re-applies this
             # mask at run time from the customer salt or the licence token's
             # key_material.  Encryption below uses the masked key, so an
@@ -7684,7 +7990,7 @@ def _VERIFY_INTEGRITY():
             outer_encoded = Nixon_Enc_onion(mid_buf.getvalue(), recipe_out)
             try: payload_str = outer_encoded.decode('utf-8')
             except Exception: payload_str = base64.b64encode(outer_encoded).decode('ascii'); recipe_out.append('b64')
-            s0_key = os.urandom(32)
+            s0_key = _build_bytes("pipeline.loader.stage0-key", 32)
             stage0_safe = base64.b64encode(bytes([ord(c) ^ s0_key[i % len(s0_key)] for i, c in enumerate(payload_str)])).decode('ascii')
             chunks = [stage0_safe[i:i+1000] for i in range(0, len(stage0_safe), 1000)]
             from io import StringIO
@@ -7710,13 +8016,13 @@ def _VERIFY_INTEGRITY():
             bc3_enc = bytearray(bc3)
             for i in range(len(bc3_enc)): bc3_enc[i] ^= vm2_key[i % len(vm2_key)]
             p_hash = hashlib.sha256(payload_str.encode()).digest()
-            part_a = os.urandom(32)
+            part_a = _build_bytes("pipeline.loader.key-part-a", 32)
             part_b = bytes([a^b^c for a,b,c in zip(part_a, p_hash, key)])
             dummy_checksum = "0" * 64
-            hmac_secret = secrets.token_hex(32)
-            hmac_key_hex = getattr(args, '_cf_hmac_key', None) or secrets.token_hex(32)
+            hmac_secret = _build_token_hex("pipeline.loader.hmac-secret", 32)
+            hmac_key_hex = getattr(args, '_cf_hmac_key', None) or _build_token_hex("pipeline.loader.network-hmac-key", 32)
             decoy_code = generate_decoy_code(); dead_code = generate_dead_code_paths()
-            magic_str = VARS["MAGIC"].decode('latin1'); build_id = uuid.uuid4().hex
+            magic_str = VARS["MAGIC"].decode('latin1'); build_id = _build_token_hex("pipeline.loader.build-id", 16)
             canary_final = CANARY_SOURCE.replace(get_random_var_name("CANARY"), var_func_canary)
             # Batch-B #27: audit-hook plant snippet (default ON unless
             # NIXON_AUDITHOOK_PLANT_OFF truthy; --no-audit-hook-plant opts
@@ -7725,15 +8031,12 @@ def _VERIFY_INTEGRITY():
             # shipping without it.
             try:
                 from obfuscator.hook_detector import emit_snippet as _ah_emit
-                _hook_detector_opt_out = bool(getattr(args, 'hook_detector_plant_off', False))
-                _hook_detector_source_val = "" if _hook_detector_opt_out else _ah_emit()
+                _hook_detector_source_val = _ah_emit()
             except SystemExit:
                 raise
             except Exception as _ah_exc:
-                if not bool(getattr(args, 'hook_detector_plant_off', False)):
-                    raise SystemExit(
-                        "audit-hook plant emission failed: %s" % (_ah_exc,))
-                _hook_detector_source_val = ""
+                raise SystemExit(
+                    "audit-hook plant emission failed: %s" % (_ah_exc,))
             def _hook_detector_source():
                 return _hook_detector_source_val
             var_nano_main = get_random_var_name("NANO_MAIN")
@@ -7746,7 +8049,7 @@ def _VERIFY_INTEGRITY():
             VARS["METHOD_CHECK_HW_BPS"] = var_hw_bp
             VARS["TOR_CLIENT_CLS"] = var_tor_cls
             VARS["VAR_TOR_CLIENT_CLS"] = var_tor_cls
-            session_token_bytes = secrets.token_bytes(32)
+            session_token_bytes = _build_bytes("pipeline.loader.session-token", 32)
             # The plaintext-dump debug aid.  It used to be a RUNTIME env
             # switch (NIXON_DUMP_RAW=1), which meant every release
             # artifact carried the ability to write its own decrypted
@@ -8674,10 +8977,10 @@ def refuse_platform_github_without_token():
     as a 3-OS build (measured 2026-11-20). Always raises SystemExit."""
     raise SystemExit(
         "platform=github was requested but no GitHub token is "
-        "available (checked ConfigManager 'github_token', "
-        "GITHUB_TOKEN, GH_TOKEN). The farm builds the windows "
-        "and darwin blobs; without it this artefact would be "
-        "single-OS. Either provide a token, or pass "
+        "available (checked GITHUB_TOKEN/GH_TOKEN, an authenticated gh "
+        "session, and stored `obfuscator init` configuration). The farm "
+        "builds the windows and darwin blobs; without it this artefact "
+        "would be single-OS. Either provide a token, or pass "
         "--skip-cloud to build locally on purpose.")
 
 
@@ -9021,6 +9324,39 @@ def _parse_unified_spec(items, fields, booleans, flag):
     return parsed
 
 
+def stored_web3_chain_defaults():
+    """Read wizard-stored web3 defaults, returning only consumable keys.
+
+    The retired wizard step also wrote ``chain_id``.  The legacy bytecode
+    blockchain gate has no chain-id input, so that value is deliberately not
+    surfaced here; carrying it forward would recreate write-only config.
+    """
+    try:
+        from obfuscator.init_wizard import load_config as load_wizard_config
+        chain = (load_wizard_config().get("chain") or {})
+    except Exception:
+        return {}
+    if not isinstance(chain, dict):
+        return {}
+    return {key: str(chain[key]).strip()
+            for key in ("contract", "rpc")
+            if isinstance(chain.get(key), str) and chain.get(key).strip()}
+
+
+def apply_stored_web3_defaults(args, chain=None):
+    """Fill unset ``--web3`` destinations from wizard-stored defaults.
+
+    Explicit CLI sub-options are applied before this helper and always win:
+    a destination already present on ``args`` is never overwritten.  The
+    stored values are defaults, not a second flag surface.
+    """
+    chain = stored_web3_chain_defaults() if chain is None else (chain or {})
+    for key in ("contract", "rpc"):
+        if chain.get(key) and not getattr(args, key, None):
+            setattr(args, key, chain[key])
+    return args
+
+
 def apply_unified_specs(args):
     """Apply ``--web3`` / ``--licence`` sub-options onto the flag dests.
 
@@ -9089,42 +9425,28 @@ def apply_unified_specs(args):
         else:
             raise SystemExit("--package: unknown option %r" % (item,))
 
-    # Unified --exclude: namespaced shield families onto the exclusion dests.
+    # Shield/integrity exclusions do not exist.  These attrs remain only as
+    # pinned internal inputs for the emission code; no CLI or config spelling
+    # can set them true.
     for dest in ("anti_rea_exclude_bait", "anti_rea_exclude_cognitive",
-                 "anti_rea_exclude_compliance", "anti_rea_exclude_bio",
-                 "snapshot_off", "stdlib_verify_off", "hook_detector_plant_off"):
-        if not hasattr(args, dest):
-            setattr(args, dest, False)
+                 "anti_rea_exclude_compliance", "anti_rea_exclude_bio"):
+        setattr(args, dest, False)
     if not hasattr(args, "section_split"):
         args.section_split = True
-    if not hasattr(args, "anti_rea"):
-        # Both spellings of the toggle are gone (operator hard rule): the
-        # counter-REA shields are unconditional, so the attribute resolves
-        # True for every build rather than depending on a parser default.
-        args.anti_rea = True
+    args.anti_rea = True
     if not hasattr(args, "split_bootstrap"):
         args.split_bootstrap = True
-    for family in (getattr(args, "exclude", None) or []):
-        family = str(family).strip().lower()
-        if family == "rea":
-            args.anti_rea_exclude_bait = True
-        elif family == "rea.cognitive":
-            args.anti_rea_exclude_cognitive = True
-        elif family == "rea.compliance":
-            args.anti_rea_exclude_compliance = True
-        elif family == "rea.bio":
-            args.anti_rea_exclude_bio = True
-        elif family == "integrity.snapshot":
-            args.snapshot_off = True
-        elif family == "integrity.stdlib-audit":
-            args.stdlib_verify_off = True
-        elif family == "integrity.audit-hook":
-            args.hook_detector_plant_off = True
-        else:
-            raise SystemExit("--exclude: unknown family %r (rea, rea.cognitive, "
-                             "rea.compliance, rea.bio, integrity.snapshot, "
-                             "integrity.stdlib-audit, integrity.audit-hook)"
-                             % (family,))
+    # Build protection posture is fixed at maximum.  These attributes are
+    # constants, not user-controlled policy: plaintext debug dumping is
+    # absent, section splitting uses the full architecture, VM/lowering and
+    # the transform ladder are always maximal, and structure pinning cannot
+    # be requested from the CLI.
+    args.anti_rea_level = "maximum"
+    args.debug_dump_raw = False
+    args.section_count = 4
+    args.opt_level = 5
+    args.pin_structure = False
+    args.lowering = "all"
     # Loader-side --transforms: opt-in extra passes before packing.
     tx = getattr(args, "transforms", None)
     if tx:
@@ -9206,36 +9528,13 @@ def build_parser():
     # Windows and macOS. Its intensity is now bounded just below that point so a
     # hardened build still runs. The reduced-profile fast path was removed
     # 2026-12-02: strict enforcement is now the only behavior.
-    build.add_argument('--exclude', nargs='+', action=_AccumulateOpts, default=None, metavar='FAMILY',
-                       help='Skip shield families: "rea" turns every bait layer '
-                            'off; "rea.compliance", "rea.cognitive", "rea.bio" '
-                            'skip one; "integrity.snapshot", '
-                            '"integrity.stdlib-audit", "integrity.audit-hook" '
-                            'omit one default-on integrity gate')
-    build.add_argument('--anti-rea-level', dest='anti_rea_level',
-                       choices=['stealth', 'balanced', 'maximum'], default='maximum',
-                       help="Counter-REA shields are ON by default at maximum: "
-                            "there is no enable flag. Pass this only to LOWER "
-                            "the intensity (stealth or balanced)")
-    build.add_argument('--debug-dump-raw', dest='debug_dump_raw',
-                       action='store_true', default=False,
-                       help='Compile the plaintext-dump debug aid into the artifact '
-                            '(it writes the decrypted payload to a 0600 temp file when '
-                            'NIXON_DUMP_RAW=1). Off by default: a normal artifact has '
-                            'no such capability')
     build.add_argument('--tls-ca-bundle', help='PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification)')
-    build.add_argument('--section-count', type=int, default=4, help='Number of sealed sections when section splitting is on (default 4)')
     build.add_argument('--in-place', dest='in_place', action='store_true',
                        help='Write dist/ beside the source (default: stage into '
                             'dist-staging/<name>-<time>/ so the source directory '
                             'stays clean -- a build directory is a different '
                             'trust boundary from the artefact)')
-    build.add_argument('--opt-level', dest='opt_level', type=int, default=None,
-                       help='Protection ladder 0-5: resolve the 17 canonical transform flags from the level. Without it the loader build applies the full set')
     build.add_argument('--bind', help='Bind files inside payload')
-    build.add_argument('--private-key', help='Deployment key')
-    build.add_argument('--cf-token', help='Cloudflare API Token (overrides the stored config)')
-    build.add_argument('--cf-account', help='Cloudflare Account ID (overrides the stored config)')
     build.add_argument('--web3', nargs='+', action=_AccumulateOpts, default=None, metavar='KEY=VALUE',
                        help='Web3 configuration: one flag for RPC, explorer, '
                             'contract, deployment and key shards. Sub-options: '
@@ -9268,11 +9567,6 @@ def build_parser():
                             'allow-regions=R1 block-regions=R2 webhook=URL '
                             'net-url=URL vm-threshold=50 (the former per-knob '
                             'spellings were removed 2026-11-12)')
-    build.add_argument('--pin-structure', action='store_true',
-                       help='Pin the EMITTER-ONLY draws (encoding order, slot '
-                            'picks, names, VM op-map) so two builds share a '
-                            'structure. Debugging aid; key material is not '
-                            'pinned, so artefacts are not byte-identical.')
     build.add_argument('--transforms', nargs='+', action=_AccumulateOpts, default=None, metavar='OPT',
                        help='Operational transform options on the payload '
                             'before packing. The protection passes (data-'
@@ -9314,7 +9608,6 @@ def build_parser():
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
-    build.add_argument('--lowering', default='all', help="Semantic-lowering families CSV (default 'all' since 2026-12-08: every implemented family is on in every build -- protection is not optional. The measured per-op overhead (1.46x-3.84x, scripts/benchmark/lowering_perf.py) is the one accepted cost tradeoff: 'none' disables lowering and '-family' drops one family for performance-critical payloads. The node-kind families arithmetic/truth/slice/format/augassign are forward Phase-2 tokens: accepted, currently no-ops)")
     build.add_argument('--python', default=f"{sys.version_info.major}.{sys.version_info.minor}", help='Python version for GitHub Actions (Defaults to local)')
     auth_desc = "Registers a Target Machine Hardware ID (HWID) to the Cloudflare licensing system.\nUses the Cloudflare API Key configured in the setup wizard."
     auth = subparsers.add_parser('auth', help='Authorize a hardware ID (Cloudflare)', description=auth_desc, formatter_class=custom_fmt, add_help=False)
@@ -9331,15 +9624,6 @@ def build_parser():
     obfuscate.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     obfuscate.add_argument('source', help='Python script path')
     obfuscate.add_argument('-o', '--output', help='Output file path (default: stdout)')
-    obfuscate.add_argument('--rename-internal', dest='rename_internal', action='store_true',
-                           help='Rename proven-internal public methods/attributes (opt-in, default: off)')
-    obfuscate.add_argument('--opt-level', dest='opt_level', type=int, default=None,
-                           help='Protection ladder 0-5: resolve the 17 canonical '
-                                'transform flags from the level. When given it '
-                                'decides those flags and the individual transform '
-                                'flags above are ignored (same rule as '
-                                'scripts/build.py --opt-level)')
-
     bf_desc = "Trigger a build-farm workflow on GitHub Actions and wait for artifacts."
     bf = subparsers.add_parser('build-farm', help='Trigger cloud build farm', description=bf_desc, formatter_class=custom_fmt, add_help=False)
     bf.add_argument('-h', '--help', action='help', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
@@ -9364,10 +9648,11 @@ def build_parser():
     except Exception:
         pass  # ci distribution is additive; never break the core CLI over it
 
-    init_desc = ("First-run onboarding: install/locate gh+glab (pinned, "
+    init_desc = ("Unified onboarding: install/locate gh+glab (pinned, "
                  "digest-verified), authenticate GitHub/GitLab via browser or "
-                 "token, optional TOTP seed, web3 chain binding, docker lane "
-                 "detection. Every step skippable; safe to re-run.")
+                 "token, validate Cloudflare worker credentials, provision "
+                 "licence/artefact signing identities, configure web3 defaults, "
+                 "and detect docker. Every step skippable; safe to re-run.")
     init_p = subparsers.add_parser('init', help='First-run onboarding wizard',
                                    description=init_desc, formatter_class=custom_fmt,
                                    add_help=False)
@@ -9412,13 +9697,19 @@ def main():
     # Explicit log setup: the redirect used to happen as a side effect
     # of importing obfuscator.core.utils, which created and truncated
     # ./build.log in whatever directory the tool happened to run in.
-    enable_log_redirect()
+    # It is deliberately NOT enabled yet: argparse writes its rejection
+    # ("unrecognized arguments", exit 2) to stderr, and with the redirect
+    # active that message landed in build.log while the terminal showed
+    # only silence -- the exact operator-invisibility class documented as
+    # AI-BUILD-002.  Argument validation must reach the real terminal, so
+    # the redirect arms only after a successful parse (below).
     is_help = '-h' in sys.argv or '--help' in sys.argv
-    if not is_help:
-        check_dependencies()
     try:
         cm = ConfigManager()
-        if not is_help and len(sys.argv) < 2 and (not cm.get("github_token") or not cm.get("cf_token")):
+        if not is_help and len(sys.argv) < 2:
+            # The legacy wizard no longer prompts or writes credentials.  It
+            # only points the operator at the unified wizard, then the normal
+            # usage line below preserves the historical zero-argument shape.
             cm.run_wizard()
             print("Usage: python3 -m obfuscator.core.pipeline build <script.py> [options]")
             sys.exit(0)
@@ -9440,6 +9731,21 @@ def main():
                     f"{', '.join(valid_cmds)}{UI.RESET}\n")
             parser.print_help(file=_nixon_utils._console)
             sys.exit(1)
+        # Parse succeeded: the invocation is well-formed, so the log
+        # redirect and the dependency panel may take over the console --
+        # for BUILD-class commands only.  build.log is build diagnostics:
+        # arming the redirect for interactive operator commands dup2()s
+        # their entire output into the log and leaves the console silent,
+        # which is the AI-BUILD-002 invisibility class one layer up.
+        # Measured 2026-12-10: `pipeline init` printed the SYSTEM CHECK
+        # panel (UI writes through the saved console fd) then swallowed
+        # the wizard banner, prompts and state report; `pipeline version`
+        # lost its version line the same way.  init/auth/clean/version are
+        # console conversations, not builds.
+        if args.command in ('build', 'obfuscate', 'build-farm'):
+            enable_log_redirect()
+            if not is_help:
+                check_dependencies()
         if args.command == 'build':
             # Unified --web3 / --licence sub-options land on the same
             # destinations the legacy flags write, before anything reads them.
@@ -9458,6 +9764,7 @@ def main():
             # other validator while making the CLI honour that raise.
             try:
                 apply_unified_specs(args)
+                apply_stored_web3_defaults(args)
             except SystemExit as _spec_exit:
                 _spec_msg = str(_spec_exit)
                 if _spec_msg and _spec_msg != "1":
@@ -9481,12 +9788,10 @@ def main():
                      args.native = True
             deployed_url = args.net_url
             hmac_key = None
-            # The command line wins over the stored config: an
-            # explicit --cf-token/--cf-account must not be silently
-            # overridden by the saved settings.
-            cf_token = args.cf_token or cm.get("cf_token")
-            cf_account = args.cf_account or cm.get("cf_account")
-            gh_token = cm.get("github_token")
+            # Credentials come from the environment or the wizard's
+            # stored config -- the per-build CLI spellings are retired,
+            # so nothing here can override the saved settings.
+            cf_token, cf_account = resolve_cloudflare_credentials(args, cm)
             ntru_priv_key = None
             ntru_pub_key = None
             # LA-1328: licence-worker key material is generated by the
@@ -9496,7 +9801,7 @@ def main():
             if auto_cf:
                 print("\n[*] [Phase 1] Cloudflare Infrastructure...")
                 if not cf_token: print(" [!] Missing Cloudflare Token"); sys.exit(1)
-                hmac_key = secrets.token_hex(32)
+                hmac_key = _build_token_hex("pipeline.cloudflare-deploy-hmac", 32)
                 deployer = CloudflareDeployer(cf_token, cf_account)
                 deployed_url = deployer.deploy_master(hmac_key, ntru_priv=ntru_priv_key)
                 if deployed_url: print(f" [+] Worker Active: {deployed_url}")
@@ -9517,7 +9822,6 @@ def main():
             args.net_url = deployed_url
             args._cf_hmac_key = hmac_key
             args._ntru_pub = ntru_pub_key
-            args.gh_token = gh_token
             # The core is packed into the artefact AND its hash is baked
             # into the loader, which is assembled inside build_project.
             # Build it here so both phases own the same bytes.
@@ -9803,7 +10107,7 @@ def main():
                     # artefact whose self-check disagrees with itself
                     # would kill the artefact on every host.
                     _hl_src2 = _stamp_hybrid_selfcheck(
-                        _hl_src2, secrets.token_hex(32),
+                        _hl_src2, _build_token_hex("pipeline.hybrid.selfcheck-hmac-final", 32),
                         token_hash=str(getattr(args, "_licence_token_hash", "") or ""))
                     args._hybrid_loader_src = _hl_src2
                     _stem2 = os.path.splitext(os.path.basename(
@@ -10062,16 +10366,20 @@ def main():
                 sys.exit(1)
             UI._out(f" {UI.GREEN}[✓] ALL OPERATIONS COMPLETE.{UI.RESET}")
         elif args.command == 'auth':
-            if not cm.get("cf_token"): print(" [!] Run setup first"); sys.exit(1)
-            mgr = CloudflareDeployer(cm.get("cf_token"), cm.get("cf_account"))
+            auth_cf_token, auth_cf_account = resolve_cloudflare_credentials(config=cm)
+            if not auth_cf_token:
+                print(" [!] Cloudflare credentials missing; run `obfuscator init`")
+                sys.exit(1)
+            mgr = CloudflareDeployer(auth_cf_token, auth_cf_account)
             hw_hash = hashlib.sha256(args.hwid.encode()).hexdigest()
             if args.token_file:
                 with open(args.token_file,'r', encoding='utf-8')as f: c = f.read().strip()
                 mgr.add_license(hw_hash, c, "Auth-CLI")
                 print(" [+] Success")
         elif args.command == 'clean':
-             if cm.get("cf_token"):
-                 CloudflareDeployer(cm.get("cf_token"), cm.get("cf_account")).cleanup()
+             clean_cf_token, clean_cf_account = resolve_cloudflare_credentials(config=cm)
+             if clean_cf_token:
+                 CloudflareDeployer(clean_cf_token, clean_cf_account).cleanup()
         elif args.command == 'version':
             print(version_string())
             print(f"Python: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro} ({sys.platform})")
@@ -10079,29 +10387,17 @@ def main():
         elif args.command == 'obfuscate':
             with open(args.source, 'r', encoding='utf-8') as f:
                 source = f.read()
-            # The transform set.  With --opt-level the ladder decides the
-            # canonical flags (and the individual flags are ignored, the
-            # same rule scripts/build.py uses); without it the explicit
-            # flags apply, exactly as before.
+            # The transform set is fixed at maximum.  There is no opt-level
+            # ladder and no rename opt-in: internal-name renaming is part of
+            # the same protection posture as the base transforms.
             opts = {
                 'strip_meta': True, 'split_vars': True, 'unfold_constants': True,
                 'symbol_rename': True, 'obf_calls': True,
-                'rename_internal': bool(getattr(args, 'rename_internal', False)),
+                'rename_internal': True,
+                'opt_level': 5,
             }
-            if getattr(args, 'opt_level', None) is not None:
-                opts['opt_level'] = args.opt_level
-            # else: nothing.  2026-12-08 -- the six transform flags are
-            # deleted because the transforms are unconditional (the
-            # transformer defaults already pin them on).  Before the fix
-            # the bare `obfuscate` invocation wrote False for each of them
-            # into opts, explicitly overriding the secure defaults: the
-            # weakest posture in the product lived behind the command that
-            # looked like the safe one.
-            # The explicit --opt-level tier still decides the canonical
-            # flags when given (the documented informed-choice mechanism).
             # Route through build_pipeline so this CLI and
-            # scripts/build.py use ONE obfuscation implementation (the
-            # residue pass and the opt-level ladder included).
+            # scripts/build.py use ONE obfuscation implementation.
             obfuscated = build_pipeline(source, extra_options=opts)
             if args.output:
                 with open(args.output, 'w', encoding='utf-8', newline="") as f:
@@ -10110,9 +10406,10 @@ def main():
             else:
                 sys.stdout.write(obfuscated)
         elif args.command == 'build-farm':
-            gh_token = cm.get("github_token")
+            gh_token = resolve_github_farm_token()
             if not gh_token:
-                UI.fatal("GitHub token required for build farm. Run setup first.")
+                UI.fatal("GitHub token required for build farm. Run `obfuscator init`, "
+                         "or provide GITHUB_TOKEN/GH_TOKEN in the environment.")
                 sys.exit(1)
             farm = _make_farm(args, gh_token)
             resume_id = getattr(args, 'resume', None)

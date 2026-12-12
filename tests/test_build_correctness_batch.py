@@ -123,18 +123,16 @@ def test_final_resign_after_all_mutation_points():
 
 
 def test_skip_chain_rules_present():
-    """--skip irgen without --skip llvmgen feeds Python source to the LLVM
-    stage; --skip llvmgen without --skip encrypt feeds IR text to the ELF
-    encryptor.  Both must be rejected up front via REQUIRES rules."""
+    """Post-excision inversion: the skip-chain REQUIRES rules existed only to
+    reject inconsistent weakening combinations.  With the skip-flag family
+    retired, the rules themselves must be gone -- no skip flag may appear in
+    the conflict matrix at all."""
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
-    from scripts.conflicts.detector import ConflictType, Severity
     pairs = {(c.flag_a, c.flag_b): c for c in KNOWN_CONFLICTS}
-    assert ("skip_irgen", "skip_llvmgen") in pairs
-    assert ("skip_llvmgen", "skip_encrypt") in pairs
-    for key in (("skip_irgen", "skip_llvmgen"), ("skip_llvmgen", "skip_encrypt")):
-        assert pairs[key].conflict_type == ConflictType.REQUIRES
-        assert pairs[key].severity == Severity.ERROR
+    assert ("skip_irgen", "skip_llvmgen") not in pairs
+    assert ("skip_llvmgen", "skip_encrypt") not in pairs
+    assert not any("skip" in a or "skip" in b for a, b in pairs)
 
 
 def test_skip_chain_detection_fires():
@@ -144,10 +142,12 @@ def test_skip_chain_detection_fires():
     from scripts.conflicts.detector import ConflictDetector
     from scripts.conflicts.known_conflicts import KNOWN_CONFLICTS
     det = ConflictDetector(KNOWN_CONFLICTS)
+    # Retired flags are inert inputs post-excision: no combination of them
+    # may produce conflicts because the flags do not exist.
     bad = det.check_flags({"skip_irgen": True, "skip_llvmgen": False, "skip_encrypt": False})
-    assert any(c.flag_a == "skip_irgen" for c in bad)
+    assert not any("skip" in c.flag_a for c in bad)
     good = det.check_flags({"skip_irgen": True, "skip_llvmgen": True, "skip_encrypt": True})
-    assert not any(c.flag_a in ("skip_irgen", "skip_llvmgen") for c in good)
+    assert not any("skip" in c.flag_a for c in good)
 
 
 def test_sidecars_landed_in_build_dir():
@@ -178,6 +178,9 @@ def test_validate_dependencies_skip_awareness():
     region = BUILD.split("def validate_dependencies", 1)[1][:3200]
     assert '"g++"' not in region, "phantom g++ requirement is back"
     assert '"gcc"' in region
-    assert 'skip_relay' in region, "cargo check must honour --skip relay"
-    assert 'skip_irgen' in region and 'skip_llvmgen' in region, \
-        "gcc check must honour --skip irgen llvmgen"
+    # The skip spellings are gone with the excision: every stage is
+    # mandatory, so the toolchain prerequisites are unconditional and the
+    # validation must not key on retired skip state.
+    assert 'skip_relay' not in region, "cargo check must be unconditional"
+    assert 'skip_irgen' not in region and 'skip_llvmgen' not in region, \
+        "gcc check must be unconditional"

@@ -115,7 +115,24 @@ def _changed_files(base, head):
 
 
 def _file_at(rev, path):
-    return _git("show", "%s:%s" % (rev, path))
+    """Read path at rev, returning "" when the path is legitimately absent.
+
+    A file added in head has no base-side content and a file removed in
+    head has no head-side content -- both are ordinary diff shapes the
+    caller already skips through the ``if not old_src or not new_src``
+    guard.  Those absences are NOT evidence corruption: git reports them
+    with exactly two messages ("path ... does not exist in" / "exists on
+    disk, but not in").  Everything else -- bad revision, missing object,
+    corrupt object database -- stays fatal under the LA-664 fail-closed
+    doctrine, because it voids coverage evidence.
+    """
+    try:
+        return _git("show", "%s:%s" % (rev, path))
+    except GitEvidenceError as exc:
+        msg = str(exc)
+        if "does not exist in" in msg or "exists on disk, but not in" in msg:
+            return ""
+        raise
 
 
 def _call_key(node):

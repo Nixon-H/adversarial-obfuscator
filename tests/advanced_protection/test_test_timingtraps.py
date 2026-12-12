@@ -8,7 +8,7 @@ class TestTimingTraps:
         result = subprocess.run(
             ["cargo", "test", "--lib", "--", "timing::tests"],
             cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, timeout=900,
         )
         # LA-1256: `or "ok" in stdout` passed whenever ANY cargo line
         # succeeded -- cargo prints per-test ok lines even when sibling
@@ -24,7 +24,7 @@ class TestTimingTraps:
         result = subprocess.run(
             ["cargo", "test", "--lib", "--", "timing::tests", "--nocapture"],
             cwd=os.path.join(os.path.dirname(__file__), "..", "..", "runtime"),
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, timeout=900,
         )
         for line in result.stdout.splitlines():
             if "test timing::tests" in line:

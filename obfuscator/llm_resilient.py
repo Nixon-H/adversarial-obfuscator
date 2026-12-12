@@ -193,6 +193,30 @@ class ContextCollapseObfuscator(ast.NodeTransformer):
             )
         return node
 
+    @staticmethod
+    def _is_passthrough_support_wrapper(node: ast.FunctionDef) -> bool:
+        """True for the pure reference-shim forwarding shape.
+
+        The deferred lowering kernel is public compiler-runtime plumbing:
+        ``return _bi.name(*a, **k)`` with no payload data flow.  Collapsing
+        more than a hundred such one-line wrappers produced ~1.4 MB of dead
+        nesting for a 107-byte fixture while adding no customer-IP cover.
+        Payload functions with real bodies still receive the full transform;
+        this is a cost/value correctness boundary, not a protection opt-out.
+        """
+        body = list(node.body)
+        if (body and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            body = body[1:]
+        if len(body) != 1 or not isinstance(body[0], ast.Return):
+            return False
+        call = body[0].value
+        return (isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "_bi")
+
     # -- visit overrides ---------------------------------------------------
 
     def _collect_string_skips(self, tree: ast.AST) -> None:
@@ -234,6 +258,8 @@ class ContextCollapseObfuscator(ast.NodeTransformer):
             self._joined_depth -= 1
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
+        if self._is_passthrough_support_wrapper(node):
+            return node
         self.generic_visit(node)
         body = node.body
         # A docstring must remain the first statement or it stops being a

@@ -14,6 +14,8 @@ can share the random prefix, so circularity is not reintroduced). The
 scans must stay byte-for-byte symmetric.
 """
 import hashlib
+from pathlib import Path as _Pth
+_REPO_ROOT = _Pth(__file__).resolve().parents[1]
 
 PIPELINE = None
 SOURCES = None
@@ -24,7 +26,7 @@ EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
 def _pipeline():
     global PIPELINE
     if PIPELINE is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/core/pipeline.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/core/pipeline.py') as fh:
             PIPELINE = fh.read()
     return PIPELINE
 
@@ -32,7 +34,7 @@ def _pipeline():
 def _sources():
     global SOURCES
     if SOURCES is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/core/sources.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/core/sources.py') as fh:
             SOURCES = fh.read()
     return SOURCES
 
@@ -69,7 +71,7 @@ def test_digest_binds_chunks_and_detects_tampering():
     digest covering the chunks, exclude licence-material lines, and flip
     when any chunk byte changes."""
     import sys
-    sys.path.insert(0, '/home/nixon/absmax-scratch/master-wt')
+    sys.path.insert(0, str(_REPO_ROOT))
     from obfuscator.core.sources import VARS
     prefix = VARS['PART_PREFIX'].encode()
     chunks = ['%s%d = "%s"\n' % (prefix.decode(), i, 'A' * 900 + '==')

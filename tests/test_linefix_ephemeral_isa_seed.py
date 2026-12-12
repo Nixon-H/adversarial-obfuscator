@@ -16,8 +16,16 @@ def test_unseeded_builds_keep_entropy():
     src = open(os.path.join(
         os.path.dirname(__file__), "..", "scripts", "build.py")).read()
     # fresh entropy must remain the unseeded path (per-build variation is
-    # the feature there)
-    assert "secrets.token_bytes(32)" in src
+    # the feature there).  The draw is routed through the build-entropy
+    # authority, which delegates to secrets.token_bytes when no seed is
+    # configured -- both halves of that chain are pinned here.
+    assert '_build_bytes("native-pipeline.ephemeral-isa-seed", 32)' in src
+    authority = open(os.path.join(
+        os.path.dirname(__file__), "..", "obfuscator",
+        "build_entropy.py")).read()
+    assert "secrets.token_bytes" in authority, (
+        "the authority no longer delegates to fresh secrets entropy when "
+        "unseeded; per-build variation would be lost")
 
 
 def test_opcode_map_deterministic_per_seed():

@@ -10,6 +10,9 @@ draw in the process, including unrelated future builds. Structural draws
 now reach the pinned stream through ``set_structure_rng`` and the
 ``_struct_*`` helpers; the secrets monkeypatching is gone.
 """
+from pathlib import Path as _Pth
+
+_REPO_ROOT = _Pth(__file__).resolve().parents[1]
 
 PIPELINE = None
 
@@ -17,7 +20,7 @@ PIPELINE = None
 def _pipeline():
     global PIPELINE
     if PIPELINE is None:
-        with open('/home/nixon/absmax-scratch/master-wt/obfuscator/core/pipeline.py') as fh:
+        with open(str(_REPO_ROOT) + '/obfuscator/core/pipeline.py') as fh:
             PIPELINE = fh.read()
     return PIPELINE
 

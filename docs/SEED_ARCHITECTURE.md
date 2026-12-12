@@ -1,9 +1,25 @@
 # Seed Architecture and Randomness Audit
 
-**Status:** current audit, 2026-11-10. It distinguishes four things the CLI and
-documentation had been conflating: a **reproducibility seed**, a
-**randomisation seed**, a **structure pin**, and **cryptographic key
-material**. Only the last is security-sensitive.
+**Status:** current audit, 2026-11-10, **amended 2026-12-10**. It distinguishes
+four things the CLI and documentation had been conflating: a
+**reproducibility seed**, a **randomisation seed**, a **structure pin**, and
+**cryptographic key material**.
+
+**2026-12-10 amendment.** The central taxonomy below was written when no seed
+reached any key material. That stopped being true when the build-entropy
+authority (`obfuscator/build_entropy.py`) was introduced: under a configured
+seed (`NX_BUILD_SEED`, or `--seed` on `scripts/build.py`, which now configures
+the authority before the heavy imports run), every build-time key, nonce,
+build id and packaging byte frozen into the loader artefact is derived from
+the seed, and two `python -m obfuscator.core.pipeline build` runs emit
+byte-identical artefacts (pinned end-to-end in
+`tests/test_section_split_cli.py`). The security consequence inverts the old
+headline: **a configured reproducibility seed IS keying material** — it
+determines the artefact's key schedule and must never be published for a
+release build. With no seed configured nothing changed: the authority
+delegates to `secrets` and builds keep full per-build variation. Sections
+marked [*amended*] below carry the corrected contract; measurements in §5
+remain accurate for the layer they measured.
 
 Scope: `scripts/build.py`, `obfuscator/core/pipeline.py`, and every consumer
 reachable from them. The audit is static (parser + consumer tracing) plus the
@@ -19,14 +35,14 @@ Related: [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md),
 
 | Input | Parser | Default | What it actually controls | What it does **not** control |
 |---|---|---|---|---|
-| `--seed N` | `scripts/build.py` only | `None` | Seeds Python's global `random`; threaded into decoy, anti-REA, adversarial, provenance and fingerprint stages | String-encryption keys, blob keys, or `secrets` draws; it is not a cryptographic seed |
+| `--seed N` | `scripts/build.py` only | `None` | Seeds Python's global `random` before heavy imports; threaded into decoy, anti-REA, adversarial, provenance and fingerprint stages; **configures the build-entropy authority** [*amended*] | When configured it DOES cover string-encryption keys, blob keys and build-time `secrets` draws through the authority — it is keying material [*amended*] |
 | `--transforms seed=N` | `scripts/build.py` only | unset | Structure randomisation, speculation obfuscation, CPU-port phase | AST transform order, string keys, or the packed loader |
 | `SEED` / `NIXON_SEED` | environment | unset | Fallback for `--transforms seed=N` only; `NIXON_SEED` is checked first, explicit flag wins | `--seed`; the packed loader |
-| `NX_BUILD_SEED` | environment, CI only | unset | `scripts/ci/isolate_flags.py` passes it as `--seed`; `AdaptiveRewriter` uses it as a nonce fallback | The rest of the build; not a CLI flag |
+| `NX_BUILD_SEED` | environment, CI only | unset | The reproducibility lever for `python -m obfuscator.core.pipeline build`: seeds global `random` before the emitter modules import AND activates the build-entropy authority for every build-time key/nonce/packaging draw — two builds under it are byte-identical [*amended*] | Artefact-runtime entropy (TOTP, temp names, licence handshakes), which correctly stays OS-random |
 | `--build-id STR` | `scripts/build.py` only | `""` (random per build) | Seeds the **semantic-lowering native kernel** symbol map when `--package pytoc` is used; recorded in the manifest/signature sidecar | The rest of the build; it does not make the artefact byte-reproducible |
 | `--access lock-hwid=STR` | packed loader only | `""` | Registers a licence for a target HWID and seeds the **polymorphic-map / poly-VM RNG** only | The blob key, string keys, or the whole build — it is not a build-determinism seed |
 | `--pin-structure` | packed loader only | off | Pins emitter-only draws: encoding order, slot picks, names, VM op-map, marker token, build timestamp | Key material — the flag's own help says artefacts are not byte-identical |
-| `secrets` / `os.urandom` | internal | always | Blob keys, per-string ChaCha20 keys/nonces, salts, nonces, VM seeds | Not user-seeded at all |
+| `secrets` / `os.urandom` | internal | always | Unseeded builds: everything below, unchanged. Seeded builds: only artefact-runtime entropy and the few draws the authority does not own | Build-time key/nonce material is user-seeded through the authority when a seed is configured [*amended*] |
 
 The distinction that matters:
 
@@ -35,8 +51,11 @@ The distinction that matters:
 - A **salt** is public, domain-separating material; it is not a secret.
 
 `--seed`, `--transforms seed=N`, `--build-id`, and `--access lock-hwid=STR`
-are seed-like
-inputs. None of them is a key.
+are seed-like inputs. [*amended*] One of them is no longer key-neutral: a
+configured `--seed`/`NX_BUILD_SEED` determines the artefact's build-time key
+schedule through the entropy authority, so the seed itself must be handled as
+keying material. `--transforms seed=N`, `--build-id` and
+`--access lock-hwid=STR` remain non-key structural inputs.
 
 ---
 
@@ -163,9 +182,11 @@ the marker token and part prefix, regenerates variable names, and fixes the
 build timestamp to `1700000000`. Key material is explicitly not pinned. The
 flag's help says "artefacts are not byte-identical"; §5 confirms it.
 
-### 3.6 What is **not** seeded
+### 3.6 What is **not** seeded [*amended*]
 
-These are drawn from `secrets` or `os.urandom` and are unaffected by any flag:
+As of 2026-12-10 the list below is the answer for an **unseeded** build only.
+Every item is derived from the configured seed through the build-entropy
+authority when `NX_BUILD_SEED`/`--seed` is set:
 
 - the hybrid-loader blob key and its XOR shares;
 - per-string ChaCha20 keys and nonces;
@@ -176,7 +197,13 @@ These are drawn from `secrets` or `os.urandom` and are unaffected by any flag:
 
 `EMITTER_PIPELINE.md` measures roughly **3,650 `secrets` draws per build**. A
 reproducible build needs one RNG threaded through the emitters, not a seeding
-patch on top.
+patch on top — that is exactly the authority's design: SHA-512 counter mode
+over `(seed, purpose, call counter, block counter)` with mandatory
+length-framed domain separation per consumer, real `secrets` when unseeded.
+What remains outside the seed even when one is configured: entropy drawn at
+artefact *runtime* (TOTP challenges, secure temp names, remote-execution
+nonces, licence handshake material), which is correct — those bytes never
+participate in the artefact.
 
 ---
 
@@ -191,13 +218,13 @@ patch on top.
 | `ProvenancePoisoner` (phase10) | `--seed` or `secrets.token_bytes(4)` | Poisoned provenance |
 | `LLMFingerprinter` | `--seed` or `secrets.randbits(32)` | Fingerprint model/placement |
 | `ReasoningLoopInjector`, `FunctionIntentObfuscator` | `_stage_seed(--seed)` | Stage-local stream |
-| `StringLiteralObfuscator` | `secrets` (unpatched on the CLI path) | **Not reproducible with `--seed`** |
+| `StringLiteralObfuscator` | authority-patched `secrets` at the `apply_ast_mutation` boundary when seeded; raw `secrets` otherwise | Reproducible under a configured seed [*amended*] |
 | `obfuscate_with_speculation` | `--transforms seed=N` or `0xCAFEBABE` | Speculation shapes |
 | `phase_struct_randomization` | `--transforms seed=N` | Stack/heap/register randomisation |
 | `phase_cpu_port` | `--transforms seed=N` | CPU-port variants |
 | `build_kernel` | `--build-id` or `os.urandom(16)` | Lowering-kernel symbols |
 | `generate_polymorphic_map` / poly-VM | `sha256(--access lock-hwid=STR)` or `secrets` | Loader map/VM only |
-| Blob key, section keys, runtime key | `secrets` / `os.urandom` | Cryptographic material, never seeded |
+| Blob key, section keys, runtime key | build-entropy authority: seed-derived when seeded, `secrets`/`os.urandom` when unseeded | Cryptographic material — seed-derived BY DESIGN under a reproducibility seed, which is why the seed is keying material [*amended*] |
 
 ---
 
@@ -275,12 +302,22 @@ Always-on passes renamed symbols (`_nixon_…`), added a checksum table and
 
 ## 6. Security implications
 
-### 6.1 Seeds are not keys
+### 6.1 Seeds are not keys — except the reproducibility seed, which now is [*amended*]
 
-No key is derived from `--seed`, `--transforms seed=N`, `--build-id`, or
-`--access lock-hwid=STR`. Blob keys, string keys, section keys, and the runtime key come
-from `secrets`/`os.urandom`. Do not describe a seed as a secret, and do not
-derive a key from one.
+No key is derived from `--transforms seed=N`, `--build-id`, or
+`--access lock-hwid=STR`; those remain structural inputs. The
+reproducibility seed is different as of 2026-12-10: when `NX_BUILD_SEED` or
+`--seed` is configured, blob keys, string keys, section keys, nonces and the
+runtime key are all SHA-512-derived from it through the authority. That is
+not an accident or a misuse — it is the only way a byte-reproducible
+artefact can exist at all — but it means **the seed is keying material**: an
+attacker with the seed can reproduce the artefact's key schedule byte for
+byte. Do not publish a release seed, do not commit one, and do not reuse one
+across customers: two different payloads built with the same seed share key
+material at the same counter positions, which is precisely the keystream-reuse
+hazard MIMOSA-INTAKE-002 records for pinned nonces. When no seed is
+configured nothing is seed-derived; key material comes from
+`secrets`/`os.urandom` as before.
 
 ### 6.2 A fixed seed reduces diversity
 
@@ -330,10 +367,10 @@ seed variable.
 |---|---|
 | Reproduce transform order and decoy placement | **Yes**, for the same payload/version |
 | Reproduce symbol rename scheme | **Yes** — the transformer patches `secrets` while seeded |
-| Derive the blob key | **No** — `secrets`/`os.urandom` |
-| Derive string keys | **No** — the seed reproduces the per-string key, it does not reveal a master key |
+| Derive the blob key | **Yes, when the build was seeded** — that is what byte-reproducibility means [*amended*]; **No** for unseeded builds |
+| Derive string keys | **Yes for a seeded build** [*amended*] — the authority derives session key and per-string nonces from the seed |
 | Bypass licence binding | **No** — token key material is separate |
-| Predict the next build's keys | **No** — not seeded |
+| Predict the next build's keys | **Only if the next build reuses a seed** — never reuse one [*amended*] |
 
 ---
 
@@ -351,8 +388,12 @@ seed variable.
 
 ## 8. Recommendations
 
-1. **Never use a seed as a key.** Keep key material in `secrets`/`os.urandom`
-   or a KMS; the licence/token path already does.
+1. **Never use a structural seed as a key — and treat the reproducibility
+   seed as keying material.** `--transforms seed=N`/`--build-id`/HWID inputs
+   must never protect anything. A configured `NX_BUILD_SEED`/`--seed` is the
+   opposite case: it IS the artefact's key schedule, so store it like a
+   signing key, never publish it, never reuse it across customers, and prefer
+   rotating it per release. [*amended*]
 2. **Do not enable seeds in production builds.** Use them only for a
    reproducible debug channel, and label those artefacts as such.
 3. **Do not reuse one seed across customers.** If a customer build needs
@@ -362,7 +403,11 @@ seed variable.
    customer; use `--licence salt=STRING` or `--licence token=FILE` for binding.
 5. **Do not rely on `--access lock-hwid=STR` as a seed.** It seeds the loader map only and
    its input is low-entropy.
-6. **If reproducibility is required**, use `--seed` and record the payload
-   hash, tool version, and exact flag set. `--seed` now passes through the
-   transformer; `--pin-structure` is still structure-only, and key material is
-   never derived from a seed.
+6. **If reproducibility is required**, set `NX_BUILD_SEED` (loader pipeline)
+   or pass `--seed` (native pipeline), and record the payload hash, tool
+   version, and exact flag set. Byte-identical rebuilds of the packed loader
+   are pinned end-to-end in `tests/test_section_split_cli.py`. Because the
+   seed determines artefact keys, a reproducible build is a verification
+   artefact: if the release also needs per-copy key diversity, ship unseeded
+   builds to customers and use the seeded rebuild only to verify the supply
+   chain. `--pin-structure` remains structure-only. [*amended*]

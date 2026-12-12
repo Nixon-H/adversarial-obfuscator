@@ -174,6 +174,17 @@ def _nx_rollback_gate():
         _nx_rb_art = _nx_rb_os.path.realpath(_nx_rb_os.path.abspath(
             globals().get('__file__') or (_nx_rb_sys.argv[0] if _nx_rb_sys.argv else '')))
         _nx_rb_base = _nx_rb_os.path.dirname(_nx_rb_art)
+        # Memory-resident packaging layers (2026-12-10): inside a memfd
+        # symlink farm the realpath chain resolves into /proc/self/fd or
+        # the memfd pseudo-namespace, where no writable directory exists
+        # and the unconditional mark write died "unwritable" -> fail-closed
+        # kill of every packed artefact.  The zip bootstrap exports
+        # NX_RB_BASE pointing at the real extraction dir; honouring it ONLY
+        # under memfd-residency keeps real-file artefacts immune to env
+        # redirection (their resolved path never matches the markers).
+        if ('/proc/self/fd' in _nx_rb_art or 'memfd' in _nx_rb_art
+                or ' (deleted)' in _nx_rb_art):
+            _nx_rb_base = _nx_rb_os.environ.get('NX_RB_BASE') or _nx_rb_base
         _nx_rb_name = _nx_rb_os.path.basename(_nx_rb_art)
         _nx_rb_path = _nx_rb_os.path.join(_nx_rb_base, '.nx-rollback-mark')
         _nx_rb_root = (globals().get('_NX_ROLLBACK_ROOT')

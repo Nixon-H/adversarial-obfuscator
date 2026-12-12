@@ -15,13 +15,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flag_catalogue import catalogue  # noqa: E402
 
-# Representative, value-safe transforms drawn from the live catalogue. The
-# old WANTED list named flags that no longer exist, so the matrix silently
-# collapsed to a single flag. Names are checked below and a missing name is
-# an error rather than a silent skip.
+# Representative, value-safe options drawn from the live catalogue.  The
+# 2026-12 posture excision removed every weakening/protection-tier spelling
+# (`--anti-rea-level`, `--include-original`, the `--no-*` opt-outs), so the
+# exercisable surface is exactly the operational flags below -- protection
+# passes are unconditional and have nothing to sample.  Names are checked
+# below and a missing name is an error rather than a silent skip.
 WANTED = [
-    "--anti-rea-level", "--diagnostic", "--include-original",
-    "--no-cfg-flatten", "--no-mba-subs", "--optimize",
+    "--build-id", "--diagnostic", "--optimize", "--seed",
+    "--validate", "--vm-dispatch", "--watermark",
 ]
 
 

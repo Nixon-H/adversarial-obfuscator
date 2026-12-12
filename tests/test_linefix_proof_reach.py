@@ -112,13 +112,23 @@ def test_control_polarity_classification():
 
 
 def test_feature_map_entries_expose_polarity():
-    negs = [n for n, i in ALL_FEATURES.items()
-            if not i.get("archived") and i.get("cli_flag")
-            and control_polarity(i["cli_flag"]) == "negative"]
-    assert negs, "no negative controls found -- classification not exercised"
-    # the point of LA-791: consumers can now distinguish
-    for n in negs[:3]:
-        assert control_polarity(ALL_FEATURES[n]["cli_flag"]) == "negative"
+    # Post-excision the polarity invariant INVERTS: negative controls
+    # (--skip X / --exclude X / --no-X) were ways to disable protection, and
+    # the protection-is-never-optional doctrine deleted that whole surface.
+    # Their absence is now the property to pin -- a negative control
+    # reappearing in the live map means someone reintroduced a way to
+    # weaken the artifact, which must fail the suite.  The classifier is
+    # still exercised on every flag-carrying entry, and its behaviour on
+    # historical spellings is pinned directly in
+    # test_control_polarity_classification.
+    entries = [(n, i["cli_flag"]) for n, i in ALL_FEATURES.items()
+               if not i.get("archived") and i.get("cli_flag")]
+    assert entries, "no flag-carrying entries -- classification not exercised"
+    for n, flag in entries:
+        assert control_polarity(flag) in ("positive", "negative"),             "unclassifiable control on %s" % n
+    reintroduced = [n for n, flag in entries
+                    if control_polarity(flag) == "negative"]
+    assert not reintroduced,         "negative control surface reintroduced on: %s" % ", ".join(reintroduced)
 
 
 # ---------- LA-794 ----------

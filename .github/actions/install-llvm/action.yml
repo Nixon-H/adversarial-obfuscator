@@ -1,0 +1,82 @@
+name: Install LLVM (llc)
+description: >-
+  Put llc on PATH on ubuntu, macos and windows runners.  The LLVM
+  lowering stage is unconditional in every build post-excision, so llc
+  is a hard build dependency: a lane without it fails at the dependency
+  check in seconds while looking like a build defect.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -e
+        if command -v llc >/dev/null 2>&1; then
+          echo "llc already present: $(command -v llc)"
+          llc --version | head -1
+          exit 0
+        fi
+        case "${{ runner.os }}" in
+          Linux)
+            sudo apt-get update -qq
+            # The `llvm` meta-package is not uniform across runner images:
+            # some ubuntu lanes cannot locate it at all.  Try the meta
+            # package, then fall back through the versioned spellings --
+            # any of them ships llc under /usr/lib/llvm-*/bin/.
+            sudo apt-get install -y -qq llvm \
+              || sudo apt-get install -y -qq llvm-19 \
+              || sudo apt-get install -y -qq llvm-18 \
+              || sudo apt-get install -y -qq llvm-17 \
+              || sudo apt-get install -y -qq llvm-16 \
+              || sudo apt-get install -y -qq llvm-14
+            # Debian/Ubuntu versioned layouts keep llc out of PATH.
+            if ! command -v llc >/dev/null 2>&1; then
+              LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | sort -V | tail -1)"
+              if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
+            fi
+            ;;
+          macOS)
+            # llvm is keg-only: never linked into /usr/local, so the
+            # bin dir must go on PATH explicitly.
+            brew install llvm
+            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix llvm)/bin:$PATH"
+            ;;
+          Windows)
+            # The runner images used to ship LLVM on PATH; current ones
+            # do not (the lanes fail the dependency check).  Prefer a
+            # preinstalled tree; otherwise unpack the pinned official
+            # release tarball -- `choco install llvm` was tried first and
+            # silently installed 0/1 packages on the 2026-12 images.
+            if [ -x "/c/Program Files/LLVM/bin/llc.exe" ]; then
+              echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+              export PATH="/c/Program Files/LLVM/bin:$PATH"
+            else
+              LLVM_VER="18.1.8"
+              LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VER}/clang+llvm-${LLVM_VER}-x86_64-pc-windows-msvc.tar.xz"
+              # tar on Windows reads the drive-letter colon in D:\... as a
+              # remote-host spec ("Cannot connect to D: resolve failed");
+              # cygpath -u gives the posix shape tar accepts.
+              RTMP_U="$(cygpath -u "$RUNNER_TEMP")"
+              curl -fsSL --retry 3 -o "$RTMP_U/llvm.tar.xz" "$LLVM_URL"
+              mkdir -p "$RTMP_U/llvm"
+              tar -xf "$RTMP_U/llvm.tar.xz" -C "$RTMP_U/llvm"
+              LLCBIN="$(ls -d "$RTMP_U"/llvm/clang+llvm-*/bin 2>/dev/null | head -1)"
+              if [ -z "$LLCBIN" ] || [ ! -x "$LLCBIN/llc.exe" ]; then
+                echo "pinned LLVM tarball did not yield llc.exe" >&2
+                exit 1
+              fi
+              cygpath -w "$LLCBIN" >> "$GITHUB_PATH"
+              export PATH="$LLCBIN:$PATH"
+            fi
+            ;;
+          *)
+            echo "unsupported runner os: ${{ runner.os }}" >&2
+            exit 1
+            ;;
+        esac
+        if ! command -v llc >/dev/null 2>&1; then
+          echo "llc still not on PATH after install" >&2
+          exit 1
+        fi
+        echo "llc installed: $(command -v llc)"
+        llc --version | head -1

@@ -26,6 +26,7 @@
 ## Local environment caveat
 
 - `/tmp` has been full on this host because of pre-existing data. Tests that hard-code `/tmp` can fail with `ENOSPC`; use pytest `tmp_path` in tests and `TMPDIR=/home/nixon/absmax-tmp` in commands.
+- `/tmp` is also a SMALL tmpfs (a few hundred MB) on this host: anything writing large intermediates through `tempfile` defaults (llvmgen's `.ll`/`.s` assembly files reach hundreds of MB for full-size builds) must run with `TMPDIR=/home/nixon/absmax-tmp` or the failure is a misleading local `ENOSPC` artifact, not a product defect. Two investigation threads burned hours on exactly this confound before it was recognised.
 
 ## Commit message convention
 

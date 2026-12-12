@@ -11,6 +11,14 @@ from .utils import (
     FUNC_STATE_ON2, FUNC_STATE_PAD, FUNC_STATE_REC, FUNC_STATE_STG0, FUNC_STATE_VM, FUNC_STATE_ZIP1,
     UI, deep_recursion
 )
+from obfuscator.build_entropy import (
+    build_randbelow as _build_randbelow,
+    build_seed_int as _build_seed_int,
+    seed_configured as _build_entropy_configured,
+    build_token_hex as _build_token_hex,
+    build_zip_datetime as _build_zip_datetime,
+    seed_configured as _build_seed_configured,
+)
 from .transforms import (
     ASTMutator, BogusExceptionHandler, BuiltinAliaser, CallGraphObfuscator, CodeChecksumInjector,
     ConstantUnfolder, ControlFlowFlattener, DynamicCodeGenerator, EnhancedJunkInserter,
@@ -40,19 +48,19 @@ def get_structure_rng():
 def _struct_choice(seq):
     if _STRUCT_RNG is not None:
         return seq[_STRUCT_RNG.randrange(len(seq))]
-    return secrets.choice(seq)
+    return seq[_build_randbelow("core.structure.choice", len(seq))]
 
 
 def _struct_randbelow(k):
     if _STRUCT_RNG is not None:
         return _STRUCT_RNG.randrange(k)
-    return secrets.randbelow(k)
+    return _build_randbelow("core.structure.randbelow", k)
 
 
 def _struct_hex(n):
     if _STRUCT_RNG is not None:
         return "".join("%02x" % _STRUCT_RNG.randrange(256) for _ in range(n))
-    return secrets.token_hex(n)
+    return _build_token_hex("core.structure.hex", n)
 
 MEMORY_PROTECTION_SOURCE = '''def {FUNC_SEC_WIPE}(data):
     try:
@@ -459,20 +467,163 @@ def apply_ast_mutation(source_code, options=None, strict=False):
     # recursion limit, but importing this module must not raise it: on Windows
     # the 1 MB native stack turns a global high limit into an ACCESS_VIOLATION.
     # Scoped here so only the work pays for it.
-    with deep_recursion():
-        return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    #
+    # transforms.py deliberately owns the transform implementations.  Several
+    # of them call secrets.* for BUILD-TIME rename/string keys, while the real
+    # pipeline invokes this function directly rather than through
+    # ObfuscationTransformer.transform()'s scoped patch.  Bound the same
+    # compatibility patch here for seeded builds only, and restore secrets in
+    # finally even when compilation fails.  Unseeded builds use real entropy.
+    if not _build_entropy_configured():
+        with deep_recursion():
+            return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    _opts = options or {}
+    _seed = _opts.get('seed') or _opts.get('_build_seed')
+    if _seed is None:
+        _seed = _build_seed_int("pipeline.ast-transform-seed", 32)
+    _rng = random.Random(_seed)
+    _orig = (secrets.randbelow, secrets.token_bytes, secrets.choice)
+    secrets.randbelow = lambda n: _rng.randint(0, n - 1)
+    secrets.token_bytes = lambda n=None: bytes(
+        _rng.randint(0, 255) for _ in range(n if n is not None else 16))
+    secrets.choice = lambda seq: seq[_rng.randint(0, len(seq) - 1)]
+    try:
+        with deep_recursion():
+            return _apply_ast_mutation_inner(source_code, options, strict=strict)
+    finally:
+        secrets.randbelow, secrets.token_bytes, secrets.choice = _orig
+
+
+# Protection passes are part of the shipped posture, not a caller-selectable
+# dial.  ``apply_ast_mutation`` is an internal execution engine, so these keys
+# still appear in option dictionaries as wiring inputs; what must not exist is
+# a value that turns a protection back off.  Explicit False is therefore
+# rejected rather than ignored or honoured.  ``unicode_ids`` is deliberately
+# absent: native compilation uses ASCII identifiers because the Cython/C
+# toolchain cannot carry the babel pool, so that key is an implementation
+# constraint rather than a protection reduction.
+_PROTECTION_BOOL_KEYS = frozenset({
+    'adaptive_rewrite',
+    'anti_rea',
+    'anti_rea_classifier_bait',
+    'anti_rea_cognitive_armor',
+    'anti_rea_compliance_bait',
+    'attention_poison',
+    'bogus_exceptions',
+    'break_decompiler',
+    'builtin_alias',
+    'cfg_flatten',
+    'code_checksums',
+    'decoy_apis',
+    'dynamic_code',
+    'enhanced_junk',
+    'exception_flow',
+    'fragment_strings',
+    'mba_subs',
+    'obf_calls',
+    'opaque_predicates',
+    'rename_internal',
+    'rep_diversify',
+    'residue_random',
+    'sink_module_consts',
+    'split_vars',
+    'strip_meta',
+    'symbol_rename',
+    'temporal_redundancy',
+    'unfold_constants',
+})
+
+
+def _reject_weakening_transform_options(options):
+    """Fail closed on internal inputs that would reduce protection.
+
+    The internal transform engine composes passes for tests and downstream
+    pipeline stages, but a caller must never use that composability to make a
+    product artefact weaker.  False-valued protection booleans and submaximal
+    strength levels are invalid input, not policy choices.
+    """
+    disabled = sorted(
+        key for key in _PROTECTION_BOOL_KEYS if options.get(key) is False)
+    if disabled:
+        raise ValueError(
+            'protection transforms are unconditional; weakening option(s) '
+            + ', '.join(disabled))
+    if 'anti_rea_level' in options and options.get('anti_rea_level') != 'maximum':
+        raise ValueError(
+            'anti_rea_level is fixed at maximum; got %r' % (options.get('anti_rea_level'),))
+    if 'mba_level' in options and options.get('mba_level') != 3:
+        raise ValueError(
+            'mba_level is fixed at the maximum level 3; got %r' % (options.get('mba_level'),))
 
 
 def _apply_ast_mutation_inner(source_code, options=None, strict=False):
     if options is None: options = {}
+    if strict:
+        _reject_weakening_transform_options(options)
     # Semantic lowering must be part of the actual artifact, not just a
-    # parsed flag. Inline the pure-Python reference shim so native blobs and
-    # packed fallbacks remain self-contained (customers do not receive a
-    # top-level lowering_shim module). Unknown family names fail closed.
+    # parsed flag.  The rewrite itself happens before the payload transform
+    # ladder; the public reference-shim implementation is deliberately
+    # DEFERRED until after that ladder.  Inlining it first made hundreds of
+    # one-line compiler-runtime wrappers indistinguishable from payload
+    # functions, so VM/context/speculation passes repeatedly expanded open
+    # implementation plumbing and a 107-byte fixture became a multi-megabyte
+    # native input.  That was wasted work, not extra payload protection:
+    # customer logic is still lowered and transformed first, then the exact
+    # same obscured shim is prepended to the finished module.
     if str(options.get('lowering') or '').strip():
-        from obfuscator.lowering import lower_source_self_contained
-        source_code, _lowering_rewrites = lower_source_self_contained(
-            source_code, options.get('lowering'))
+        from obfuscator.lowering import (
+            _active_ops as _low_active_ops,
+            _bound_names as _low_bound_names,
+            _op_token as _low_op_token,
+            lower_source as _lower_source,
+            resolve_families as _resolve_lowering,
+        )
+        _low_spec = options.get('lowering')
+        _low_active = _resolve_lowering(_low_spec)
+        _payload_bound = _low_bound_names(ast.parse(source_code))
+        # Idempotent re-lowering (2026-12-10): reuse a prior canonical shim
+        # generation instead of escalating — blind escalation exhausts the
+        # deterministic prefix space when runtime-composed modules are
+        # lowered in sequence (the adaptive-classifier CI failure, n>1000).
+        from obfuscator.lowering import _prior_shim_prefix as _low_prior_prefix
+        _low_prefix = _low_prior_prefix(source_code, _payload_bound)
+        if _low_prefix is None:
+            _low_prefix = "_nxk_"
+            _low_n = 1
+            while True:
+                _candidate_names = {
+                    _low_op_token(o, _low_prefix) for o in _low_active_ops(_low_active)
+                }
+                if not (_payload_bound & _candidate_names) and not any(
+                        b.startswith(_low_prefix) for b in _payload_bound):
+                    break
+                _low_n += 1
+                _low_prefix = "_nxk%d_" % _low_n
+                if _low_n > 1000:
+                    raise ValueError("no collision-free shim prefix available")
+        source_code, _lowering_rewrites = _lower_source(
+            source_code, _low_active, _low_prefix)
+        if _lowering_rewrites:
+            try:
+                import hashlib as _nh_hashlib
+                from obfuscator.native_names import obscure_native_helper_names as _obscure_native_names
+                _nh_seed = options.get('_native_helper_seed')
+                if _nh_seed is None:
+                    _nh_material = (repr(options.get('string_key')) + '\0' + source_code).encode('utf-8', 'surrogatepass')
+                    _nh_seed = _nh_hashlib.sha256(_nh_material).digest()
+                source_code, _native_name_map = _obscure_native_names(
+                    source_code, seed=_nh_seed)
+                # References are rewritten to their final meaningless names
+                # before VM serialization, so opcode-table strings and the
+                # deferred definitions agree exactly.  The seed/prefix are
+                # build metadata only; they never enter the artifact.
+                options['_deferred_lowering_shim'] = (
+                    _low_prefix, bytes(_nh_seed), frozenset(_low_active))
+                options['_vm_support_functions'] = set(
+                    (_native_name_map or {}).values())
+            except Exception as _nh_exc:
+                raise ValueError(
+                    'native semantic helper-name obscuring failed: %s' % (_nh_exc,))
     # NATIVE BUILDS GET ASCII IDENTIFIERS (measured 2026-11-20). The
     # identifier pools default to the babel range, and a NATIVE payload that
     # carries them fails on the farm runner images:
@@ -493,14 +644,11 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
     # Batch-2 MBA levels: validate early so an invalid mba_level raises
     # ValueError instead of being swallowed by the broad except below.
     if options.get('mba_subs') and 'mba_level' in options:
-        _lv = options.get('mba_level')
-        if isinstance(_lv, bool) or _lv not in (1, 2, 3):
-            try:
-                _lv = int(_lv)
-            except Exception:
-                pass
-            if isinstance(_lv, bool) or _lv not in (1, 2, 3):
-                raise ValueError(f"unknown MBA level: {options.get('mba_level')!r} (valid: 1-3)")
+        # `_reject_weakening_transform_options` has already pinned the only
+        # valid strength; keep the conversion local so a numeric-string input
+        # cannot drift into a separate policy.
+        if options.get('mba_level') != 3:
+            raise ValueError(f"unknown MBA level: {options.get('mba_level')!r} (valid: 3)")
     # Hardening A1c: validate the KEK shard BEFORE the broad except below,
     # so a missing shard fails loud instead of silently returning
     # un-obfuscated source (a security downgrade that must never be quiet).
@@ -584,6 +732,24 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             # string encoders so the inlined copies get encoded too.
             tree = ModuleConstSinking().run(tree)
         secure_map = {}
+        # Attention poisoning is source-level payload deception, so it must
+        # run BEFORE function-level virtualization.  The previous ordering
+        # poisoned each emitted VM dispatcher as if its interpreter scaffold
+        # were payload logic: every dispatcher statement was deep-copied
+        # fan-out times, turning a 107-byte fixture into a 14 MB module and
+        # pushing small maximal builds past the 180 s budget.  Running here
+        # keeps the protection at full strength -- the noise becomes part of
+        # the payload body that the VM subsequently virtualizes -- while the
+        # compiler-runtime lowering shim is excluded by exact generated name.
+        if options.get('attention_poison'):
+            from obfuscator.attention_poison import AttentionPoisonInjector
+            fan_out = options.get('attention_poison_fan_out', 10)
+            ap = AttentionPoisonInjector(
+                fan_out=fan_out,
+                skip_functions=options.get('_vm_support_functions') or ())
+            tree = ap.visit(tree)
+            print(f"    [+] Attention Poison: explosion ratio = {ap.explosion_ratio():.2f}x")
+
         # FIRST, before any other transform. Junk, CFF and opaque-predicate
         # injection add calls to every function, so a purity test run afterwards
         # declares everything impure and the wrapper is never emitted -- which is
@@ -677,6 +843,8 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                     options['_internal_rename_names'] = []
             _vmdisp = _VMDisp(seed=options.get('vm_seed', None),
                               family=_vmd)
+            _vmdisp.support_functions = set(
+                options.get('_vm_support_functions') or ())
             tree = _vmdisp.visit(tree)
             # Cross-reference integrity: names referenced from inside VM
             # instruction tables are invisible to the renamers below.
@@ -719,7 +887,7 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         if options.get('anti_rea'):
             from obfuscator.anti_rea import AntiReaInjector
             _rea = AntiReaInjector(
-                intensity=str(options.get('anti_rea_level', 'balanced')),
+                intensity='maximum',
                 seed=int(options.get('seed') or 0),
                 compliance_bait=bool(options.get('anti_rea_compliance_bait', True)),
                 cognitive_armor=bool(options.get('anti_rea_cognitive_armor', True)),
@@ -739,9 +907,9 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
             tree = opaque.visit(tree)
         if options.get('mba_subs'):
             try:
-                _mba_level = int(options.get('mba_level', 2))
+                _mba_level = int(options.get('mba_level', 3))
             except Exception:
-                _mba_level = 2
+                _mba_level = 3
             mba = InstructionSubstitutor(
                 mba_validator=options.get('mba_validator'),
                 level=_mba_level,
@@ -825,6 +993,20 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 '_nx_totp_gate', '_NX_TOTP_GATE', '_NX_TOTP_SEED_MASK',
                 '_NX_TOTP_SEED_ENC',
             })
+            # VM module-globals capture (the --vm-dispatch matrix lane
+            # NameError): the capture binding and every plaintext reference
+            # rename consistently, but JIT-encrypted templates freeze the
+            # ORIGINAL spelling inside ciphertext the renamer cannot reach —
+            # at runtime the decrypted scaffolding references
+            # ``_nx_vm_module_globals`` while the binding was renamed away,
+            # and the artefact dies at startup.  The typed VM-table rewrite
+            # only covers instruction tables, not JIT template strings, so
+            # this name can never be renamed consistently: it must survive
+            # verbatim.  The candidate pool is the plain spelling plus the
+            # numbered fallbacks vm_dispatch picks on collision.
+            renamer.reserved.update(
+                {'_nx_vm_module_globals'}
+                | {'_nx_vm_module_globals_%d' % _i for _i in range(128)})
             # V10 kernel-driver gate (SAFE read-only gate): helper + marker
             # names must survive whole-artifact renames (same shape as
             # #52/#75) or the armed gate breaks at runtime.
@@ -1053,12 +1235,6 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
         if options.get('dynamic_code'):
             dyn_gen = DynamicCodeGenerator()
             tree = dyn_gen.visit(tree)
-        if options.get('attention_poison'):
-            from obfuscator.attention_poison import AttentionPoisonInjector
-            fan_out = options.get('attention_poison_fan_out', 10)
-            ap = AttentionPoisonInjector(fan_out=fan_out)
-            tree = ap.visit(tree)
-            print(f"    [+] Attention Poison: explosion ratio = {ap.explosion_ratio():.2f}x")
         if options.get('decoy_apis'):
             from obfuscator.decoy_apis import SemanticDecoyApiInjector
             count = options.get('decoy_api_count', 5)
@@ -1142,6 +1318,48 @@ def _apply_ast_mutation_inner(source_code, options=None, strict=False):
                 tree = _RepDiv(seed=_seed).visit(tree)
             except Exception:
                 pass
+        # Append-time implementation of the lowering contract.  Transforms
+        # have already protected payload logic; now prepend the reference
+        # shim itself, obscured to the same names those transformed callsites
+        # and VM tables use.  Keeping it out of the transform input is the
+        # algorithmic fix for the small-payload blowup without disabling or
+        # weakening any payload protection pass.
+        if options.get('_deferred_lowering_shim'):
+            _dl_prefix, _dl_seed, _dl_active = options['_deferred_lowering_shim']
+            _shim_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'lowering_shim.py')
+            with open(_shim_path, 'r', encoding='utf-8') as _shim_fh:
+                _shim_tree = ast.parse(_shim_fh.read())
+            _shim_nodes = []
+            for _sn in _shim_tree.body:
+                if (isinstance(_sn, ast.Expr) and isinstance(_sn.value, ast.Constant)
+                        and isinstance(_sn.value.value, str)):
+                    continue
+                if isinstance(_sn, ast.ImportFrom) and _sn.module == '__future__':
+                    continue
+                _shim_nodes.append(_sn)
+            if _dl_prefix != '_nxk_':
+                for _sn in _shim_nodes:
+                    if isinstance(_sn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                            and _sn.name.startswith('_nxk_'):
+                        _sn.name = _dl_prefix + _sn.name[len('_nxk_'):]
+                    for _sub in ast.walk(_sn):
+                        if isinstance(_sub, ast.Name) and _sub.id.startswith('_nxk_'):
+                            _sub.id = _dl_prefix + _sub.id[len('_nxk_'):]
+            _shim_src = ast.unparse(ast.Module(body=_shim_nodes, type_ignores=[]))
+            from obfuscator.native_names import obscure_native_helper_names as _obscure_shim_names
+            _shim_src, _shim_map = _obscure_shim_names(
+                _shim_src, seed=_dl_seed)
+            _shim_tree2 = ast.parse(_shim_src)
+            _insert_at = 0
+            if (tree.body and isinstance(tree.body[0], ast.Expr)
+                    and isinstance(tree.body[0].value, ast.Constant)
+                    and isinstance(tree.body[0].value.value, str)):
+                _insert_at = 1
+            while (_insert_at < len(tree.body)
+                   and isinstance(tree.body[_insert_at], ast.ImportFrom)
+                   and tree.body[_insert_at].module == '__future__'):
+                _insert_at += 1
+            tree.body[_insert_at:_insert_at] = list(_shim_tree2.body)
         ast.fix_missing_locations(tree)
         code_output = ast.unparse(tree)
         # `from __future__ ...` is a compiler directive, not an import: it must
@@ -1290,18 +1508,240 @@ except Exception:
     _nx_id_sys.exit(2)
 '''
 
+#: Outermost-layer self-digest block (2026-12-10).  The portable artefact
+#: shipped with NO integrity chain over its own bytes: the strict tamper
+#: probe (LA-354) showed single-byte edits and syntax-preserving variants
+#: dying in the generic ``except: sys.exit(78)`` handler -- a death shape
+#: indistinguishable from incidental corruption, with no evidence the
+#: integrity layer fired.  Worse, nothing hashed the loader scaffolding at
+#: all, so patching the bootstrap logic itself (the reverse-engineer patch
+#: surface) was undetectable by construction.  This block recomputes the
+#: artefact's own sha256 at startup with the digest slot normalised back
+#: to zeros and refuses through the kill code (137, nx-kill marker under
+#: NIXON_LADDER_DEBUG) on any mismatch -- never through the generic
+#: handler.  It is injected into the FINAL outermost layer only (inner
+#: layers run exec'd inside the artefact, where whole-file verification
+#: is the outermost layer's job), and it covers every byte of the file:
+#: scaffolding edits, ciphertext edits, even semantically inert appended
+#: comments.
+#:
+#: A note on strength: a self-contained artefact cannot do better than
+#: tamper-evidence here -- sha256 is public, so a fully-equipped attacker
+#: who understands this mechanism can recompute the digest.  That is the
+#: obfuscation doctrine: the digest forces the attacker to find, understand
+#: and recompute, and the check itself rides inside the same obfuscated
+#: layers as everything else.  External keying (licence/chain) is where
+#: cryptographic authentication lives; this layer makes silent patching
+#: impossible and noisy patching expensive.
+SELF_DIGEST_ZERO = "0" * 64
+
+SELF_CHECK_BLOCK = '_NX_SELF_DIGEST = "' + SELF_DIGEST_ZERO + '"\n' + r'''def _nx_self_integrity_check():
+    import hashlib as _nx_sc_hl, os as _nx_sc_os, sys as _nx_sc_sys, re as _nx_sc_re
+    try:
+        with open(_nx_sc_os.path.realpath(__file__), "rb") as _nx_sc_f:
+            _nx_sc_raw = _nx_sc_f.read()
+        _nx_sc_norm = _nx_sc_re.sub(
+            rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"',
+            b'_NX_SELF_DIGEST = "' + b"0" * 64 + b'"',
+            _nx_sc_raw, count=1)
+        if _nx_sc_hl.sha256(_nx_sc_norm).hexdigest() != _NX_SELF_DIGEST:
+            if _nx_sc_os.environ.get("NIXON_LADDER_DEBUG"):
+                try:
+                    _nx_sc_sys.stderr.write("nx-kill:self-digest-mismatch\n")
+                    _nx_sc_sys.stderr.flush()
+                except Exception:
+                    pass
+            _nx_sc_os._exit(137)
+    except BaseException:
+        # Fail closed: a file-context or read failure must never become a
+        # bypass lane.  Legitimate direct execution always has __file__;
+        # foreign exec was already the identity gate's refusal case.
+        try:
+            import os as _nx_sc_os2
+            _nx_sc_os2._exit(137)
+        except BaseException:
+            pass
+_nx_self_integrity_check()
+'''
+
+
+def inject_self_check_block(src_text):
+    """Insert the unstamped self-digest block into final artefact source.
+
+    The block goes immediately after the identity gate: foreign-exec
+    refusals keep their precise exit-2 semantics, and genuine direct
+    execution proceeds straight into whole-file verification before any
+    packaging logic runs.  Every artefact template begins with the stage
+    identity gate by construction; anything else means the caller handed
+    us a non-artefact and injection must refuse rather than silently
+    ship an unchecked file.
+    """
+    if not src_text.startswith(IDENTITY_GATE_STAGE):
+        raise ValueError(
+            "artefact does not start with the stage identity gate -- "
+            "refusing to inject a self-check into an unrecognised shape")
+    return (IDENTITY_GATE_STAGE + SELF_CHECK_BLOCK
+            + src_text[len(IDENTITY_GATE_STAGE):])
+
+
+def stamp_self_digest(src_text):
+    """Replace the zero digest slot with the artefact's real self-digest.
+
+    The hash input is the artefact bytes with the slot zeroed -- exactly
+    what the runtime reconstructs before re-hashing -- so the stamped
+    value is stable across the stamp/verify round trip by construction.
+    Length invariance (64 hex chars either way) means stamping never
+    shifts a single byte offset.  The post-stamp verification re-runs
+    the runtime's own normalisation and refuses to ship a mismatch:
+    a disagreement means every run of the artefact dies, so it must
+    never leave the build host.
+    """
+    import hashlib as _sd_hl
+    slot = '_NX_SELF_DIGEST = "' + SELF_DIGEST_ZERO + '"'
+    if src_text.count(slot) != 1:
+        raise ValueError(
+            "self-digest zero slot count is %d, expected exactly 1"
+            % src_text.count(slot))
+    digest = _sd_hl.sha256(src_text.encode("utf-8")).hexdigest()
+    stamped = src_text.replace(
+        slot, '_NX_SELF_DIGEST = "%s"' % digest, 1)
+    # Runtime-side verification replay: normalise the stamped bytes the
+    # way the artefact will, re-hash, compare.
+    import re as _sd_re
+    renorm = _sd_re.sub(
+        rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"',
+        b'_NX_SELF_DIGEST = "' + b"0" * 64 + b'"',
+        stamped.encode("utf-8"), count=1)
+    if _sd_hl.sha256(renorm).hexdigest() != digest:
+        raise ValueError(
+            "self-digest stamp/verify round trip disagrees -- "
+            "the artefact would die on every host; refusing to ship")
+    return stamped
+
+
 ZIP_LOADER_TEMPLATE = IDENTITY_GATE_STAGE + r'''import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy
+# EARLY MEMORY HARDENING (2026-12-10 audit fix).  The full memguard lives in
+# the innermost hybrid loader, so every layer-traversal second before it runs
+# is a window where gdb attach succeeds -- and a debugger attached inside the
+# window stays attached for the whole lifecycle, watching decryption happen.
+# Measured on a --package all artefact: ATTACH-OK from 0.07s to 3.05s, blocked
+# only after 3.44s.  Hardening must therefore apply in the first executable
+# code of the artefact itself, before any decode/extract work.  Best-effort:
+# non-Linux hosts simply cannot do this, which is no reason to die -- but on
+# Linux a same-uid gdb attach after this point fails with EPERM (verified
+# against gdb batch attach calibration).
+try:
+    import ctypes as _nx_ect, ctypes.util as _nx_ectu
+    _nx_elibc = _nx_ect.CDLL(_nx_ectu.find_library("c") or "libc.so.6")
+    _nx_elibc.prctl(4, 0, 0, 0, 0)
+    import resource as _nx_eres
+    _nx_eres.setrlimit(_nx_eres.RLIMIT_CORE, (0, 0))
+except Exception:
+    pass
 %(VAR_PAYLOAD)s="%(PAYLOAD_STR)s"
 def %(VAR_BOOTSTRAP)s():
     try:
         if "NX_ORIGIN" not in os.environ: os.environ["NX_ORIGIN"] = os.path.abspath(__file__)
         %(VAR_DATA)s=%(DECODE_FUNC)s(%(VAR_PAYLOAD)s)
         %(VAR_TEMP)s=tempfile.mkdtemp(prefix="app_")
+        # RESIDUE REAPER. Enforcement deaths (os._exit, SIGKILL) run no atexit
+        # handlers, so killed runs always leaked their extraction dir; and the
+        # fork-guard's os.fork() means the surviving process is never the
+        # creator pid, so the original pid-equality guard skipped cleanup even
+        # on clean exit -- /tmp accumulated one plaintext inner-layer copy per
+        # run forever.  The reaper removes dirs whose creator pid is dead
+        # (recorded in .nx-pid at creation); pid-liveness is the only safe
+        # signal, since deleting a live extraction root kills its instance.
+        # FLOCK LIVENESS (2026-12-10 audit-loop fix).  The first reaper used
+        # pid-liveness over the pid recorded at bootstrap time -- but the
+        # fork-guard means the surviving process is never that pid, so once
+        # the creator exited the dir read as dead while still in use, and a
+        # later run's reaper deleted live extraction roots mid-execution
+        # (observed: marker files gone from live dirs, positive-access runs
+        # flaky-killed at rc=137 when stale residue gave the reaper work).
+        # The correct signal is an flock on the marker: fork() inherits the
+        # open file description, so the lock is held exactly as long as ANY
+        # post-fork descendant survives, and is released no matter how the
+        # processes die (SIGKILL/os._exit included).  Windows has no fork --
+        # the bootstrap pid there IS the lifetime pid -- so the pid-liveness
+        # fallback stays correct on that platform.
+        _nx_marker=None
+        try:
+            _nx_marker=open(os.path.join(%(VAR_TEMP)s,".nx-pid"),"w")
+            _nx_marker.write(str(os.getpid()))
+            _nx_marker.flush()
+            try:
+                import fcntl as _nx_fcntl
+                _nx_fcntl.flock(_nx_marker.fileno(),_nx_fcntl.LOCK_EX|_nx_fcntl.LOCK_NB)
+            except ImportError: pass
+            except OSError: pass
+        except: pass
+        if _nx_marker is not None: globals()["_NX_RESMARK"]=globals().get("_NX_RESMARK",[])+[_nx_marker]
+        def _nx_reap_stale():
+            try:
+                import fcntl as _nx_fcntl2
+                def _nx_live(_nx_mp):
+                    try:
+                        _nx_fd=os.open(_nx_mp,os.O_RDWR)
+                    except OSError: return False
+                    try:
+                        try:
+                            _nx_fcntl2.flock(_nx_fd,_nx_fcntl2.LOCK_EX|_nx_fcntl2.LOCK_NB)
+                            _nx_fcntl2.flock(_nx_fd,_nx_fcntl2.LOCK_UN)
+                            return False
+                        except OSError: return True
+                    finally: os.close(_nx_fd)
+            except ImportError:
+                def _nx_live(_nx_mp):
+                    try:
+                        with open(_nx_mp) as _nx_pf2: _nx_opid=int(_nx_pf2.read().strip())
+                        try: os.kill(_nx_opid,0)
+                        except ProcessLookupError: return False
+                        except (PermissionError,OSError): return True
+                        return True
+                    except: return False
+            try:
+                _nx_td=os.path.dirname(%(VAR_TEMP)s)
+                for _nx_d in os.listdir(_nx_td):
+                    if not _nx_d.startswith("app_") or os.path.join(_nx_td,_nx_d)==%(VAR_TEMP)s: continue
+                    try:
+                        if not _nx_live(os.path.join(_nx_td,_nx_d,".nx-pid")): shutil.rmtree(os.path.join(_nx_td,_nx_d),ignore_errors=True)
+                    except: pass
+            except: pass
+        _nx_reap_stale()
         # CONFINED EXTRACTION. extractall() honours whatever paths the archive
         # carries, so a tampered archive can write outside the temp directory --
         # archive_safety says this project confines every archive it extracts, and
         # this was the exception. Each member is resolved and rejected unless it
         # stays under the target.
+        # MEMORY-RESIDENT PYTHON VIA SYMLINK FARM (2026-12-10 audit fix,
+        # second iteration).  Plaintext python members must never exist as
+        # filesystem content, but the hybrid loader inside needs __file__
+        # open()-able byte-identically (self-check) and runpy needs a real
+        # path.  Resolution: each python member's bytes go into a memfd;
+        # the extraction tree carries only a SYMLINK to /proc/self/fd/N.
+        # In the artifact process the kernel resolves the chain to the
+        # memfd and every consumer (runpy, open, import, ctypes) sees the
+        # exact bytes; in EVERY OTHER process context the same symlink is
+        # inert -- /proc/self/fd resolves against the reader, where the fd
+        # is absent or unrelated -- so copying the dir yields dead links,
+        # and even a live same-uid observer cannot read through them.
+        # (Reading /proc/<pid>/fd directly is the memory-forensic class
+        # already documented as residual.)  Non-Linux fallback below.
+        _nx_memfd_ok=hasattr(os,"memfd_create")
+        _nx_mfds=[]
+        def _nx_plant_memfd(data,dst):
+            try:
+                _fd=os.memfd_create("nxm",0)
+                os.write(_fd,data)
+                _nx_mfds.append(_fd)
+                os.makedirs(os.path.dirname(dst),exist_ok=True)
+                try: os.symlink("/proc/self/fd/%%d"%%_fd,dst)
+                except FileExistsError:
+                    os.unlink(dst); os.symlink("/proc/self/fd/%%d"%%_fd,dst)
+                return True
+            except OSError:
+                return False
         with zipfile.ZipFile(io.BytesIO(%(VAR_DATA)s)) as z:
             _nx_root=os.path.realpath(%(VAR_TEMP)s)
             for _nx_m in z.namelist():
@@ -1311,21 +1751,61 @@ def %(VAR_BOOTSTRAP)s():
                 if _nx_m.endswith("/"):
                     os.makedirs(_nx_dst, exist_ok=True)
                     continue
+                # MEMORY-RESIDENT PYTHON (2026-12-10 audit fix).  __main__.py
+                # is the plaintext next obfuscation layer -- written to disk
+                # it was copyable by any same-uid observer, and offline
+                # layer-by-layer peeling then bypassed every runtime
+                # protection (no anti-debug, no integrity enforcement, no
+                # time pressure).  Python members therefore never touch the
+                # filesystem: the source is read into memory here and exec'd
+                # below.  Only non-python binary members (the native core library --
+                # public machinery that dlopen genuinely requires as a file)
+                # are extracted, and the residue reaper already covers those.
+                if _nx_m=="__main__.py" or _nx_m.endswith(".py"):
+                    # Python members are plaintext layers: never filesystem
+                    # content where memfd exists.  Fallback (macOS/Windows):
+                    # extraction as before, residue-reaper covered, ceiling
+                    # documented rather than hidden.
+                    if not (_nx_memfd_ok and _nx_plant_memfd(z.read(_nx_m),_nx_dst)):
+                        os.makedirs(os.path.dirname(_nx_dst), exist_ok=True)
+                        with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
+                            shutil.copyfileobj(_nx_src,_nx_out)
+                    continue
                 os.makedirs(os.path.dirname(_nx_dst), exist_ok=True)
                 with z.open(_nx_m) as _nx_src, open(_nx_dst,"wb") as _nx_out:
                     shutil.copyfileobj(_nx_src,_nx_out)
         sys.path.insert(0,%(VAR_TEMP)s)
+        # Rollback-mark redirection base for memfd-resident inner layers:
+        # their realpath resolves into fd/memfd pseudo-space, so the mark
+        # machinery needs the real extraction dir explicitly.  Only consumed
+        # under memfd-residency detection; real-file artefacts ignore it.
+        os.environ["NX_RB_BASE"]=%(VAR_TEMP)s
         _nx_owner_pid=os.getpid()
         def %(VAR_CLEAN)s():
-            # A forked child inherits this atexit handler.  Without the
-            # pid guard the child deletes the directory its PARENT is
-            # still executing from, and the parent's later self-check
-            # fails closed (ENOENT, exit 137).
+            # A forked child inherits this atexit handler.  A child exiting
+            # while its creator-parent still runs must not delete the dir the
+            # parent executes from -- but the inverse also holds: the
+            # fork-guard's os.fork() means the final survivor is never the
+            # creator pid, so strict equality skips cleanup even at true
+            # end-of-run and the extraction leaks forever.  Liveness resolves
+            # both: delete when the creator is dead (post-fork survivor at
+            # real exit) or when self is the creator; a live creator means a
+            # mid-run child, which must skip.
             try:
-                if os.getpid()==_nx_owner_pid: shutil.rmtree(%(VAR_TEMP)s,ignore_errors=True)
+                _nx_own = (os.getpid()==_nx_owner_pid)
+                if not _nx_own:
+                    try: os.kill(_nx_owner_pid,0)
+                    except ProcessLookupError: _nx_own = True
+                    except OSError: pass
+                if _nx_own: shutil.rmtree(%(VAR_TEMP)s,ignore_errors=True)
             except:pass
         atexit.register(%(VAR_CLEAN)s)
         %(VAR_MAIN)s=os.path.join(%(VAR_TEMP)s,"__main__.py")
+        # Back to runpy over the symlinked path: runpy's own sys.argv[0]
+        # shim is what the identity gate's execution-context binding expects
+        # (measured: manual exec without the argv shim died exit 2), and
+        # open(__file__) in the inner self-check resolves the symlink to the
+        # memfd bytes exactly.
         if os.path.exists(%(VAR_MAIN)s): runpy.run_path(%(VAR_MAIN)s,run_name="__main__")
     except Exception as e:print("Err:",e,file=sys.stderr);sys.exit(78)
 if __name__=="__main__":%(VAR_BOOTSTRAP)s()
@@ -1349,6 +1829,27 @@ def b64_alt_enc(data): return base64.b64encode(data).decode('utf-8').replace('+'
 def b85_rot13_enc(data): return codecs.encode(base64.b85encode(data).decode('utf-8'), 'rot13').encode('utf-8')
 def zlib_b64_enc(data): return base64.b64encode(zlib.compress(data))
 ENCODINGS = {'base64': (base64.b64encode, 'base64.b64decode'),'b85':    (base64.b85encode, 'base64.b85decode'),'a85':    (base64.a85encode, 'base64.a85decode'),'url_b64': (base64.urlsafe_b64encode, 'base64.urlsafe_b64decode'),'xor_b64': (xor_b64_enc, "(lambda s:bytes(b^101 for b in base64.b64decode(s)))"),'b64_alt': (b64_alt_enc, "(lambda s:base64.b64decode(s.replace('.','+').replace(',','/')))"),'b85_rot13': (b85_rot13_enc, "(lambda s:base64.b85decode(__import__('codecs').decode(s,'rot13')))"),'zlib_b64': (zlib_b64_enc, "(lambda s:__import__('zlib').decompress(base64.b64decode(s)))"),'b64_rev': (lambda d: base64.b64encode(d)[::-1], '(lambda s:base64.b64decode(s[::-1]))'),'a85_rev': (lambda d: base64.a85encode(d)[::-1], '(lambda s:base64.a85decode(s[::-1]))'),'b64_rot13': (b64_rot13_enc, "(lambda s:base64.b64decode(__import__('codecs').decode(s,'rot13')))"),'b64_swap': (b64_swap_enc, "(lambda s:base64.b64decode(s.swapcase()))")}
+def _zip_write_file(zip_file, full_path, archive_name, compression):
+    """Write one file to a packaging zip.
+
+    Seeded reproducible builds must not leak filesystem mtimes into the
+    artifact: ZIP is a content format with mandatory timestamps, so the
+    honest resolution is a seed-derived timestamp rather than deleting the
+    field.  Unseeded builds keep the historical metadata-preserving write.
+    """
+    if not _build_seed_configured():
+        zip_file.write(full_path, archive_name)
+        return
+    with open(full_path, "rb") as _zf_in:
+        data = _zf_in.read()
+    info = zipfile.ZipInfo(archive_name, date_time=_build_zip_datetime())
+    info.compress_type = compression
+    # Fixed, non-executable permissions: the loader extracts and reads the
+    # file, and host umasks must not become artifact bytes.
+    info.external_attr = 0o600 << 16
+    zip_file.writestr(info, data)
+
+
 def random_var_name(length=6):
     return "_nixon_" + "".join(random.choices(string.ascii_letters + string.digits, k=random.randint(8, 16)))
 def get_best_zip_compression():
@@ -1368,15 +1869,16 @@ def create_initial_layer(source_path, encoding_type, extra_files=None):
     with zipfile.ZipFile(buffer, 'w', compression) as zip_file:
         if os.path.isdir(source_path):
             for root, dirs, files in os.walk(source_path):
-                for file in files:
+                dirs.sort()
+                for file in sorted(files):
                     full_path = os.path.join(root, file)
                     archive_name = os.path.relpath(full_path, source_path)
-                    zip_file.write(full_path, archive_name)
+                    _zip_write_file(zip_file, full_path, archive_name, compression)
         else:
-            zip_file.write(source_path, "__main__.py")
+            _zip_write_file(zip_file, source_path, "__main__.py", compression)
         for archive_name, path in (extra_files or ()):
             if path and os.path.exists(path):
-                zip_file.write(path, archive_name)
+                _zip_write_file(zip_file, path, archive_name, compression)
     return _finalize_zip_layer(buffer.getvalue(), encoding_type)
 def create_intermediate_zip_layer(input_code_string, encoding_type, bind_files_list=None):
     buffer = io.BytesIO()
@@ -1408,11 +1910,23 @@ def _finalize_zip_layer(raw_zip_bytes, encoding_type):
     # construction.  Insert after the import line, post-format: the gate
     # text carries literal '%' characters that the template interpolation
     # would misread.
-    _import_anchor = "import sys,os,base64,zipfile,io,tempfile,shutil,atexit,runpy\n"
-    if _import_anchor in formatted:
-        formatted = formatted.replace(
-            _import_anchor,
-            _import_anchor + integrity_gate_source_with_bindings(), 1)
+    # FAIL-CLOSED anchor (2026-12-10): the exact-match anchor silently
+    # stopped matching when the import line gained `runpy`, so every zip
+    # layer shipped with NO gate and the capture shim wrote its log before
+    # detection -- the precise defeat this injection exists to prevent.
+    # Match the zipfile-bearing import line structurally, and treat a
+    # miss as a build failure, never a silent skip.
+    import re as _nx_anchor_re
+    _m = _nx_anchor_re.search(
+        r"^import [^\n]*\bzipfile\b[^\n]*\n", formatted, _nx_anchor_re.M)
+    if _m is None:
+        raise RuntimeError(
+            "zip-layer template carries no zipfile import line; refusing "
+            "to ship an ungated layer (interpreter-integrity injection "
+            "anchor missing)")
+    formatted = (formatted[:_m.end()]
+                 + integrity_gate_source_with_bindings()
+                 + formatted[_m.end():])
     return formatted
 def create_exec_layer(input_code_string, encoding_type):
     compressed_data = lzma.compress(input_code_string.encode('utf-8'))
@@ -1488,6 +2002,11 @@ def recursive_package(initial_source, final_output, layers=100, zip_count=0, bin
         size_kb = len(current_code.encode('utf-8')) / 1024
         if i % 10 == 0: gc.collect()
         print(f"  [+] Layer {i} ({enc_choice}) [{mode_str}]: {size_kb:.2f} KB")
+    # Whole-file self-integrity: the outermost layer is final here, so the
+    # digest block goes in and is stamped before anything is written.  This
+    # is unconditional -- a portable artefact without it cannot show
+    # positive tamper evidence, and protection is never optional.
+    current_code = stamp_self_digest(inject_self_check_block(current_code))
     with open(final_output, 'w', encoding='utf-8', newline="") as f: f.write(current_code)
     print(f"[SUCCESS] Packed payload generated: {final_output}")
     print(f"Total size: {os.path.getsize(final_output)/1024:.2f} KB")
@@ -1627,10 +2146,10 @@ _VARS_MAP = {
     "CROSS_PLATFORM_GUARD_CLS": "XP_G", "METHOD_WIN_DEBUG_BLOCK": "XP_WDB", "METHOD_MAC_DENY_ATTACH": "XP_MDA", "METHOD_ANDROID_TRACE_SCAN": "XP_ATS", "METHOD_UNIVERSAL_GUARD": "XP_UG",
     "ATTRITION_CLS": "AW_C", "METHOD_LOG_EXPLOSION": "AW_LE", "METHOD_PROOF_OF_WORK": "AW_POW", "METHOD_STATEFUL_ENTANGLE": "AW_SE", "METHOD_RDTSC_FLOOD": "AW_RF"
 ,
-    "FHE_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "ORAM_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "SYNTH_CLS": "_nixon_" + __import__('secrets').token_hex(4),
-    "FAULT_CLS": "_nixon_" + __import__('secrets').token_hex(4),
+    "FHE_CLS": "_nixon_" + _build_token_hex("core.vars.fhe-class", 4),
+    "ORAM_CLS": "_nixon_" + _build_token_hex("core.vars.oram-class", 4),
+    "SYNTH_CLS": "_nixon_" + _build_token_hex("core.vars.synth-class", 4),
+    "FAULT_CLS": "_nixon_" + _build_token_hex("core.vars.fault-class", 4),
 }
 VARS = {k: get_random_var_name(v) for k, v in _VARS_MAP.items()}
 
@@ -1669,12 +2188,12 @@ VARS["STR_KEY"] = _struct_randbelow(255) + 1
 #     silently break reassembly with "[FATAL] Payload corrupted";
 #   * it must be ASCII, because get_random_var_name() returns Unicode Babel
 #     identifiers that are unusable as a literal inside the join f-string.
-VARS["PART_PREFIX"] = "_" + secrets.token_hex(6)
+VARS["PART_PREFIX"] = "_" + _build_token_hex("core.vars.part-prefix", 6)
 # Hardening A2.2/A2.3: per-build name token for the loader's fixed runtime
 # markers (_nx_kill, _NX_AUDIT_*).  Applied once on the assembled loader by
 # obfuscator.marker_names.rename_markers(); see that module for why the
 # substitution happens there and not in each emitter.
-VARS["MARKER_TOKEN"] = secrets.token_hex(5)
+VARS["MARKER_TOKEN"] = _build_token_hex("core.vars.marker-token", 5)
 VARS.update({
     "FUNC_NEXT_H": FUNC_NEXT_H,
     "FUNC_REM_ENT": FUNC_REM_ENT,

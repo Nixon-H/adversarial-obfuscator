@@ -276,9 +276,24 @@ mod tests {
 
     #[test]
     fn test_timing_test_loop_different_seeds() {
-        let r1 = timing_test_loop(1, 10);
-        let r2 = timing_test_loop(2, 10);
-        assert_ne!(r1, r2);
+        // The result mixes a real timing measurement (rdtsc delta) with the
+        // seed-derived register states.  On shared or virtualised runners the
+        // TSC quantises coarsely, so a single pair of draws can collide even
+        // though the seed demonstrably enters the arithmetic (the CI flake of
+        // 2026-12-12: both draws quantised to identical low bits).  The seed-
+        // sensitivity property itself is not probabilistic, though: if seeds
+        // truly did not feed the result, EVERY pair would collide, not just
+        // some.  Test the property at full strength by requiring at least one
+        // differing pair across independent seed pairs -- a genuine seed-
+        // feeding defect fails every draw, quantisation noise does not.
+        let differing = (1u64..=8).any(|i| {
+            timing_test_loop(2 * i - 1, 10) != timing_test_loop(2 * i, 10)
+        });
+        assert!(
+            differing,
+            "no seed pair produced distinct outputs across 8 independent \
+             draws: the seed is not feeding the timing-loop result"
+        );
     }
 
     #[test]

@@ -223,7 +223,26 @@ def _check_mlock() -> bool:
             munlock_fn.restype = ctypes.c_int
             munlock_fn.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
             munlock_fn(ctypes.c_void_p(addr), page_size)
-            return True
+            # Probe the PRODUCTION mechanism, not a proxy for it
+            # (2026-12-10): MemoryGuard.lock_memory() calls
+            # mlockall(MCL_FUTURE), which can fail in containers whose
+            # seccomp/cgroup policy admits single-page mlock but rejects
+            # the process-wide future-lock -- the CI failure mode where
+            # caps said available yet lock_memory returned False.  A
+            # non-destructive mlockall(MCL_FUTURE)/munlockall cycle here
+            # keeps the capability honest about what production will do.
+            if hasattr(LIBC, "mlockall") and hasattr(LIBC, "munlockall"):
+                mlockall_fn = LIBC.mlockall
+                mlockall_fn.restype = ctypes.c_int
+                mlockall_fn.argtypes = (ctypes.c_int,)
+                if mlockall_fn(2) != 0:  # MCL_FUTURE
+                    return False
+                munlockall_fn = LIBC.munlockall
+                munlockall_fn.restype = ctypes.c_int
+                munlockall_fn.argtypes = ()
+                munlockall_fn()
+                return True
+            return False
         finally:
             munmap_fn = LIBC.munmap
             munmap_fn.restype = ctypes.c_int

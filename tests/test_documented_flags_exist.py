@@ -46,6 +46,9 @@ FOREIGN_FLAGS = frozenset({
     "--apply", "--calls-only", "--range", "--only",
     # scripts/run_test_partitions.py (documented in DEVELOPER.md)
     "--test-timeout", "--out-dir",
+    # binutils strip (THREAT_MODEL.md cites the exact hardening mode the
+    # c-core build applies to nixon_core.so)
+    "--strip-all",
 })
 
 #: Prose fragments, not flags: the docs write "--no-" and "--skip-" when
@@ -178,9 +181,25 @@ def test_the_loader_cli_separates_the_watermark_from_the_licence_target():
         "--watermark and the HWID lock are different controls and must not "
         "resolve to the same destination")
 
-    # --rename-internal is genuinely on both CLIs, with the same meaning.
     assert "--access" in _build_py_flags()
 
+
+def test_the_retired_rename_internal_spelling_exists_nowhere():
+    """The direct ``--rename-internal`` spelling must stay absent.
+
+    Removed with the rest of the weakening surface on 2026-12-09: internal
+    renaming is unconditional where the proof supports it, and the loader's
+    opt-in rename gate lives under ``--access rename-internal`` — never a
+    bare flag on any subcommand.  A regression here recreates a per-knob
+    spelling the consolidation rule forbids.
+    """
+    parser, subparsers = pipeline_parser()
+    for name, sub in subparsers.choices.items():
+        for action in sub._actions:
+            assert "--rename-internal" not in action.option_strings, (
+                "--rename-internal must not exist on the %r subcommand" % name)
+    assert "--rename-internal" not in _build_py_flags(), (
+        "--rename-internal must not exist on scripts/build.py")
 
 
 def test_the_audit_reports_flag_removals_are_annotated():

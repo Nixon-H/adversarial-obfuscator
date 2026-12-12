@@ -30,12 +30,11 @@ on:
   # dispatchable standalone for a release-candidate run.
   workflow_call:
   workflow_dispatch:
-  merge_group:
-  pull_request:
-    paths:
-      - "obfuscator/**"
-      - "scripts/**"
-      - ".github/workflows/release.yml"
+  # No direct pull_request/merge_group triggers: the All-checks umbrella
+  # invokes this workflow as a reusable child for exactly those events, and
+  # duplicate instances share this workflow's concurrency group -- they
+  # cancelled each other before completion on every push (same race as the
+  # ci.yml one removed the same day).
 
 permissions:
   contents: read
@@ -94,8 +93,8 @@ jobs:
           build = subprocess.run(
               [sys.executable, "-m", "obfuscator.core.pipeline", "build",
                "tests/fixtures/payload_probe.py", "--skip-cloud",
-               "--section-count", "4", "--watermark", "NX-REL-001",
-               "--transforms", "data", "--access", "trial=7d",
+               "--watermark", "NX-REL-001",
+               "--access", "trial=7d",
                "--package", "native"],
               capture_output=True, text=True, timeout=1500,
               env=dict(os.environ, NIXON_ARTEFACT_SIGN_KEY=sign_key,

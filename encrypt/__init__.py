@@ -92,9 +92,6 @@ def main(argv=None):
                             help='Use per-block stubs (may break cross-block jumps)')
     enc_parser.add_argument('--rodata', action='store_true',
                             help='Also encrypt .rodata in place (string literals)')
-    enc_parser.add_argument('--no-microjit', dest='microjit',
-                            action='store_false', default=True,
-                            help='Disable polymorphic .text rewriting (default: on)')
 
     pack_parser = sub.add_parser('pack', help='Pack a file into NIX container')
     pack_parser.add_argument('input', help='Input file to encrypt')
@@ -124,14 +121,14 @@ def main(argv=None):
             result = _encrypt.encrypt_binary_per_block(
                 args.input, args.output,
                 seed=args.seed, block_size=args.block_size,
-                enable_microjit=args.microjit,
+                enable_microjit=True,
             )
         else:
             result = _encrypt.encrypt_binary(
                 args.input, args.output,
                 seed=args.seed, block_size=args.block_size,
                 encrypt_rodata=args.rodata,
-                enable_microjit=args.microjit,
+                enable_microjit=True,
             )
         print(f'Encrypted {result["num_blocks"]} blocks ({result["block_size"]}B each)')
         print(f'  Entry point:   {result["entry_point"]}')

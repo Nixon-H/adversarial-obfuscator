@@ -80,7 +80,10 @@ def test_apply_ast_mutation_wires_lowering_into_real_build_path():
     from obfuscator.core.sources import apply_ast_mutation
     src = "xs = [1, 2, 3]\nout = len(xs)\n"
     out, _meta = apply_ast_mutation(src, {"lowering": "container", "opt_level": 0}, strict=True)
-    assert "_nxk_len" in out
+    # The semantic kernel spelling is deliberately obscured before the output
+    # is emitted; the wiring proof is the inlined builtin-backed shim body.
+    assert "_nxk_len" not in out
+    assert "return _bi.len" in out
     assert "lowering_shim" not in out
     ns = {"__name__": "__main__"}
     exec(compile(out, "<mutated-lowering>", "exec"), ns)

@@ -123,11 +123,11 @@ def test_end_to_end_artifact_runs_across_seeds():
     # documented rather than hidden, and the per-build timeout reflects
     # measured reality.  A full-iteration soak lane remains future work.
     for seed_idx in range(2):
+        # No stage may be skipped anymore (the spellings are gone with the
+        # excision): each iteration is the full maximal build.
         proc = subprocess.run(
             [sys.executable, "scripts/build.py",
-             "--payload", payload,
-             "--skip", "irgen", "llvmgen", "encrypt",
-             "relay", "extras"],
+             "--payload", payload],
             cwd=REPO_ROOT, env=env, capture_output=True, text=True,
             timeout=1200)
         assert proc.returncode == 0, proc.stderr[-2000:]

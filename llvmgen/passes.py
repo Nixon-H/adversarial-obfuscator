@@ -62,11 +62,39 @@ def _split_functions(llvm_ir: str) -> tuple[list[str], list[tuple[str, str, list
             i += 1
             while i < len(lines) and brace_depth > 0:
                 body_lines.append(lines[i])
-                for ch in lines[i]:
-                    if ch == "{":
+                # The scan must be string- and comment-aware: LLVM IR
+                # embeds string constants (c"...", with \\XX hex escapes)
+                # and semicolon-to-end-of-line comments, and braces inside
+                # either are not structure.  The raw count truncated the
+                # body at constants like c"}\\00" — the trailing blocks
+                # fell out of the function's block list while branch
+                # references to them survived, orphaning the targets in
+                # every downstream pass (the bb63/bb64 corrupt-module
+                # failure in the watermark lane).  Same hazard class as
+                # port_entangle's LA-036 scan; LLVM strings cannot span
+                # lines, so the string state resets per line here.
+                in_str = False
+                j = 0
+                ln = lines[i]
+                while j < len(ln):
+                    ch = ln[j]
+                    if in_str:
+                        if ch == '\\':
+                            j += 2
+                            continue
+                        if ch == '"':
+                            in_str = False
+                        j += 1
+                        continue
+                    if ch == ';':
+                        break
+                    if ch == '"':
+                        in_str = True
+                    elif ch == '{':
                         brace_depth += 1
-                    elif ch == "}":
+                    elif ch == '}':
                         brace_depth -= 1
+                    j += 1
                 i += 1
             if body_lines and body_lines[-1].strip() == "}":
                 body_lines = body_lines[:-1]
@@ -217,29 +245,37 @@ def _repair_phis(blocks: list[dict]) -> None:
             if not entries:
                 new_lines.append(line)
                 continue
-            have = {label for _value, label in entries}
-            missing = [p for p in incoming_preds if p not in have]
-            # A pass can also REMOVE a branch, leaving the phi with an entry
-            # for a block that is no longer a predecessor.  LLVM rejects that
-            # too ("PHINode should have one entry for each predecessor"), and
-            # this function only ever added entries, never pruned them -- so
-            # the flattening pass's rebuilt CFG failed llc on every payload.
-            stale = have - set(incoming_preds)
-            if not missing and not stale:
+            # LLVM requires exactly one phi entry per predecessor EDGE,
+            # counted with multiplicity: a predecessor that reaches the
+            # block through two edges (``br i1 %c, label %t, label %t``)
+            # needs two entries, and a predecessor with one edge needs
+            # exactly one -- duplicates are rejected verbatim ("PHINode
+            # should have one entry for each predecessor").  The previous
+            # set-based logic broke both directions: it never added the
+            # second entry a multi-edge predecessor requires, and it kept
+            # duplicate entries left behind when a pass collapsed a
+            # double edge into one -- the exact corruption the watermark
+            # lane hit when bcf rewired the splice topology.
+            first_value = entries[0][0]
+            zero = _zero_for_type(vtype, first_value)
+            pool = {}
+            for value, label in entries:
+                pool.setdefault(label, []).append(value)
+            out_entries = []
+            for pred in incoming_preds:
+                if pool.get(pred):
+                    out_entries.append((pool[pred].pop(0), pred))
+                else:
+                    # The new entries need a value that DOMINATES the block:
+                    # a constant does, a value from the original predecessor
+                    # does not ("Instruction does not dominate all uses").
+                    # The new predecessors are dead paths, so the value does
+                    # not matter.
+                    out_entries.append((zero, pred))
+            if out_entries == [(v, p) for v, p in entries]:
                 new_lines.append(line)
                 continue
-            first_value = entries[0][0]
-            # The new entries need a value that DOMINATES the block: a
-            # constant does, a value from the original predecessor does
-            # not ("Instruction does not dominate all uses").  The new
-            # predecessors are dead paths, so the value does not matter.
-            zero = _zero_for_type(vtype, first_value)
-            kept = [(v, p) for v, p in entries if p in set(incoming_preds)]
-            if not kept:
-                kept = [(zero, incoming_preds[0])]
-            rebuilt = ", ".join(f"[ {v}, %{p} ]" for v, p in kept)
-            extra = ", ".join(f"[ {zero}, %{p} ]" for p in missing)
-            joined = f"{rebuilt}, {extra}" if extra else rebuilt
+            joined = ", ".join(f"[ {v}, %{p} ]" for v, p in out_entries)
             new_lines.append(f"{indent}{result} = phi {vtype} {joined}")
         block["lines"] = new_lines
 

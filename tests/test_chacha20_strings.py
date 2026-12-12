@@ -420,3 +420,59 @@ def test_kek_env_build_fails_loud_without_shard(monkeypatch):
             'MSG = "x"\n',
             {"fragment_strings": True,
              "string_key_env": "NXK_TEST_KEK_A1C"})
+
+
+def test_string_kek_file_channel_resolution(tmp_path, monkeypatch):
+    """The string-KEK gate must accept the same file channels as the loader.
+
+    Regression pin: an env-only gate made file-provisioned execution
+    impossible, forcing shard bytes into process environment memory.
+    """
+    import os
+    from obfuscator.chacha20 import build_stub_decoder
+    key = bytes(range(32)).hex()
+    shard = "ab" * 32
+    stub = build_stub_decoder("_nx_dec_filepin", key, kek_env="NX_SEAL_SHARD")
+
+    monkeypatch.delenv("NX_SEAL_SHARD", raising=False)
+    monkeypatch.delenv("NX_SEAL_SHARD_FILE", raising=False)
+
+    # explicit FILE env channel loads
+    explicit = tmp_path / "operator.hex"
+    explicit.write_text(shard, encoding="utf-8")
+    monkeypatch.setenv("NX_SEAL_SHARD_FILE", str(explicit))
+    ns = {"__name__": "kek_filepin"}
+    exec(compile(stub, "<kekstub>", "exec"), ns)
+    monkeypatch.delenv("NX_SEAL_SHARD_FILE")
+
+    # cwd-adjacent regular file loads
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "nx_seal_shard.hex").write_text(shard, encoding="utf-8")
+    ns = {"__name__": "kek_filepin2"}
+    exec(compile(stub, "<kekstub>", "exec"), ns)
+
+    # symlinked file is rejected (O_NOFOLLOW), nothing else provisioned
+    (tmp_path / "nx_seal_shard.hex").unlink()
+    target = tmp_path / "target.hex"
+    target.write_text(shard, encoding="utf-8")
+    os.symlink(target, tmp_path / "nx_seal_shard.hex")
+    ns = {"__name__": "kek_filepin3"}
+    try:
+        exec(compile(stub, "<kekstub>", "exec"), ns)
+        raise AssertionError("symlinked shard file must not satisfy the gate")
+    except ValueError:
+        pass
+
+    # absent everywhere fails closed
+    (tmp_path / "nx_seal_shard.hex").unlink()
+    ns = {"__name__": "kek_filepin4"}
+    try:
+        exec(compile(stub, "<kekstub>", "exec"), ns)
+        raise AssertionError("missing shard must fail closed")
+    except ValueError:
+        pass
+
+    # legacy env fallback remains
+    monkeypatch.setenv("NX_SEAL_SHARD", shard)
+    ns = {"__name__": "kek_filepin5"}
+    exec(compile(stub, "<kekstub>", "exec"), ns)

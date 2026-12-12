@@ -241,11 +241,20 @@ def test_a_call_with_no_arguments_is_still_a_call():
 
 
 def test_a_string_argument_is_not_swallowed_by_the_callee():
-    """``call i32 @f("x")`` is a call to f with one string argument."""
+    """``call i32 @f("x")`` is a call to f with one string argument.
+
+    Strings materialise as interned handles: ``__str_const`` takes the
+    raw constant pointer and the callee receives the resulting handle
+    as a proper operand.  The argument must survive as a call operand
+    rather than being dropped or folded into the callee.
+    """
     source = "def f():\n    return __import__('hashlib')\n"
     llvm = lower(source)
     assert "@__import__" in llvm
-    assert 'declare i32 @__import__(ptr)' in llvm, llvm
+    assert 'declare i32 @__str_const(ptr)' in llvm, llvm
+    assert 'declare i32 @__import__(i32)' in llvm, llvm
+    assert 'call i32 @__import__(i32 %' in llvm, (
+        "the interned string handle must reach __import__ as an operand")
 
 
 def test_try_body_is_not_dropped():
@@ -430,3 +439,38 @@ def test_none_is_a_value_the_ir_can_store():
     )
     llvm = lower(source)
     assert "null" not in llvm, llvm
+
+
+def test_nop_is_spec_level_and_lowers_to_nothing():
+    """nop is a documented IR opcode (irgen/SPEC.md) with no result, no
+    operands and no effect -- pure padding the mutation layers inject.
+    It was unlowered, so every nop-carrying module died as a hard
+    lowering error: the CI watermark lane failed with 12,950
+    unexpressable instructions in a single function.  Correct lowering
+    emits nothing; nothing can reference a nop since it has no result."""
+    ir_text = (
+        "module @nop_test\n"
+        "  func @f() -> i32 {\n"
+        "    entry:\n"
+        "      nop\n"
+        "      nop\n"
+        "      ret i32 0\n"
+        "  }\n"
+    )
+    out = lower_ir_to_llvm(ir_text)
+    assert "ret" in out, "nop-carrying module must lower, not hard-error"
+    assert "nop" not in out, "no nop emission may leak into LLVM"
+
+
+def test_nop_heavy_mutation_output_lowers():
+    """Scale pin for the watermark-lane failure shape: thousands of nops
+    in one function (the mutation layers' padding density) must not
+    multiply into a lowering failure list."""
+    nops = "\n".join("      nop" for _ in range(2000))
+    ir_text = (
+        "module @nop_scale\n"
+        "  func @big() -> i32 {\n"
+        "    entry:\n" + nops + "\n      ret i32 0\n  }\n"
+    )
+    out = lower_ir_to_llvm(ir_text)
+    assert "ret" in out

@@ -47,7 +47,7 @@ class ShamirSharing:
 
     @staticmethod
     def split_secret(secret: bytes, num_shares: int,
-                     threshold: int) -> List[Tuple[int, bytes]]:
+                     threshold: int, randbelow=None) -> List[Tuple[int, bytes]]:
         if threshold > num_shares:
             raise ValueError("Threshold cannot exceed number of shares")
         if threshold < 2:
@@ -75,6 +75,7 @@ class ShamirSharing:
                     "split_secret: byte value %d >= field prime %d; "
                     "hex-encode binary secrets first" % (_b, ShamirSharing.PRIME))
         secret_ints = list(secret)
+        _randbelow = randbelow or _secrets.randbelow
         share_bytes: List[bytearray] = [
             bytearray(len(secret_ints)) for _ in range(num_shares)
         ]
@@ -83,7 +84,7 @@ class ShamirSharing:
             # non-cryptographic PRNG makes them predictable from output
             # observation, collapsing the threshold scheme (audit F10).
             coeffs = [byte_val] + [
-                _secrets.randbelow(ShamirSharing.PRIME)
+                _randbelow(ShamirSharing.PRIME)
                 for _ in range(threshold - 1)
             ]
             for share_idx in range(num_shares):

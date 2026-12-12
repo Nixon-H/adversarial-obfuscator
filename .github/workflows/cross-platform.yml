@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false  # rust-cache post-job cargo metadata fails without a root Cargo.toml (crates in runtime/ + relay/) and kills lanes after green tests
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -38,22 +40,13 @@ jobs:
       # llc, same as the ci.yml and build.yml lanes: without it the
       # IR -> LLVM regression tests skip, and this lane was green while
       # never running them.  A skipped test is a test CI is not running.
-      - name: Install LLVM (llc for the lowering tests)
-        run: |
-          if ! command -v llc >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq llvm
-          fi
-          if ! command -v llc >/dev/null 2>&1; then
-            LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | head -1)"
-            if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
-          fi
-          command -v llc
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - run: cargo check --manifest-path runtime/Cargo.toml
       - run: cargo check --manifest-path relay/Cargo.toml
       - run: cargo test --manifest-path runtime/Cargo.toml
       # -rs: a skip with no visible reason is coverage nobody can audit.
-      - run: python3 -m pytest tests/ -q --tb=short -rs
+      - run: python3 scripts/run_sharded_tests.py --shards 4 -- -q --tb=short -rs
 
   # NOTE (python pins): test-linux-arm64 and test-windows-x86_64 pin a
   # single python (3.11) intentionally — they are cargo-check-only
@@ -68,6 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
         with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; with no top-level Cargo.toml (crates live in runtime/ + relay/) the cleanup step fails and kills lanes AFTER all tests pass -- measured 2026-12-10 cross-platform exit-101
           target: aarch64-unknown-linux-gnu
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:
@@ -89,6 +83,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # pinned immutable; original actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
         with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; with no top-level Cargo.toml (crates live in runtime/ + relay/) the cleanup step fails and kills lanes AFTER all tests pass -- measured 2026-12-10 cross-platform exit-101
           target: x86_64-pc-windows-gnu
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # pinned immutable; original actions/setup-python@v7
         with:

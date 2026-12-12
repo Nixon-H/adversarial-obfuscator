@@ -82,7 +82,6 @@ def stage_variant_pool(source, config):
     """
     log("VARIANT_POOL", "Generating variant pools for crown jewel functions")
     try:
-        from irgen.variant_pool import generate_variants
         with open(source, encoding='utf-8') as f:
             src = f.read()
 
@@ -118,72 +117,87 @@ def stage_variant_pool(source, config):
                 "that does not exist")
         log("VARIANT_POOL", f"Targeting payload functions: {_targets}")
 
-        # Generation is interleaved with injection below: each function's
-        # variants must be produced from the EVOLVING source, because a
-        # variant is a full-source rewrite -- generating everything from
-        # the original src up front and injecting sequentially would
-        # silently discard every earlier function's variation.
-        variants = []
-        _per_fn_variants = {}
-        log("VARIANT_POOL", f"Generating per-function variants for {len(_targets)} targets")
-        # Injection: the module contract is one variant per build, selected
-        # deterministically from the build seed. Writing the selection back
-        # over the intermediate is what makes the diversity real — without
-        # this the pool files sat on disk and no artifact ever carried a
-        # variant (measured 2026-12-04: the stage crashed on LLVM input in
-        # irgen builds and ran on the raw payload otherwise). Where the
-        # target function is absent the generators return the source
-        # unchanged, so the write-back is a semantic no-op — correct for
-        # payloads without the configured crown jewel.
-        from irgen.variant_pool import select_variant
-        # LA-271: inject per target function — each selection is a full
-        # source with that one function varied, composed sequentially so
-        # every targeted function's variant lands in the intermediate.
-        current = src
+        # Generate the one variant that can ship, not four rejected copies.
+        #
+        # The first integration built four FULL-MODULE variant strings for
+        # every classified function, then discarded three of each four.  On
+        # an already-obfuscated module this was quadratic in both function
+        # count and module size: a 107-byte fixture reached this stage as a
+        # multi-megabyte module with ~900 generated/support definitions and
+        # variant generation spent minutes inside deepcopy.  The discarded
+        # variants provided no artifact protection at all -- they were never
+        # executed or shipped -- so generating them was pure cost.
+        #
+        # Every currently implemented strategy is a semantics-preserving
+        # renamed copy (see irgen.variant_pool: the unsafe rewrites were
+        # already disabled).  The equivalent artifact transformation can
+        # therefore be performed in one module pass: rename each targeted
+        # definition to the seeded variant spelling and immediately bind the
+        # public name to that implementation.  External callers, recursive
+        # references, and closures continue through the original public
+        # binding, while the definition symbol seen by differencing changes
+        # per build.  Decorated functions are skipped because rebinding them
+        # to the undecorated implementation would not be semantics-exact.
+        from irgen.variant_pool import (
+            _blake2b as _vp_blake,
+            _fresh_identifier as _vp_fresh,
+            _identifier_names as _vp_ids,
+            _scramble_variable_names as _vp_scramble,
+        )
+        _tree = _vp_ast.parse(src)
+        _reserved = _vp_ids(_tree)
+        _strategy_suffixes = ("loop", "rec", "table", "unrolled")
+        _new_body = []
+        _variant_ids = []
         injected = 0
-        for _fn in _targets:
-            _fv = generate_variants(current, _fn, num_variants=4, seed=b"build")
-            _per_fn_variants[_fn] = _fv
-            variants.extend(_fv)
-            if not _fv:
-                continue
-            chosen = select_variant(_fv, b"build", 0)
-            if isinstance(chosen, bytes):
-                chosen = chosen.decode("utf-8", errors="replace")
-            if chosen and chosen != current:
-                current = chosen
+        for _node in _tree.body:
+            _new_body.append(_node)
+            if (isinstance(_node, (_vp_ast.FunctionDef, _vp_ast.AsyncFunctionDef))
+                    and _node.name in _targets
+                    and not _node.decorator_list):
+                _digest = _vp_blake(b"build" + _node.name.encode("utf-8", "surrogatepass"), 8)
+                _suffix = _strategy_suffixes[int.from_bytes(_digest, "little") % len(_strategy_suffixes)]
+                _new_name = _vp_fresh("%s_%s" % (_node.name, _suffix), _reserved)
+                _old_name = _node.name
+                _node.name = _new_name
+                _alias = _vp_ast.Assign(
+                    targets=[_vp_ast.Name(id=_old_name, ctx=_vp_ast.Store())],
+                    value=_vp_ast.Name(id=_new_name, ctx=_vp_ast.Load()))
+                _alias = _vp_ast.copy_location(_alias, _node)
+                _vp_ast.fix_missing_locations(_alias)
+                _new_body.append(_alias)
+                _variant_ids.append("%s:%s" % (_old_name, _suffix))
                 injected += 1
+        _tree.body = _new_body
+        _vp_ast.fix_missing_locations(_tree)
+        current = _vp_scramble(_vp_ast.unparse(_tree), _vp_blake(b"build"))
         if current != src:
             atomic_write(source, current)
             log("VARIANT_POOL",
-                f"Seeded variants injected for {injected}/{len(_targets)} functions")
+                f"Seeded variants injected for {injected}/{len(_targets)} functions in one module pass")
         else:
             log("VARIANT_POOL", "Selection identical to source — no injection needed")
 
-        # Build-time config that the runtime should load — variant metadata for runtime switching
+        # Metadata records the shipped selections.  Rejected full-module
+        # copies are deliberately not materialised: they are deterministic
+        # alternatives, not additional runtime protection, and writing them
+        # was the quadratic build-time defect.
         variant_meta = {
             "variant_files": [],
-            "variant_ids": [],
-            "num_variants": len(variants),
+            "variant_ids": _variant_ids,
+            "num_variants": injected,
             "pool_seed": "build",
             "targets": list(_targets),
         }
-        for i, v in enumerate(variants):
-            fname = f"variant_{i}.bin"
-            vpath = os.path.join(BUILD_DIR, "variant_pool", fname)
-            os.makedirs(os.path.dirname(vpath), exist_ok=True)
-            with open(vpath, "wb") as f:
-                f.write(v if isinstance(v, bytes) else str(v).encode())
-            variant_meta["variant_files"].append(fname)
-            variant_meta["variant_ids"].append(i)
         meta_path = os.path.join(BUILD_DIR, "variant_pool", "variant_metadata.json")
+        os.makedirs(os.path.dirname(meta_path), exist_ok=True)
         atomic_write(meta_path, json.dumps(variant_meta, indent=2))
         log("VARIANT_POOL", f"Metadata written to {meta_path}")
 
         # Also write a top-level variant_pool.json for runtime single-file loading
         pool_config_path = os.path.join(BUILD_DIR, "variant_pool.json")
         pool_config = {
-            "num_variants": len(variants),
+            "num_variants": injected,
             "pool_seed": "build",
             "targets": list(_targets),
             "metadata_path": "variant_pool/variant_metadata.json",

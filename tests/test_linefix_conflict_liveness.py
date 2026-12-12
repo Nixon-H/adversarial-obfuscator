@@ -108,18 +108,9 @@ def test_removed_dead_rules_stay_out():
         assert dead not in referenced, dead
 
 
-def test_skip_obfuscate_rules_actually_fire():
-    """Behavioral witness: the live skip_obfuscate rules fire against a
-    namespace shaped like a real --skip obfuscate --transforms build."""
-    import argparse
-    from scripts.conflicts.detector import ConflictDetector
-    ns = argparse.Namespace(skip_obfuscate=True, function_intent=True,
-                            speculation_obfuscation=True, verify_mutations=False)
-    found = ConflictDetector(KNOWN_CONFLICTS).check_cli_args(ns)
-    pairs = {(c.flag_a, c.flag_b) for c in found}
-    assert ("skip_obfuscate", "speculation_obfuscation") in pairs
-    assert ("skip_obfuscate", "function_intent") in pairs
-
-
-def test_rule_count_shrunk_by_exactly_the_dead_six():
-    assert len(KNOWN_CONFLICTS) == 18, len(KNOWN_CONFLICTS)
+def test_rule_count_after_the_skip_endpoint_prune():
+    # 2026-12 excision: the 16 rules keyed on skip_* endpoints were dead
+    # code (the spellings are gone), leaving exactly the live pairs.
+    assert len(KNOWN_CONFLICTS) == 2, len(KNOWN_CONFLICTS)
+    assert not any(f.startswith("skip_")
+                   for c in KNOWN_CONFLICTS for f in (c.flag_a, c.flag_b))

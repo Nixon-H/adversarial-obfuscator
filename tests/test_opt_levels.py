@@ -1,50 +1,36 @@
-"""Tests for obfuscator.opt_levels."""
+"""Tests for the fixed-maximum protection posture."""
 
 import argparse
 
 import pytest
 
-from obfuscator.opt_levels import ALL_FLAGS, apply_to_args, describe, resolve
+from obfuscator.opt_levels import ALL_FLAGS, LEVELS, apply_to_args, describe, resolve
 
 
-def test_l0_all_false():
-    cfg = resolve(0)
+def test_only_maximum_level_exists():
+    assert set(LEVELS) == {5}
+    cfg = resolve(5)
     assert set(cfg.keys()) == set(ALL_FLAGS)
-    assert all(v is False for v in cfg.values())
+    assert all(v is True for v in cfg.values())
 
 
-def test_l4_is_superset_of_l1():
-    l1 = resolve(1)
-    l4 = resolve(4)
-    assert {flag for flag in ALL_FLAGS if l1[flag]} <= {
-        flag for flag in ALL_FLAGS if l4[flag]
-    }
+def test_default_resolution_is_maximum():
+    assert resolve() == resolve(5)
+    assert all(resolve().values())
 
 
-def test_monotonic_each_level_superset_of_previous():
-    enabled = [
-        {flag for flag in ALL_FLAGS if resolve(lvl)[flag]} for lvl in range(6)
-    ]
-    for lvl, (cur, nxt) in enumerate(zip(enabled, enabled[1:])):
-        assert cur <= nxt, f"L{lvl+1} dropped L{lvl} flags {sorted(cur - nxt)}"
-    totals = [len(flags) for flags in enabled]
-    assert totals == sorted(totals)
-    assert totals[-1] == len(ALL_FLAGS)  # L5 enables everything
+def test_resolve_rejects_submaximum_and_bad_levels():
+    for level in (0, 1, 2, 3, 4, 6, -1):
+        with pytest.raises(ValueError):
+            resolve(level)
 
 
-def test_resolve_rejects_bad_levels():
-    with pytest.raises(ValueError):
-        resolve(6)
-    with pytest.raises(ValueError):
-        resolve(-1)
-
-
-def test_apply_to_args_sets_attrs():
+def test_apply_to_args_sets_fixed_maximum_attrs():
     args = argparse.Namespace()
-    out = apply_to_args(args, 4)
+    out = apply_to_args(args)
     assert out is args
-    expected = resolve(4)
-    for flag, value in expected.items():
-        assert getattr(args, flag) == value
-    assert args.opt_level == 4
-    assert isinstance(describe(4), str) and "4" in describe(4)
+    for flag in ALL_FLAGS:
+        assert getattr(args, flag) is True
+    assert args.opt_level == 5
+    assert isinstance(describe(5), str) and "fixed maximum" in describe(5)
+    assert "off: none" in describe(5)

@@ -274,7 +274,7 @@ BASELINE_NEEDLES = {
         "def __init__(self, count: int = 5, seed: int | None = None):",
     ),
     "attention_poison.py": (
-        "def __init__(self, fan_out: int = 0):",
+        "def __init__(self, fan_out: int = 0, skip_functions=()):",
     ),
     "reasoning_traps.py": (
         "def inject_loop(self, tree: ast.AST, depth: int = 5) -> ast.AST:",
@@ -414,8 +414,8 @@ def apply_improvements(knobs: KnobState) -> int:
 
     # 8. Attention poison fan-out (current default: fan_out: int = 0)
     changes += _replace_in_file(ATTN_POISON,
-        "def __init__(self, fan_out: int = 0):",
-        f"def __init__(self, fan_out: int = {knobs.attention_fanout}):")
+        "def __init__(self, fan_out: int = 0, skip_functions=()):",
+        f"def __init__(self, fan_out: int = {knobs.attention_fanout}, skip_functions=()):")
 
     # 9. Trap depth (current: depth: int = 5)
     changes += _replace_in_file(REASON_TRAPS,
@@ -443,16 +443,16 @@ def apply_improvements(knobs: KnobState) -> int:
 def rebuild_payload(knobs: Optional[KnobState] = None) -> bool:
     """Run the build pipeline."""
     logger.info("Rebuilding payload...")
-    # scripts/build.py's real interface: --skip takes stage NAMES space-separated
-    # (the old --skip-irgen dash forms were removed; passing them made argparse
-    # exit 2, so every rebuild failed and the loop could never progress). The
-    # knob values (decoy count, fan-out, trap depth) are applied by editing the
-    # obfuscator sources in apply_improvements, not by CLI flags. mba-subs and
-    # opaque-predicates are on by default (only --no-* variants exist).
+    # scripts/build.py's real interface: the stage-skipping spellings are
+    # gone entirely (operator hard rule 2026-12: nothing that reduces
+    # security may exist as an option), so the loop rebuilds the full
+    # maximal pipeline every round.  Passing the retired --skip forms made
+    # argparse exit 2 and every rebuild fail; the knob values (decoy count,
+    # fan-out, trap depth) are applied by editing the obfuscator sources in
+    # apply_improvements, not by CLI flags.
     cmd = [
         sys.executable, str(BUILD_SCRIPT),
         "--payload", str(SOURCE_PAYLOAD),
-        "--skip", "irgen", "llvmgen", "encrypt", "relay",
     ]
     # Line audit LA-248: subprocess.run(timeout=...) raises TimeoutExpired,
     # which used to escape this wrapper uncaught and terminate the WHOLE

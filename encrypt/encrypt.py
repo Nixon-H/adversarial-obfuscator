@@ -22,6 +22,7 @@ Dependencies:
 import hashlib
 import os
 import struct
+import sys
 import tempfile
 
 from . import aes
@@ -133,6 +134,8 @@ def encrypt_binary(input_path: str, output_path: str,
     Returns:
         dict: {num_blocks, block_size, seed (hex), entry_point_info}
     """
+    if enable_microjit is False:
+        raise ValueError('microjit protection is unconditional; enable_microjit=False is invalid')
     if not bulk_mode:
         # LA-004: the documented per-block path must run when it is requested;
         # silently substituting bulk mode misleads callers about a
@@ -397,12 +400,18 @@ def _write_key_file(path: str, key: bytes) -> None:
             target_created = True
             # fsync the directory after publishing so the key artifact is
             # durable on the same boundary as the encrypted ELF write.
-            dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-            dir_fd = os.open(directory, dir_flags)
-            try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
+            # Windows cannot open/fsync a directory through os.open at all
+            # (Errno 13); directory durability there needs the Win32
+            # FILE_FLAG_BACKUP_SEMANTICS+FlushFileBuffers path, which adds
+            # nothing a crash-safe consumer depends on -- the file itself
+            # is already fsynced and the link publish is atomic.
+            if sys.platform != "win32":
+                dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                dir_fd = os.open(directory, dir_flags)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
         except BaseException:
             if target_created:
                 try:
@@ -476,6 +485,8 @@ def encrypt_binary_per_block(input_path: str, output_path: str,
     This mode is best suited for relocatable object files (.o) where the
     linker will resolve all relocations after our transformation.
     """
+    if enable_microjit is False:
+        raise ValueError('microjit protection is unconditional; enable_microjit=False is invalid')
     if seed is None:
         seed = aes.generate_encryption_seed()
     if len(seed) != 32:

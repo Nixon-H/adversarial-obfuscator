@@ -57,7 +57,12 @@ def test_loader_rejects_a_blob_that_is_not_an_object_file():
     """A non-object blob must fail closed, not be handed to dlopen."""
     src = _loader_source()
     assert "_nx_magics" in src
-    assert "if encrypted_blob is None" in src
+    # the fail-closed refusal after the magic scan: neither codec produced
+    # a loadable image -> return None rather than hand dlopen garbage.
+    # (The guard moved from the encrypted_blob name to blob_data when the
+    # detection started retaining the mutable plaintext buffer.)
+    assert "if blob_data is None:" in src
+    assert "return None" in src
 
 
 # ── 2. the module name matches the producer's export ─────────────────────

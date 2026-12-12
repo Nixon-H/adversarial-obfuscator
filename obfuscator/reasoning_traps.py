@@ -122,10 +122,30 @@ class ReasoningLoopInjector:
             if not caller.startswith("_nx_trap_"):
                 continue
             predicate = self._make_opaque_predicate(is_last)
+            if is_last:
+                # The final edge re-enters the victim function.  Victims do
+                # not share the traps' one-argument signature (the measured
+                # native build reached fake/decoy helpers requiring two), so
+                # blindly passing one constant emitted invalid IR/LLVM even
+                # though the opaque predicate never takes the edge at runtime.
+                # The IR calling convention is positional and fixed-arity;
+                # synthesize one inert positional value for every parameter
+                # the victim's IR signature will carry.
+                victim_args = list(getattr(entry_func.args, "posonlyargs", None) or [])
+                victim_args += list(entry_func.args.args)
+                if entry_func.args.vararg is not None:
+                    victim_args.append(entry_func.args.vararg)
+                victim_args += list(entry_func.args.kwonlyargs)
+                if entry_func.args.kwarg is not None:
+                    victim_args.append(entry_func.args.kwarg)
+                call_args = [ast.Constant(value=i + n)
+                             for n, _ in enumerate(victim_args)]
+            else:
+                call_args = [ast.Constant(value=i)]
             trap_call = ast.Expr(
                 value=ast.Call(
                     func=ast.Name(id=callee, ctx=ast.Load()),
-                    args=[ast.Constant(value=i)],
+                    args=call_args,
                     keywords=[],
                 )
             )
