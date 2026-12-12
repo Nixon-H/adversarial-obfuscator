@@ -199,6 +199,35 @@ def _legacy_store_token(flat_key):
     return token if isinstance(token, str) and token else None
 
 
+def _write_json_owner_only(path, data):
+    """Atomically write a JSON object owner-only (0600 file, 0700 dir).
+
+    O_EXCL uniquely-named temp + fsync + os.replace, matching the wizard's
+    _atomic_write_owner_only: a fixed-name tmp with O_TRUNC can follow a
+    planted symlink and a crash mid-write leaves a torn credential file.
+    """
+    import secrets
+    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = "%s.tmp-%s" % (path, secrets.token_hex(8))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def save_config(cfg):
     """Persist user configuration with owner-only permissions.
 
@@ -206,20 +235,7 @@ def save_config(cfg):
     belongs to ``obfuscator init``; this writer remains for CI-owned config
     maintenance such as removing a stored token.
     """
-    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
-    try:
-        os.chmod(CONFIG_DIR, 0o700)
-    except OSError:
-        pass
-    tmp = CONFIG_PATH + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(cfg, f, indent=1, sort_keys=True)
-    os.replace(tmp, CONFIG_PATH)
-    try:
-        os.chmod(CONFIG_PATH, 0o600)
-    except OSError:
-        pass
+    _write_json_owner_only(CONFIG_PATH, cfg)
 
 
 def discover_github(explicit_token=None):
@@ -287,10 +303,28 @@ def discover_all():
 
 
 def remove_stored_credential(provider):
-    """`ci configure --logout` equivalent: drop the stored token only."""
-    cfg = load_config()
-    if provider in cfg and "token" in cfg[provider]:
-        del cfg[provider]["token"]
-        save_config(cfg)
-        return True
-    return False
+    """`ci configure --logout` equivalent: drop the stored token only.
+
+    load_config() merges cibuild.json over the wizard config.json — deleting
+    from the merged view and saving to cibuild.json alone would leave a
+    wizard-stored token resolvable (a silent no-op logout) and would copy
+    unrelated wizard keys into the CI file.  Remove the key from every store
+    file that actually holds it, preserving all other keys.
+    """
+    removed = False
+    for path in (CONFIG_PATH, os.path.join(CONFIG_DIR, "config.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        entry = data.get(provider)
+        if isinstance(entry, dict) and "token" in entry:
+            del entry["token"]
+            if not entry:
+                data.pop(provider, None)
+            _write_json_owner_only(path, data)
+            removed = True
+    return removed

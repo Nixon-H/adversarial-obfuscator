@@ -231,7 +231,11 @@ def step_provider_auth(state, cfg, provider):
             _out("  %s sign-in verified" % label)
         else:
             _out("  %s still not authenticated — you can re-run init any time" % label)
-    elif choice == "2":
+    elif choice == "1" or choice == "2":
+        if choice == "1":
+            # Sign-in needs the CLI; without it a bare "1" used to fall
+            # through to "skipped" — auth intent silently dropped.
+            _out("  %s is not installed (step 1 can install it) — falling back to token entry" % cli)
         token = _ask_secret("  paste %s token (input hidden): " % label)
         if token:
             cfg.setdefault(provider, {})["token"] = token
