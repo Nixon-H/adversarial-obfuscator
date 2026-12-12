@@ -53,10 +53,21 @@ _CYX_STRING_TAB_INIT = "__Pyx_InitStrings"
 
 
 def _c_escape(data: bytes) -> str:
-    """Emit a C string literal from raw bytes (octal escapes for non-print)."""
+    """Emit a C string literal from raw bytes (octal escapes for non-print).
+
+    '?' is always emitted as ``\\?``: the payload translation unit compiles
+    with ``-std=c99``, where gcc/clang substitute the nine trigraphs
+    (``??/`` -> ``\\`` -- which then eats the following escape -- plus
+    ``??(``, ``??)``, ``??'``, ``??<``, ``??>``, ``??!``, ``??-``, ``??=``)
+    BEFORE string parsing.  Sealed wire bytes are random, so a raw '?' pair
+    occasionally rewrote the compiled literal; the AEAD tag then failed at
+    module init as "string KEK unavailable" (flaky CI lane, 2026-12-12).
+    """
     out = []
     for b in data:
-        if 0x20 <= b < 0x7f and b not in (0x22, 0x5c):
+        if b == 0x3f:
+            out.append("\\?")
+        elif 0x20 <= b < 0x7f and b not in (0x22, 0x5c):
             out.append(chr(b))
         else:
             out.append("\\%03o" % b)
