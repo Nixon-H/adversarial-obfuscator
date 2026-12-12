@@ -336,13 +336,23 @@ def test_attention_poison_options_change_behavioral_output():
     # keeps the production-default unconditional poisoning.  dynamic_code is
     # disabled in both arms only to remove the ordering interaction in which
     # the JIT wrapper reshapes the function before poisoning sees it.
-    base = build_pipeline(source, extra_options={
+    # vm_dispatch is pinned to one explicit family AND both arms share one
+    # build seed: 'alternate' derives the family from the seed, and unpinned
+    # per-build RNG lets the shared passes (decoys/opaque/residue) draw
+    # node-count variance (~1300 nodes) that can swamp the poisoning delta
+    # -- observed 2026-12-12 on CI py3.13 (base=30191 vs poisoned=7601) and
+    # locally (base=8160 vs poisoned=7739).  Same seed + same family makes
+    # every shared pass identical; the only divergent pass is the one under
+    # test.
+    base = build_pipeline(source, seed=20261212, extra_options={
         "attention_poison": False,
         "dynamic_code": False,
+        "vm_dispatch": "a",
     }, diagnostic=True)
-    poisoned = build_pipeline(source, extra_options={
+    poisoned = build_pipeline(source, seed=20261212, extra_options={
         "attention_poison_fan_out": 3,
         "dynamic_code": False,
+        "vm_dispatch": "a",
     }, diagnostic=True)
     base_nodes = sum(1 for _ in ast.walk(ast.parse(base)))
     poison_nodes = sum(1 for _ in ast.walk(ast.parse(poisoned)))
