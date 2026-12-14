@@ -53,3 +53,30 @@ def test_la848_table_out_of_bounds_refused(tmp_path):
     p.write_bytes(bytes(hdr) + bytes(64))
     with pytest.raises(ValueError):
         executable_segment(str(p))
+
+
+def test_expected_crc_accepts_pe_and_macho(tmp_path):
+    """The relay is host-native: a PE on Windows, a Mach-O on macOS.  The
+    whole-file CRC baseline definition is format-independent, but the guard
+    used to accept only ELF -- so `make relay` could never complete off
+    Linux (the third latent defect in the windows --seed lane chain of
+    2026-12-14: verbatim path, then .exe copy, then this)."""
+    from scripts.runtime_config import expected_crc
+
+    for magic, label in [
+        (b"\x7fELF", "ELF"), (b"MZ", "PE"),
+        (b"\xcf\xfa\xed\xfe", "Mach-O64"), (b"\xca\xfe\xba\xbe", "Mach-O fat"),
+    ]:
+        fp = tmp_path / f"bin_{label.replace(' ', '_')}"
+        fp.write_bytes(magic + bytes(512))
+        assert expected_crc(str(fp)) != 0, label
+
+
+def test_expected_crc_still_rejects_non_binaries(tmp_path):
+    """The guard's purpose is catching caller mistakes, not non-ELF."""
+    from scripts.runtime_config import expected_crc
+
+    p = tmp_path / "script.sh"
+    p.write_text("#!/bin/sh\necho hi\n")
+    with pytest.raises(ValueError, match="not a binary"):
+        expected_crc(str(p))

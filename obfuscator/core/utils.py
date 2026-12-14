@@ -713,9 +713,11 @@ class ConfigManager:
         try:
             try:
                 os.fchmod(fd, 0o600)
-            except (AttributeError, OSError):
+            except AttributeError:
                 # Windows has no fchmod(2); the path-based form is the
                 # documented portable fallback used across the codebase.
+                # Genuine posix fchmod failures propagate: the atomic-save
+                # contract is fail-closed (test_fchmod_failure_preserves_original).
                 os.chmod(temp_path, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=4)

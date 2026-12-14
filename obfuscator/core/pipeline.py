@@ -1869,7 +1869,9 @@ def auto_deploy_contract(rpc_url, explorer_url=None, private_key=None):
         try:
             try:
                 os.fchmod(fd, 0o600)
-            except (AttributeError, OSError):
+            except AttributeError:
+                # Windows lacks fchmod(2); a genuine posix failure
+                # propagates rather than being masked.
                 os.chmod(key_path, 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as key_file:
                 key_file.write(private_key + "\n")

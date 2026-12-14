@@ -90,10 +90,11 @@ def _atomic_write_owner_only(path, text):
     try:
         try:
             os.fchmod(fd, 0o600)
-        except (AttributeError, OSError):
+        except AttributeError:
             # Windows has no fchmod(2); os.open already applied the mode at
             # creation on POSIX, and the path-based chmod is the portable
-            # fallback elsewhere.
+            # fallback elsewhere.  Genuine posix fchmod failures propagate:
+            # the fail-closed secret-write contract must not be masked.
             os.chmod(tmp, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
