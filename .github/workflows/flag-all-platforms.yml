@@ -68,4 +68,5 @@ jobs:
             ci-artifacts/
             build/*_obfuscated.py
             ci-artifacts/*.py
+            failed-cmd-*.log
           if-no-files-found: ignore
