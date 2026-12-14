@@ -36,10 +36,30 @@ runs:
             ;;
           macOS)
             # llvm is keg-only: never linked into /usr/local, so the
-            # bin dir must go on PATH explicitly.
+            # bin dir must go on PATH explicitly.  Current brew llvm
+            # formulae no longer ship lld -- "LLD and LLDB are now
+            # provided in separate formulae" -- so without a second
+            # install ld.lld is missing and the AEAD stub cross-compile
+            # probe fails every macOS native-chain lane (the 2026-12-13
+            # matrix failures of --build-id/--watermark/--seed on every
+            # macOS Python).  llvm-objcopy still rides with llvm.
             brew install llvm
+            brew install lld || true
             echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+            LLDBIN="$(brew --prefix lld 2>/dev/null)/bin"
+            [ -d "$LLDBIN" ] && echo "$LLDBIN" >> "$GITHUB_PATH"
             export PATH="$(brew --prefix llvm)/bin:$PATH"
+            # The native chain's AEAD stub probe needs ld.lld and
+            # llvm-objcopy; a lane that reaches encrypt without them fails
+            # deep in the build with a toolchain error that does not name
+            # this step.  Say it here, while the evidence is local.
+            export PATH="$LLDBIN:$PATH"
+            if ! command -v ld.lld >/dev/null 2>&1; then
+              echo "WARNING: ld.lld still not on PATH after brew install lld -- native-chain lanes will fail at the AEAD stub probe"
+            fi
+            if ! command -v llvm-objcopy >/dev/null 2>&1; then
+              echo "WARNING: llvm-objcopy not on PATH -- native-chain lanes will fail at the AEAD stub probe"
+            fi
             ;;
           Windows)
             # The runner images used to ship LLVM on PATH; current ones

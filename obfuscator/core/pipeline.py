@@ -1867,7 +1867,10 @@ def auto_deploy_contract(rpc_url, explorer_url=None, private_key=None):
         private_key = "0x" + secrets.token_hex(32)
         fd, key_path = tempfile.mkstemp(prefix="nixon-deploy-key-", suffix=".txt")
         try:
-            os.fchmod(fd, 0o600)
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):
+                os.chmod(key_path, 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as key_file:
                 key_file.write(private_key + "\n")
                 key_file.flush()

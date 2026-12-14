@@ -81,3 +81,28 @@ def test_wrong_runtime_key_fails_closed(tmp_path):
     Path(result["key_file"]).write_bytes(os.urandom(32))
 
     assert _run(output).returncode not in (0, 42)
+
+
+def test_write_key_file_survives_hosts_without_fchmod(tmp_path, monkeypatch):
+    """Windows has no os.fchmod -- the call is POSIX-only.
+
+    The encrypt stage crashed at ``os.fchmod(fd, 0o600)`` on every Windows
+    native-chain lane (CI matrix evidence 2026-12-13: --build-id, --watermark,
+    --seed, --diagnostic, --optimize red on all five Windows Pythons while
+    ubuntu stayed green).  The write must fall back to path-based chmod the
+    way the pipeline's secret-write helper already does.
+    """
+    import encrypt.encrypt as enc
+
+    real_fchmod = getattr(os, "fchmod", None)
+
+    def _no_fchmod(fd, mode):
+        raise AttributeError("module 'os' has no attribute 'fchmod'")
+
+    monkeypatch.setattr(os, "fchmod", _no_fchmod, raising=False)
+    key = bytes(range(32))
+    target = tmp_path / "sidecar.key"
+    enc._write_key_file(str(target), key)
+    assert target.read_bytes() == key
+    if real_fchmod is not None and os.name == "posix":
+        assert stat.S_IMODE(os.stat(target).st_mode) == 0o600

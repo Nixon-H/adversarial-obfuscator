@@ -298,7 +298,10 @@ def _atomic_write_bytes(path: str, data: bytes, mode: int = 0o600) -> None:
         prefix=".%s." % basename, suffix=".tmp", dir=directory)
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
+            try:
+                os.fchmod(handle.fileno(), mode)
+            except (AttributeError, OSError):
+                os.chmod(temporary, mode)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())

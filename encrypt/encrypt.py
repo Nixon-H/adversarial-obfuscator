@@ -384,7 +384,16 @@ def _write_key_file(path: str, key: bytes) -> None:
     fd, temp_path = tempfile.mkstemp(prefix=f".{basename}.tmp-", dir=directory)
     target_created = False
     try:
-        os.fchmod(fd, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except (AttributeError, OSError):
+            # Windows has no fchmod(2): os.chmod on the path is the
+            # best-effort portable form (it maps onto the read-only bit;
+            # the user-profile temp tree already carries user-scoped ACLs).
+            # The pipeline's secret-write helper has done exactly this since
+            # the portability pass; the encrypt stage crashing here was the
+            # deterministic windows failure of every native-chain flag lane.
+            os.chmod(temp_path, 0o600)
         view = memoryview(key)
         while view:
             written = os.write(fd, view)
