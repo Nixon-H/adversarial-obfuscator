@@ -148,9 +148,37 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
     assert _build(str(source), str(run_dir),
                   [], env_extra=seeded).returncode == 0
     second = open(_packed_artifact(src_dir), "rb").read()
-    assert first == second, (
-        "two seeded maximal builds of the same payload differ: the seed "
-        "does not pin the whole pipeline")
+    if first != second:
+        # Divergence map: the bare equality failure used to say nothing but
+        # "different", and the self-digest field sits at byte ~200, so every
+        # content divergence anywhere downstream surfaces as a digest
+        # mismatch first and the real defect stays invisible.  Report the
+        # digest-masked comparison (digest bytes merely reflect content),
+        # the exact differing offsets and context windows, so a CI failure
+        # names the leaking pass instead of needing a local reproduction.
+        import re as _re
+        _pat = _re.compile(rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"')
+        fm = _pat.sub(b'Z' * 80, first, count=1)
+        sm = _pat.sub(b'Z' * 80, second, count=1)
+        lines = [
+            "two seeded maximal builds of the same payload differ: the seed "
+            "does not pin the whole pipeline",
+            "len(first)=%d len(second)=%d" % (len(first), len(second)),
+            "digest-masked equal: %s" % (fm == sm),
+        ]
+        comp_a, comp_b = (fm, sm) if fm != sm else (first, second)
+        span = min(len(comp_a), len(comp_b))
+        offs = [i for i in range(span) if comp_a[i] != comp_b[i]]
+        if len(comp_a) != len(comp_b):
+            offs.append(span)
+        lines.append("differing offsets: %d%s" % (
+            len(offs), " (first 4000 scanned)" if len(offs) > 4000 else ""))
+        for i in offs[:6]:
+            lo = max(0, i - 48)
+            lines.append("offset %d:" % i)
+            lines.append("  first : %r" % comp_a[lo:i + 72])
+            lines.append("  second: %r" % comp_b[lo:i + 72])
+        raise AssertionError("\n".join(lines))
     artifact = _packed_artifact(src_dir)
     for _ in range(2):
         run = _run(artifact)

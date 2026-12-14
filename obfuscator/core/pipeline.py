@@ -24,6 +24,8 @@ from .license_ntru import (
     validate_private_key_object as _validate_ntru_v2_private_key,
 )
 from .sources import (
+    _zip_write_file,
+    _zip_writestr,
     ANTI_DECOMPILER_SOURCE, ANTI_EMULATOR_SOURCE, ANTI_FRIDA_SOURCE, ANTI_SANDBOX_SOURCE,
     ANTMAN_SOURCE, API_HASH_SOURCE, ATTRITION_WARFARE_SOURCE, BLOCKCHAIN_LICENSE_SOURCE,
     BYTECODE_PAGING_SOURCE, BYTECODE_PATCHER_SOURCE, CANARY_SOURCE, CHIMERIC_JIT_SOURCE,
@@ -7925,8 +7927,8 @@ def _VERIFY_INTEGRITY():
                             marshalled = marshal.dumps(code_obj)
                             enc_marshalled = bytearray(marshalled)
                             for i in range(len(enc_marshalled)): enc_marshalled[i] ^= inner_key[i % 32]
-                            z.writestr("__main__.nixon", enc_marshalled)
-                        else: z.write(full_path, rel_path)
+                            _zip_writestr(z, "__main__.nixon", enc_marshalled, zipfile.ZIP_DEFLATED)
+                        else: _zip_write_file(z, full_path, rel_path, zipfile.ZIP_DEFLATED)
             zip_bytes = buf.getvalue()
             # Authenticate the payload.  The zip is XOR-encrypted and has
             # no MAC of its own, so a byte flipped in the payload region
@@ -7986,7 +7988,7 @@ def _VERIFY_INTEGRITY():
                 raise SystemExit(
                     "artifact core AEAD sealing failed: %s" % (_core_aead_exc,))
             mid_buf = io.BytesIO()
-            with zipfile.ZipFile(mid_buf, 'w', zipfile.ZIP_DEFLATED) as z: z.writestr("payload", Nixon_Enc_onion(core_blob, recipe_in))
+            with zipfile.ZipFile(mid_buf, 'w', zipfile.ZIP_DEFLATED) as z: _zip_writestr(z, "payload", Nixon_Enc_onion(core_blob, recipe_in), zipfile.ZIP_DEFLATED)
             outer_encoded = Nixon_Enc_onion(mid_buf.getvalue(), recipe_out)
             try: payload_str = outer_encoded.decode('utf-8')
             except Exception: payload_str = base64.b64encode(outer_encoded).decode('ascii'); recipe_out.append('b64')

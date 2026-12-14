@@ -1829,6 +1829,25 @@ def b64_alt_enc(data): return base64.b64encode(data).decode('utf-8').replace('+'
 def b85_rot13_enc(data): return codecs.encode(base64.b85encode(data).decode('utf-8'), 'rot13').encode('utf-8')
 def zlib_b64_enc(data): return base64.b64encode(zlib.compress(data))
 ENCODINGS = {'base64': (base64.b64encode, 'base64.b64decode'),'b85':    (base64.b85encode, 'base64.b85decode'),'a85':    (base64.a85encode, 'base64.a85decode'),'url_b64': (base64.urlsafe_b64encode, 'base64.urlsafe_b64decode'),'xor_b64': (xor_b64_enc, "(lambda s:bytes(b^101 for b in base64.b64decode(s)))"),'b64_alt': (b64_alt_enc, "(lambda s:base64.b64decode(s.replace('.','+').replace(',','/')))"),'b85_rot13': (b85_rot13_enc, "(lambda s:base64.b85decode(__import__('codecs').decode(s,'rot13')))"),'zlib_b64': (zlib_b64_enc, "(lambda s:__import__('zlib').decompress(base64.b64decode(s)))"),'b64_rev': (lambda d: base64.b64encode(d)[::-1], '(lambda s:base64.b64decode(s[::-1]))'),'a85_rev': (lambda d: base64.a85encode(d)[::-1], '(lambda s:base64.a85decode(s[::-1]))'),'b64_rot13': (b64_rot13_enc, "(lambda s:base64.b64decode(__import__('codecs').decode(s,'rot13')))"),'b64_swap': (b64_swap_enc, "(lambda s:base64.b64decode(s.swapcase()))")}
+def _zip_writestr(zip_file, archive_name, data, compression):
+    """Write string/bytes content to a packaging zip.
+
+    Bare ``writestr(name, data)`` mints its ZipInfo from
+    ``time.localtime(time.time())`` -- wall-clock embedded in the entry
+    header, so two seeded builds straddling a one-second boundary emit
+    different bytes.  Seeded builds pin the seed-derived timestamp, exactly
+    as ``_zip_write_file`` does for filesystem copies; unseeded builds keep
+    the historical wall-clock behaviour.
+    """
+    if not _build_seed_configured():
+        zip_file.writestr(archive_name, data)
+        return
+    info = zipfile.ZipInfo(archive_name, date_time=_build_zip_datetime())
+    info.compress_type = compression
+    info.external_attr = 0o600 << 16
+    zip_file.writestr(info, data)
+
+
 def _zip_write_file(zip_file, full_path, archive_name, compression):
     """Write one file to a packaging zip.
 
@@ -1890,10 +1909,10 @@ def create_intermediate_zip_layer(input_code_string, encoding_type, bind_files_l
             inject_body = ""
             for original_name, content in bind_files_list:
                 internal_name = f"_sys_{_struct_hex(4)}"
-                zip_file.writestr(f"{internal_name}.py", content)
+                _zip_writestr(zip_file, f"{internal_name}.py", content, compression)
                 inject_body += (f"def _run_{internal_name}():\n    try: runpy.run_module('{internal_name}', run_name='__main__')\n    except Exception: pass\ntry: threading.Thread(target=_run_{internal_name}, daemon=True).start()\nexcept Exception: pass\n")
             main_code = inject_header + inject_body + main_code
-        zip_file.writestr("__main__.py", main_code)
+        _zip_writestr(zip_file, "__main__.py", main_code, compression)
     return _finalize_zip_layer(buffer.getvalue(), encoding_type)
 def _finalize_zip_layer(raw_zip_bytes, encoding_type):
     encode_func = ENCODINGS[encoding_type][0]
