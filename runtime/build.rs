@@ -1,9 +1,44 @@
 use std::path::Path;
 use std::process::Command;
 
+/// `Path::canonicalize` on Windows yields verbatim paths (`\\?\D:\...`).
+/// Those are correct for the Win32 API but unusable for the MinGW
+/// toolchain: gcc re-serializes argv for cc1 through a POSIX-flavoured
+/// quoting layer the verbatim prefix does not survive, surfacing as
+/// `cc1.exe: fatal error: \\simd_vm.c: No such file or directory` — the
+/// windows `make relay` failures of 2026-12-11/14.  Strip the prefix when
+/// the path does not need verbatim semantics (the same rule the `dunce`
+/// crate implements) and keep it otherwise, because stripping a path that
+/// genuinely needs it would silently reparse to a different file.
+#[cfg(windows)]
+fn strip_verbatim_prefix(canon: std::path::PathBuf) -> std::path::PathBuf {
+    let s = canon.to_string_lossy();
+    let stripped = if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        return canon;
+    };
+    // Verbatim semantics are load-bearing for overlong paths and for any
+    // component ending in a dot or space — those reparse to different
+    // files without the prefix, so keep them verbatim (and let the
+    // toolchain fail loudly rather than compile the wrong file).
+    let needs_verbatim = stripped.len() >= 240
+        || stripped.split('\\').any(|comp| comp.ends_with(['.', ' ']));
+    if needs_verbatim {
+        return canon;
+    }
+    std::path::PathBuf::from(stripped)
+}
+
 fn main() {
     let native_dir = match Path::new("../native").canonicalize() {
-        Ok(p) => p,
+        Ok(p) => {
+            #[cfg(windows)]
+            let p = strip_verbatim_prefix(p);
+            p
+        }
         Err(_) => return,
     };
     let simd_src = native_dir.join("simd_vm.c");
