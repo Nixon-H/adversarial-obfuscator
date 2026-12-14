@@ -711,7 +711,12 @@ class ConfigManager:
         fd, temp_path = tempfile.mkstemp(
             prefix=".nixon-config-", suffix=".tmp", dir=directory)
         try:
-            os.fchmod(fd, 0o600)
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):
+                # Windows has no fchmod(2); the path-based form is the
+                # documented portable fallback used across the codebase.
+                os.chmod(temp_path, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=4)
                 f.flush()

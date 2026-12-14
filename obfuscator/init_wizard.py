@@ -88,7 +88,13 @@ def _atomic_write_owner_only(path, text):
     tmp = target + ".tmp-" + secrets.token_hex(8)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        os.fchmod(fd, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except (AttributeError, OSError):
+            # Windows has no fchmod(2); os.open already applied the mode at
+            # creation on POSIX, and the path-based chmod is the portable
+            # fallback elsewhere.
+            os.chmod(tmp, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
             handle.flush()
