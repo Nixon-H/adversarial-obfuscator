@@ -83,9 +83,23 @@ encrypt: $(BUILD_DIR) llvmgen
 
 relay: $(BUILD_DIR) $(RELAY_BIN)
 
+# Cargo emits the host binary with the platform executable suffix: on
+# Windows that is orbital-relay.exe.  Copying the bare name used to work
+# *sometimes* through MSYS2 coreutils' implicit .exe resolution, but that
+# magic renames the destination to match — strip then cannot find the
+# binary it was told to strip (`strip: '...orbital-relay': No such file`,
+# the 2026-12-14 windows --seed lanes), and whether a given runner image's
+# coreutils applies the magic at all is image-generation-dependent, which
+# is why identical lanes flaked both ways.  Name the real file instead.
+ifeq ($(OS),Windows_NT)
+RELAY_CARGO_BIN := $(RELAY_DIR)/target/release/orbital-relay.exe
+else
+RELAY_CARGO_BIN := $(RELAY_DIR)/target/release/orbital-relay
+endif
+
 $(RELAY_BIN): $(wildcard $(RELAY_DIR)/src/*.rs) $(wildcard $(RELAY_DIR)/../runtime/src/*.rs) $(RELAY_DIR)/Cargo.toml $(RELAY_DIR)/build.rs scripts/runtime_config.py
 	cd $(RELAY_DIR) && $(CARGO) build --release
-	cp $(RELAY_DIR)/target/release/orbital-relay $@
+	cp $(RELAY_CARGO_BIN) $@
 	$(STRIP) $@
 	# The integrity check verifies this binary's own text, so the
 	# expected value has to be produced from the binary that ships --
