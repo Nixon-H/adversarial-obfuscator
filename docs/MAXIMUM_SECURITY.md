@@ -1896,6 +1896,7 @@ artefact runs; "operator" = operator tooling only.
 | `NIXON_REQUIRE_PROVENANCE` / `NIXON_REQUIRE_CFG` / `NIXON_REQUIRE_DEP_LOCK` / `NIXON_REQUIRE_PACK_V` | build | fail the build when the named control cannot be proven |
 | `NIXON_ALLOW_DEP_DRIFT` | build | permit dependency-version drift (default refuse) |
 | `NIXON_UPX_SHA` | build | pinned UPX binary hash |
+| `NIXON_BUILD_LOG_DIR` | build/CI | directory for untruncated `failed-cmd-<pid>-<stream>.log` dumps written when a build-stage subprocess fails (default: the stage working directory). Point it into the CI artifact-upload path so compile-chain failures keep their full output |
 | `NIXON_MSVC_LOAD_CONFIG` | build | MSVC load-config injection control |
 | `NIXON_LAST_TRANSFORMS` / `NIXON_DUMP_RAW` / `NIXON_ENC` / `NIXON_HEADER` / `NIXON_PATH_MARKER` / `NIXON_PROTECTED` | test/debug | transform-output inspection hooks |
 | `NIXON_LOG_REDIRECT` | build | console-to-file logging redirect (0 disables) |
