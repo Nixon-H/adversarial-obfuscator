@@ -1,16 +1,29 @@
+import hashlib
+import itertools
 import re
 import random
-import hashlib
+
+# SSA names must be unique within a function.  They used to be minted from
+# 32 bits of randomness; at the scale the speculative/replay passes
+# instrument a full payload the birthday bound turns collisions from
+# impossible into routine -- the 2026-12-14 --build-id ubuntu matrix lane
+# died in llc with "multiple definition of local value" after 395948 draws
+# produced two duplicate names in one module (and only because both
+# happened to land in the same function; most colliding builds assemble
+# "fine" and ship weaker evidence of the defect).  A process-wide monotone
+# counter is collision-free by construction, is order-deterministic (a
+# strict reproducibility improvement over random naming), and costs the
+# obfuscation nothing because SSA names do not survive llc into the
+# machine code an attacker reads.
+_name_counter = itertools.count()
 
 
 def _get_new_var(base: str = "_obf") -> str:
-    h = hashlib.md5(f"{base}_{random.randint(0, 2**32)}".encode()).hexdigest()[:12]
-    return f"%{base}_{h}"
+    return f"%{base}_{next(_name_counter):012x}"
 
 
 def _get_new_label(base: str = "L") -> str:
-    h = hashlib.md5(f"{base}_{random.randint(0, 2**32)}".encode()).hexdigest()[:12]
-    return f"{base}_{h}"
+    return f"{base}_{next(_name_counter):012x}"
 
 
 _MODULE_PREAMBLE_PREFIXES = (

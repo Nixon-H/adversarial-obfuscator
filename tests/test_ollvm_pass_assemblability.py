@@ -380,3 +380,35 @@ def test_schema_default_matches_the_shipped_config():
     shipped = cfg["shadow_compiler"]["llvmgen"]["ollvm_passes"]
     spec = SCHEMA["shadow_compiler.llvmgen.ollvm_passes"]
     assert list(spec["default"]) == list(shipped)
+
+
+def test_pass_generated_names_cannot_collide_at_scale():
+    """SSA names minted by the passes must be unique by construction.
+
+    The 2026-12-14 ``--build-id`` ubuntu matrix lane died in llc with
+    "multiple definition of local value named 'trap_hint_0fe59a4ec35d'":
+    the names were minted from 32 bits of randomness, and at the scale the
+    speculative/replay passes instrument a full payload (~400k draws in one
+    module) the birthday bound makes collisions routine rather than rare.
+    The failure was flaky because a collision only errors when both copies
+    land in the same function.  The counter-based replacement must mint
+    unique names indefinitely -- and 400k draws must not be a stress case
+    but a trivial one.
+    """
+    seen = set()
+    for _ in range(400_000):
+        name = P._get_new_var("trap_hint")
+        assert name not in seen
+        seen.add(name)
+    labels = {P._get_new_label("dead") for _ in range(400_000)}
+    assert len(labels) == 400_000
+
+
+def test_pass_generated_names_are_unique_across_bases():
+    """Uniqueness is process-wide, not per-base: a ``trap_hint`` and a
+    ``cond`` share one SSA namespace once they land in the same function,
+    so the counter must not reset per base or per pass invocation."""
+    a = P._get_new_var("trap_hint")
+    b = P._get_new_var("cond")
+    c = P._get_new_label("spec_trap")
+    assert len({a, b, c}) == 3
