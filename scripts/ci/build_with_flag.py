@@ -19,7 +19,18 @@ EXTRA = [f for f in os.environ.get("NX_EXTRA_FLAGS", "").split() if f]
 def run(cmd, **kw):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", NIXON_LOG_REDIRECT="0")
     try:
-        return subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=2700, env=env, **kw)
+        return subprocess.run(
+            # 2700s fit the native-chain build on ubuntu/windows runners
+            # (measured 2026-12-15: the heaviest matrix flag, --build-id,
+            # completes end-to-end in 26.7 minutes on windows) but NOT on
+            # the shared macOS ARM runners, which run the same chain at
+            # roughly twice the wall-clock -- every macOS matrix lane died
+            # mid-FHE-VM compilation at the cap on 2026-12-15, a structural
+            # mismatch no rerun can survive.  5400s matches the cost class
+            # the x86 test lanes already accept (76-90 minute lanes) and
+            # fits the matrix job budget raised alongside it.  A hung build
+            # still fails; only the calibration changed.
+            cmd, cwd=ROOT, capture_output=True, timeout=5400, env=env, **kw)
     except subprocess.TimeoutExpired as e:
         # A timeout with capture_output swallows exactly the evidence the
         # diagnosis needs: the captured bytes sit on the exception and the

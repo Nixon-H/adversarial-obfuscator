@@ -35,7 +35,14 @@ jobs:
     needs: catalogue
     name: ${{ matrix.flag }} / ${{ matrix.os }} / py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    # 80 minutes was calibrated when macOS lanes never survived the native
+    # chain (they failed fast at the encrypt probe).  With the relay/encrypt
+    # defects fixed the lanes run the full heavy chain at roughly twice the
+    # ubuntu wall-clock on shared ARM runners: build cap alone is 90 minutes
+    # (see build_with_flag.py), plus provisioning, validation and teardown.
+    # 150 matches the sibling tier workflow budgets (flag-all-platforms,
+    # flag-all-pythons).
+    timeout-minutes: 150
     strategy:
       max-parallel: 16
       fail-fast: false
