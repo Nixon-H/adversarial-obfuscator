@@ -34,7 +34,7 @@ wheel==0.48.0            # bdist_wheel for the Cython path. Was installed by nam
                          # traversal in `wheel unpack`, patched 0.46.2.
 
 # ─── Crypto (primary: cryptography → AES-CTR; fallback: pycryptodome; else XOR) ──
-cryptography==50.0.2     # pipeline.py _check_aes_ctr tries cryptography first
+cryptography==51.0.1     # pipeline.py _check_aes_ctr tries cryptography first
 # pycryptodome kept as fallback branch in pipeline.py — intentionally not required.
 
 tree-sitter==0.26.1; python_version < "3.11"  # reachability call-graph parser (LA series)
