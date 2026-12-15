@@ -115,12 +115,17 @@ def test():
 # protection pipeline, each round obfuscating the previous round's already
 # protected output -- cost compounds superlinearly.  Measured on-host cost
 # exceeds 547s (2026-12-11, warm cache); the original 180s budget made the
-# test unpassable by design rather than by defect.  1800s mirrors the
-# established heavy-pin precedent (tests/test_artifact_tamper.py uses up
-# to 2800s for the same nested-pipeline cost class).  This corrects the
-# budget to reality; the compounding-cost design tension itself is a
-# separate product question documented in the continuity notes.
-@pytest.mark.nixon_timeout(1800)
+# test unpassable by design rather than by defect.  The 1800s calibration
+# did not survive contact with the slowest supported interpreter: on
+# py3.10 CI runners under ordinary shared-runner load the compounding cost
+# crossed 1800s in two consecutive validation rounds (2026-12-15), while
+# the identical test passed on 3.12/3.13/3.14 -- an interpreter-speed
+# margin problem, not a product defect and not random flake.  2800s is the
+# established heavy-pin precedent for exactly this nested-pipeline cost
+# class (tests/test_artifact_tamper.py).  This corrects the budget to
+# reality; the compounding-cost design tension itself is a separate
+# product question documented in the continuity notes.
+@pytest.mark.nixon_timeout(2800)
 def test_adaptive_classifier_loop_executes_real_iterations(tmp_path):
     """LA-1437: the loop must classify/protect/rewrite a real payload.
 
