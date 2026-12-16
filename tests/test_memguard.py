@@ -245,9 +245,21 @@ def test_fork_guard_child_is_born_non_dumpable(tmp_path):
         deadline = time.time() + 5
         child_pid = None
         while time.time() < deadline:
-            if probe.exists():
-                child_pid = int(probe.read_text().strip())
-                break
+            # Existence is not readiness: the child creates the file at
+            # open() and the write/close lands afterwards, so polling
+            # exists() alone can read an empty or partial file (the
+            # round-13 Nixon-lane failure read exactly '' and died in
+            # int()).  Poll until the content parses.
+            try:
+                text = probe.read_text().strip() if probe.exists() else ""
+            except OSError:
+                text = ""
+            if text:
+                try:
+                    child_pid = int(text)
+                    break
+                except ValueError:
+                    pass
             time.sleep(0.01)
         assert child_pid, "fork child never reported its pid"
         with pytest.raises(PermissionError):
