@@ -80,3 +80,18 @@ def test_expected_crc_still_rejects_non_binaries(tmp_path):
     p.write_text("#!/bin/sh\necho hi\n")
     with pytest.raises(ValueError, match="not a binary"):
         expected_crc(str(p))
+
+
+def test_heavy_native_chain_stages_carry_cost_class_timeouts():
+    """Pin the 2026-12-16 round-10 calibration root-fix: the encrypt stage
+    (and the llvmgen lowering stage as the same latent class) must not
+    inherit the 900s common.run() default -- byte-level work over
+    payload-scale objects in pure Python structurally exceeds that on
+    slower hardware (the --optimize macOS matrix lanes died at exactly
+    900s while ubuntu/windows lanes passed the identical build in
+    18-38 minutes total, proving slow-not-hung)."""
+    import pathlib
+    enc = pathlib.Path("scripts/stages/stage04_encrypt.py").read_text(encoding="utf-8")
+    comp = pathlib.Path("scripts/stages/stage03_compile.py").read_text(encoding="utf-8")
+    assert "timeout=3600" in enc, "encrypt stage must carry an explicit cost-class timeout"
+    assert comp.count("timeout=3600") >= 2, "both llvmgen call sites must carry the cost-class timeout"

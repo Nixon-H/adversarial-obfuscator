@@ -244,8 +244,11 @@ def stage_llvm_codegen(input_ir, output_o, seed=None):
         prev = os.environ.get("NIXON_LLVM_SEED")
         os.environ["NIXON_LLVM_SEED"] = str(seed)
         try:
+            # Heavy native-chain stage: cost scales with payload size and
+            # hardware speed; 3600s per the encrypt-stage calibration
+            # evidence of 2026-12-16 (see stage04_encrypt.py).
             run([sys.executable, "-m", "llvmgen", input_ir, "-o", output_o,
-                 "--ollvm-passes", *passes], cwd=ROOT)
+                 "--ollvm-passes", *passes], cwd=ROOT, timeout=3600)
         finally:
             if prev is None:
                 os.environ.pop("NIXON_LLVM_SEED", None)
@@ -253,4 +256,4 @@ def stage_llvm_codegen(input_ir, output_o, seed=None):
                 os.environ["NIXON_LLVM_SEED"] = prev
     else:
         run([sys.executable, "-m", "llvmgen", input_ir, "-o", output_o,
-             "--ollvm-passes", *passes], cwd=ROOT)
+             "--ollvm-passes", *passes], cwd=ROOT, timeout=3600)

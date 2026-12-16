@@ -65,7 +65,18 @@ def stage_encrypt_binary(input_o, output_enc):
     cmd = [sys.executable, "-m", "encrypt", "encrypt", input_o, "-o", output_enc]
     if _rodata_encryption_enabled():
         cmd.append("--rodata")
-    run(cmd)
+    # The default 900s subprocess cap in common.run() is calibrated for
+    # fast x86 hardware; the encrypt pass is byte-level work over the
+    # whole object in pure Python, so its cost scales with payload size
+    # and machine speed.  On the shared macOS ARM runners a 128MB
+    # entropy-flattened matrix object structurally exceeds 900s while
+    # making continuous progress -- the 2026-12-16 round-10 failure of
+    # the --optimize macOS matrix lanes, where every ubuntu lane (18-24
+    # min total) and windows lane (27-38 min total) passed the identical
+    # build, proving slow-not-hung.  3600s fits the measured cost class
+    # with margin while still catching a genuine hang inside an hour
+    # (same doctrine as the clang-link timeout correction of 2026-12-04).
+    run(cmd, timeout=3600)
 
 
 def _microjit_rewriting_enabled():
