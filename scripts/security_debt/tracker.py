@@ -227,10 +227,30 @@ class SecurityDebtTracker:
             self._items.clear()
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize the full tracker state (counts + items) to a dict."""
-        return {
-            "total_items": len(self._items),
-            "by_severity": self.count_by_severity(),
-            "by_category": self.count_by_category(),
-            "items": [item.to_dict() for item in self._items],
-        }
+        """Serialize the full tracker state (counts + items) to a dict.
+
+        The whole serialization is computed from a single lock-held
+        snapshot: the pre-repair implementation read ``len(self._items)``
+        and iterated ``self._items`` without holding the lock, so a
+        concurrent writer could append between the count read, the
+        aggregation passes, and the iteration -- the serialization then
+        mixed fragments of different states (the LA-863 defect class
+        surviving inside to_dict).  The aggregation is inlined here
+        rather than delegated to count_by_severity/count_by_category
+        because the lock is not reentrant.
+        """
+        with self._lock:
+            snapshot = list(self._items)
+            by_severity: dict[str, int] = {}
+            by_category: dict[str, int] = {}
+            for item in snapshot:
+                sev_key = item.severity.value
+                by_severity[sev_key] = by_severity.get(sev_key, 0) + 1
+                cat_key = item.category.value
+                by_category[cat_key] = by_category.get(cat_key, 0) + 1
+            return {
+                "total_items": len(snapshot),
+                "by_severity": by_severity,
+                "by_category": by_category,
+                "items": [item.to_dict() for item in snapshot],
+            }
