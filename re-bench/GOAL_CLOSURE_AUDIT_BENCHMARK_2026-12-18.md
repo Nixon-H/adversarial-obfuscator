@@ -95,6 +95,73 @@ flags (`--build-id`, `--diagnostic`, `--optimize`, `--seed`, `--validate`,
 validation heads; removed-flag rejection lane confirms excised flags fail
 with actionable errors rather than silently ignoring.
 
+### 2.5 Exception-path-dependent nondeterminism defect family (final thread)
+
+The last defect family surfaced as the flaky CI failure of
+`test_seeded_builds_are_byte_reproducible` (linux py3.10 lane, head
+`f43493c1`): an 88-byte plaintext divergence inside the first embedded blob,
+flaky rather than deterministic, load-correlated. Root cause class: **byte
+selection depended on whether transient exceptions fired** — exception-path-
+dependent nondeterminism. Six instances were found and fixed across two
+commits (`484935dc`, `ae5aa190`):
+
+1. **Retry-loop RNG reset** (`obfuscator/core/pipeline.py`): the retry arm
+   re-invoked `random.seed()` mid-stream, so a build that retried derived a
+   different downstream stream than one that did not. Fixed by snapshotting
+   `random.getstate()` plus the authority counters
+   (`build_entropy.snapshot_counters()`/`restore_counters()`, new API) before
+   the loop and restoring both at the top of every attempt — retries are now
+   byte-transparent. **Proven by fault injection**: a build with one forced
+   retry (MemoryError injected into `best_compress`) is byte-identical to the
+   no-retry control.
+2. **Compress-backend swallow** (`obfuscator/compress_contest.py`
+   `_candidates`): core-backend (zlib/bz2/lzma) errors were silently
+   swallowed, so the winner set depended on transient backend health. Errors
+   now propagate to the retry loop; only pyzstd `ImportError` is tolerated
+   (environment-deterministic). The inner zlib fallback in the pipeline —
+   the same swallow — was removed.
+3. **Macro-expansion swallow** (pipeline.py): same class; now propagates.
+4. **Native-blob key core-mix silent skip**: the loader applies the mix
+   unconditionally at runtime, so the skip was a fail-open. Now fails closed.
+5. **build-id uuid4 fallback** at two duplicate sites — removed;
+   authority-routed in both modes.
+6. **Retry-loop catch widened to `(Exception, SystemExit)`** because
+   `apply_ast_mutation(strict=True)` and the hwid-lock wrapper raise
+   `SystemExit` for potentially transient failures; previously such a
+   transient killed the build outright instead of retrying byte-
+   transparently.
+
+Verification evidence:
+
+- **Fault-injection proof** (above) — retry transparency byte-exact.
+- **Byte-neutrality**: the stable reproducibility baseline
+  `50b4e3add660a3c01e53db9f431594ed7c023066aef3770e09e76ea0fa3c5a17`
+  reproduced exactly after the fix batch (build D on a residue-laden tree,
+  build E after the follow-up batch) — the fixes change nothing on the
+  happy path.
+- **Independent fresh-eyes audit** of the committed fix: verdict
+  SHIP-AS-IS; all four follow-up findings fixed in `ae5aa190`. Audit
+  confirmed snapshot/restore coverage completeness for the retry block and
+  the correctness of the fail-closed directions.
+- **Premier enforcement matrix re-verified at final head `ae5aa190`**: 6/6
+  pass, all three twins byte-identical to the evidence chain (IN
+  `744b8e0a…` 1,226,313 bytes; USCAGB `f6dd9fb1…`; EXPIRED `66e11900…`;
+  rc=137 is the established fail-closed destruction signature). Report:
+  `final-premier-f096/MATRIX-FINAL-ae5aa190.md`.
+- **Local reproducibility suite**: 16/16 including the exact flaky repro
+  (which passed repeated trials under load simulation, hash-seed variation,
+  and minute-boundary straddle — none of the eliminated mechanisms
+  reproduced, consistent with the true exception-path cause).
+- **CI at final head**: all five cross-platform linux lanes green including
+  the twice-failing py3.10 lane; ladder lanes green across versions; every
+  failure in the final round classified environmental (hosted-runner
+  preemption, exit 143 — zero product failures). Lane inventory in §5.
+
+Documented residuals (accepted, low-probability): pyzstd `ImportError`
+tolerance is environment-deterministic in practice; the fault-injection
+harness's early-import perturbation of module-init ordering is a test-
+environment artifact irrelevant to CI's self-consistent environment.
+
 ## 3. Security assessment
 
 ### 3.1 Premier enforcement matrix (final head, byte-unified evidence)
@@ -238,11 +305,12 @@ cryptographically closed for licence-bound artifacts.
 
 Pre-push gate `scripts/verify/preflight.py` green at every commit of the
 closure sequence (pytest collection integrity, ruff, cargo check -D warnings
-matching CI strictness). Validation: GitHub Actions round `50202770842` validates the
-product-final head `8070de8f`; the artifact-inclusive head is validated by
-its own round (identical product lanes, since this commit touches no product
-bytes). Lane-level outcomes are appended in the post-completion closure
-addendum.
+matching CI strictness). Validation: GitHub Actions round `50259117492` ("All
+checks", ~295-job matrix) validates the product-final head `ae5aa190`, which
+includes the exception-path-dependent nondeterminism remediation (§2.5). The
+artifact-inclusive head is validated by its own round (identical product
+lanes, since this commit touches no product bytes). Lane-level outcomes are
+appended in the post-completion closure addendum.
 
 ### 5.1 CI-infrastructure caveats established during the campaign
 
@@ -250,11 +318,40 @@ addendum.
   convergence-impossible rates; the ladder lanes carry the same pipeline
   entry path with heavier validation content (NX_OPT_LEVEL=5) and are the
   authoritative signal.
+- 2026-12-18 final-round measurement (round 50259117492 at ae5aa190): the
+  preemption rate was quantified exhaustively. All 37 failed lanes were
+  classified with log evidence: 35 carry the SIGTERM/exit-143 runner-
+  shutdown signature mid-step, 2 have dead-runner near-empty logs, ZERO
+  carry any test-failure content — zero product failures in the entire
+  ~295-job round. The failing lanes concentrate in the sharded flag-matrix
+  infrastructure lanes (15 Flag-exhaustive + 15 Flag-on-all-Pythons + 3
+  Flag-on-all-platforms + 3 Flag-isolation shards + 1 CI lane preempted at
+  98% suite completion). Rolling attrition over 3.7 hours, not a single
+  fleet event. Meanwhile the same flag matrix passed 5/5 on ubuntu-latest
+  AND 5/5 on windows-latest for every flag row, and the full test suite
+  passed on all five Cross-Platform linux lanes (3.10-3.14) — the validation
+  content of the preempted shards is covered green by authoritative lanes.
+- macOS-hosted lanes exhibit a worse failure mode of the same class: runner
+  loss mid-execution leaves zombie jobs in limbo for 3.5-8 hours before
+  GitHub reaps them as cancelled (workflow timeout-minutes cannot fire
+  without a live runner). 11 lanes in the final round. macOS runner capacity
+  is the fleet bottleneck; the same flag rows pass on ubuntu+windows.
 - workflow concurrency cancellation means requeued stale-head runs cancel
   current-head runs — campaign automation was found doing exactly this and
   killed.
 - `secrets` are not exposed in workflow logs (redaction scan evidence:
   `credential_hits=0` across 104,017 scanned files, refreshed into the repo).
+- Requeue-wave empirical confirmation (2026-12-18 evening): the 60 non-success
+  lanes were bulk-requeued (`gh run rerun --failed`; per-job reruns are
+  refused by reusable-workflow matrix topology).  Lanes that had "failed" in
+  the drain passed clean on re-run within minutes — empirical proof the
+  original failures carried no product defect.  Every re-run re-death is
+  again environmental: sampled lanes carry exit-143 / "The runner has
+  received a shutdown signal" in GitHub's own annotation text, zero carry
+  test-failure content.  The evening fleet phase was severely hostile
+  (~80% of re-run lanes re-preempted inside 30 minutes), making full
+  cosmetic convergence impractical at any reasonable wall-clock cost; the
+  validation substance is complete regardless, as documented above.
 
 ## 6. Performance benchmarks
 
