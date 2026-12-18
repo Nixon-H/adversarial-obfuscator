@@ -73,6 +73,59 @@ def test_lane_tree_is_reset_before_build():
 
 
 @pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
+def test_interrupt_kills_builder_process_group(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..",
+                                    "scripts", "ci"))
+    import isolate_flags
+
+    pid_file = tmp_path / "child.pid"
+    child_src = (
+        "import os,time;"
+        "open(%r,'w').write(str(os.getpid()));"
+        "time.sleep(300)" % str(pid_file)
+    )
+    real_popen = isolate_flags.subprocess.Popen
+
+    def interrupting_popen(*args, **kwargs):
+        proc = real_popen(*args, **kwargs)
+        original_communicate = proc.communicate
+        raised = {"done": False}
+
+        def communicate(timeout=None):
+            if not raised["done"]:
+                deadline = time.time() + 2
+                while not pid_file.exists() and time.time() < deadline:
+                    time.sleep(0.01)
+                raised["done"] = True
+                raise KeyboardInterrupt
+            return original_communicate(timeout=timeout)
+
+        proc.communicate = communicate
+        return proc
+
+    monkeypatch.setattr(isolate_flags.subprocess, "Popen", interrupting_popen)
+    with pytest.raises(KeyboardInterrupt):
+        isolate_flags.run(
+            [sys.executable, "-c", child_src],
+            os.path.join(os.path.dirname(__file__), ".."), 30)
+    child = int(pid_file.read_text())
+    alive = True
+    for _ in range(30):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            alive = False
+            break
+        time.sleep(0.05)
+    if alive:
+        try:
+            os.kill(child, 9)
+        except ProcessLookupError:
+            alive = False
+    assert not alive, "interrupted builder survived lane cleanup"
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
 def test_timeout_kills_builder_process_group(tmp_path):
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..",
                                     "scripts", "ci"))

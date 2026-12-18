@@ -28,6 +28,27 @@ SEED = os.environ.get("NX_BUILD_SEED", "")
 RUN_TIMEOUT = int(os.environ.get("NX_RUN_TIMEOUT", "300"))
 
 
+def _kill_process_tree(proc):
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    elif os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        proc.kill()
+
+
+def _reap_after_kill(proc):
+    try:
+        proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+
+
 def run(cmd, cwd, timeout, extra_env=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     if extra_env:
@@ -46,22 +67,17 @@ def run(cmd, cwd, timeout, extra_env=None):
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        if hasattr(os, "killpg"):
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError, OSError):
-                pass
-        elif os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            proc.kill()
-        try:
-            proc.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.communicate()
+        _kill_process_tree(proc)
+        _reap_after_kill(proc)
         return None
+    except BaseException:
+        # The detached builder is deliberately outside the terminal's
+        # foreground process group, so Ctrl+C does not reach it.  Interrupts
+        # and other communicate() failures must apply the same execution-unit
+        # cleanup as a timeout instead of leaving a multi-GB builder running.
+        _kill_process_tree(proc)
+        _reap_after_kill(proc)
+        raise
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
