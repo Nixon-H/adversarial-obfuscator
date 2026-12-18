@@ -14,6 +14,15 @@ def test_build_uses_module_returned_by_ir_stage():
     assert "ir_module = stage_ir_compile(obfuscated_output, ir_output)" in src
 
 
+def test_preservation_checks_do_not_replace_pipeline_ir_module():
+    src = open(os.path.join(
+        os.path.dirname(__file__), "..", "scripts", "build.py")).read()
+    assert not any(
+        line.strip() == "ir_module = compile_py_to_ir(source)"
+        for line in src.splitlines())
+    assert "preservation_ir_module = compile_py_to_ir(source)" in src
+
+
 def test_ir_stage_returns_the_written_module(tmp_path):
     from irgen.compile import ir_module_to_text
     from scripts.stages.stage03_compile import stage_ir_compile

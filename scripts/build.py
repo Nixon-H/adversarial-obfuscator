@@ -2039,15 +2039,15 @@ in config/default.json.
                 source = f.read()
             tree = py_ast.parse(source)
             from irgen.compile import compile_py_to_ir
-            ir_module = compile_py_to_ir(source)
-            result = check_ast_ir(tree, ir_module)
+            preservation_ir_module = compile_py_to_ir(source)
+            result = check_ast_ir(tree, preservation_ir_module)
             status = "PASS" if result.passed else "FAIL"
             log("PRESERVATION", f"  AST->IR: {status} ({result.duration_ms:.1f}ms)")
             if certificate_collector is not None:
                 certificate_collector.record(
                     pass_name="preservation_ast_ir",
                     input_data=source,
-                    output_data=str(ir_module),
+                    output_data=str(preservation_ir_module),
                     smt_result={"equivalent": result.passed},
                     duration_ms=result.duration_ms,
                 )
@@ -2185,9 +2185,9 @@ in config/default.json.
             from irgen.compile import compile_py_to_ir
             with open(opts.payload, encoding='utf-8') as f:
                 source = f.read()
-            ir_module = compile_py_to_ir(source)
+            preservation_ir_module = compile_py_to_ir(source)
             llvm_ir = lower_ir_to_llvm(ir_text)
-            result = check_ir_llvm(ir_module, llvm_ir)
+            result = check_ir_llvm(preservation_ir_module, llvm_ir)
             status = "PASS" if result.passed else "FAIL"
             log("PRESERVATION", f"  IR->LLVM: {status} ({result.duration_ms:.1f}ms)")
             if certificate_collector is not None:
@@ -2558,9 +2558,9 @@ in config/default.json.
                 from irgen.compile import compile_py_to_ir
                 with open(opts.payload, encoding='utf-8') as f:
                     source = f.read()
-                ir_module = compile_py_to_ir(source)
+                preservation_ir_module = compile_py_to_ir(source)
                 vm_bytecode = bytearray()
-                for func in ir_module.functions:
+                for func in preservation_ir_module.functions:
                     bc = compile_to_bytecode(func)
                     vm_bytecode.extend(bc)
                 result = check_llvm_vm(llvm_ir, bytes(vm_bytecode))
