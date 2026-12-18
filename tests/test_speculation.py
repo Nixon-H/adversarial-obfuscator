@@ -100,6 +100,28 @@ class TestSpeculationObfuscator:
         r2 = obfuscate_with_speculation(source, seed=42)
         assert r1 == r2
 
+    def test_vm_b_runtime_handlers_are_not_instrumented(self):
+        """VM-B emits dozens of interpreter handler closures per dispatcher.
+        Treating that runtime machinery as payload made one speculation pass
+        grow a small virtualized function by an order of magnitude."""
+        from obfuscator.speculation_obfuscation import obfuscate_with_speculation
+        from obfuscator.vm_dispatch import virtualize_source
+
+        source = "def f(x):\n    if x:\n        return x + 1\n    return 0\n"
+        vm_source, stats = virtualize_source(source, seed=12345, family="b")
+        assert stats["virtualized"] == 1
+        result = obfuscate_with_speculation(vm_source, seed=0xCAFEBABE)
+        tree = ast.parse(result)
+        handlers = [n for n in ast.walk(tree)
+                    if isinstance(n, ast.FunctionDef) and n.name.startswith("_h_")]
+        assert handlers, "test requires the VM-B nested handler shape"
+        for handler in handlers:
+            assert not any(
+                isinstance(n, ast.Name) and n.id.startswith("_spec_")
+                for n in ast.walk(handler)
+            ), "speculation gadgets leaked into VM runtime handler " + handler.name
+        assert len(result) < len(vm_source) * 2
+
 
 class TestSpeculationPipeline:
     """
@@ -114,10 +136,15 @@ class TestSpeculationPipeline:
         # unconditional since 2026-12-08 (pinned True in _apply_build_namespaces)
         assert "opts.speculation_obfuscation = True" in content
 
-    def test_spec_flag_wired_in_phase01(self):
+    def test_spec_flag_applied_once_in_build_composition(self):
+        """The pass is owned by scripts/build.py after poisoning stages;
+        stage01 must not pre-apply a second full-source round."""
+        with open(os.path.join(_REPO_ROOT, "scripts", "build.py")) as f:
+            build_content = f.read()
         with open(os.path.join(_REPO_ROOT, "scripts", "stages", "stage01_obfuscate.py")) as f:
-            content = f.read()
-        assert "speculation_obfuscation" in content
+            stage_content = f.read()
+        assert "obfuscate_with_speculation" in build_content
+        assert "obfuscate_with_speculation(" not in stage_content
 
     def test_llvm_speculative_traps_exist(self):
         from llvmgen.passes import apply_speculative_traps

@@ -1629,60 +1629,10 @@ in config/default.json.
     else:
         log("SKIP", "Adaptive protection not enabled (use --research adaptive)")
 
-    # =========================================================================
-    # Stage 0.7: Pre-Obfuscation AST Passes (Attention Poison, Decoy APIs)
-    # =========================================================================
+    # Attention poisoning and decoy APIs are applied inside the obfuscation
+    # pipeline, immediately before function-level virtualization.  Running
+    # them here as well squared their expansion before the native chain.
     preprocessed_payload = opts.payload
-    if opts.attention_poison > 0:
-        log("ATTENTION_POISON", f"Injecting attention poison with fan-out {opts.attention_poison}")
-        try:
-            import ast as _ap_ast
-            from obfuscator.attention_poison import AttentionPoisonInjector
-            with open(preprocessed_payload, encoding='utf-8') as _f:
-                _ap_src = _f.read()
-            _ap_tree = _ap_ast.parse(_ap_src)
-            _ap_injector = AttentionPoisonInjector(fan_out=opts.attention_poison)
-            _ap_tree = _ap_injector.visit(_ap_tree)
-            _ap_ast.fix_missing_locations(_ap_tree)
-            _ap_out = _ap_ast.unparse(_ap_tree)
-            # Pipeline intermediates belong in BUILD_DIR: writing
-            # beside the user's payload pollutes the source tree.
-            preprocessed_payload = os.path.join(
-                BUILD_DIR, os.path.basename(opts.payload) + ".attention_poison.py")
-            with open(preprocessed_payload, "w", encoding='utf-8') as _f:
-                _f.write(_ap_out)
-            log("ATTENTION_POISON", f"Written to {preprocessed_payload} (explosion ratio: {_ap_injector.explosion_ratio():.2f}x)")
-        except Exception as _e:
-            # Opt-in transform: reverting to the original payload ships an
-            # untransformed build indistinguishable from success (audit:
-            # fail-open transform). Enabled means required: fail the build.
-            raise RuntimeError(
-                f"attention poison failed (explicitly enabled): {_e}") from _e
-    if opts.decoy_apis:
-        log("DECOY_APIS", f"Injecting {opts.decoy_api_count} decoy API functions")
-        try:
-            import ast as _da_ast
-            from obfuscator.decoy_apis import SemanticDecoyApiInjector
-            with open(preprocessed_payload, encoding='utf-8') as _f:
-                _da_src = _f.read()
-            _da_tree = _da_ast.parse(_da_src)
-            # Seed it: unseeded it uses secrets.SystemRandom(), which made
-            # every level>=1 build different and no CI failure reproducible.
-            _da_injector = SemanticDecoyApiInjector(
-                count=opts.decoy_api_count, seed=getattr(opts, 'seed', None))
-            _da_tree = _da_injector.inject(_da_tree)
-            _da_ast.fix_missing_locations(_da_tree)
-            _da_out = _da_ast.unparse(_da_tree)
-            _da_path = os.path.join(
-                BUILD_DIR,
-                os.path.basename(opts.payload) + ".decoy.py")
-            with open(_da_path, "w", encoding='utf-8') as _f:
-                _f.write(_da_out)
-            preprocessed_payload = _da_path
-            log("DECOY_APIS", f"Written to {preprocessed_payload}")
-        except Exception as _e:
-            raise RuntimeError(
-                f"decoy api injection failed (explicitly enabled): {_e}") from _e
 
     # =========================================================================
     # Stage 1: AST Obfuscation
@@ -2077,28 +2027,7 @@ in config/default.json.
     # =========================================================================
 
     _diag_mark(opts, "irgen")
-    stage_ir_compile(obfuscated_output, ir_output)
-
-    # Line audit LA-258: the stage wrote IR TEXT and discarded the
-    # module object, so `ir_module` stayed None unless the unrelated
-    # preservation branch happened to run -- and --verify coverage-map
-    # then hit the explicit "No IR module available" skip even though
-    # the IR stage ran.  The requested verification silently did not
-    # happen while the build succeeded.  Compile the module in-process
-    # from the same input the stage compiles, so downstream consumers
-    # (coverage map, VM/kernel stages) can actually use it.  Failure
-    # here fails closed in step with the stage itself: emitting IR
-    # text while being unable to represent it in-process is a pipeline
-    # inconsistency, not a degradation.
-    try:
-        from irgen.compile import compile_py_to_ir as _cpti
-        with open(obfuscated_output, encoding="utf-8") as _ir_src_fh:
-            ir_module = _cpti(_ir_src_fh.read())
-    except Exception as _ir_mod_exc:
-        raise SystemExit(
-            "IR stage wrote program.ir but in-process compilation of "
-            "the same input failed: %s; refusing to continue with "
-            "verification consumers silently starved" % (_ir_mod_exc,))
+    ir_module = stage_ir_compile(obfuscated_output, ir_output)
 
     # Preservation check: AST -> IR
     if opts.verify_preservation:
@@ -2657,7 +2586,7 @@ in config/default.json.
     # =========================================================================
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
-        stage_jit_generate(obfuscated_output, protection_cfg)
+        stage_jit_generate(obfuscated_output, protection_cfg, ir_module=ir_module)
     else:
         log("SKIP", "JIT generation skipped (not enabled)")
 

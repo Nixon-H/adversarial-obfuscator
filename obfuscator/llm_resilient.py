@@ -59,6 +59,7 @@ class ContextCollapseObfuscator(ast.NodeTransformer):
         self._rng = secrets.SystemRandom() if seed is None else random.Random(seed)
         self._guard_vars: list[str] = []
         self._guard_counter = 0
+        self._function_depth = 0
 
     def obfuscate(self, tree: ast.AST) -> ast.AST:
         self._collect_string_skips(tree)
@@ -260,6 +261,16 @@ class ContextCollapseObfuscator(ast.NodeTransformer):
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
         if self._is_passthrough_support_wrapper(node):
             return node
+        depth = self._function_depth
+        if depth > 0 and (node.name.startswith(("_h_", "_vmd_", "_vmf_")) or node.name in {
+                "_unbound", "_kwfn", "_kwmerge"}):
+            # VM-B emits dozens of tiny interpreter handler closures inside
+            # every virtualized dispatcher.  They are public compiler-runtime
+            # machinery, not customer IP.  Collapsing each one multiplied a
+            # small fixture into tens of megabytes of dead nesting while the
+            # payload itself was already covered at its own function boundary.
+            return node
+        self._function_depth = depth + 1
         self.generic_visit(node)
         body = node.body
         # A docstring must remain the first statement or it stops being a
@@ -290,6 +301,7 @@ class ContextCollapseObfuscator(ast.NodeTransformer):
             )
         )
         node.body = ([doc] if doc is not None else []) + self._inject_guard_vars([nested])
+        self._function_depth = depth
         return node
 
     def visit_Constant(self, node: ast.Constant) -> ast.AST:

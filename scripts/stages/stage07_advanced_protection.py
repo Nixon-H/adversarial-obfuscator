@@ -408,26 +408,33 @@ def stage_vm_compile(ir_module, config):
         raise RuntimeError(f"vm compile stage failed (explicitly enabled): {e}") from e
 
 
-def stage_jit_generate(python_source_path, config):
+def stage_jit_generate(python_source_path, config, ir_module=None):
     """
     Generate JIT compilation templates for target functions.
 
     Args:
         python_source_path: path to the Python source the IR was compiled
             from. The .ir text format is one-way (no in-tree parser), so
-            the stage recompiles through compile_py_to_ir -- the same path
-            irgen.jit_template's own CLI uses.
+            standalone callers recompile through compile_py_to_ir -- the same
+            path irgen.jit_template's own CLI uses.
         config: pipeline config dict
+        ir_module: already-compiled module for ``python_source_path`` when the
+            build pipeline has one.  Reusing it avoids a second full parse and
+            IR compile of large obfuscated modules solely for template
+            generation.
     """
     log("JIT_GEN", "Generating JIT templates for target functions (via import)")
     try:
         import hashlib
 
-        from irgen.compile import compile_py_to_ir
         from irgen.jit_template import generate_template
-        with open(python_source_path, encoding="utf-8") as f:
-            source = f.read()
-        module = compile_py_to_ir(source)
+        if ir_module is not None:
+            module = ir_module
+        else:
+            from irgen.compile import compile_py_to_ir
+            with open(python_source_path, encoding="utf-8") as f:
+                source = f.read()
+            module = compile_py_to_ir(source)
         # generate_template wants a bytes seed; the pipeline seed is an int.
         # Derivation must stay deterministic when a seed is configured --
         # NX_BUILD_SEED reproducibility depends on it.  Line audit LA-273:

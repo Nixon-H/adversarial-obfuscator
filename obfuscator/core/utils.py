@@ -2843,8 +2843,8 @@ def optimize_and_pack_binaries(dist_dir):
         print("    [!] Skipping UPX compression (not available)")
     tar_path = os.path.join(dist_dir, "binaries.tar")
     with tarfile.open(tar_path, "w", encoding='utf-8') as tar:
-        for platform, fpath in binary_files.items():
-            arcname = f"payload.{platform}" + (".exe" if platform == "windows" else ".bin")
+        for platform_name, fpath in binary_files.items():
+            arcname = f"payload.{platform_name}" + (".exe" if platform_name == "windows" else ".bin")
             tar.add(fpath, arcname=arcname)
             print(f"    [+] Packed: {arcname}")
     print(f"    [+] Created TAR archive: {tar_path} ({os.path.getsize(tar_path)//1024}KB)")

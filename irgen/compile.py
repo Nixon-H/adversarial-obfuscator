@@ -38,6 +38,8 @@ class IrType:
     array(element_type, size), and struct(field_types).
     """
 
+    __slots__ = ("kind", "size", "element_type", "field_types")
+
     def __init__(self, kind: str, **kwargs):
         """Initialize with a type kind and optional size/element/field info."""
         self.kind = kind
@@ -94,6 +96,8 @@ class IrValue:
     (instructions that reference this value). Constants are represented
     with literal names that can be parsed back to integers.
     """
+
+    __slots__ = ("id", "type", "name", "ir_inst", "users", "py_str")
 
     _counter = 0
 
@@ -199,6 +203,14 @@ class IrInstruction:
     instructions. Each instruction belongs to a parent block.
     """
 
+    __slots__ = (
+        "opcode", "result_type", "operands", "result", "parent_block",
+        "ty", "func_name", "true_label", "false_label", "target_label",
+        "_raw_text",
+    )
+
+    no_result_ops = {"store", "jmp", "ret", "br", "nop", "unreachable"}
+
     def __init__(self, opcode: str, result_type: Optional[IrType] = None,
                  operands: Optional[list] = None,
                  ty: Optional[IrType] = None, func_name: Optional[str] = None,
@@ -216,9 +228,6 @@ class IrInstruction:
         self.result: Optional[IrValue] = None
         self.parent_block: Optional[IrBlock] = None
 
-        # Opcodes that do not produce a result value
-        self.no_result_ops = {'store', 'jmp', 'ret', 'br', 'nop', 'unreachable'}
-
         self.ty = ty
         self.func_name = func_name
         self.true_label = true_label
@@ -227,9 +236,18 @@ class IrInstruction:
 
         if result_type is not None and opcode not in self.no_result_ops:
             self.result = IrValue(result_type, ir_inst=self)
+        # Constructor operands are deduplicated per instruction before
+        # populating the use lists.  Calling add_user here made every
+        # operand insertion an O(len(users)) membership scan; for values
+        # reused throughout a large function this turned compilation
+        # quadratic while adding no information (the same instruction is
+        # still only one user entry).  The public add_user contract is
+        # unchanged for external callers.
+        seen_operands = set()
         for op in self.operands:
-            if isinstance(op, IrValue):
-                op.add_user(self)
+            if isinstance(op, IrValue) and id(op) not in seen_operands:
+                seen_operands.add(id(op))
+                op.users.append(self)
 
     def is_constant(self) -> bool:
         """
@@ -364,6 +382,8 @@ class IrBlock:
     Contains a list of instructions and a single terminator (ret, jmp, br,
     or unreachable). Each block belongs to a parent function.
     """
+
+    __slots__ = ("label", "instructions", "terminator", "parent_function", "dead_cases")
 
     def __init__(self, label: str):
         """Initialize a block with a unique label."""

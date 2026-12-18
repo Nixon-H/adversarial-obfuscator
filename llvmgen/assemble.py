@@ -4,6 +4,31 @@ import subprocess
 import time
 import sys
 import tempfile
+from functools import lru_cache
+
+
+@lru_cache(maxsize=8)
+def _llc_opaque_pointer_flags(llc_cmd):
+    """Return the opaque-pointer mode flag when this llc needs it.
+
+    llvmgen emits opaque `ptr` IR unconditionally.  LLVM 14 accepts that IR
+    only with `--opaque-pointers`; newer LLVM releases enable opaque pointers
+    unconditionally and may remove the transition flag.  Probe the installed
+    binary once rather than keying correctness to a version-number table.
+    """
+    probe = "define ptr @f(ptr %p) {\n  ret ptr %p\n}\n"
+    try:
+        result = subprocess.run(
+            [llc_cmd, "--opaque-pointers", "-filetype=obj",
+             "-o", os.devnull, "-"],
+            input=probe,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return ["--opaque-pointers"] if result.returncode == 0 else []
 
 
 def assemble(llvm_ir: str, output_path: str) -> str:
@@ -58,7 +83,8 @@ def assemble(llvm_ir: str, output_path: str) -> str:
         # on every platform AND removes the assembler round-trip (the .s
         # write plus a full re-parse of hundreds of MB) from the compile.
         llc_result = subprocess.run(
-            [llc_cmd, "-filetype=obj", ir_path, "-o", output_path],
+            [llc_cmd, *_llc_opaque_pointer_flags(llc_cmd),
+             "-filetype=obj", ir_path, "-o", output_path],
             capture_output=True,
             text=True,
             timeout=_llc_timeout,

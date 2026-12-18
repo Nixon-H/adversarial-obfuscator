@@ -119,6 +119,26 @@ def test_context_collapse_guard_vars_present():
         assert f"if not {guard}:" in code
 
 
+def test_context_collapse_does_not_instrument_vm_b_runtime_handlers():
+    """VM-B interpreter handlers are compiler-runtime machinery, not payload
+    logic; collapsing each one was the small-fixture artifact blowup."""
+    from obfuscator.vm_dispatch import virtualize_source
+
+    source = "def f(x):\n    if x:\n        return x + 1\n    return 0\n"
+    vm_source, stats = virtualize_source(source, seed=12345, family="b")
+    assert stats["virtualized"] == 1
+    tree = ast.parse(vm_source)
+    result = ContextCollapseObfuscator(depth=15, dead_vars=50, seed=123).obfuscate(tree)
+    handlers = [n for n in ast.walk(result)
+                if isinstance(n, ast.FunctionDef) and n.name.startswith("_h_")]
+    assert handlers, "test requires the VM-B nested handler shape"
+    for handler in handlers:
+        assert not any(
+            isinstance(n, ast.Name) and n.id.startswith(("_nx_dc_", "_nx_gc_"))
+            for n in ast.walk(handler)
+        ), "context-collapse noise leaked into VM runtime handler " + handler.name
+
+
 def test_honey_function_injector_adds_functions():
     tree = ast.parse(SIMPLE_FUNC)
     injector = HoneyFunctionInjector(count=3, seed=123)

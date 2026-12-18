@@ -150,15 +150,14 @@ def test_skip_chain_detection_fires():
     assert not any("skip" in c.flag_a for c in good)
 
 
-def test_sidecars_landed_in_build_dir():
-    """Anti-REA intermediates used to write beside the user's payload
-    (polluting the source tree); they now live under BUILD_DIR."""
-    region = BUILD.split("if opts.attention_poison", 1)[1][:2500]
-    assert 'os.path.basename(opts.payload) + ".attention_poison.py"' in region
-    assert 'opts.payload + ".attention_poison.py"' not in region
-    decoy = BUILD.split("if opts.decoy_apis", 1)[1][:2500]
-    assert 'os.path.basename(opts.payload) + ".decoy.py"' in decoy
-    assert 'preprocessed_payload + ".decoy.py"' not in decoy
+def test_no_duplicate_pre_obfuscation_sidecars():
+    """Attention-poison/decoy sidecars were duplicate applications of passes
+    the obfuscation pipeline already performs.  They must not come back: the
+    second application squared payload expansion before irgen."""
+    assert '.attention_poison.py' not in BUILD
+    assert '.decoy.py' not in BUILD
+    assert 'if opts.attention_poison' not in BUILD
+    assert 'if opts.decoy_apis' not in BUILD
 
 
 def test_output_defaults_anchor_to_build_dir():

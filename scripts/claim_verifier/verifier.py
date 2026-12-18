@@ -59,29 +59,21 @@ def _has_substantive_assertion(content: str) -> bool:
     return False
 
 
-def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
-    """Search scan_root for files that could serve as evidence for a given claim match.
-
-    Returns a dict with booleans for has_test, has_benchmark, has_implementation,
-    has_proof, and has_documentation.
-    """
-    evidence: Dict[str, bool] = {
+def _new_evidence() -> Dict[str, bool]:
+    return {
         "has_test": False,
         "has_benchmark": False,
         "has_implementation": False,
         "has_proof": False,
         "has_documentation": False,
     }
-    claim_key = match.claim_text.replace(" ", "_").replace("-", "_")
-    # LA-357: a generic key like "secure" matches unrelated filenames, so
-    # require a minimum key specificity before filename matching at all;
-    # below that, only content references count.
-    key_specific = len(claim_key) >= 6
-    # LA-357: the file containing the claim is not its own evidence --
-    # self-certification.  Exclude it by absolute path.
-    claim_file = os.path.abspath(match.file_match) if match.file_match else None
+
+
+def _evidence_corpus(scan_root: str) -> list[dict]:
+    """Read the bounded evidence corpus once for a batch of claims."""
     _prune = {".git", "build", "__pycache__", "node_modules",
               "re-bench", ".venv", "dist"}
+    corpus = []
     for dirpath, dirnames, filenames in os.walk(scan_root):
         # LA-359: same pruning as the detector -- generated multi-GB
         # artifacts are not evidence and made full-tree scans infeasible.
@@ -92,8 +84,6 @@ def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
                 if os.path.getsize(fpath) > 200 * 1024:
                     continue
             except OSError:
-                continue
-            if claim_file and os.path.abspath(fpath) == claim_file:
                 continue
             # LA-357: evidence is not Python-only.  Documentation lives in
             # .md/.rst/docs; proofs in certificates, proof artifacts, and
@@ -106,38 +96,91 @@ def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
                 if not (fname.endswith((".smt2", ".proof", ".cert"))
                         or "proof" in fname.lower() or "certificate" in fname.lower()):
                     continue
-            name_matches = key_specific and ("test_" + claim_key in fname
-                                             or claim_key in fname)
             try:
                 with open(fpath, "r", encoding="utf-8", errors="replace") as f:
                     content = f.read()
             except Exception:
                 continue
-            low = content.lower()
-            # evidence must actually reference the claim -- a matching
-            # filename alone is coincidence, not support
-            references_claim = (claim_key.lower() in low
-                                or match.claim_text.lower() in low)
-            if not (name_matches or references_claim):
-                continue
-            if "assert" in low or "def test" in low or references_claim:
-                # LA-1364: a test file counts only when it carries a
-                # substantive assertion -- `assert True` verifies nothing.
-                substantive = (not is_code) or _has_substantive_assertion(content)
-                evidence["has_test"] = evidence["has_test"] or (
-                    is_code and "test_" in fname and substantive)
-                evidence["has_benchmark"] = evidence["has_benchmark"] or (
-                    is_code and "bench_" in fname)
-                evidence["has_implementation"] = evidence["has_implementation"] or (
-                    is_code and references_claim
-                    and "def " in content and "class " in content)
-                evidence["has_proof"] = evidence["has_proof"] or (
-                    "proof" in fname.lower() or "certificate" in fname.lower()
-                    or fname.endswith((".smt2", ".proof", ".cert"))
-                    or "z3." in content)
-                evidence["has_documentation"] = evidence["has_documentation"] or is_doc
+            corpus.append({
+                "path": fpath,
+                "fname": fname,
+                "is_code": is_code,
+                "is_doc": is_doc,
+                "content": content,
+                "low": content.lower(),
+                "substantive": None,
+            })
+    return corpus
 
+
+def _evidence_from_corpus(match: ClaimMatch, corpus: list[dict]) -> Dict[str, bool]:
+    evidence = _new_evidence()
+    claim_key = match.claim_text.replace(" ", "_").replace("-", "_")
+    # LA-357: a generic key like "secure" matches unrelated filenames, so
+    # require a minimum key specificity before filename matching at all;
+    # below that, only content references count.
+    key_specific = len(claim_key) >= 6
+    # LA-357: the file containing the claim is not its own evidence --
+    # self-certification.  Exclude it by absolute path.
+    claim_file = os.path.abspath(match.file_match) if match.file_match else None
+    for entry in corpus:
+        fpath = entry["path"]
+        fname = entry["fname"]
+        if claim_file and os.path.abspath(fpath) == claim_file:
+            continue
+        is_code = entry["is_code"]
+        name_matches = key_specific and ("test_" + claim_key in fname
+                                         or claim_key in fname)
+        content = entry["content"]
+        low = entry["low"]
+        # evidence must actually reference the claim -- a matching
+        # filename alone is coincidence, not support
+        references_claim = (claim_key.lower() in low
+                            or match.claim_text.lower() in low)
+        if not (name_matches or references_claim):
+            continue
+        if "assert" in low or "def test" in low or references_claim:
+            # LA-1364: a test file counts only when it carries a
+            # substantive assertion -- `assert True` verifies nothing.
+            if not is_code:
+                substantive = True
+            else:
+                if entry["substantive"] is None:
+                    entry["substantive"] = _has_substantive_assertion(content)
+                substantive = entry["substantive"]
+            evidence["has_test"] = evidence["has_test"] or (
+                is_code and "test_" in fname and substantive)
+            evidence["has_benchmark"] = evidence["has_benchmark"] or (
+                is_code and "bench_" in fname)
+            evidence["has_implementation"] = evidence["has_implementation"] or (
+                is_code and references_claim
+                and "def " in content and "class " in content)
+            evidence["has_proof"] = evidence["has_proof"] or (
+                "proof" in fname.lower() or "certificate" in fname.lower()
+                or fname.endswith((".smt2", ".proof", ".cert"))
+                or "z3." in content)
+            evidence["has_documentation"] = evidence["has_documentation"] or entry["is_doc"]
     return evidence
+
+
+def check_evidence(match: ClaimMatch, scan_root: str) -> Dict[str, bool]:
+    """Search scan_root for files that could serve as evidence for a given claim match.
+
+    Returns a dict with booleans for has_test, has_benchmark, has_implementation,
+    has_proof, and has_documentation.
+    """
+    return _evidence_from_corpus(match, _evidence_corpus(scan_root))
+
+
+def check_evidence_batch(matches: List[ClaimMatch], scan_root: str) -> list[Dict[str, bool]]:
+    """Evidence results aligned with ``matches`` after one corpus read.
+
+    The self-critique path evaluates hundreds of claims.  Running the full
+    bounded tree scan independently for each claim reread and reparsed the
+    same test files hundreds of times and dominated maximal builds.
+    """
+    corpus = _evidence_corpus(scan_root)
+    return [_evidence_from_corpus(match, corpus) for match in matches]
 
 
 def compute_claim_score(matches: List[ClaimMatch],
@@ -237,8 +280,7 @@ def scan_source(scan_root: str) -> ClaimVerificationResult:
     result = detector.scan_all()
     evidence_map: Dict[int, Dict[str, bool]] = {}
     supported = 0
-    for i, m in enumerate(result.matches):
-        ev = check_evidence(m, scan_root)
+    for i, ev in enumerate(check_evidence_batch(result.matches, scan_root)):
         evidence_map[i] = ev
         if any(ev.values()):
             supported += 1
@@ -265,8 +307,7 @@ def check_file(file_path: str) -> ClaimVerificationResult:
     evidence_root = os.path.dirname(os.path.abspath(file_path))
     evidence_map: Dict[int, Dict[str, bool]] = {}
     supported = 0
-    for i, m in enumerate(result.matches):
-        ev = check_evidence(m, evidence_root)
+    for i, ev in enumerate(check_evidence_batch(result.matches, evidence_root)):
         evidence_map[i] = ev
         if any(ev.values()):
             supported += 1

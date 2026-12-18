@@ -307,6 +307,77 @@ class ClaimDetector:
         self.scan_root = scan_root
         self.matches: List[ClaimMatch] = []
 
+    def _candidate_files(self) -> list[str]:
+        extensions = (".py", ".rs", ".c", ".cpp", ".h", ".hpp",
+                      ".md", ".rst", ".txt", ".json", ".yaml", ".yml")
+        if os.path.isfile(self.scan_root):
+            return [self.scan_root] if self.scan_root.endswith(extensions) else []
+        # LA-359: prune generated/evidence/build trees and cap file
+        # size -- machine-generated artifacts are not claim sources,
+        # and the tree contains multi-GB obfuscated outputs (LA-297).
+        _prune = {".git", "build", "__pycache__", "node_modules",
+                  "re-bench", ".venv", "dist"}
+        candidates = []
+        for dirpath, dirnames, filenames in os.walk(self.scan_root):
+            dirnames[:] = [d for d in dirnames if d not in _prune]
+            for fname in filenames:
+                fp = os.path.join(dirpath, fname)
+                if fname.endswith(extensions):
+                    try:
+                        if os.path.getsize(fp) <= 200 * 1024:
+                            candidates.append(fp)
+                    except OSError:
+                        pass
+        return candidates
+
+    def _scan_files_multi(self, patterns: list[ClaimPattern]) -> list[list[ClaimMatch]]:
+        """Scan every candidate once and apply every pattern in that pass.
+
+        scan_all used to invoke scan_for_pattern once per pattern, rereading
+        the whole source tree dozens of times in every build.  The returned
+        lists remain aligned with the caller's pattern order.
+        """
+        compiled = []
+        for idx, pattern in enumerate(patterns):
+            try:
+                compiled.append((idx, pattern, re.compile(
+                    pattern.pattern_regex, re.MULTILINE)))
+            except re.error:
+                pass
+        out: list[list[ClaimMatch]] = [[] for _ in patterns]
+        for fpath in self._candidate_files():
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+            except Exception:
+                continue
+            for idx, pattern, compiled_re in compiled:
+                line_num = 1
+                cursor = 0
+                for m in compiled_re.finditer(content):
+                    if m.start() >= cursor:
+                        line_num += content.count("\n", cursor, m.start())
+                        cursor = m.start()
+                    line_start = content.rfind("\n", 0, m.start())
+                    line_end = content.find("\n", m.end())
+                    if line_start == -1:
+                        line_start = 0
+                    if line_end == -1:
+                        line_end = len(content)
+                    line_content = content[line_start:line_end].strip()
+                    out[idx].append(ClaimMatch(
+                        claim_text=pattern.claim_text,
+                        pattern_regex=pattern.pattern_regex,
+                        category=pattern.category,
+                        severity=pattern.severity,
+                        description=pattern.description,
+                        evidence_hint=pattern.evidence_hint,
+                        file_match=fpath,
+                        line_number=line_num,
+                        line_content=line_content,
+                    ))
+        return out
+
     def scan_for_pattern(self, pattern: ClaimPattern) -> List[ClaimMatch]:
         """Search all eligible files for a single ClaimPattern; return matching ClaimMatch list.
 
@@ -314,65 +385,13 @@ class ClaimDetector:
         path silently yields nothing, which previously made single-file
         scans report a vacuously clean result.)
         """
-        matches: List[ClaimMatch] = []
-        try:
-            compiled = re.compile(pattern.pattern_regex, re.MULTILINE)
-        except re.error:
-            return matches
-        extensions = (".py", ".rs", ".c", ".cpp", ".h", ".hpp",
-                      ".md", ".rst", ".txt", ".json", ".yaml", ".yml")
-        if os.path.isfile(self.scan_root):
-            candidates = [self.scan_root] if self.scan_root.endswith(extensions) else []
-        else:
-            # LA-359: prune generated/evidence/build trees and cap file
-            # size -- machine-generated artifacts are not claim sources,
-            # and the tree contains multi-GB obfuscated outputs (LA-297).
-            _prune = {".git", "build", "__pycache__", "node_modules",
-                      "re-bench", ".venv", "dist"}
-            candidates = []
-            for dirpath, dirnames, filenames in os.walk(self.scan_root):
-                dirnames[:] = [d for d in dirnames if d not in _prune]
-                for fname in filenames:
-                    fp = os.path.join(dirpath, fname)
-                    if fname.endswith(extensions):
-                        try:
-                            if os.path.getsize(fp) <= 200 * 1024:
-                                candidates.append(fp)
-                        except OSError:
-                            pass
-        for fpath in candidates:
-            try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                    content = f.read()
-            except Exception:
-                continue
-            for m in compiled.finditer(content):
-                line_num = content[: m.start()].count("\n") + 1
-                line_start = content.rfind("\n", 0, m.start())
-                line_end = content.find("\n", m.end())
-                if line_start == -1:
-                    line_start = 0
-                if line_end == -1:
-                    line_end = len(content)
-                line_content = content[line_start:line_end].strip()
-                matches.append(ClaimMatch(
-                    claim_text=pattern.claim_text,
-                    pattern_regex=pattern.pattern_regex,
-                    category=pattern.category,
-                    severity=pattern.severity,
-                    description=pattern.description,
-                    evidence_hint=pattern.evidence_hint,
-                    file_match=fpath,
-                    line_number=line_num,
-                    line_content=line_content,
-                ))
-        return matches
+        return self._scan_files_multi([pattern])[0]
 
     def scan_all(self) -> ClaimVerificationResult:
         """Run all claim patterns against the scan root and return a ClaimVerificationResult with severity counts."""
         all_matches: List[ClaimMatch] = []
-        for pattern in CLAIM_PATTERNS:
-            all_matches.extend(self.scan_for_pattern(pattern))
+        for matches in self._scan_files_multi(CLAIM_PATTERNS):
+            all_matches.extend(matches)
         total = len(all_matches)
         critical = sum(1 for m in all_matches if m.severity == "critical")
         high = sum(1 for m in all_matches if m.severity == "high")

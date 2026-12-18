@@ -151,9 +151,23 @@ def stage_ir_compile(input_py, output_ir):
     Args:
         input_py: path to the .py source
         output_ir: path for the generated .ir output
+
+    Returns:
+        The optimized IR module object written to ``output_ir``.  Keeping
+        the object avoids compiling the same large payload a second time
+        solely for downstream verification consumers.
     """
     log("IRGEN", f"{input_py} → {output_ir}")
-    run([sys.executable, "-m", "irgen", input_py, "-o", output_ir], cwd=ROOT)
+    from irgen.compile import compile_py_to_ir, ir_module_to_text
+    from irgen.optimize import optimize
+
+    with open(input_py, encoding="utf-8") as f:
+        source = f.read()
+    module = compile_py_to_ir(source, strict=True)
+    module = optimize(module, level=2)
+    with open(output_ir, "w", encoding="utf-8") as f:
+        f.write(ir_module_to_text(module))
+    return module
 
 
 DEFAULT_OLLVM_PASSES = ("bcf", "fla", "sub", "replay", "speculative")
