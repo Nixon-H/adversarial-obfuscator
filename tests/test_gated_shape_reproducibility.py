@@ -1,0 +1,124 @@
+"""Gated-shape build-entropy coverage pins (EXE-REPRO-1 regression).
+
+The seeded byte-reproducibility contract
+(tests/test_section_split_cli.py::test_seeded_builds_are_byte_reproducible)
+covers the plain maximal build.  The enforcement-gate embedding surfaces
+were never pinned, and post-closure measurement found three unseeded-entropy
+leak sites in them:
+
+* ``watermark_gate.build_watermark_context`` minted its key with bare
+  ``secrets.token_bytes`` whenever the caller did not pass one -- and the
+  production pipeline never passes one.
+* ``totp_gate.emit_totp_snippet`` masked the embedded seed with a fresh
+  unseeded XOR pad per emission, and ``resolve_build_seed`` minted
+  enrolment secrets outside the authority.
+* ``trial_bind.build_trial_context`` minted its HMAC key with bare secrets
+  and generated the Ed25519 deadline key with OS entropy even though the
+  public key ships in the artefact.
+
+Each pin below simulates two independent build processes at the same pinned
+seed (subprocesses, so the authority's per-process counters restart exactly
+as they do across real builds) and requires byte-identical emission.  The
+pins are verified non-vacuous: against the pre-fix implementations every one
+of them fails, because bare ``secrets`` draws diverge across processes.
+"""
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+
+_SEEDED_ENV = dict(os.environ, NX_BUILD_SEED="424242", PYTHONHASHSEED="0")
+
+
+def _emit_in_subprocess(program):
+    """Run ``program`` in a fresh python with the pinned build seed; stdout."""
+    return subprocess.run(
+        [sys.executable, "-c", program],
+        capture_output=True, cwd=REPO, env=_SEEDED_ENV, timeout=60,
+        check=True, text=True,
+    ).stdout
+
+
+def test_watermark_context_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.watermark_gate import build_watermark_context\n"
+        "ctx = build_watermark_context('premier-ci')\n"
+        "print(ctx['build_key'].hex(), ctx['tag'], ctx['marker'])\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "watermark gate embedding diverges across same-seed build processes; "
+        "the build key is not flowing through the entropy authority")
+
+
+def test_totp_gate_emission_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.totp_gate import emit_totp_snippet\n"
+        "print(emit_totp_snippet('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "TOTP gate emission diverges across same-seed build processes; the "
+        "seed XOR mask is not flowing through the entropy authority")
+
+
+def test_totp_enrolment_mint_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "import os\n"
+        "os.environ.pop('NX_TOTP_BUILD_SEED', None)\n"
+        "from obfuscator.totp_gate import resolve_build_seed\n"
+        "print(resolve_build_seed(None))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "TOTP enrolment minting diverges across same-seed build processes; "
+        "an unconfigured gate seed must derive from the build seed, not mint "
+        "fresh, or same-seed builds embed different gate secrets")
+
+
+def test_trial_context_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.trial_bind import build_trial_context\n"
+        "ctx = build_trial_context(3600, now=1700000000.0)\n"
+        "print(ctx['build_key'].hex(), ctx['token'])\n"
+        "print(ctx.get('deadline_pubkey', b'').hex() if isinstance("
+        "ctx.get('deadline_pubkey'), (bytes, bytearray)) else sorted(ctx))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "trial-gate embedding diverges across same-seed build processes; "
+        "the HMAC key or Ed25519 deadline key is not flowing through the "
+        "entropy authority")
+
+
+def test_unseeded_emission_still_varies():
+    """The authority must delegate to secrets when no seed is configured --
+    unseeded production builds keep per-build variation (anti-reproducibility
+    is a feature there)."""
+    env = dict(os.environ)
+    env.pop("NX_BUILD_SEED", None)
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.watermark_gate import build_watermark_context\n"
+        "print(build_watermark_context('premier-ci')['build_key'].hex())\n"
+    )
+    outs = set()
+    for _ in range(2):
+        outs.add(subprocess.run(
+            [sys.executable, "-c", prog],
+            capture_output=True, cwd=REPO, env=env, timeout=60,
+            check=True, text=True,
+        ).stdout)
+    assert len(outs) == 2, (
+        "unseeded watermark builds no longer vary; the authority must "
+        "delegate to secrets when no build seed is configured")

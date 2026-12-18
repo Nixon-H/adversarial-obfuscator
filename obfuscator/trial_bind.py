@@ -572,11 +572,16 @@ def build_trial_context(trial_seconds, hwid="", build_key=None, now=None,
     """
     if trial_seconds is None:
         return {"disabled": True}
-    import secrets as _secrets
     secs = float(trial_seconds)
     if not secs > 0:
         raise ValueError("trial_seconds must be > 0")
-    key = bytes(build_key) if build_key is not None else _secrets.token_bytes(32)
+    if build_key is not None:
+        key = bytes(build_key)
+    else:
+        # Build-time entropy frozen into the artefact: route through the
+        # seed-aware authority (seeded reproducible; unseeded unchanged).
+        from obfuscator.build_entropy import build_bytes as _be_bytes
+        key = _be_bytes("trial-bind.hmac-key", 32)
     if not key:
         raise ValueError("build_key must be non-empty bytes")
     fp = resolve_fingerprint(hwid)
@@ -593,7 +598,9 @@ def build_trial_context(trial_seconds, hwid="", build_key=None, now=None,
         from cryptography.hazmat.primitives.asymmetric.ed25519 import (
             Ed25519PrivateKey,
         )
-        priv = Ed25519PrivateKey.generate()
+        from obfuscator.build_entropy import build_bytes as _be_bytes_ed
+        priv = Ed25519PrivateKey.from_private_bytes(
+            _be_bytes_ed("trial-bind.ed25519-seed", 32))
         pub = priv.public_key().public_bytes_raw()
         msg = (_TRIAL_DOMAIN + b"|" + str(fp).encode("utf-8")
                + b"|" + str(int(deadline)).encode("ascii"))

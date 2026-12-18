@@ -38,7 +38,6 @@ Python 3.10 compatible: no match statements, no X|Y annotations.
 
 import hashlib
 import hmac as _hmac
-import secrets as _secrets
 
 #: HMAC domain separator (keeps the watermark tag distinct from the
 #: trial-gate and last-seen stamps).
@@ -116,7 +115,15 @@ def build_watermark_context(message, build_key=None):
             return {"disabled": True}
     except Exception:
         raise ValueError("message must be utf-8 encodable")
-    key = bytes(build_key) if build_key is not None else _secrets.token_bytes(32)
+    if build_key is not None:
+        key = bytes(build_key)
+    else:
+        # No caller-supplied key: this is build-time entropy frozen into the
+        # artefact, so it must flow through the seed-aware build-entropy
+        # authority (seeded builds reproducible; unseeded builds unchanged
+        # because the authority delegates to secrets when no seed is set).
+        from obfuscator.build_entropy import build_bytes as _build_bytes
+        key = _build_bytes("watermark-gate.build-key", 32)
     if not key:
         raise ValueError("build_key must be non-empty bytes")
     tag = compute_tag(key, msg)
