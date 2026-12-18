@@ -43,7 +43,7 @@ def test_unset_inputs_do_not_abort(tmp_path, monkeypatch):
     obf.write_text("print('x')\n")
     import scripts.stages.stage05_payload_h as mod
     calls = []
-    monkeypatch.setattr(mod, "run", lambda cmd: calls.append(cmd))
+    monkeypatch.setattr(mod, "run", lambda cmd, **_kw: calls.append(cmd))
     monkeypatch.setattr(mod.os.path, "exists", lambda p: False)
     stage_generate_payload_h(str(obf), _opts())
     assert calls, "generator must still run when no embedding was requested"

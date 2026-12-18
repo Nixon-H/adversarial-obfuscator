@@ -4,8 +4,8 @@ Pins the coherent semantics introduced by shadow_config.py:
 
   (a) default-config resolution yields the same enabled-feature answers
       as before the repair for every consumer module;
-  (b) a feature disabled in config actually disables through the
-      canonical layer;
+  (b) false-valued feature/master entries are invalid weakening input
+      and never disable through the canonical layer;
   (c) the microjit cross-namespace conflict resolution is pinned
       (resolved: enabled -- the transform is real, wired and tested);
   (d) consumers reading the old key names / monkeypatching the old
@@ -111,9 +111,8 @@ class TestDefaultResolutionUnchanged:
             "provenance_removal": True,
             "dataflow_obfuscation": True,
             "variant_pool": True,
-            # LA-257 (2026-12-06): semantic_fragmentation is unimplemented
-            # and now ships False rather than claiming a phantom protection.
-            "semantic_fragmentation": False,
+            # semantic_fragmentation was unimplemented phantom configuration
+            # and is retired rather than carried as a false protection claim.
             "jit_templates": True,
             "microjit": True,
             "ephemeral_isa": True,
@@ -132,7 +131,7 @@ class TestDefaultResolutionUnchanged:
         # force-enables from the runtime/llvmgen sections.
         assert sorted(feats) == sorted([
             "provenance_removal", "dataflow_obfuscation", "variant_pool",
-            "semantic_fragmentation", "jit_templates", "mutation",
+            "jit_templates", "mutation",
             "watermark", "adversarial", "microjit", "entropy_flatten",
             "bitslice", "chaff_circuits", "classification", "vm_isa",
             "ephemeral_isa", "oram", "rop",
@@ -171,23 +170,23 @@ class TestDefaultResolutionUnchanged:
 # ---------------------------------------------------------------------------
 
 class TestDisableSemantics:
-    def test_master_off_resolves_off(self):
+    def test_master_off_still_resolves_on(self):
         cfg = _cfg(adv_enabled=False)
-        assert shadow_config.master_enabled(cfg) is False
+        assert shadow_config.master_enabled(cfg) is True
 
     def test_master_on_resolves_on(self):
         assert shadow_config.master_enabled(_cfg(adv_enabled=True)) is True
 
-    def test_namespace_absent_resolves_off(self):
-        assert shadow_config.master_enabled(_cfg(drop_adv=True)) is False
+    def test_namespace_absent_still_resolves_on(self):
+        assert shadow_config.master_enabled(_cfg(drop_adv=True)) is True
 
-    def test_empty_config_resolves_off(self):
-        assert shadow_config.master_enabled({}) is False
-        assert shadow_config.master_enabled({"shadow_compiler": {}}) is False
+    def test_empty_config_still_resolves_on(self):
+        assert shadow_config.master_enabled({}) is True
+        assert shadow_config.master_enabled({"shadow_compiler": {}}) is True
 
-    def test_feature_disabled_is_off(self):
+    def test_feature_disabled_cannot_weaken(self):
         cfg = _cfg(adv_feats={"microjit": False})
-        assert shadow_config.feature_enabled(cfg, "microjit") is False
+        assert shadow_config.feature_enabled(cfg, "microjit") is True
 
     def test_feature_enabled_is_on(self):
         assert shadow_config.feature_enabled(_cfg(adv_feats={"microjit": True}), "microjit") is True
@@ -202,15 +201,15 @@ class TestDisableSemantics:
         cfg = _cfg(extras_feats={"tee": True})
         assert shadow_config.feature_enabled(cfg, "tee") is True
         cfg = _cfg(extras_feats={"tee": False})
-        assert shadow_config.feature_enabled(cfg, "tee") is False
+        assert shadow_config.feature_enabled(cfg, "tee") is True
 
     def test_feature_default_applies_only_when_absent_everywhere(self):
         cfg = _cfg()
         assert shadow_config.feature_enabled(cfg, "nonexistent_feature") is False
         assert shadow_config.feature_enabled(cfg, "nonexistent_feature", default=True) is True
-        # ...but an explicit false beats the caller default
+        # ...and explicit false is invalid weakening input, never an override
         cfg = _cfg(adv_feats={"microjit": False})
-        assert shadow_config.feature_enabled(cfg, "microjit", default=True) is False
+        assert shadow_config.feature_enabled(cfg, "microjit", default=True) is True
 
     def test_extras_disabled_in_config(self):
         cfg = _cfg(extras_feats={"tee": True})
@@ -220,24 +219,23 @@ class TestDisableSemantics:
         assert resolved["features"] == {"tee": True}
 
     def test_file_backed_gate_missing_config(self, tmp_path, monkeypatch):
-        """Missing config file -> master gate off (rule R6), matching the
-        dominant legacy fail-closed behavior of the copy-pasted gates."""
+        """Missing config file never selects a weaker protection tier."""
         monkeypatch.setattr(shadow_config, "_CONFIG_PATH",
                             str(tmp_path / "absent.json"))
-        assert shadow_config.advanced_protection_enabled() is False
+        assert shadow_config.advanced_protection_enabled() is True
 
     def test_file_backed_gate_malformed_config(self, tmp_path, monkeypatch):
         bad = tmp_path / "default.json"
         bad.write_text("{not valid json,,,", encoding="utf-8")
         monkeypatch.setattr(shadow_config, "_CONFIG_PATH", str(bad))
-        assert shadow_config.advanced_protection_enabled() is False
+        assert shadow_config.advanced_protection_enabled() is True
 
     def test_file_backed_gate_disabled_config(self, tmp_path, monkeypatch):
         cfg = _cfg(adv_enabled=False)
         path = tmp_path / "default.json"
         path.write_text(json.dumps(cfg), encoding="utf-8")
         monkeypatch.setattr(shadow_config, "_CONFIG_PATH", str(path))
-        assert shadow_config.advanced_protection_enabled() is False
+        assert shadow_config.advanced_protection_enabled() is True
         # ...and flipping the master switch back on re-enables through the same file
         cfg["shadow_compiler"]["advanced_protection"]["enabled"] = True
         path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -287,9 +285,9 @@ class TestMicrojitResolution:
         cfg = _cfg(adv_feats={"microjit": True})
         assert shadow_config.feature_enabled(cfg, "microjit") is True
 
-    def test_microjit_off_resolves_off(self):
+    def test_microjit_off_cannot_weaken(self):
         cfg = _cfg(adv_feats={"microjit": False})
-        assert shadow_config.feature_enabled(cfg, "microjit") is False
+        assert shadow_config.feature_enabled(cfg, "microjit") is True
 
     def test_microjit_transform_is_real(self):
         """The evidence behind the resolution: the engine exists and
@@ -323,7 +321,7 @@ class TestBackwardsCompatibility:
         sc = _base()[SC]
         adv = sc["advanced_protection"]["features"]
         for key in ("provenance_removal", "dataflow_obfuscation",
-                    "variant_pool", "semantic_fragmentation",
+                    "variant_pool",
                     "jit_templates", "mutation", "watermark", "adversarial",
                     "microjit", "entropy_flatten", "bitslice",
                     "chaff_circuits", "classification", "vm_isa",
@@ -335,12 +333,17 @@ class TestBackwardsCompatibility:
         # cfg so default builds do not gain watermark embedding and VM
         # compilation as a side effect of the consolidation
         for key in ("mutating_isa", "replay_poison",
-                    "timing_traps", "oram", "ledger_proof", "bitslicing",
+                    "timing_traps", "ledger_proof", "bitslicing",
                     "tee", "speculative_traps", "transient_exec",
                     "crypto_cfg", "port_entangle"):
             assert key in adv, key
         assert "watermarking" not in adv
         assert "vm" not in adv
+        # Retired phantom/duplicate configuration must not come back:
+        # semantic_fragmentation had no implementation, while oram is a
+        # runtime/research mechanism rather than a second feature-table copy.
+        assert "semantic_fragmentation" not in adv
+        assert "oram" not in adv
 
     def test_direct_namespace_read_answers(self):
         """A consumer reading the consolidated namespace directly gets the
@@ -418,12 +421,12 @@ class TestBackwardsCompatibility:
         assert check_conflicts(clean) == []
         assert warnings == []
 
-    def test_master_gate_off_with_features_on_warns(self):
-        from scripts.config_schema import validate_config
+    def test_master_gate_off_is_rejected_fail_closed(self):
+        from scripts.config_schema import ConfigError, validate_config
         d = _base()
         d[SC]["advanced_protection"]["enabled"] = False
-        _clean, warnings = validate_config(d)
-        assert any("master gate" in w for w in warnings)
+        with pytest.raises(ConfigError, match="false would disable"):
+            validate_config(d)
 
     def test_agreeing_feature_across_namespaces_no_warn(self):
         from scripts.config_schema import validate_config
@@ -439,17 +442,15 @@ class TestBackwardsCompatibility:
         for ns in shadow_config.NAMESPACES:
             assert ns in rep["namespaces"]
 
-    def test_oram_documented_quirk(self):
-        """oram is the inverse mirror of the microjit case: it is false
-        in the feature table that carries it, so the canonical
-        union view resolves it OFF.  LA-1514: the pipeline merge layer
-        must NOT override that explicit disable from the runtime
-        section's geometry config -- an operator-written False in the
-        canonical features table is deliberate (LA-257 disabled phantom
-        protections fail-closed), while runtime.oram.enabled governs the
-        geometry for when the feature IS enabled.  Only the explicit
-        CLI flag overrides, because it is the later operator instruction."""
-        assert shadow_config.resolve_features(_base())["oram"] is False
+    def test_oram_is_runtime_research_not_a_duplicate_feature_switch(self):
+        """ORAM has exactly one posture source: the runtime/research wiring.
+
+        The old advanced-feature copy was a false duplicate that could
+        contradict runtime.oram.enabled.  It is retired rather than honored:
+        no canonical feature-table entry exists, while the implemented
+        runtime configuration resolves enabled in the merged pipeline view.
+        """
+        assert "oram" not in shadow_config.resolve_features(_base())
         from scripts.stages.stage02_config import load_advanced_protection_config
         opts = argparse.Namespace(
             advanced_protection_only=None,
@@ -457,39 +458,21 @@ class TestBackwardsCompatibility:
             ephemeral_isa=False, microjit=False, oram=False, rop=False,
         )
         cfg = load_advanced_protection_config(opts)
-        # runtime.oram.enabled in the config must not resurrect the
-        # feature the canonical table deliberately disables.
-        assert cfg["features"]["oram"] is False
-        # the explicit CLI flag remains the operator's final word.
-        opts_cli = argparse.Namespace(
-            advanced_protection_only=None,
-            adversarial_injection=False,
-            ephemeral_isa=False, microjit=False, oram=True, rop=False,
-        )
-        cfg_cli = load_advanced_protection_config(opts_cli)
-        assert cfg_cli["features"]["oram"] is True
+        assert cfg["features"]["oram"] is True
 
-    def test_schema_filled_defaults_do_not_override_explicit_disable(self):
-        """LA-1514 regression pin: a feature value materialized by the
-        schema default fill is not operator intent.  An explicit disable
-        in one table must not be silently overridden by a silent True the
-        schema filled into a duplicate table the operator never wrote."""
+    def test_schema_rejects_explicit_disable_before_resolution(self):
+        """False is not operator intent the resolver may honor: it is a
+        weakening input and validation rejects the config fail-closed."""
         import copy as _copy
         import json as _json
-        from scripts.config_schema import validate_config
+        from scripts.config_schema import ConfigError, validate_config
         base = _json.load(open("config/default.json", encoding="utf-8"))
         mod = _copy.deepcopy(base)
-        # the operator writes tee:False in the main table plus a partial
-        # extras table that never mentions tee.  The schema fill
-        # materializes extras.tee True -- a value nobody wrote.
         mod["shadow_compiler"]["advanced_protection"]["features"] = {"tee": False}
         mod["shadow_compiler"]["advanced_protection"]["extras"] = \
             {"features": {"chaff_circuits": True}}
-        clean, _warnings = validate_config(mod)
-        assert "shadow_compiler.advanced_protection.extras.features.tee" in \
-            clean.get("_schema_filled", [])
-        merged = shadow_config.resolve_features(clean)
-        assert merged.get("tee") is False
+        with pytest.raises(ConfigError, match="false would disable"):
+            validate_config(mod)
 
     def test_schema_filled_defaults_preserve_default_posture(self):
         """LA-1514 positive control: a feature NO operator value exists
@@ -507,23 +490,19 @@ class TestBackwardsCompatibility:
         assert merged.get("mutation") is True
         assert merged.get("tee") is True
 
-    def test_genuine_duplicate_true_still_wins(self):
-        """LA-1514 / R3 positive control: when the operator genuinely
-        writes contradictory values in two tables, True wins -- the
-        fail-safe direction against single-point tampering flips.  This
-        is distinct from schema-filled defaults, which are not operator
-        intent at all."""
+    def test_contradictory_false_is_rejected_before_union(self):
+        """There is no false-versus_true union question in a validated
+        config: the false side is rejected before resolution."""
         import copy as _copy
         import json as _json
-        from scripts.config_schema import validate_config
+        from scripts.config_schema import ConfigError, validate_config
         base = _json.load(open("config/default.json", encoding="utf-8"))
         mod = _copy.deepcopy(base)
         mod["shadow_compiler"]["advanced_protection"]["features"] = {"tee": False}
         mod["shadow_compiler"]["advanced_protection"]["extras"] = \
             {"features": {"tee": True}}
-        clean, _warnings = validate_config(mod)
-        merged = shadow_config.resolve_features(clean)
-        assert merged.get("tee") is True
+        with pytest.raises(ConfigError, match="false would disable"):
+            validate_config(mod)
 
     def test_alias_groups_documented_not_applied(self):
         """Overlapping spellings (watermark/watermarking, vm_isa/vm,
@@ -569,31 +548,19 @@ class TestOptInKeyHazardPinned:
         assert "watermarking" not in feats
         assert "vm" not in feats
 
-    def test_cli_disable_subtraction_applies_to_merged_cfg(self):
-        """The wiring in scripts/build.py: a family disabled at the CLI
-        must be subtracted from the config-derived feature set. Pins the
-        integration, not just the verdict recording: with adversarial
-        excluded, the merged cfg a phase would read carries it False."""
+    def test_rea_exclusions_cannot_subtract_protections(self):
+        """The production anti-REA posture is unconditional.  A stale
+        exclusion set is inert compatibility input, not a weakening veto."""
         import argparse
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import build as build_mod
         ns = argparse.Namespace(anti_rea_level="maximum", _rea_excluded={"adversarial"})
         ns = build_mod._apply_rea_shields(ns)
-        verdicts = ns._rea_family_enabled
-        assert verdicts["adversarial"] is False
-        # LA-1516: invoke the PRODUCTION subtraction -- the pre-fix test
-        # reimplemented the loop locally and passed even with the build.py
-        # subtraction deleted or inverted.
+        assert ns._rea_family_enabled["adversarial"] is True
         protection_cfg = {"enabled": True, "features": {"adversarial": True, "microjit": True}}
-        build_mod._subtract_disabled_rea_features(ns, protection_cfg)
-        assert protection_cfg["features"]["adversarial"] is False, \
-            "CLI-disabled adversarial must be subtracted from the merged cfg"
-        assert protection_cfg["features"]["microjit"] is True, \
-            "unrelated features must survive the subtraction"
-        # negative control: enabled families are not subtracted
-        cfg2 = {"enabled": True, "features": {"decoy": True}}
-        build_mod._subtract_disabled_rea_features(ns, cfg2)
-        assert cfg2["features"]["decoy"] is True
+        assert not hasattr(build_mod, "_subtract_disabled_rea_features")
+        assert protection_cfg["features"]["adversarial"] is True
+        assert protection_cfg["features"]["microjit"] is True
 
     def _load(self, **overrides):
         import argparse

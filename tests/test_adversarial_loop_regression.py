@@ -26,17 +26,19 @@ def test_rebuild_payload_uses_only_real_build_flags():
     known = _build_argparse_flags()
     for f in flags:
         assert f in known, f"rebuild_payload passes {f}, not defined by scripts/build.py"
-    # --skip takes stage names as separate args, not --skip-<stage>
-    assert '"--skip"' in cmd_block
+    # The stage-skipping spellings are gone with the excision: the loop must
+    # rebuild the full maximal pipeline, so no weakening token may appear.
+    assert '"--skip"' not in cmd_block
 
 
-def test_build_py_accepts_the_loop_skip_invocation():
-    # argparse-level check: the exact flags rebuild_payload emits must parse
+def test_build_py_rejects_the_retired_skip_invocation():
+    # argparse-level check: the invocation rebuild_payload used before the
+    # excision must now FAIL -- stage skipping is not expressible at all.
     proc = subprocess.run(
         [sys.executable, "scripts/build.py", "--payload", "/nonexistent.py",
          "--skip", "irgen", "llvmgen", "encrypt", "relay"],
         capture_output=True, text=True, cwd=ROOT, timeout=120)
-    assert "unrecognized arguments" not in proc.stderr, proc.stderr[-500:]
+    assert "unrecognized arguments" in proc.stderr
 
 
 def test_main_loop_has_no_round_decrement():

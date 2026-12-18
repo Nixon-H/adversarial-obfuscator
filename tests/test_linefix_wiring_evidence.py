@@ -39,7 +39,9 @@ def test_real_flags_wired_behavioral():
     import scripts.classify_features as cf
     cf._CONSUMERS = None
     assert cf.wired("--validate") is True
-    assert cf.wired("--lowering") is True
+    # --lowering was retired with the posture excision: like the other
+    # deleted spellings it must classify as absent/unwired now.
+    assert cf.wired("--lowering") is False
     # 2026-12-08 regression pin: the deleted opt-out flags must classify
     # as phantom/unwired -- they no longer exist on either CLI.
     assert cf.wired("--no-cfg-flatten") is False

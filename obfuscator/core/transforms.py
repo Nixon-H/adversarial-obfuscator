@@ -1776,19 +1776,17 @@ class OpaquePredicateInjector(ast.NodeTransformer):
 class InstructionSubstitutor(ast.NodeTransformer):
     """MBA expression substitution with leveled intensity.
 
-    Levels:
-      L1 -- single-identity chains (depth exactly 1) + compare rewrites OFF.
-        Minimal output growth; use for size/latency-sensitive builds.
-      L2 -- current default behavior: chain depth uniformly 1..3 with ~47%
-        rewrite probability + compare (xor-vs-zero) rewrites at 50%.
-      L3 -- deeper chains (depth up to 5) + compare rewrites always ON.
-        Maximum AI-simplifier resistance; largest output growth.
+    The historical L1/L2 levels were weakening tiers.  The only supported
+    posture is L3: deeper chains (depth up to 5) + compare rewrites always ON.
+    The constructor still accepts the level keyword for internal caller
+    compatibility, but rejects every value except 3 rather than honouring a
+    lower-strength build.
     """
-    MBA_LEVELS = (1, 2, 3)
+    MBA_LEVELS = (3,)
 
-    def __init__(self, mba_validator=None, level: int = 2):
-        if isinstance(level, bool) or level not in (1, 2, 3):
-            raise ValueError(f"unknown MBA level: {level!r} (valid: 1-3)")
+    def __init__(self, mba_validator=None, level: int = 3):
+        if isinstance(level, bool) or level != 3:
+            raise ValueError(f"unknown MBA level: {level!r} (valid: 3 only)")
         self.sub_count = 0
         self._mba_validator = mba_validator
         self.level = level
@@ -2986,9 +2984,16 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         #
         # So there is no gap here to close. A name the static pass cannot see is a
         # name the original could not have resolved as a closure either.
-        _free = set()
-        if _depth > 0:
-            _free = _free_names(node, _scope_stack)
+        #
+        # Module-global reads must be injected too, at ANY depth: the exec
+        # namespace snapshot ``dict(globals())`` keys bindings by their FINAL
+        # (post-rename) spellings, while the encrypted template freezes the
+        # original ones.  Without injection under the original key, a renamed
+        # module global is invisible to the decrypted template — the
+        # --vm-dispatch matrix lane NameError.  ``_global_load_names`` is a
+        # superset of the closure set: every closure free variable is a
+        # non-local, non-builtin load.
+        _free = _global_load_names(node)
         # A function that declares `nonlocal` (or `global`) cannot be round-tripped
         # through this transform: it unparses the function and exec()s the text in
         # a NEW scope, where the enclosing cell the `nonlocal` refers to does not
@@ -3073,11 +3078,7 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         # same scope as the original def, so each name is resolvable here and can
         # be placed in the exec namespace before the template is compiled.
         # Sorted for reproducibility; the loop is only emitted when non-empty.
-        free_inject = ""
-        if free_names:
-            free_inject = (
-                "".join("    _ns[%r] = %s\n" % (n, n) for n in sorted(free_names))
-            )
+        free_inject = _jit_free_inject_lines(free_names)
         # The encrypted template is a LOCAL, declared inside the function.
         #
         # It used to be a module-level assignment emitted alongside the def. In a
@@ -3086,10 +3087,21 @@ class DynamicCodeGenerator(ast.NodeTransformer):
         # "name '_nx_tmpl_N' is not defined". Keeping it local makes the wrapper
         # valid at module scope AND inside a class, which is what restores
         # coverage for methods.
+        # XOR ciphertext bytes are arbitrary: for many keys the output
+        # contains a raw double-quote byte, which unicode_escape does NOT
+        # escape.  Embedded unescaped it terminated the literal early and
+        # the remaining ciphertext spilled into executable code — either
+        # syntactically invalid (the wrapper silently never applied, a
+        # coverage hole) or, worse, valid-but-wrong (the windows py3.14
+        # TypeError: 'not all arguments converted' when spilled bytes
+        # parsed as `% 4` applied to a specifier-less ciphertext string).
+        # Escape the quote explicitly after unicode_escape handles
+        # backslashes and non-printables.
+        _enc_lit = encrypted.encode('unicode_escape').decode('ascii').replace('"', '\\"')
         return f'''
 def {node.name}(*args, **kwargs):
     import builtins
-    {template_name} = "{encrypted.encode('unicode_escape').decode('ascii')}"
+    {template_name} = "{_enc_lit}"
     _code = "".join(chr(ord(c) ^ {key}) for c in {template_name})
     # Exec into the MODULE's namespace, not an empty dict. A function that reads
     # any global -- a masking key, a lookup table, a constant -- raised
@@ -3131,11 +3143,7 @@ def {node.name}(*args, **kwargs):
         # closure replayed through this path would see its free variables as
         # undefined. The compiled/interpreted tail below is shared, so one
         # injection covers every way this path executes the template.
-        free_inject = ""
-        if free_names:
-            free_inject = (
-                "".join("    _ns[%r] = %s\n" % (n, n) for n in sorted(free_names))
-            )
+        free_inject = _jit_free_inject_lines(free_names)
         # Same reason as the Python wrapper: the encoded blob is a LOCAL so the
         # wrapper is valid inside a class body as well as at module scope.
         return f'''
@@ -3705,7 +3713,67 @@ def _bound_names(node):
                 bound.add(child.name)
         elif isinstance(child, ast.ExceptHandler) and child.name:
             bound.add(child.name)
+        elif isinstance(child, ast.Import):
+            # `import builtins as _nxv_bi` binds the alias in this scope, but
+            # no Name node ever carries it, so the capture analysis treated
+            # the import as invisible and the JIT template replayed without
+            # it -- NameError inside <jit__nx_tmpl_N> at first call.
+            for _al in child.names:
+                bound.add(_al.asname or _al.name.split('.')[0])
+        elif isinstance(child, ast.ImportFrom):
+            for _al in child.names:
+                bound.add(_al.asname or _al.name)
     return bound
+
+
+def _jit_free_inject_lines(free_names):
+    """Emit the exec-namespace injection lines for a JIT wrapper.
+
+    Each name is injected under its ORIGINAL spelling with the plaintext
+    reference as the value: a downstream renamer rewrites the plaintext side
+    consistently with the binding, while the string key — pure data — keeps
+    the spelling the encrypted template was sealed with.  The per-name
+    try/except is load-bearing, not decoration: a name the static scan saw
+    may still be absent at run time (a dead branch's reference, a binding
+    created after the call), and a raising injection would break functions
+    whose template never evaluates that reference — a regression against the
+    uninjected behaviour, which fails only when the name is truly used.
+    """
+    if not free_names:
+        return ""
+    out = []
+    for n in sorted(free_names):
+        out.append(
+            "    try:\n"
+            "        _ns[%r] = %s\n"
+            "    except NameError:\n"
+            "        pass\n" % (n, n)
+        )
+    return "".join(out)
+
+
+def _global_load_names(node):
+    """Names the body loads that resolve through module globals at run time.
+
+    Every load not bound inside the function itself and not a builtin is a
+    global read.  JIT template replay needs these injected into the exec
+    namespace under their ORIGINAL spellings: a downstream whole-tree renamer
+    rewrites the module-level binding and every plaintext reference, but the
+    encrypted template freezes the spelling it was sealed with — the
+    --vm-dispatch matrix lane NameError (`_nx_vm_module_globals` renamed to a
+    `v_<hex>` shape in plaintext while the decrypted template still loaded
+    the original).  The injection line's right-hand side is plaintext, so the
+    renamer keeps it consistent with the binding; the string key is data and
+    never renames, so the template's frozen spelling keeps resolving.
+    """
+    own = _bound_names(node)
+    builtin_names = set(dir(builtins))
+    return {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+        and child.id not in own and child.id not in builtin_names
+    }
 
 
 def _free_names(node, enclosing):

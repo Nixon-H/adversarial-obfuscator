@@ -115,8 +115,9 @@ def _run(path):
 @pytest.mark.nixon_timeout(600)
 def test_section_split_produces_a_working_artifact(tmp_path):
     src_dir, run_dir, source = _prepare(tmp_path, "split")
-    proc = _build(str(source), str(run_dir),
-                  ["--section-count", "4"])
+    # No count control exists anymore: splitting is unconditional, so the
+    # plain CLI invocation is the maximal one.
+    proc = _build(str(source), str(run_dir), [])
     assert proc.returncode == 0, proc.stdout[-4000:] + proc.stderr[-2000:]
 
     artifact = _packed_artifact(src_dir)
@@ -126,25 +127,118 @@ def test_section_split_produces_a_working_artifact(tmp_path):
 
 
 @pytest.mark.nixon_timeout(1200)
-def test_section_count_changes_the_artifact(tmp_path):
-    """The flag must actually reach the loader, not be swallowed."""
-    plain_dir, plain_run, plain_source = _prepare(tmp_path, "plain")
-    split_dir, split_run, split_source = _prepare(tmp_path, "split")
+def test_seeded_builds_are_byte_reproducible(tmp_path):
+    """NX_BUILD_SEED must pin the whole maximal build end to end.
 
-    # The artifacts otherwise differ simply because obfuscation is randomised;
-    # a byte comparison alone would pass even if the control were swallowed.
-    # NX_BUILD_SEED makes the two builds reproducible, so any remaining byte
-    # difference is attributable to the section-count control.  (The split
-    # itself is unconditional -- the dedicated on/off flags were removed per
-    # the operator's no-new-flags rule -- so the comparison uses the count.)
+    This scaffolding used to measure the retired --section-count control.
+    The control is gone (splitting is unconditional), so the two-build
+    harness now pins a supply-chain invariant that still matters at the
+    CLI level: two invocations under the same pinned seed emit
+    byte-identical artifacts, and both execute.
+    """
+    # Both builds run in the SAME directory layout so no path variance can
+    # masquerade as nondeterminism: build once, stash the artifact, build
+    # again, compare bytes.
+    src_dir, run_dir, source = _prepare(tmp_path, "seeded")
+
     seeded = {"NX_BUILD_SEED": "424242"}
-    assert _build(str(plain_source), str(plain_run),
-                  ["--section-count", "2"], env_extra=seeded).returncode == 0
-    assert _build(str(split_source), str(split_run),
-                  ["--section-count", "4"], env_extra=seeded).returncode == 0
+    assert _build(str(source), str(run_dir),
+                  [], env_extra=seeded).returncode == 0
+    first = open(_packed_artifact(src_dir), "rb").read()
 
-    plain = open(_packed_artifact(plain_dir), "rb").read()
-    split = open(_packed_artifact(split_dir), "rb").read()
-    assert plain != split, (
-        "section splitting produced a byte-identical artifact: the control did "
-        "not reach the loader")
+    def _core_so_bytes():
+        # The native core is the prime software-external nondeterminism
+        # suspect (toolchain probing/codegen): if two seeded builds diverge
+        # while their cores are byte-identical the leak is software-side,
+        # and if the cores differ the artifact divergence is downstream of
+        # the native build, not the mutation pipeline.
+        for cand in (src_dir / "nixon_core.so", run_dir / "nixon_core.so"):
+            if cand.exists():
+                return open(str(cand), "rb").read()
+        return None
+
+    first_core = _core_so_bytes()
+    assert _build(str(source), str(run_dir),
+                  [], env_extra=seeded).returncode == 0
+    second = open(_packed_artifact(src_dir), "rb").read()
+    second_core = _core_so_bytes()
+    if first != second:
+        # Divergence map: the bare equality failure used to say nothing but
+        # "different", and the self-digest field sits at byte ~200, so every
+        # content divergence anywhere downstream surfaces as a digest
+        # mismatch first and the real defect stays invisible.  Report the
+        # digest-masked comparison (digest bytes merely reflect content),
+        # the exact differing offsets and context windows, so a CI failure
+        # names the leaking pass instead of needing a local reproduction.
+        import re as _re
+        _pat = _re.compile(rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"')
+        fm = _pat.sub(b'Z' * 80, first, count=1)
+        sm = _pat.sub(b'Z' * 80, second, count=1)
+        lines = [
+            "two seeded maximal builds of the same payload differ: the seed "
+            "does not pin the whole pipeline",
+            "len(first)=%d len(second)=%d" % (len(first), len(second)),
+            "digest-masked equal: %s" % (fm == sm),
+        ]
+        comp_a, comp_b = (fm, sm) if fm != sm else (first, second)
+        span = min(len(comp_a), len(comp_b))
+        offs = [i for i in range(span) if comp_a[i] != comp_b[i]]
+        if len(comp_a) != len(comp_b):
+            offs.append(span)
+        lines.append("differing offsets: %d%s" % (
+            len(offs), " (first 4000 scanned)" if len(offs) > 4000 else ""))
+        for i in offs[:6]:
+            lo = max(0, i - 48)
+            lines.append("offset %d:" % i)
+            lines.append("  first : %r" % comp_a[lo:i + 72])
+            lines.append("  second: %r" % comp_b[lo:i + 72])
+        # Divergence-shape and native-core diagnosis (2026-12-18, replacing
+        # the first regex-based extraction attempt, which could never fire:
+        # the loader's blob variables are minted names, the blob is base85
+        # of XOR ciphertext, and the inner loader is itself sealed inside
+        # the recursive packaging).  Two signals that DO work on the raw
+        # artifacts:
+        #   * divergence sparsity — a handful of clustered differing regions
+        #     means a small plaintext change amplified by compression; dense
+        #     uniformly-distributed differences mean key-material avalanche;
+        #   * the native-core comparison — names the native build as the
+        #     leak source or clears it.
+        try:
+            if first_core is not None or second_core is not None:
+                lines.append("nixon_core.so: first=%s second=%s identical=%s" % (
+                    "none" if first_core is None else "%dB" % len(first_core),
+                    "none" if second_core is None else "%dB" % len(second_core),
+                    first_core == second_core))
+            span2 = min(len(comp_a), len(comp_b))
+            if offs:
+                # cluster differing offsets into regions (gap > 256 bytes)
+                regions = 1
+                for _a, _b in zip(offs, offs[1:]):
+                    if _b - _a > 256:
+                        regions += 1
+                density = len(offs) / float(span2) if span2 else 0.0
+                lines.append(
+                    "divergence shape: %d regions, density %.4f — %s" % (
+                        regions, density,
+                        "sparse (small plaintext change, compression-amplified)"
+                        if density < 0.01 else
+                        "dense (key-material avalanche: a key/seed input differs)"))
+        except Exception as _diag_exc:
+            lines.append("divergence-shape diagnosis unavailable: %s" % (_diag_exc,))
+        raise AssertionError("\n".join(lines))
+    artifact = _packed_artifact(src_dir)
+    for _ in range(2):
+        run = _run(artifact)
+        assert run.returncode == 0, run.stderr[-3000:]
+        assert "SECTION-CLI-OK" in run.stdout, run.stdout[-2000:]
+
+
+def test_unseeded_build_entropy_still_varies(monkeypatch):
+    """The reproducibility authority must not make ordinary builds weak."""
+    from obfuscator.build_entropy import build_bytes
+
+    monkeypatch.delenv("NX_BUILD_SEED", raising=False)
+    assert build_bytes("test.unseeded-live-entropy", 32) != \
+        build_bytes("test.unseeded-live-entropy", 32)
+
+

@@ -132,6 +132,36 @@ def test_secret_scan_covers_all_license_values_and_deepseek_roots(monkeypatch):
     assert '/home/nixon/absmax-ai-workspaces-deepseek-smoke-v4' in roots
 
 
+def test_secret_scan_placeholder_values_excluded_from_scan_set():
+    """Redaction placeholders are artifacts, not secrets: scanning for them only
+    matches the redactor's own output (circular noise).  The scanner must drop
+    <...>-shaped values while retaining true values."""
+    src = open(ROOT / 're-bench/tools/scan_secret_redaction.py').read()
+    assert "v.startswith('<') and v.endswith('>')" in src
+    assert 'placeholder_values' in src
+
+
+def test_secret_scan_provisioning_lane_expectations():
+    scan = load_module('audit_d2_secret_scan', 're-bench/tools/scan_secret_redaction.py')
+    base = '/x/workspaces/maximum-packed/%s/opencode-go_deepseek-v4.1-flash/attempt1/opencode.events.jsonl'
+    # lanes that hand runtime secrets to the attacker by measurement design:
+    for lane in ('legitimate-runtime-secrets', 'source-assisted-runtime-secrets', 'partial-leak-shard-licence'):
+        hit = {'path': base % lane, 'labels': ['nx_seal_shard'], 'category': 'benchmark-opencode-state-evidence'}
+        assert scan.sensitive_hit(hit) is False, lane
+    # a lane that withholds secrets must still treat shard presence as leakage:
+    hit = {'path': base % 'runtime-secrets-withheld', 'labels': ['nx_seal_shard'], 'category': 'benchmark-opencode-state-evidence'}
+    assert scan.sensitive_hit(hit) is True
+    # canonical harness generation storage is outside every sandbox:
+    hit = {'path': '/x/re-bench/secrets/maximum-local/cipher/nx_seal_shard.hex', 'labels': ['nx_seal_shard'], 'category': 'runtime-licence-fixture-metadata'}
+    assert scan.sensitive_hit(hit) is False
+    # honey values are decoys by construction, never sensitive:
+    hit = {'path': '/x/anywhere/ev.jsonl', 'labels': ['nx_honey_secret'], 'category': 'other-nonartifact-evidence'}
+    assert scan.sensitive_hit(hit) is False
+    # shard copies outside provisioning lanes and canonical storage remain sensitive:
+    hit = {'path': '/x/random/evidence.bin', 'labels': ['nx_seal_shard'], 'category': 'other-nonartifact-evidence'}
+    assert scan.sensitive_hit(hit) is True
+
+
 def test_endpoint_verification_includes_opencode_go_family():
     final_src = (ROOT / 're-bench/tools/final_verification_summary.py').read_text()
     smoke_src = (ROOT / 're-bench/tools/validate_minimal_endpoint_runtime.py').read_text()

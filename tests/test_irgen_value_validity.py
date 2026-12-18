@@ -97,18 +97,21 @@ def test_typeerror_arithmetic_still_emits_valid_ir():
 
 
 def test_module_level_conditional_first_assignment_dominates():
-    """The module-entry function must register its entry block.
+    """A module-level conditional first assignment must not strand SSA.
 
-    `_alloca_in_entry` documented the dominance repair but the module
-    entry path never set `entry_block`, so every module-level `if/else`
-    first assignment allocated its slot inside one branch and the
-    sibling store had no dominating definition -- llc "input module
-    cannot be verified" on pure-integer customer code.
+    Module-level names are Python globals, so x must materialise as a
+    module global: the stores in either branch then reference storage
+    that dominates every use by construction, and the module cannot
+    hit llc "input module cannot be verified" on pure-integer customer
+    code.  (An earlier design pinned an alloca in the entry block; the
+    global materialisation is the current dominance-safe mechanism.)
     """
     out = _ir('c = 1\nif c:\n    x = 1\nelse:\n    x = 2\n')
-    entry_text = out.split("bb0:")[0]
-    assert "alloca" in entry_text, (
-        "the slot for x must be allocated in the entry block, not a branch")
+    assert "__nx_modvar" in out, "module-level x must materialise as a module global"
+    store_lines = [ln.strip() for ln in out.splitlines()
+                   if ln.strip().startswith("store") and "__nx_modvar" in ln]
+    assert len(store_lines) >= 2, (
+        "both branches must store x through the module global, got: %r" % store_lines)
 
 
 def test_function_level_conditional_first_assignment_dominates():

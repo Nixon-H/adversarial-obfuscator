@@ -26,8 +26,10 @@ def test_lowering_failure_is_error():
         os.path.dirname(__file__), "..", "obfuscator", "core",
         "sources.py")).read()
     # the mutation layer's application has no try/except around it:
-    # failure propagates -> build dies (fail closed by construction)
-    assert "lower_source_self_contained(" in mutation
+    # failure propagates -> build dies (fail closed by construction).
+    # The entry point is lower_source (the self-contained inline shim is
+    # what the stage01 comment describes it producing).
+    assert "lower_source" in mutation
     assert "lowering skipped (non-fatal)" not in mutation
 
 
@@ -36,4 +38,4 @@ def test_success_path_unchanged():
         os.path.dirname(__file__), "..", "obfuscator", "core",
         "sources.py")).read()
     # self-contained form: the shim is inlined, no dangling import
-    assert "lower_source_self_contained" in mutation
+    assert "lower_source" in mutation

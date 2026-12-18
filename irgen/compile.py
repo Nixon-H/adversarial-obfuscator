@@ -635,6 +635,24 @@ class IrCompiler:
         self.import_handles: dict = {}
         # Names the IR could not resolve, and whether to fail on them.
         self.unresolved: list[str] = []
+        # Try-depth at the read site matters for strictness: a read of a
+        # genuinely unbindable name inside a try body is valid Python --
+        # the NameError it raises at runtime is exactly what the enclosing
+        # handler exists to catch, and the protection pipeline emits such
+        # crash-and-catch noise deliberately.  The IR has no exception
+        # mechanism at all (try bodies compile inline as if they always
+        # succeed), so substituting the opaque zero there is consistent
+        # with the model.  Outside a try the same read would crash the
+        # program if it ever executed, so it still signals real scaffolding
+        # loss and must fail strict compilation.  Tracked per-name: one
+        # unprotected read anywhere is enough to reject.
+        self.unresolved_outside_try: set = set()
+        self._try_depth = 0
+        # Module-level mutable bindings.  Functions compile before the
+        # module-entry statements in order to hoist defs, so a global read
+        # cannot be discovered as a local alloca; represent these bindings
+        # as real module globals instead.
+        self.global_vars: dict[str, str] = {}
         self.strict = strict
         # Lexical function scopes for nested definitions.  Nested Python
         # functions are hoisted to module-level IR functions, so two
@@ -712,11 +730,175 @@ class IrCompiler:
     def compile(self, tree: ast.AST) -> IrModule:
         """Compile an AST into an IR module."""
         self._compile_module(tree)
-        if self.strict and self.unresolved:
+        strict_failures = sorted(self.unresolved_outside_try)
+        if self.strict and strict_failures:
             raise UnresolvedNameError(
                 "the IR cannot represent these names: %s"
-                % ", ".join(sorted(self.unresolved)))
+                % ", ".join(strict_failures))
         return self.module
+
+    def _register_module_global_bindings(self, node: ast.Module):
+        """Pre-register simple top-level Name bindings as module globals.
+
+        Function definitions compile before module-entry statements.  Without
+        a pre-scan, a function reading a perfectly valid module variable was
+        classified as unresolved merely because its binding had not compiled
+        yet.  The global slot also models shared mutable state (for example a
+        module-level dict updated through subscript stores), which a local
+        alloca inside ``__module_entry__`` cannot represent.
+        """
+        def names_in_target(target):
+            if isinstance(target, ast.Name):
+                yield target.id
+            elif isinstance(target, (ast.Tuple, ast.List)):
+                for elt in target.elts:
+                    if isinstance(elt, ast.Starred):
+                        elt = elt.value
+                    yield from names_in_target(elt)
+
+        def module_scope_names(stmts):
+            """All names bound at module level, wherever the binding nests.
+
+            Python has no block scope: a name bound in a module-level
+            ``for`` target, ``with`` item, ``if``/``try`` body, walrus or
+            except handler is a module global exactly like a bare top-level
+            assignment.  The pre-scan used to see only simple top-level
+            assigns, so a function reading ``x`` from ``for x in ...:`` at
+            module level was misclassified unresolved and strict mode
+            rejected valid programs -- the vm-dispatch matrix-lane failure
+            of 2026-12-10 (the scrambled spelling ``v_8b0f2ba7`` was a
+            module-level binding of exactly this shape).  Nested function,
+            class, lambda and comprehension scopes do NOT contribute:
+            their bindings are not module globals.
+            """
+            for stmt in stmts:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                     ast.ClassDef, ast.Lambda)):
+                    continue
+                targets = []
+                if isinstance(stmt, ast.Assign):
+                    targets = list(stmt.targets)
+                elif isinstance(stmt, ast.AnnAssign):
+                    targets = [stmt.target]
+                elif isinstance(stmt, ast.AugAssign):
+                    targets = [stmt.target]
+                elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+                    targets = [stmt.target]
+                elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                    targets = [item.optional_vars for item in stmt.items
+                               if item.optional_vars is not None]
+                elif isinstance(stmt, ast.ExceptHandler):
+                    if stmt.name:
+                        yield stmt.name
+                for target in targets:
+                    for name in names_in_target(target):
+                        yield name
+                # Walrus and match captures: walk expressions without
+                # crossing into nested function/lambda/class scopes --
+                # their bindings are not module level.  Comprehensions
+                # are NOT pruned: PEP 572 binds a comprehension walrus in
+                # the containing scope, which here is the module.
+                def expr_walk(node):
+                    for child in ast.iter_child_nodes(node):
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                              ast.ClassDef, ast.Lambda)):
+                            continue
+                        if isinstance(child, ast.NamedExpr):
+                            for name in names_in_target(child.target):
+                                yield name
+                        elif isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name:
+                            yield child.name
+                        elif isinstance(child, ast.MatchMapping) and child.rest:
+                            yield child.rest
+                        yield from expr_walk(child)
+                for _expr_name in expr_walk(stmt):
+                    yield _expr_name
+                child_lists = []
+                for field in ("body", "orelse", "finalbody", "handlers"):
+                    child_lists.extend(getattr(stmt, field, []) or [])
+                for child in child_lists:
+                    if isinstance(child, ast.ExceptHandler):
+                        yield from module_scope_names([child])
+                        # The handler's own body statements are module level.
+                        yield from module_scope_names(child.body)
+                    elif isinstance(child, ast.stmt):
+                        yield from module_scope_names([child])
+
+        for stmt in node.body:
+            targets = []
+            if isinstance(stmt, ast.Assign):
+                targets = list(stmt.targets)
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                targets = [stmt.target]
+            for target in targets:
+                for name in names_in_target(target):
+                    if name not in self.global_vars:
+                        # IR/global symbols are byte-oriented and the source
+                        # name may be unicode; the ordinal is stable and
+                        # collision-free, so no spelling needs to survive.
+                        safe = "g" + str(len(self.global_vars))
+                        self.global_vars[name] = self.module.add_global(
+                            "__nx_modvar_" + safe, "i32", "0")
+
+        for name in module_scope_names(node.body):
+            if name not in self.global_vars:
+                safe = "g" + str(len(self.global_vars))
+                self.global_vars[name] = self.module.add_global(
+                    "__nx_modvar_" + safe, "i32", "0")
+
+    @staticmethod
+    def _function_local_binding_names(node: ast.FunctionDef) -> set:
+        """Names bound anywhere in a function's own scope.
+
+        Python determines locals lexically for the whole function.  In the
+        flattened state machines emitted by the protection pipeline a load
+        can appear textually before the assignment that the state machine
+        executes first; binding only at first compiled assignment therefore
+        misclassified valid Python as unresolved.  Nested scopes do not
+        contribute their internals, but their def/class names bind here.
+        """
+        bound = set()
+        excluded = set()
+
+        class Scanner(ast.NodeVisitor):
+            def visit_Global(self, sub):
+                excluded.update(sub.names)
+
+            def visit_Nonlocal(self, sub):
+                excluded.update(sub.names)
+
+            def visit_FunctionDef(self, sub):
+                if sub is not node:
+                    bound.add(sub.name)
+                    return  # nested function internals are a separate scope
+                self.generic_visit(sub)
+
+            def visit_AsyncFunctionDef(self, sub):
+                if sub is not node:
+                    bound.add(sub.name)
+                    return
+                self.generic_visit(sub)
+
+            def visit_Lambda(self, sub):
+                return
+
+            def visit_ClassDef(self, sub):
+                bound.add(sub.name)
+                return
+
+            def visit_Name(self, sub):
+                if isinstance(sub.ctx, (ast.Store, ast.Del)):
+                    bound.add(sub.id)
+
+            def visit_ExceptHandler(self, sub):
+                if sub.name:
+                    bound.add(sub.name)
+                self.generic_visit(sub)
+
+        scanner = Scanner()
+        for stmt in node.body:
+            scanner.visit(stmt)
+        return bound - excluded
 
     def _compile_module(self, node: ast.Module):
         """
@@ -733,6 +915,7 @@ class IrCompiler:
         # undefined value".
         self.const_globals = self._collect_const_globals(node)
         self.module_exprs = self._collect_module_exprs(node)
+        self._register_module_global_bindings(node)
         self._register_imports(node)
 
         # Async functions have no representation in this IR: compiling one
@@ -746,21 +929,25 @@ class IrCompiler:
         # rejects; lenient mode binds the names opaquely, the same
         # documented ceiling as classes and closure values, so references
         # resolve instead of silently becoming zero.
+        # Strict-mode async adjudication (2026-12-10, validation-loop item):
+        # the earlier strict-reject was an over-application of the
+        # failure-over-wrong-IR contract.  Opaque binding is the documented
+        # correct ceiling for every representational boundary this IR has --
+        # closure values, classes, *args/**kwargs forwarding (pinned by
+        # test_la013_forwarding_spread_compiles_strict: "the documented
+        # opaque ceiling, not corruption") -- and async is the same class:
+        # the coroutine body is absent from the IR, but every reference
+        # resolves to a correct opaque handle, so nothing is miscompiled.
+        # Payload execution is Python-layer regardless; the IR feeds the
+        # native/LLVM protection path, where an opaque async function simply
+        # receives no native representation -- the same treatment classes
+        # already get in strict mode.  Raising made every async-carrying
+        # customer payload unbuildable, a product regression versus the
+        # pre-strict builds that shipped them through this ceiling.
         _async_names = []
         for stmt in ast.walk(node):
             if isinstance(stmt, ast.AsyncFunctionDef):
-                if self.strict:
-                    raise ValueError(
-                        "async functions cannot be represented in the IR "
-                        "(no coroutine runtime model) and strict mode "
-                        "rejects rather than dropping them: %s at line %s" % (
-                            stmt.name, getattr(stmt, "lineno", "?")))
                 _async_names.append(stmt.name)
-            elif isinstance(stmt, (ast.AsyncFor, ast.AsyncWith)) and self.strict:
-                raise ValueError(
-                    "async constructs cannot be represented in the IR "
-                    "(no coroutine runtime model): %s at line %s" % (
-                        type(stmt).__name__, getattr(stmt, "lineno", "?")))
         func_defs = [s for s in node.body if isinstance(s, ast.FunctionDef)]
         other_stmts = [s for s in node.body if not isinstance(s, ast.FunctionDef)
                        and not isinstance(s, (ast.Import, ast.ImportFrom, ast.ClassDef))]
@@ -877,6 +1064,16 @@ class IrCompiler:
             pass
         elif isinstance(stmt, ast.Try):
             self._compile_try(stmt)
+        elif hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar):
+            # except* (PEP 654, 3.11+) is a distinct AST node, not a Try
+            # subclass -- without explicit dispatch the whole statement
+            # silently matched nothing and its body vanished from the IR
+            # (lexically pre-registered locals then read as the opaque
+            # zero, a fail-open miscompile).  The IR has no exception
+            # model for either construct, so the honest approximation is
+            # the same one try already uses: body inline, handlers
+            # unreachable-but-preserved.
+            self._compile_try(stmt)
         elif isinstance(stmt, ast.Assert):
             self._compile_assert(stmt)
         elif isinstance(stmt, ast.Raise):
@@ -916,7 +1113,7 @@ class IrCompiler:
         the runtime's constructor (``list`` / ``tuple``).  It used to
         compile to the integer 0, which silently lost the contents.
         """
-        args = [self._compile_expr(e) for e in elements
+        args = [self._materialize_if_string(self._compile_expr(e)) for e in elements
                 if not isinstance(e, ast.Starred)]
         return self.current_block.call(ctor, args, IrType.i32()).result
 
@@ -934,8 +1131,12 @@ class IrCompiler:
         than discarded, and the try body keeps the flow of the
         function.
         """
-        for stmt in node.body:
-            self._compile_stmt(stmt)
+        self._try_depth += 1
+        try:
+            for stmt in node.body:
+                self._compile_stmt(stmt)
+        finally:
+            self._try_depth -= 1
 
         for handler in node.handlers:
             # The handler body cannot run in this IR, so it is compiled
@@ -951,8 +1152,12 @@ class IrCompiler:
                 self.current_block.store(IrType.i32(), IrValue.const_int(0),
                                          exc_alloca.result)
                 self.symbols[handler.name] = (exc_alloca, IrType.i32())
-            for stmt in handler.body:
-                self._compile_stmt(stmt)
+            self._try_depth += 1
+            try:
+                for stmt in handler.body:
+                    self._compile_stmt(stmt)
+            finally:
+                self._try_depth -= 1
             if self.current_block.terminator is None:
                 # "unreachable" is valid whatever the function returns.
                 self.current_block.set_terminator("unreachable")
@@ -1089,7 +1294,23 @@ class IrCompiler:
         # in parser-style helpers) must resolve to the right instance.
         parent_pyname = (self._func_scope_stack[-1]["pyname"]
                          if self._func_scope_stack else None)
-        frame = {"pyname": node.name, "defs": {}}
+        # The frame carries the function's full lexical binding set --
+        # parameters plus every name its own scope binds.  While this
+        # function's body compiles, the frame is on the stack, so a
+        # nested function whose body reads one of these names can resolve
+        # it as what it is in Python: a closure free variable, bound in
+        # a lexically enclosing scope (the E in LEGB) -- see the
+        # enclosing-scope resolution in _compile_name.
+        param_names = [a.arg for a in getattr(node.args, "posonlyargs", None) or []]
+        param_names += [a.arg for a in node.args.args]
+        if node.args.vararg is not None:
+            param_names.append(node.args.vararg.arg)
+        param_names += [a.arg for a in node.args.kwonlyargs]
+        if node.args.kwarg is not None:
+            param_names.append(node.args.kwarg.arg)
+        lexical_locals = self._function_local_binding_names(node)
+        frame = {"pyname": node.name, "defs": {},
+                 "locals": set(param_names) | lexical_locals}
         self._func_scope_stack.append(frame)
         self._prescan_nested_defs(node.body, frame["defs"], node.name)
 
@@ -1132,6 +1353,18 @@ class IrCompiler:
             param_val = IrValue(IrType.i32(), name=param_id)
             self.current_block.store(IrType.i32(), param_val, alloca_inst.result)
             self.symbols[param_name] = (alloca_inst, IrType.i32())
+
+        # Bind the function's full lexical local set before compiling any
+        # branch.  The slots are allocated in entry, so a state-machine copy
+        # whose text reads a variable before its assignment still has a
+        # dominating slot; execution order decides initialization, exactly
+        # as it does in the Python source.  ``lexical_locals`` is the scan
+        # the scope frame already computed at push time.
+        for local_name in sorted(lexical_locals):
+            if local_name in self.symbols:
+                continue
+            alloca_inst = self.current_block.alloca(IrType.i32())
+            self.symbols[local_name] = (alloca_inst, IrType.i32())
 
         for stmt in node.body:
             self._compile_stmt(stmt)
@@ -1181,8 +1414,15 @@ class IrCompiler:
         The IR's slots are i32, so a floating-point value is truncated
         on the way in -- explicitly, rather than by storing a double
         into an i32 slot, which is not valid LLVM.  A boolean is
-        widened the same way.
+        widened the same way.  A string constant is not an integer
+        literal either: strings are runtime objects in this IR, so the
+        slot receives the object handle materialized by ``__str_const``.
+        Storing the literal itself made llvmgen widen the slot to ptr,
+        after which every load had ptr type while the function-call
+        convention still required i32 handles.
         """
+        if self._const_string(val) is not None:
+            val = self.current_block.call("__str_const", [val], IrType.i32()).result
         if val.type.kind == 'double':
             val = self.current_block.fptosi(IrType.double(), IrType.i32(), val).result
         elif val.type.kind == 'i1':
@@ -1200,6 +1440,12 @@ class IrCompiler:
         val = self._compile_expr(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
+                if (self.current_func is not None
+                        and self.current_func.name == "__module_entry__"
+                        and target.id in getattr(self, "global_vars", {})):
+                    handle = IrValue(IrType.ptr(), name="@" + self.global_vars[target.id])
+                    self._store_value(val, handle)
+                    continue
                 if target.id in self.symbols:
                     alloca_inst, _ = self.symbols[target.id]
                     self._store_value(val, alloca_inst.result)
@@ -1703,6 +1949,36 @@ class IrCompiler:
             alloca_inst, var_type = self.symbols[node.id]
             load_inst = self.current_block.load(var_type, alloca_inst.result)
             return load_inst.result
+        # A closure free variable: the name is bound in a lexically
+        # ENCLOSING function scope -- the E in LEGB, which Python resolves
+        # before globals and builtins, so this check precedes both.  The
+        # strict unresolved-name check validates lexical boundness, not
+        # representability, and a free variable IS bound in Python.
+        # Nested functions are hoisted to module-level IR functions and
+        # the IR has no closure-cell model, so the shared non-constant
+        # binding cannot be represented: it resolves to the opaque-handle
+        # documented ceiling, the same treatment class values, builtin
+        # values, and cross-scope nested-def references already get --
+        # never the unrecorded zero, never a strict-mode rejection of a
+        # valid program.  This is what the VM-dispatch emitter's threaded
+        # handlers require: ``_h_del``/``_h_poph``/``_h_load`` close over
+        # interpreter state (``_missing``, ``_hs``) bound in the enclosing
+        # VM function, and strict compilation of VM-dispatched output
+        # failed with "the IR cannot represent these names: _hs, _missing"
+        # even though both are bound in the generated Python.  Compile-time
+        # constants still resolve to their exact value: the constant IS
+        # the enclosing binding's value, so exactness needs no cells.
+        for scope_frame in self._func_scope_stack:
+            if node.id in scope_frame.get("locals", ()):
+                if node.id in getattr(self, "const_locals", {}):
+                    return self._make_constant_value(self.const_locals[node.id])
+                gname = self.module.add_global(
+                    f"__nx_closure_{node.id}", "i32", "0")
+                handle = IrValue(IrType.ptr(), name="@" + gname)
+                return self.current_block.load(IrType.i32(), handle).result
+        if node.id in getattr(self, "global_vars", {}):
+            handle = IrValue(IrType.ptr(), name="@" + self.global_vars[node.id])
+            return self.current_block.load(IrType.i32(), handle).result
         # An imported module: its opaque handle, not the fallback 0.
         if node.id in getattr(self, "import_handles", {}):
             gname = self.import_handles[node.id]
@@ -1768,6 +2044,8 @@ class IrCompiler:
         # the build fails instead of shipping a zero.
         if node.id not in self.unresolved:
             self.unresolved.append(node.id)
+        if self._try_depth == 0:
+            self.unresolved_outside_try.add(node.id)
         return IrValue.const_int(0)
 
     def _compile_binop(self, op, lhs: IrValue, rhs: IrValue, type_: IrType) -> IrValue:
@@ -1920,6 +2198,26 @@ class IrCompiler:
                 and value.name and value.name.startswith('"')):
             return value.name
         return None
+
+    def _materialize_if_string(self, val: IrValue) -> IrValue:
+        """Materialize a compile-time string constant as its runtime handle.
+
+        Strings are runtime objects in this IR: every value in the model
+        is an i32 handle produced by ``__str_const``.  A raw constant that
+        reaches a call operand position leaks straight through -- the
+        lowering interns it as a ``ptr @.str.N`` global, the callee stores
+        a pointer into what the calling convention treats as an i32 slot,
+        llvmgen widens the slot, and every load comes out ptr-typed while
+        call sites still wire i32 (the `%44 defined with type ptr but
+        expected i32` llc failure).  Decoy code passes URL/attestation
+        literals directly as call arguments, which is exactly how the
+        corruption entered.  Binop/compare/boolop/ifexp/store all
+        materialize already; call arguments and sequence-literal elements
+        were the remaining leak paths.
+        """
+        if self._const_string(val) is not None:
+            return self.current_block.call("__str_const", [val], IrType.i32()).result
+        return val
 
     def _compile_compare(self, node: ast.Compare) -> IrValue:
         """
@@ -2194,10 +2492,24 @@ class IrCompiler:
 
         self.current_block = true_block
         true_val = self._compile_expr(node.body)
+        # ``"enterprise" if valid else "none"`` carries both branch
+        # literals into the phi.  A bare string constant is not an LLVM
+        # value (``phi ptr [.., "enterprise"]``), and the phi result feeds
+        # ordinary i32 object slots either way.  In this IR a string IS a
+        # runtime object, so materialize its handle in the branch where the
+        # literal is produced -- exactly as returns and boolean expressions
+        # already do.  The phi then carries i32 handles like every other
+        # runtime value in the model.
+        if self._const_string(true_val) is not None:
+            true_val = self.current_block.call(
+                "__str_const", [true_val], IrType.i32()).result
         true_end = self.current_block
 
         self.current_block = false_block
         false_val = self._compile_expr(node.orelse)
+        if self._const_string(false_val) is not None:
+            false_val = self.current_block.call(
+                "__str_const", [false_val], IrType.i32()).result
         false_end = self.current_block
 
         phi_type = self._common_value_type(true_val.type, false_val.type)
@@ -2225,7 +2537,8 @@ class IrCompiler:
         Handles built-in calls (print), user-defined function calls,
         and method calls via __method_ prefix.
         """
-        args = [self._compile_expr(arg) for arg in node.args]
+        args = [self._materialize_if_string(self._compile_expr(arg))
+                for arg in node.args]
         # Keyword arguments used to vanish silently: only node.args was
         # compiled, so ``f(a=1)`` emitted a zero-argument call even in
         # strict mode (line audit LA-013).  The IR calling convention is
@@ -2236,7 +2549,8 @@ class IrCompiler:
         # miscompile; lenient mode keeps the positional prefix, the best
         # positional approximation available.
         if node.keywords:
-            kw_exprs = [(kw.arg, self._compile_expr(kw.value)) for kw in node.keywords]
+            kw_exprs = [(kw.arg, self._materialize_if_string(self._compile_expr(kw.value)))
+                        for kw in node.keywords]
             callee = None
             if isinstance(node.func, ast.Name):
                 callee = self.compiled_functions.get(
@@ -2508,6 +2822,9 @@ def ir_module_to_text(module: IrModule) -> str:
 
 def ir_module_to_file(module: IrModule, path: str):
     """Write an IR module to a text file."""
-    with open(path, 'w') as f:
+    # utf-8 explicitly: IR text carries the same unicode-mimic identifiers
+    # as the source, and an unqualified write dies with UnicodeEncodeError
+    # under the Windows cp1252 locale default.
+    with open(path, 'w', encoding='utf-8') as f:
         f.write(str(module))
     return path

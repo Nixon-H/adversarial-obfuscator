@@ -7,8 +7,9 @@ Resolution order for each provider (first hit wins):
    ``GITLAB_TOKEN``/``GL_TOKEN``/``GLAB_TOKEN``.
 3. Existing authenticated CLI session — ``gh auth token`` / the glab config —
    so users who already logged in once are never asked again.
-4. Stored configuration written by ``obfuscator ci configure`` (user-owned
-   credentials in a permission-restricted file, never committed).
+4. Stored configuration written by ``obfuscator init`` (user-owned credentials
+   in a permission-restricted file, never committed), with the legacy flat
+   builder store as the final compatibility fallback.
 
 Security invariants enforced here:
 - tokens are never printed, logged, or embedded in exception text;
@@ -24,6 +25,7 @@ ENV_GITLAB = ("GITLAB_TOKEN", "GL_TOKEN", "GLAB_TOKEN")
 
 CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "obfuscator")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "cibuild.json")
+LEGACY_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".nixon_builder_config.json")
 
 # Minimum permission needs per operation class, used for diagnostics.
 # GitHub scopes are coarse; GitLab scopes differ. These are the SMALLEST
@@ -177,27 +179,63 @@ def load_config():
     return out
 
 
-def save_config(cfg):
-    """Persist user configuration with owner-only permissions.
+def _legacy_store_token(flat_key):
+    """Read one token from the legacy flat builder store.
 
-    Token values are stored here ONLY when the user explicitly chooses file
-    storage during `ci configure` (the flow offers the env-var alternative).
-    0600 from creation; the directory is 0700.
+    ``~/.nixon_builder_config.json`` predates the wizard store and remains a
+    compatibility input because historical setup wrote ``github_token`` there.
+    New writes belong to the unified wizard; this is a read-only bridge so old
+    operator machines do not silently lose farm authentication.  Malformed or
+    unreadable JSON is treated as absence, matching the other optional stores.
     """
+    try:
+        with open(LEGACY_CONFIG_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    token = data.get(flat_key)
+    return token if isinstance(token, str) and token else None
+
+
+def _write_json_owner_only(path, data):
+    """Atomically write a JSON object owner-only (0600 file, 0700 dir).
+
+    O_EXCL uniquely-named temp + fsync + os.replace, matching the wizard's
+    _atomic_write_owner_only: a fixed-name tmp with O_TRUNC can follow a
+    planted symlink and a crash mid-write leaves a torn credential file.
+    """
+    import secrets
     os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
     try:
         os.chmod(CONFIG_DIR, 0o700)
     except OSError:
         pass
-    tmp = CONFIG_PATH + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(cfg, f, indent=1, sort_keys=True)
-    os.replace(tmp, CONFIG_PATH)
+    tmp = "%s.tmp-%s" % (path, secrets.token_hex(8))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        os.chmod(CONFIG_PATH, 0o600)
-    except OSError:
-        pass
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def save_config(cfg):
+    """Persist user configuration with owner-only permissions.
+
+    0600 from creation; the directory is 0700.  Interactive credential entry
+    belongs to ``obfuscator init``; this writer remains for CI-owned config
+    maintenance such as removing a stored token.
+    """
+    _write_json_owner_only(CONFIG_PATH, cfg)
 
 
 def discover_github(explicit_token=None):
@@ -216,11 +254,14 @@ def discover_github(explicit_token=None):
     tok = (cfg.get("github") or {}).get("token")
     if tok:
         return AuthResult("github", token=tok, source="config")
+    tok = _legacy_store_token("github_token")
+    if tok:
+        return AuthResult("github", token=tok, source="legacy-config")
     installed, authed, _u = gh_cli_status()
     if installed and not authed:
-        err = "gh CLI installed but not authenticated — run `gh auth login` or `obfuscator ci configure`"
+        err = "gh CLI installed but not authenticated — run `gh auth login` or `obfuscator init`"
     elif not installed:
-        err = "no token in env/config and gh CLI not installed — run `obfuscator ci configure`"
+        err = "no token in env/config and gh CLI not installed — run `obfuscator init`"
     else:
         err = "gh CLI session expired — run `gh auth login`"
     return AuthResult("github", error=err)
@@ -248,9 +289,9 @@ def discover_gitlab(explicit_token=None):
         return AuthResult("gitlab", token=tok, source="config")
     installed, authed, _u = glab_cli_status()
     if installed and not authed:
-        err = "glab CLI installed but not authenticated — run `glab auth login` or `obfuscator ci configure`"
+        err = "glab CLI installed but not authenticated — run `glab auth login` or `obfuscator init`"
     elif not installed:
-        err = "no token in env/config and glab CLI not installed — run `obfuscator ci configure`"
+        err = "no token in env/config and glab CLI not installed — run `obfuscator init`"
     else:
         err = "glab CLI session expired — run `glab auth login`"
     return AuthResult("gitlab", error=err)
@@ -262,10 +303,28 @@ def discover_all():
 
 
 def remove_stored_credential(provider):
-    """`ci configure --logout` equivalent: drop the stored token only."""
-    cfg = load_config()
-    if provider in cfg and "token" in cfg[provider]:
-        del cfg[provider]["token"]
-        save_config(cfg)
-        return True
-    return False
+    """`ci configure --logout` equivalent: drop the stored token only.
+
+    load_config() merges cibuild.json over the wizard config.json — deleting
+    from the merged view and saving to cibuild.json alone would leave a
+    wizard-stored token resolvable (a silent no-op logout) and would copy
+    unrelated wizard keys into the CI file.  Remove the key from every store
+    file that actually holds it, preserving all other keys.
+    """
+    removed = False
+    for path in (CONFIG_PATH, os.path.join(CONFIG_DIR, "config.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        entry = data.get(provider)
+        if isinstance(entry, dict) and "token" in entry:
+            del entry["token"]
+            if not entry:
+                data.pop(provider, None)
+            _write_json_owner_only(path, data)
+            removed = True
+    return removed

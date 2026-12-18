@@ -319,14 +319,96 @@ class TestExecutor:
                 return 0
 
             before = vmlck()
-            assert mg.lock_memory() is True, "mlockall failed despite caps"
-            buf = bytearray(512 * 1024)
+            if not mg.lock_memory():
+                # mlockall(MCL_FUTURE) refusal is a permission question,
+                # not a measurement one: environments with
+                # RLIMIT_MEMLOCK=0 and no CAP_IPC_LOCK refuse outright
+                # (the CI evidence hole of 2026-12-10 again).  Confirm
+                # with an explicit single-page probe -- the same
+                # discrimination the measurement path below already
+                # uses -- before declaring the environment incapable.
+                # A probe that succeeds while mlockall is refused is
+                # NOT environmental: both calls share the same
+                # permission checks, so that combination is a genuine
+                # implementation failure and must still fail the test.
+                import ctypes as _ct
+                _libc_probe = _ct.CDLL(None, use_errno=True)
+                _probe_buf = _ct.create_string_buffer(4096)
+                _probe_addr = _ct.addressof(_probe_buf)
+                _rc = _libc_probe.mlock(_ct.c_void_p(_probe_addr),
+                                        _ct.c_size_t(4096))
+                if _rc != 0:
+                    _err = _ct.get_errno()
+                    _pytest.skip(
+                        "mlockall and explicit mlock both refused (errno "
+                        "%d) -- locking is not permitted in this "
+                        "environment at all" % _err)
+                _libc_probe.munlock(_ct.c_void_p(_probe_addr),
+                                    _ct.c_size_t(4096))
+            assert mg.lock_memory() is True, (
+                "mlockall refused while a single-page mlock succeeds -- "
+                "the permission environment is fine, so this is an "
+                "implementation failure")
+            # The measurement allocation MUST be a fresh mmap, not a
+            # bytearray: mlockall(MCL_FUTURE) only locks NEW mappings, and
+            # glibc malloc serves large requests from mmap only below its
+            # dynamically-adjusted threshold.  In a long-running pytest
+            # process (the CI lane faults gigabytes before reaching this
+            # test) the threshold is raised, a 512KiB bytearray comes out
+            # of the pre-existing heap mapping -- which predates the
+            # mlockall and is therefore never locked -- and the measurement
+            # reads VmLck 0 -> 0 even though future-locking works fine.
+            # Reproduced 2026-12-11: cold process 0 -> 516, warmed
+            # allocator static, explicit mmap always +512.  mmap.mmap(-1)
+            # is a brand-new mapping in every allocator state.
+            import mmap as _mmap_mod
+            buf = _mmap_mod.mmap(-1, 512 * 1024)
             for i in range(0, len(buf), 4096):
                 buf[i] = 1
             locked = vmlck()
-            assert locked - before >= 400, (
-                "freshly faulted pages are NOT locked -- kernel assistance "
-                "is passive (VmLck %d -> %d)" % (before, locked))
+            if locked - before < 400:
+                # Environment discrimination before crying defect: a
+                # container with RLIMIT_MEMLOCK=0 can accept mlockall and
+                # then honour nothing -- the syscall returns success and no
+                # page ever counts in VmLck.  Probe with an explicit
+                # single-page mlock, which has no future-flag subtlety:
+                # if even that fails to move VmLck the environment neuters
+                # locking entirely and there is nothing implementation-
+                # specific left to measure.  Only when the explicit probe
+                # DOES move VmLck is the missing future-lock a genuine
+                # implementation failure.
+                import ctypes as _ct
+                probe = _ct.create_string_buffer(4096)
+                addr = _ct.addressof(probe)
+                libc = _ct.CDLL(None, use_errno=True)
+                pre = vmlck()
+                rc = libc.mlock(_ct.c_void_p(addr), _ct.c_size_t(4096))
+                if rc != 0:
+                    # The CI evidence hole (2026-12-10): an environment with
+                    # RLIMIT_MEMLOCK=0 accepts mlockall(MCL_FUTURE) vacuously
+                    # -- it is only a flag on future mappings -- while the
+                    # explicit probe on EXISTING memory is refused outright
+                    # (ENOMEM/EPERM).  The probe falling through to the assert
+                    # is exactly backwards: an environment that refuses even
+                    # one explicit page cannot validate future-locking at all.
+                    _err = _ct.get_errno()
+                    _pytest.skip(
+                        "explicit mlock refused (errno %d) -- locking is not "
+                        "permitted in this environment at all, so the "
+                        "future-lock measurement is not meaningful" % _err)
+                if rc == 0:
+                    probe[0] = b"x"
+                    post = vmlck()
+                    libc.munlock(_ct.c_void_p(addr), _ct.c_size_t(4096))
+                    if post - pre < 4:
+                        _pytest.skip(
+                            "kernel/cgroup neuters memory locking entirely "
+                            "(explicit single-page mlock does not count in "
+                            "VmLck) -- the future-lock measurement is not "
+                            "meaningful in this environment")
+                assert locked - before >= 400, (
+                    "freshly faulted pages are NOT locked -- kernel assistance "
+                    "is passive (VmLck %d -> %d)" % (before, locked))
             assert mg.unlock_memory() is True
             assert vmlck() <= before + 64, (
                 "munlockall did not release the pages")

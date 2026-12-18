@@ -34,7 +34,7 @@ def main():
     lines=[]
     lines.append('## Final strict execution results')
     lines.append('')
-    lines.append(f"Rendered: `{datetime.datetime.now(datetime.UTC).replace(microsecond=0).isoformat().replace('+00:00','Z')}` from `score_summary.json`, `final_completion_report.json`, and current resume-status files.")
+    lines.append(f"Rendered: `{datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z')}` from `score_summary.json`, `final_completion_report.json`, and current resume-status files.")
     lines.append('')
     lines.append(f"* Raw attempt records: **{score['completed_records']}**")
     lines.append(f"* Structurally valid scored attempts: **{score['structurally_valid']}**")

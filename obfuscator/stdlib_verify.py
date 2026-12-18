@@ -24,13 +24,9 @@ False-positive discipline (documented, not hidden):
   patched targets WILL trip the gate — that is the intended signal
   (the target stdlib genuinely differs from the build host's).
 
-Opt-out (mirrors ``obfuscator/hook_detector.py`` conventions):
-
-- Runtime env ``NIXON_STDLIB_AUDIT_OFF`` in ``("1","true","True",
-  "TRUE","yes","Yes","YES")`` -> snippet returns ``"disabled"``.
-- Build flag ``--no-stdlib-audit`` (``stdlib_verify_off=True`` in
-  ``generate_hybrid_loader_script``) -> pipeline emits the DISABLED
-  literal, no snippet, no hashes baked.
+No opt-out (hard rule, 2026-12-09): there is no runtime env var and no
+build flag that disables this gate. The version-binding report-only paths
+are properties of the target interpreter, not operator options.
 
 Python 3.10 compatible: no ``match``, no ``X | Y`` annotations.
 """
@@ -38,7 +34,6 @@ Python 3.10 compatible: no ``match``, no ``X | Y`` annotations.
 import hashlib
 import importlib
 import inspect
-import os
 import sys
 
 def _nx_semantic_code_digest(co, hashlib, depth=0):
@@ -98,10 +93,6 @@ def _semantic_digest_src():
     return inspect.getsource(_nx_semantic_code_digest)
 
 
-#: Runtime opt-out env var (truthy disables; mirrors hook_detector OPT_OUT_VAR).
-OPT_OUT_VAR = "NIXON_STDLIB_AUDIT_OFF"
-
-_OPT_OUT_TRUE = ("1", "true", "True", "TRUE", "yes", "Yes", "YES")
 
 #: Curated critical-function list: (dotted_path, resolve_hint).
 #: classes (subprocess.Popen, socket.socket, threading.Thread) ARE audited
@@ -166,18 +157,6 @@ def build_tag():
             return "%d.%d.%d-%s" % (vi[0], vi[1], vi[2], vi[3])
         except Exception:
             return "unknown"
-
-
-def is_opted_out(env=None):
-    # type: (object) -> bool
-    """Return True when the stdlib audit gate is disabled via env."""
-    if env is None:
-        env = os.environ
-    try:
-        val = env.get(OPT_OUT_VAR, "")
-    except Exception:
-        return False
-    return str(val) in _OPT_OUT_TRUE
 
 
 def _resolve(path):
@@ -495,12 +474,6 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate",
         + "    _sa_funcs = %r\n" % ([(p, w) for (p, w) in clean],)
         + "    _sa_ident = %r\n" % ([(p, w) for (p, w) in clean_ident],)
         + "    try:\n"
-        + "        _sa_off = str(_sa_os.environ.get(%r, '')) in %r\n" % (OPT_OUT_VAR, tuple(_OPT_OUT_TRUE))
-        + "    except Exception:\n"
-        + "        _sa_off = False\n"
-        + "    if _sa_off:\n"
-        + "        return \"disabled\"\n"
-        + "    try:\n"
         + "        _sa_vi = _sa_sys.version_info\n"
         + "        _sa_rt = \"%d.%d.%d-%s|%s\" % (_sa_vi[0], _sa_vi[1], _sa_vi[2], str(_sa_vi[3]), _sa_sys.version)\n"
         + "    except Exception:\n"
@@ -521,9 +494,18 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate",
         + "                # import STATEMENT here would go through the rebindable\n"
         + "                # builtins alias the gate must not depend on (LA-175).\n"
         + "                _sa_il = _sa_sys.modules.get(\"importlib\")\n"
-        + "                if _sa_il is None:\n"
-        + "                    continue\n"
-        + "                _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
+        + "                if _sa_il is not None and hasattr(_sa_il, \"import_module\"):\n"
+        + "                    _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
+        + "                else:\n"
+        + "                    # Python 3.12 fresh interpreters do not populate the\n"
+        + "                    # \"importlib\" package alias in sys.modules -- only the\n"
+        + "                    # frozen bootstrap as \"_frozen_importlib\".  Falling through\n"
+        + "                    # to continue here made the gate vacuously pass with nothing\n"
+        + "                    # verified (fail-open, measured on 3.12.12/CI 3.12.16).\n"
+        + "                    _sa_bs = _sa_sys.modules.get(\"_frozen_importlib\")\n"
+        + "                    if _sa_bs is None:\n"
+        + "                        return \"mismatch\"\n"
+        + "                    _sa_obj = _sa_bs._gcd_import(_sa_parts[0])\n"
         + "            for _sa_part in _sa_parts[1:]:\n"
         + "                _sa_obj = getattr(_sa_obj, _sa_part)\n"
         + "        except Exception:\n"
@@ -556,9 +538,18 @@ def emit_audit_snippet(runtime_table, expected_tag, func_name="_nx_stdlib_gate",
         + "            _sa_obj = _sa_sys.modules.get(_sa_parts[0])\n"
         + "            if _sa_obj is None:\n"
         + "                _sa_il = _sa_sys.modules.get(\"importlib\")\n"
-        + "                if _sa_il is None:\n"
-        + "                    continue\n"
-        + "                _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
+        + "                if _sa_il is not None and hasattr(_sa_il, \"import_module\"):\n"
+        + "                    _sa_obj = _sa_il.import_module(_sa_parts[0])\n"
+        + "                else:\n"
+        + "                    # Python 3.12 fresh interpreters do not populate the\n"
+        + "                    # \"importlib\" package alias in sys.modules -- only the\n"
+        + "                    # frozen bootstrap as \"_frozen_importlib\".  Falling through\n"
+        + "                    # to continue here made the gate vacuously pass with nothing\n"
+        + "                    # verified (fail-open, measured on 3.12.12/CI 3.12.16).\n"
+        + "                    _sa_bs = _sa_sys.modules.get(\"_frozen_importlib\")\n"
+        + "                    if _sa_bs is None:\n"
+        + "                        return \"mismatch\"\n"
+        + "                    _sa_obj = _sa_bs._gcd_import(_sa_parts[0])\n"
         + "            for _sa_part in _sa_parts[1:]:\n"
         + "                _sa_obj = getattr(_sa_obj, _sa_part)\n"
         + "        except Exception:\n"

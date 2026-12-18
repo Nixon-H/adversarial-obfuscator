@@ -900,8 +900,12 @@ def obligation_flood(rng: random.Random, count: int = 6):
             "{const} = {{\"kind\": \"{kind}\", \"layer\": \"{layer}\", "
             "\"required_cases\": {cases}, \"evidence\": \"decoy-inert\"}}\n"
             "def {fn}(index: int = 0) -> dict:\n"
-            "    \"\"\"Return the recorded {kind} obligation (inert).\"\"\"\n"
-            "    return dict({const}, index=index)\n".format(
+            # Keep the copy/update in statements rather than dict(...,
+            # index=index): the native IR calling convention is positional
+            # and cannot prove that a babel-alias callee is still builtins.dict.
+            "    result = dict({const})\n"
+            "    result[\'index\'] = index\n"
+            "    return result\n".format(
                 const=const, fn=fn, kind=kind, layer=layer, cases=cases)
         )
     return names, "\n\n".join(parts)

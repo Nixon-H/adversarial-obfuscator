@@ -26,11 +26,8 @@ name: Security artifact validation
 #   verification) ship in stub_win/MSVC, not in .py artifacts -- a
 #   windows .py run would add minutes without validating native gates.
 #   Windows execution stays future work (see THREAT_MODEL.md gaps).
-# - Fast `scripts/build.py --skip-*` artifacts carry NO loader gates:
-#   --trial/--watermark/--vm-threshold are parsed but silently dropped
-#   on that path (verified 2026-09-28: a 3s-trial artifact still ran 8s
-#   after the build). The happy-path step below therefore asserts only
-#   what that path guarantees (builds + runs + marker). All negative
+# - Stage-skip spellings are gone: the happy-path artifact is built in
+#   the same unconditional maximal posture as production. All negative
 #   gate probes emit via the production hybrid-loader builder
 #   (generate_hybrid_loader_script -- the function the native/hybrid
 #   packaging path calls) in scripts/ci_security_artifact.py.
@@ -77,14 +74,15 @@ jobs:
         # target rather than a pure test runner.
         run: pip install --require-hashes -r requirements.lock
 
-      - name: Build tiny payload artifact (fast flags)
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
+      - name: Build tiny payload artifact (maximal build)
         env:
           NIXON_LOG_REDIRECT: "0"
         run: |
           printf 'print("CI_ARTIFACT_OK")\n' > "$RUNNER_TEMP/ci_probe_payload.py"
-          timeout 300 python3 scripts/build.py \
-            --payload "$RUNNER_TEMP/ci_probe_payload.py" \
-            --skip irgen llvmgen encrypt relay extras
+          timeout 1200 python3 scripts/build.py \
+            --payload "$RUNNER_TEMP/ci_probe_payload.py"
           test -f build/ci_probe_payload_obfuscated.py
 
       - name: Run artifact, assert expected output

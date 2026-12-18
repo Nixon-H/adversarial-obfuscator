@@ -321,6 +321,8 @@ def seal(data,nonce):
 def test_independent_solution_validation_tolerates_import_noise(tmp_path):
     """LA-1228 positive control: debug print does not invalidate correct code."""
     bench = _load("ai_bench_la1228", "re-bench/tools/ai_bench.py")
+    if not __import__("pathlib").Path("/usr/bin/bwrap").exists():
+        __import__("pytest").skip("bubblewrap is unavailable -- isolated validation cannot launch")
     (tmp_path / "answer.json").write_text("{}")
     (tmp_path / "solution.py").write_text(_reference_solution_source('print("candidate debug noise")\n'))
 
@@ -335,6 +337,8 @@ def test_independent_solution_validation_tolerates_import_noise(tmp_path):
 def test_independent_solution_validation_still_rejects_wrong_code(tmp_path):
     """LA-1228 negative control: tolerant extraction is not blanket acceptance."""
     bench = _load("ai_bench_la1228_negative", "re-bench/tools/ai_bench.py")
+    if not __import__("pathlib").Path("/usr/bin/bwrap").exists():
+        __import__("pytest").skip("bubblewrap is unavailable -- isolated validation cannot launch")
     (tmp_path / "answer.json").write_text("{}")
     (tmp_path / "solution.py").write_text(_reference_solution_source().replace(
         'return bytes(out[:n])', 'return bytes(reversed(out[:n]))'))

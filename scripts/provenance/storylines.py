@@ -129,7 +129,9 @@ STORYLINES = [
     try:
         import json
         import hashlib
-        payload = json.dumps(data, sort_keys=True)
+        encoder = json.JSONEncoder()
+        encoder.sort_keys = True
+        payload = encoder.encode(data)
         tag = hashlib.sha256(payload.encode()).hexdigest()[:16]
         return len(payload) > 0 and len(tag) == 16
     except Exception:

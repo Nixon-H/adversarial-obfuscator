@@ -828,13 +828,13 @@ def main():
 
     args = parser.parse_args()
 
-    with open(args.input) as f:
+    with open(args.input, encoding="utf-8") as f:
         source = f.read()
 
     targets = [t.strip() for t in args.functions.split(",")]
     result = generate_chaff_pipeline(source, targets, args.num_chaff, args.seed)
 
-    with open(args.output, "w") as f:
+    with open(args.output, "w", encoding="utf-8") as f:
         f.write(result)
     print(f"Chaff-wrapped source written to {args.output}")
 

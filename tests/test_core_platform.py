@@ -74,23 +74,37 @@ class TestFlattenedPathLinux:
         import shutil
         if sys.platform.startswith("win") or sys.platform == "darwin":
             return  # host-gated: this test verifies the Linux host path
-        if not (shutil.which("clang++-19") or shutil.which("clang++")):
+        clang = shutil.which("clang++-19") or shutil.which("clang++")
+        cfg = shutil.which("llvm-config-19") or shutil.which("llvm-config")
+        if not (clang and cfg):
             return  # toolchain-absent hosts use the fallback by design
-        from obfuscator.core.c_core_build import build_c_core
-        out = build_c_core(str(tmp_path))
-        assert out is not None, "core build must succeed on a clang host"
-        # flattening evidence: the dispatch state machine leaves dense
-        # small-constant state stores in the flattened kernel — the same
-        # structural signature measured in the pass-comparison matrix.
-        import subprocess as sp
-        dis = sp.run(["objdump", "-d", out], capture_output=True, text=True)
-        assert dis.returncode == 0
-        # flattened binaries are measurably larger than baseline (dispatch
-        # machinery): the committed baseline comparison measured 45648 vs
-        # 62304 bytes for this exact core — require a conservative bound.
-        import os
-        assert os.path.getsize(out) > 50000, (
-            "core suspiciously small — flattening may not have engaged")
+        # Direct engagement evidence, no proxy: the flattened build path
+        # returns None on any failure and the caller silently falls back to
+        # an unflattened g++ build -- a small binary is the downstream
+        # symptom, not the measurement.  (The previous size pin fired on CI
+        # at 39408 bytes because llvm-config is absent there and the silent
+        # fallback engaged; size cannot distinguish that from a small
+        # flattened build.)  Asserting the flattened path itself succeeds
+        # pins exactly what the default-on decision requires.
+        from obfuscator.core.c_core_build import (
+            _try_flattened_build, SOURCES, _root)
+        import sysconfig
+        include = sysconfig.get_path("include")
+        libdir = sysconfig.get_config_var("LIBDIR") or ""
+        ldversion = sysconfig.get_config_var("LDVERSION") or ""
+        libname = ("python" + ldversion) if ldversion else "python3"
+        out_path = str(tmp_path / "nixon_core.so")
+        import os as _os
+        base = _root()
+        sources = [_os.path.join(base, s) for s in SOURCES]
+        assert all(_os.path.exists(s) for s in sources), "core sources missing"
+        from obfuscator.core.c_core_build import FLATTEN_FAILURE_REASONS
+        FLATTEN_FAILURE_REASONS.clear()
+        flat = _try_flattened_build(out_path, sources, include, libdir, libname)
+        assert flat is not None, (
+            "flattened build path must engage on a clang+llvm-config host; "
+            "silent fallback means the shipped core is unflattened. "
+            "recorded reasons: " + "; ".join(FLATTEN_FAILURE_REASONS[-3:]))
 
     def test_roundtrip_correctness_through_flattened_core(self, tmp_path):
         import shutil

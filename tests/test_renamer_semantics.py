@@ -41,7 +41,12 @@ def run_both(source, probe, seed=7):
     code = generate_variant(source, 0, {"master_seed": seed, "pass_sets": [PASSES]})
     ns_got = {}
     exec(compile(code, "<variant>", "exec"), ns_got)
-    got_names = _top_defs(code)
+    # Unconditional decoy-API injection (part of the always-on protection
+    # stack) adds ``_nx_decoy_*`` top-level functions that are not renamed
+    # payload functions; excluding them restores the 1:1 positional mapping
+    # the semantic probes rely on.  Payload renames (``_nixon_*``/``_nx_<hex>``)
+    # must NOT be filtered -- they are the subject under test.
+    got_names = [n for n in _top_defs(code) if not n.startswith("_nx_decoy_")]
     assert len(got_names) == len(want_names), (
         "top-level def count changed: %s -> %s" % (want_names, got_names))
     mapping = dict(zip(want_names, got_names))
@@ -65,7 +70,7 @@ def test_rename_pass_actually_renames_a_simple_top_level_function():
             return s
         """)
     code = generate_variant(src, 0, {"master_seed": 7, "pass_sets": [PASSES]})
-    names = _top_defs(code)
+    names = [n for n in _top_defs(code) if not n.startswith("_nx_decoy_")]
     assert names != ["total"]
     assert len(names) == 1
     ns = {}

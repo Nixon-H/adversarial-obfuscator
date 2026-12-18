@@ -44,12 +44,18 @@ def test_best_of_picks_smallest():
 
     name, blob = best_compress(PAYLOAD)
     assert name in BACKEND_IDS
-    expected = min(
+    candidates = [
         len(zlib.compress(PAYLOAD, 9)),
         len(bz2.compress(PAYLOAD, 9)),
         len(lzma.compress(PAYLOAD)),
-    )
-    assert len(blob) == expected
+    ]
+    try:
+        import pyzstd  # type: ignore
+    except ImportError:
+        pass
+    else:
+        candidates.append(len(pyzstd.compress(PAYLOAD)))
+    assert len(blob) == min(candidates)
     assert decompress_auto(name, blob) == PAYLOAD
 
 
@@ -75,3 +81,45 @@ def test_unknown_backend_rejected():
         decompress_auto("rot13", b"xx")
     with pytest.raises(ValueError):
         pack("rot13", b"xx")
+
+
+def test_core_backend_failure_propagates(monkeypatch):
+    """A transient core-backend failure must NOT be swallowed silently.
+
+    Swallowing made the contest winner depend on transient failure, so two
+    seeded builds of identical input could embed different blobs.  The error
+    must reach the pipeline retry loop, which replays with restored state.
+    """
+    import lzma as _lzma
+    import pytest
+
+    import obfuscator.compress_contest as _cc
+
+    def _boom(data, *a, **k):
+        raise MemoryError("simulated transient allocation failure")
+
+    monkeypatch.setattr(_lzma, "compress", _boom)
+    monkeypatch.setattr(_cc, "lzma", _lzma)
+    with pytest.raises(MemoryError):
+        best_compress(PAYLOAD)
+
+
+def test_missing_pyzstd_still_tolerated(monkeypatch):
+    """pyzstd absence is environment-deterministic: contest must still run.
+
+    Simulate the ImportError path even on hosts where pyzstd is installed by
+    breaking the import machinery for that one module.
+    """
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _no_pyzstd(name, *args, **kwargs):
+        if name == "pyzstd":
+            raise ImportError("simulated pyzstd absence")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _no_pyzstd)
+    name, blob = best_compress(PAYLOAD)
+    assert name in ("zlib", "bz2", "lzma")
+    assert decompress_auto(name, blob) == PAYLOAD

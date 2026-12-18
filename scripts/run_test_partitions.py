@@ -36,10 +36,18 @@ CATEGORY_KEYWORDS = {
         "cython", "packag", "docker", "ci_", "workflow", "reproducible", "portable",
         "c_core", "payload", "manifest", "section", "cli",
     ),
-    "security-licensing": (
-        "security", "redteam", "licence", "license", "attest", "integrity", "rollback",
-        "update", "hwid", "hostguard", "kill", "audit", "provenance", "signature",
-        "trust", "anti", "cfi", "hardening", "tamper", "replay", "seed",
+    # Split 2026-12-10: the single security-licensing partition captured
+    # ~260 files (licence-chain keyword breadth + content-import scoring)
+    # and could not complete within any sane timeout on a memory-constrained
+    # host.  The two halves split along the natural concern boundary:
+    # licence/update chain machinery vs defensive-security internals.
+    "licensing-updates": (
+        "licence", "license", "attest", "rollback", "update", "hwid",
+        "provenance", "trust", "replay",
+    ),
+    "security-hardening": (
+        "security", "redteam", "integrity", "hostguard", "kill", "audit",
+        "signature", "anti", "cfi", "hardening", "tamper", "seed",
     ),
 }
 

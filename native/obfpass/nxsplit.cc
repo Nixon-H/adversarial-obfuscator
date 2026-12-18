@@ -67,7 +67,12 @@ extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
     return {LLVM_PLUGIN_API_VERSION, "nxsplit", "0.1",
         [](PassBuilder &PB) {
             PB.registerOptimizerLastEPCallback(
-                [](ModulePassManager &MPM, OptimizationLevel) {
+                [](ModulePassManager &MPM, OptimizationLevel, auto &&...) {
+                    // variadic tail: llvm-21 EP callbacks pass a
+                    // ThinOrFullLTOPhase third argument that earlier
+                    // versions do not -- the generic form converts to
+                    // either std::function signature, so the pass
+                    // builds against both header generations
                     MPM.addPass(createModuleToFunctionPassAdaptor(NxSplitPass()));
                 });
         }};

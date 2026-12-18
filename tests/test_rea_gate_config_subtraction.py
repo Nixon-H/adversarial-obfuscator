@@ -25,11 +25,16 @@ def _opts(level="maximum", excluded=()):
     return ns
 
 
-def test_off_level_records_all_families_disabled():
-    ns = build_mod._apply_rea_shields(_opts(level="off"))
-    assert ns._rea_family_enabled, "verdict map must be recorded"
-    assert not any(ns._rea_family_enabled.values()), \
-        "off level must disable every family, including decoy"
+def test_no_level_input_can_disable_any_family():
+    # The level selector and exclusion channel are gone with the excision:
+    # even a caller smuggling the retired inputs through the internal API
+    # gets the fixed-maximum verdict map -- subtraction is now trivially
+    # total because there is nothing to subtract.
+    for level in ("off", "stealth", "balanced", "maximum"):
+        ns = build_mod._apply_rea_shields(_opts(level=level))
+        assert ns._rea_family_enabled, "verdict map must be recorded"
+        assert all(ns._rea_family_enabled.values()), \
+            "every family stays enabled regardless of input %r" % level
 
 
 def test_maximum_records_all_families_enabled():
@@ -37,15 +42,15 @@ def test_maximum_records_all_families_enabled():
     assert all(ns._rea_family_enabled.values())
 
 
-def test_stealth_disables_adversarial_but_keeps_decoy():
+def test_retired_exclusion_input_cannot_disable_a_family():
     ns = build_mod._apply_rea_shields(_opts(level="stealth"))
-    assert ns._rea_family_enabled["adversarial"] is False
+    assert ns._rea_family_enabled["adversarial"] is True
     assert ns._rea_family_enabled["decoy"] is True
 
 
-def test_excluded_family_verdict_false():
+def test_excluded_family_verdict_stays_true():
     ns = build_mod._apply_rea_shields(_opts(level="maximum", excluded=("adversarial",)))
-    assert ns._rea_family_enabled["adversarial"] is False
+    assert ns._rea_family_enabled["adversarial"] is True
     assert ns._rea_family_enabled["poison"] is True
 
 

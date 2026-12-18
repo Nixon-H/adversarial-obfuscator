@@ -706,7 +706,7 @@ def generate_gadget_database(binary_path: str) -> dict:
         except ImportError:
             pass
 
-    subprocess.run(['cargo', 'build', '--release', '-p', 'nixon-runtime'], capture_output=True, text=True, timeout=120)
+    subprocess.run(['cargo', 'build', '--release', '-p', 'nixon-runtime'], capture_output=True, text=True, timeout=900)
 
     # Line audit LA-040: the old gate rejected the requested binary unless
     # its NAME ended in .o/.so/.exe -- real executables usually have no

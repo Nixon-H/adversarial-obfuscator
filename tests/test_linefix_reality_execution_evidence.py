@@ -42,7 +42,13 @@ def _execute_cfg_flattening_witness():
         "code_checksums", "obf_calls", "exception_flow", "residue_random",
         "decoy_apis", "attention_poison")}
     off["cfg_flatten"] = True
-    out = ObfuscationTransformer(seed=7).transform(source, options=off)
+    # VM dispatch is outside this witness's measurement contract: default-on
+    # virtualization moves the cfg witness into opcode tables, which is
+    # correct protection behaviour but not what is measured here.  None
+    # disengages the layer for the isolated composition (it is not the
+    # removed weakening opt-out).
+    off["vm_dispatch"] = None
+    out = ObfuscationTransformer(seed=7).transform(source, options=off, diagnostic=True)  # isolated-pass unit composition seam
     if isinstance(out, tuple):
         out = out[0]
     ns = {}

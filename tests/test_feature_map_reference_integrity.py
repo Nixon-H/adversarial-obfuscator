@@ -38,25 +38,24 @@ def test_retired_positive_transform_spellings_do_not_resolve():
 def test_namespaced_cli_controls_resolve_exactly():
     analyzer = ReachabilityAnalyzer()
     positive = [
-        "--skip obfuscate",
-        "--skip generate-payload-h",
         "--research cfg-mutation",
         "--research diversity=N",
         "--verify proof-carrying",
         "--package cross=TARGETS",
         "--research struct-random",
-        "--exclude rea.traps",
-        # NOTE: no --transforms invocation can be positive here -- the
-        # analyzer models the native build.py CLI, where the flag was
-        # deleted 2026-12-08.  The loader pipeline still accepts the
-        # operational tokens; that surface is pinned in
-        # test_loader_controls_wired.py instead.
+        # NOTE: --skip/--exclude spellings were excised with the control
+        # surface (2026-12-08) and are asserted UNRESOLVABLE in the
+        # negative list below -- pinning them as positive would inscribe
+        # the removed weakening flags as live grammar.
     ]
     for invocation in positive:
         assert analyzer.trace_cli_flag(invocation), invocation
 
     negative = [
         "--skip not-a-stage",
+        "--skip obfuscate",
+        "--skip generate-payload-h",
+        "--exclude rea.traps",
         "--research not-a-feature",
         "--verify not-a-report",
         "--package not-a-package",

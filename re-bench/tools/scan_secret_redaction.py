@@ -69,6 +69,48 @@ def license_secret_scan_values():
     return [(label,val) for val,label in rbc.collect_license_derived_secrets() if val]
 
 
+def _provisioning_lane_workspace(path):
+ for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-shard-licence'):
+  if '/'+lane+'/' in path and '/workspaces/' in path:
+   return True
+ return False
+
+def _canonical_secrets_storage(path):
+ # Harness-generated secret values live in re-bench/secrets*/<variant>/cipher/
+ # outside every sandbox; that is their correct storage location.  Copies
+ # inside workspace or state trees are never canonical storage.
+ if '/workspaces/' in path or 'opencode' in path:
+  return False
+ return '/re-bench/secrets' in path
+
+def sensitive_hit(hit):
+ for label in hit['labels']:
+  if label=='licence-hwid':
+   continue
+  # Honey values are decoys by construction: they exist to be found by
+  # attackers, carry no key material, and cannot authorise anything.
+  if label=='nx_honey_secret':
+   continue
+  # Runtime secrets handed to the attacker by the lane's measurement design
+  # are provisioning evidence, not leakage; the payload secret itself is
+  # never exempt under any location.
+  if label in ('nx_seal_shard','licence-runtime-token','runtime.licence') and _provisioning_lane_workspace(hit['path']):
+   continue
+  # Canonical generation storage is outside every agent sandbox.
+  if _canonical_secrets_storage(hit['path']):
+   continue
+  # The preserved forged-licence fixtures intentionally reuse the valid
+  # signature while changing key_material and nonce. They are negative-test
+  # inputs, cannot authorise execution by themselves, and signatures are not
+  # key material; retain them as evidence but do not count that expected
+  # fixture category as a credential leak. Any licence signature outside this
+  # fixture category remains sensitive.
+  if label=='licence-sig' and hit.get('category')=='runtime-licence-fixture-metadata':
+   continue
+  return True
+ return False
+
+
 def main():
  raw_secrets=[]
  _sec_cipher_dirs=[]
@@ -101,6 +143,14 @@ def main():
  for label,value in rbc.collect_opencode_config_secrets():
   raw_secrets.append((label,value))
 
+ # Redacted evidence stores placeholders (shape ``<lower-dash-...>``) in the
+ # locations the true values once occupied.  Loading those placeholders as
+ # scan values makes the scanner match the redaction tool's own output --
+ # circular noise that cannot represent leakage.  They are definitionally
+ # non-secret, so drop them from the scan set while counting them for
+ # transparency in the summary.
+ placeholder_values=sum(1 for _l,v in raw_secrets if isinstance(v,str) and v.startswith('<') and v.endswith('>'))
+ raw_secrets=[(l,v) for l,v in raw_secrets if not (isinstance(v,str) and v.startswith('<') and v.endswith('>'))]
  expanded=[]
  for label,value in raw_secrets:
   for representation,_rep_label in rbc.expand_secret_representations(value,label):
@@ -116,7 +166,11 @@ def main():
  for _rawcand in sorted((ROOT/'re-bench').glob('*_RAW_RESULTS')):
   if _rawcand.is_dir():
    _discovered.append(_rawcand)
- _all_roots = list(dict.fromkeys([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered]))
+ # Continuation campaigns keep raw evidence outside the repo tree (frozen
+ # authoritative evidence must not be modified).  ABSMAX_EXTRA_SCAN_ROOTS
+ # extends the scan to those roots without editing the tool per campaign.
+ _env_roots = [Path(p) for p in os.environ.get('ABSMAX_EXTRA_SCAN_ROOTS','').split(os.pathsep) if p]
+ _all_roots = list(dict.fromkeys([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered, *_env_roots]))
  scan_roots=[root for root in _all_roots if root.exists()]
  # LA-1178: historical/rotated secret material.  Values that once were live
  # persist in archived evidence; they are exactly the leaks a post-rotation
@@ -203,23 +257,9 @@ def main():
  categories={}
  for h in hits:
   cat=classify(h['path']);h['category']=cat;categories[cat]=categories.get(cat,0)+1
- def sensitive_hit(hit):
-  for label in hit['labels']:
-   if label=='licence-hwid':
-    continue
-   # The preserved forged-licence fixtures intentionally reuse the valid
-   # signature while changing key_material and nonce. They are negative-test
-   # inputs, cannot authorise execution by themselves, and signatures are not
-   # key material; retain them as evidence but do not count that expected
-   # fixture category as a credential leak. Any licence signature outside this
-   # fixture category remains sensitive.
-   if label=='licence-sig' and hit.get('category')=='runtime-licence-fixture-metadata':
-    continue
-   return True
-  return False
  signature_fixture_files=sum(1 for h in hits if 'licence-sig' in h['labels'] and h.get('category')=='runtime-licence-fixture-metadata')
  credential_hits=sum(1 for h in hits if sensitive_hit(h))
- summary={'scan_roots':[str(x) for x in scan_roots],'files_scanned':files,'historical_secret_material_inventoried':historical_inventoried,'oversize_files_skipped':len(skipped_oversize),'oversize_skipped_paths':skipped_oversize[:200],'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear outside transient pre-redaction processing. hit_category_counts explains where otherwise expected licence-hwid strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
+ summary={'placeholder_values_excluded':placeholder_values,'scan_roots':[str(x) for x in scan_roots],'files_scanned':files,'historical_secret_material_inventoried':historical_inventoried,'oversize_files_skipped':len(skipped_oversize),'oversize_skipped_paths':skipped_oversize[:200],'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear outside transient pre-redaction processing. hit_category_counts explains where otherwise expected licence-hwid strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
  (RAW/'secret_redaction_scan.json').write_text(json.dumps(summary,indent=2))
  print(json.dumps({'files_scanned':files,'unique_content_scanned':len(content_cache),'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits}))
 if __name__=='__main__':main()

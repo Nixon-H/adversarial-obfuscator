@@ -152,8 +152,7 @@ SCHEMA = {
     "shadow_compiler.irgen.optimization_level": _F("int", 2, True,
                                                    min=0, max=3),
     "shadow_compiler.irgen.variant_pool": _BOOL_SEC(True),
-    "shadow_compiler.irgen.semantic_fragmentation": _BOOL_SEC(False),
-    "shadow_compiler.irgen.jit_templates": _BOOL_SEC(True),
+        "shadow_compiler.irgen.jit_templates": _BOOL_SEC(True),
     "shadow_compiler.irgen.watermarking": _BOOL_SEC(True),
     "shadow_compiler.irgen.bitslicing.enabled": _BOOL_SEC(True),
     "shadow_compiler.irgen.bitslicing.word_size": _F("int", 64, True,
@@ -228,8 +227,6 @@ SCHEMA = {
         "int", 5, True, min=1, max=100),
     # --- runtime gates ------------------------------------------------------
     "shadow_compiler.runtime.minimal": _BOOL_SEC(True),
-    "shadow_compiler.runtime.static_python": _BOOL_SEC(True),
-    "shadow_compiler.runtime.jit_memory": _BOOL_SEC(True),
     # exec_guard is embedded into the .shadorenc metadata word
     # (encrypt/encrypt.py:147-161): silently flipping it drops the guard.
     "shadow_compiler.runtime.exec_guard": _BOOL_SEC(True),
@@ -253,20 +250,21 @@ SCHEMA = {
 }
 
 # Feature-flag leaves, generated to avoid transcription drift. All default
-# True in the shipped config; every flag silently disables one protection
-# when False, so wrong types are security-critical (but False itself is a
-# legitimate posture choice and never errors).
+# True in the shipped config; every flag names a protection. False is not a
+# legitimate posture choice: it is a weakening input and the validator rejects
+# it fail-closed. Features that are pipeline/research opt-ins rather than
+# unconditional config protections are absent from these tables by design.
 _MAIN_TABLE_FEATURES = (
     "provenance_removal", "dataflow_obfuscation", "variant_pool",
-    "semantic_fragmentation", "jit_templates", "mutation", "watermark",
+    "jit_templates", "mutation", "watermark",
     "adversarial", "microjit", "entropy_flatten", "bitslice",
     "chaff_circuits", "classification", "vm_isa", "ephemeral_isa",
 )
 _LEGACY_VERBATIM_FEATURES = (
     "provenance_removal", "dataflow_obfuscation", "variant_pool",
-    "semantic_fragmentation", "jit_templates", "watermarking", "vm",
+    "jit_templates", "watermarking", "vm",
     "mutating_isa", "adversarial", "replay_poison", "timing_traps",
-    "oram", "microjit", "ephemeral_isa", "ledger_proof",
+    "microjit", "ephemeral_isa", "ledger_proof",
 )
 _EXTRAS_TABLE_FEATURES = (
     "bitslicing", "chaff_circuits", "entropy_flatten", "tee",
@@ -376,6 +374,15 @@ def _validate_leaf(path, value, spec, strict, warnings, depth):
     # --- bool (must precede int: bool is a subclass of int) -------------
     if dtype == "bool":
         if isinstance(value, bool):
+            # Every security-critical boolean in this schema is a protection
+            # whose default posture is ON.  An explicit False is therefore not
+            # configuration flavor; it is a request to weaken the artefact.
+            # Refuse it rather than honor it or silently rewrite it.  Keys for
+            # legitimate opt-in pipeline/research mechanisms are deliberately
+            # outside this schema's protection tables.
+            if sec and spec["default"] is True and value is False:
+                _fail(path, "false would disable a protection; protection "
+                            "posture is fixed at maximum")
             return value
         return _violation("expected bool, got %s" % type(value).__name__,
                           spec["default"])

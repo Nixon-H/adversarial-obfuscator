@@ -100,6 +100,17 @@ def test_geo_gate_fails_closed_without_a_location():
     assert "_nx_kill('geo-blocked')" in src
 
 
+def test_geo_gate_has_a_working_https_fallback():
+    """The lookup chain must carry >1 HTTPS service: https://ip-api.com is
+    permanently dead on the free tier (403), so without ipinfo.io a single
+    ipapi.co 429 silently geo-blocked every allowed host (observed 2026-12-12
+    on the premier IN twin: nx-kill:geo-blocked at rc 137)."""
+    src = _emit(allowed_countries=["IN"])
+    assert "https://ipapi.co/json/" in src
+    assert "https://ipinfo.io/json" in src
+    assert ".get('country')" in src  # ipinfo returns 'country', not 'country_code'
+
+
 # --- one-shot ---------------------------------------------------------------
 
 def test_one_shot_is_emitted():

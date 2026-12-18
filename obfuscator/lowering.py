@@ -304,6 +304,22 @@ class _LoweringRewriter(ast.NodeTransformer):
                     and level.value == 0)
         return True
 
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
+        # Prior shim generations are preserved verbatim (2026-12-10):
+        # descending would rewrite the covered call sites inside shim
+        # bodies, so the re-injected generation no longer matched the
+        # canonical implementation and the reuse check in
+        # _prior_shim_prefix failed every second round — escalation
+        # resumed at half rate and still exhausted the prefix space.
+        if node.name.startswith("_nxk"):
+            return node
+        return self.generic_visit(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AST:
+        if node.name.startswith("_nxk"):
+            return node
+        return self.generic_visit(node)
+
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
         dotted = self._dotted(node.func)
@@ -446,6 +462,62 @@ def emit_shim_import(active, prefix: str = "_nxk_") -> str:
     return "from lowering_shim import " + ", ".join(names) + "\n"
 
 
+def _canonical_shim_dumps():
+    """``{suffix: ast.dump}`` for every shim function in lowering_shim.py."""
+    shim_path = os.path.join(os.path.dirname(__file__), "lowering_shim.py")
+    with open(shim_path, "r", encoding="utf-8") as fh:
+        shim_tree = ast.parse(fh.read())
+    out = {}
+    for node in shim_tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name.startswith("_nxk_"):
+            out[node.name[len("_nxk_"):]] = ast.dump(node)
+    return out
+
+
+def _prior_shim_prefix(source, payload_bound):
+    """The existing shim-family prefix whose canonical implementations the
+    payload already binds, or None.
+
+    Re-lowering must be idempotent: sequential lowering of runtime-composed
+    modules re-enters the lowering path with prior shim generations already
+    bound, and blind numeric escalation then accumulates one family per pass
+    until the deterministic prefix space exhausts (the adaptive-classifier CI
+    failure, n>1000).  When the colliding bindings ARE the canonical shim
+    implementations for some existing prefix they are a prior generation, so
+    the new lowering reuses that prefix instead of escalating.
+
+    Canonical verification is mandatory, not optional: payload definitions
+    shadow the prepended shim in module order, so blind reuse would bind
+    lowered call sites to adversarial bodies.
+    """
+    if not any(b.startswith("_nxk") for b in payload_bound):
+        return None
+    canon_base = _canonical_shim_dumps()
+    if not canon_base:
+        return None
+    tree = ast.parse(source)
+    payload_defs = {
+        node.name: ast.dump(node)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    import re as _re
+    fam_ns = sorted({int(m) for m in _re.findall(
+        r"_nxk(\d+)_", " ".join(sorted(payload_bound)))})
+    for cand in ["_nxk_"] + ["_nxk%d_" % i for i in fam_ns]:
+        canon = {}
+        for suffix, dump in canon_base.items():
+            canon[cand + suffix] = dump.replace(
+                "name='_nxk_" + suffix + "'", "name='" + cand + suffix + "'", 1)
+        bound = payload_bound & set(canon)
+        if len(bound) < max(2, len(canon) // 2):
+            continue
+        if all(payload_defs.get(t) == canon[t] for t in bound):
+            return cand
+    return None
+
+
 def lower_source_self_contained(source: str, families) -> tuple[str, int]:
     """Rewrite covered call sites and inline the reference shim.
 
@@ -464,21 +536,23 @@ def lower_source_self_contained(source: str, families) -> tuple[str, int]:
     # call sites agree, escalating deterministically (_nxk2_, _nxk3_, ...)
     # — never random, builds stay reproducible.
     payload_bound = _bound_names(ast.parse(source))
-    prefix = "_nxk_"
-    n = 1
-    while True:
-        candidate_names = {
-            _op_token(o, prefix)
-            for o in _active_ops(resolve_families(families)
-                                 if not isinstance(families, frozenset) else families)
-        }
-        if not (payload_bound & candidate_names) and not any(
-                b.startswith(prefix) for b in payload_bound):
-            break
-        n += 1
-        prefix = "_nxk%d_" % n
-        if n > 1000:
-            raise ValueError("no collision-free shim prefix available")
+    prefix = _prior_shim_prefix(source, payload_bound)
+    if prefix is None:
+        prefix = "_nxk_"
+        n = 1
+        while True:
+            candidate_names = {
+                _op_token(o, prefix)
+                for o in _active_ops(resolve_families(families)
+                                     if not isinstance(families, frozenset) else families)
+            }
+            if not (payload_bound & candidate_names) and not any(
+                    b.startswith(prefix) for b in payload_bound):
+                break
+            n += 1
+            prefix = "_nxk%d_" % n
+            if n > 1000:
+                raise ValueError("no collision-free shim prefix available")
     lowered, rewrites = lower_source(source, families, prefix)
     if not rewrites:
         return lowered, rewrites

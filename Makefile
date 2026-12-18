@@ -22,7 +22,14 @@ MAKEFLAGS  += -j$(NPROC)
 
 SRC       := native/core.cpp
 WB_SRC    := native/whitebox_feistel.cpp
-BUILD_DIR := build
+# NX_BUILD_DIR redirect: the pipeline's scripts/common.py resolves BUILD_DIR
+# from the environment (every CI isolation/matrix lane builds in a per-lane
+# tree), but this Makefile used to hardcode build/ -- so a redirected build
+# compiled the relay into the hardcoded tree and then failed with
+# "Rust build failed -- binary not found" looking in the redirected one.
+# Environment variables are visible to make automatically; the default
+# preserves the historical layout for unset invocations.
+BUILD_DIR := $(or $(NX_BUILD_DIR),build)
 RELAY_DIR := relay
 
 CORES_O    := $(BUILD_DIR)/nixon_core.so
@@ -76,9 +83,23 @@ encrypt: $(BUILD_DIR) llvmgen
 
 relay: $(BUILD_DIR) $(RELAY_BIN)
 
+# Cargo emits the host binary with the platform executable suffix: on
+# Windows that is orbital-relay.exe.  Copying the bare name used to work
+# *sometimes* through MSYS2 coreutils' implicit .exe resolution, but that
+# magic renames the destination to match — strip then cannot find the
+# binary it was told to strip (`strip: '...orbital-relay': No such file`,
+# the 2026-12-14 windows --seed lanes), and whether a given runner image's
+# coreutils applies the magic at all is image-generation-dependent, which
+# is why identical lanes flaked both ways.  Name the real file instead.
+ifeq ($(OS),Windows_NT)
+RELAY_CARGO_BIN := $(RELAY_DIR)/target/release/orbital-relay.exe
+else
+RELAY_CARGO_BIN := $(RELAY_DIR)/target/release/orbital-relay
+endif
+
 $(RELAY_BIN): $(wildcard $(RELAY_DIR)/src/*.rs) $(wildcard $(RELAY_DIR)/../runtime/src/*.rs) $(RELAY_DIR)/Cargo.toml $(RELAY_DIR)/build.rs scripts/runtime_config.py
 	cd $(RELAY_DIR) && $(CARGO) build --release
-	cp $(RELAY_DIR)/target/release/orbital-relay $@
+	cp $(RELAY_CARGO_BIN) $@
 	$(STRIP) $@
 	# The integrity check verifies this binary's own text, so the
 	# expected value has to be produced from the binary that ships --
@@ -237,7 +258,7 @@ e2e:
 # among them that dropped a call (those are the ones that can change
 # behaviour).
 audit-commit:
-	@python3 scripts/lint/audit_commit_removals.py --calls-only HEAD
+	@python3 scripts/lint/check_commit_removals.py --calls-only HEAD
 
 # Re-run the deterministic lint cleanups (unused imports / unused locals).
 # These are idempotent and only remove code the linter proves unused.

@@ -176,9 +176,30 @@ def run(cmd, cwd=None, check=True, timeout=900):
     log("CMD", " ".join(cmd) if isinstance(cmd, list) else cmd)
     result = subprocess.run(cmd, cwd=cwd or ROOT, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     if check and result.returncode != 0:
-        if result.stdout:
-            log("CMD", f"stdout:\n{result.stdout[:2000]}")
-        if result.stderr:
-            log("CMD", f"stderr:\n{result.stderr[:2000]}")
+        # Failure output lives at the END: a cargo/make sequence prints
+        # pages of "Compiling ..." progress before the error that matters,
+        # so head-truncation kept the noise and dropped the cause -- the
+        # windows `make relay` lane failure of 2026-12-13 carried only the
+        # outer CalledProcessError traceback and was undiagnosable for
+        # exactly this reason.  Log the tail, and persist the untruncated
+        # streams beside the build log so CI artifact uploads capture
+        # everything regardless of truncation.
+        for stream_name, stream in (("stdout", result.stdout),
+                                    ("stderr", result.stderr)):
+            if stream:
+                try:
+                    import os as _os
+                    _tail = stream[-4000:]
+                    log("CMD", f"{stream_name} (tail):\n{_tail}")
+                    _dump = _os.path.join(
+                        _os.environ.get("NIXON_BUILD_LOG_DIR", _os.getcwd()),
+                        "failed-cmd-%d-%s.log" % (_os.getpid(), stream_name))
+                    with open(_dump, "w", encoding="utf-8") as _fh:
+                        _fh.write("cmd: %s\n\n" % (
+                            " ".join(cmd) if isinstance(cmd, list) else cmd))
+                        _fh.write(stream)
+                    log("CMD", f"full {stream_name} written to {_dump}")
+                except Exception:
+                    pass
         result.check_returncode()
     return result

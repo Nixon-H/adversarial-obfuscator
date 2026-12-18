@@ -1,5 +1,13 @@
 # The unified absolute-maximum tier
 
+> **Control-surface note (2026-12-09).** This is a dated 2026-12-02 analysis
+> snapshot. The `--opt-level`/`--lowering`/`--anti-rea-level`/`--exclude`/
+> `--skip` spellings it references were removed entirely on 2026-12-09:
+> protection is fixed at maximum and nothing that reduces security exists as
+> an option. The analysis is retained as the historical record of what the
+> invocation paths did on that date; use [`CLI.md`](CLI.md) for the current
+> surface.
+
 Analysis date: 2026-12-02. Method: read the actual invocation paths, not the
 marketing names. Verdict first, evidence after.
 

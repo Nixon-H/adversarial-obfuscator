@@ -370,7 +370,7 @@ Structural anti-tamper, all opt-in unless stated:
 
 | Flag | Mechanism | Status |
 |---|---|---|
-| (removed: the Shamir split bootstrap is unconditional) (loader) | Shamir (n=3, k=2) split key + fragmented decoder — obfuscation-grade fragmentation only: all shares ship in the one artifact, so this is extraction-cost raising, NOT cryptographic threshold secrecy (see `obfuscator/split_bootstrap.py` module docstring, LA-172) | Implemented, tested; **ON by default** — the flag opts out and ships the key as one string. Fail-closed since 2026-12-01: emission failure fails the build; runtime activation failure kills with exit 137 (no silent single-key fallback) |
+| Shamir split bootstrap (loader, no flag — unconditional) | Shamir (n=3, k=2) split key + fragmented decoder — obfuscation-grade fragmentation only: all shares ship in the one artifact, so this is extraction-cost raising, NOT cryptographic threshold secrecy (see `obfuscator/split_bootstrap.py` module docstring, LA-172) | Implemented, tested; **unconditional** — no disable path exists. Fail-closed since 2026-12-01: emission failure fails the build; runtime activation failure kills with exit 137 (no silent single-key fallback) |
 | `--research rolling-keys` | Key evolution across sections | Experimental |
 | `--research temporal-keys` | Time-window key evolution | **Inert** — produces metadata nothing reads; ~19 s of hashing |
 | `--research history-bound-decryption` | Bind decryption to execution history | Experimental |
@@ -378,7 +378,7 @@ Structural anti-tamper, all opt-in unless stated:
 | `--research attestation` | Remote attestation | Experimental |
 | `--research challenge-response` | Challenge-response gate | Experimental |
 | `--research crypto-binding` | Fragment binding chain | **Build-time validation only**; nothing decrypts at run time |
-| (removed: sections unconditional) (loader) | Payload shipped as N sealed sections (`--section-count`, default 4) | Implemented, tested; **ON by default** in the packed loader — (removed: section splitting is unconditional) opts out |
+| Section splitting (loader, no flag — unconditional) | Payload shipped as N sealed sections (`--section-count`, default 4) | Implemented, tested; **unconditional** in the packed loader — no disable path exists |
 
 The inert and build-time-only flags are documented because a reader who finds
 them in `--help` would otherwise assume they protect something. Their rows in

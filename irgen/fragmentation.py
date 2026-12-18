@@ -363,7 +363,7 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    with open(args.input) as f:
+    with open(args.input, encoding="utf-8") as f:
         source = f.read()
 
     # LA-020: the CLI documents an IR file but used to feed the contents
@@ -392,7 +392,7 @@ def main():
         result = fragment_pipeline(mod, targets, args.num_fragments, seed)
         from .compile import ir_module_to_text
         text = ir_module_to_text(result)
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(text)
         print(f"Fragmented IR written to {args.output}")
 

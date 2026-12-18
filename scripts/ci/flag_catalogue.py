@@ -20,13 +20,12 @@ BUILD = os.path.join(ROOT, "scripts", "build.py")
 # Flags that cannot run in a sandbox: they need the network, credentials, a GPU,
 # an external service, or they re-invoke the builder recursively. Kept explicit
 # and few -- the default is "isolate it".
-# Flags the harness itself owns: it must pass --payload, --output and the
-# --skip-* switches to get a build at all, so isolating them would test a
+# Flags the harness itself owns: it must pass --payload, --output and
+# --force-output to get a build at all, so isolating them would test a
 # conflict of our own making rather than the product.
 HARNESS_OWNED = {
-    "--payload", "--output", "--opt-level", "--force-output",
-    "--skip-irgen", "--skip-llvmgen", "--skip-encrypt", "--skip-relay",
-    "--skip-extras", "--skip-debug", "--help", "--version",
+    "--payload", "--output", "--force-output",
+    "--help", "--version",
 }
 
 NEEDS_EXTERNAL = {
@@ -35,7 +34,6 @@ NEEDS_EXTERNAL = {
     "--benchmark-model": "needs a model", "--adversarial-bench": "needs a benchmark model",
     "--attack-corpus": "needs a corpus", "--attack-store": "needs an external store",
     "--llm-api-key": "needs a credential", "--gh-token": "needs a credential",
-    "--cf-token": "needs a credential", "--cf-account": "needs a credential",
     "--resume": "needs a previous run", "--watch": "never exits",
     # External tooling this harness does not install or drive.
     "--package cross=TARGETS": "needs a cross-compilation toolchain",

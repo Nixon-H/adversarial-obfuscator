@@ -60,7 +60,10 @@ class TestKnownConflicts:
         # pre-cleanup count was inflated by rules that could never fire).
         # The floor now guards the truthful LIVE baseline against mass
         # accidental deletion; rule liveness itself is meta-pinned.
-        assert len(KNOWN_CONFLICTS) >= 15, \
+        # Post-excision floor: the skip-flag rules retired with the flags
+        # themselves; the baseline is the genuine feature interactions that
+        # remain.
+        assert len(KNOWN_CONFLICTS) >= 2, \
             f"live-conflict baseline regressed: {len(KNOWN_CONFLICTS)}"
 
 
@@ -303,12 +306,11 @@ class TestConvenienceFunctions:
     check_flag_conflicts and generate_conflict_report.
     """
     def test_check_flag_conflicts(self):
-        # Positive control must use a LIVE conflict pair: `obfuscate` was
-        # never a real flag (obfuscation is the default action), so the
-        # pre-LA-366 rule for it was dead.  skip_obfuscate conflicts with
-        # the protection features it would disable.
+        # Positive control must use a LIVE conflict pair.  The skip-flag
+        # family is retired post-excision (protection is never optional), so
+        # the live baseline is genuine feature interactions such as tee/sgx.
         conflicts = check_flag_conflicts(
-            {"skip_obfuscate": True, "speculation_obfuscation": True})
+            {"tee": True, "sgx": True})
         assert len(conflicts) >= 1
 
     def test_generate_conflict_report(self):
@@ -326,16 +328,6 @@ class TestKnownConflictMatrix:
     Positive test cases validating specific known conflict entries
     against the full KNOWN_CONFLICTS list.
     """
-    def test_skip_irgen_blocks_fhe_vm(self):
-        detector = ConflictDetector(KNOWN_CONFLICTS)
-        conflicts = detector.check_flags({"skip_irgen": True, "fhe_vm": True})
-        assert any(c.flag_a == "skip_irgen" and c.flag_b == "fhe_vm" for c in conflicts)
-
-    def test_skip_llvmgen_blocks_rop(self):
-        detector = ConflictDetector(KNOWN_CONFLICTS)
-        conflicts = detector.check_flags({"skip_llvmgen": True, "rop": True})
-        assert any(c.flag_a == "skip_llvmgen" and c.flag_b == "rop" for c in conflicts)
-
     def test_tee_sgx_subsumes(self):
         detector = ConflictDetector(KNOWN_CONFLICTS)
         conflicts = detector.check_flags({"tee": True, "sgx": True})

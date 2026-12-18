@@ -50,7 +50,12 @@ def main():
 
     args = parser.parse_args()
 
-    with open(args.input, "r") as f:
+    # utf-8 explicitly: the obfuscated pipeline writes unicode-mimic
+    # identifiers with explicit utf-8, and an unqualified open reads
+    # with the locale default — cp1252 on Windows, where utf-8
+    # continuation bytes (0x8d et al.) are undefined and irgen dies
+    # with UnicodeDecodeError before compilation even begins.
+    with open(args.input, "r", encoding="utf-8") as f:
         source = f.read()
 
     # Strict by default: a name the IR cannot represent is an error,
@@ -62,7 +67,7 @@ def main():
     ir_text = ir_module_to_text(module)
 
     if args.output:
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(ir_text)
         print(f"IR written to {args.output}")
     else:

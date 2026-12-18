@@ -2115,9 +2115,10 @@ def test_la1511_exact_guard_coverage():
 
 
 def test_la1516_production_subtraction():
+    # Post-excision nothing can be disabled, so there is nothing to subtract:
+    # the disabled-feature subtraction machinery must not exist at all.
     src = open(ROOT + "/scripts/build.py", encoding="utf-8").read()
-    assert "def _subtract_disabled_rea_features" in src
-    assert "_subtract_disabled_rea_features(opts, protection_cfg)" in src
+    assert "_subtract_disabled_rea_features" not in src
 
 
 def test_la1518_real_signature_inspection():
@@ -3055,9 +3056,14 @@ def test_posture_20261208_protection_unconditional_native():
     assert '"advanced-protection"\n' not in src
     assert 'family.startswith("transforms.")' not in src
     # lowering defaults to every implemented family
-    assert '"--lowering", type=str, default="all"' in src
-    # protection ladder defaults to its maximum
-    assert '"--opt-level", type=int, default=5' in src
+    # the --lowering CLI spelling is retired post-excision; the hardwired
+    # unconditional assignment in the pipeline-input section replaces it
+    assert '"--lowering"' not in src
+    assert 'opts.lowering = "all"' in src
+    # protection ladder is pinned at its maximum unconditionally; the
+    # --opt-level CLI spelling is retired post-excision
+    assert '"--opt-level"' not in src
+    assert 'opts.opt_level = 5' in src
 
 
 def test_posture_20261208_protection_unconditional_loader():
@@ -3070,7 +3076,9 @@ def test_posture_20261208_protection_unconditional_loader():
     tables = src.split("_LOADER_TX_FIELDS = {")[1].split("}")[0]
     for dead in ('"data"', '"data-level"', '"function-intent"', '"speculation"'):
         assert dead not in tables, dead
-    assert "'--lowering', default='all'" in src
+    # the --lowering CLI spelling is retired post-excision; lowering is
+    # unconditional inside the pipeline instead of an option
+    assert "'--lowering'" not in src
 
 
 def test_posture_20261208_struct_is_research_sidecar():

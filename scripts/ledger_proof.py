@@ -298,7 +298,13 @@ def _atomic_write_bytes(path: str, data: bytes, mode: int = 0o600) -> None:
         prefix=".%s." % basename, suffix=".tmp", dir=directory)
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
+            try:
+                os.fchmod(handle.fileno(), mode)
+            except AttributeError:
+                # AttributeError only: windows lacks fchmod(2), while a
+                # genuine posix failure means the fd is actually broken
+                # and must propagate rather than be masked.
+                os.chmod(temporary, mode)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())

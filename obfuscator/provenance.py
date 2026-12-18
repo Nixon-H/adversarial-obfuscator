@@ -201,7 +201,7 @@ def replace_error_messages(ast_tree: ast.Module,
         # The inverse map is the only way to decode the stripped artifact.
         # A write failure must be loud; silently dropping it used to leave a
         # transformed artifact whose E0001-style diagnostics were unreadable.
-        with open(target, "w") as f:
+        with open(target, "w", encoding="utf-8") as f:
             json.dump(error_codes, f, indent=2)
 
     return result
@@ -421,14 +421,19 @@ def encode_sensitive_strings(
 
 
 def _provenance_seed():
-    """The build's seed, or 0 when the build is deliberately unseeded."""
-    env = os.environ.get("NX_BUILD_SEED", "")
-    if env:
-        try:
-            return int(env)
-        except ValueError:
-            return env
-    return 0
+    """The build's seed, resolved through the entropy authority.
+
+    The pre-fix fallback returned the literal ``0`` when no seed was
+    configured: every unseeded build produced identical constant masks and
+    identical adapter names -- zero diversity exactly where the transform
+    exists to provide it, contradicting the "fresh seed" comment below.
+    The authority derives reproducibly when seeded and delegates to secrets
+    when not, so both halves of the contract now hold.  Both consumers
+    intentionally share the one counter-free value, matching the pre-fix
+    shared-seed semantics.
+    """
+    from obfuscator.build_entropy import build_seed_int as _be_seed_int
+    return _be_seed_int("provenance.constants-seed", 64)
 
 def scan_algorithmic_constants(
     ast_tree: ast.AST,
@@ -762,7 +767,7 @@ def main():
         except ImportError:
             output = ast.unparse(tree)
 
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(output)
         print(f"Stripped source written to {args.output}")
 

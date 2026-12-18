@@ -283,3 +283,34 @@ def test_generated_loader_refuses_to_run_when_the_mark_is_unwritable(tmp_path):
     assert result.returncode == 137
     assert "rollback-mark-unwritable" in result.stderr
     assert "RB_PAYLOAD_OK" not in result.stdout
+
+
+def test_memfd_resident_artefact_uses_env_redirected_base():
+    """2026-12-10 audit fix: inside the zip-packaging symlink farm the
+    artefact's realpath resolves into memfd pseudo-space (/memfd:x
+    (deleted)), where no writable directory exists -- the unconditional
+    mark write died 'unwritable' and the fail-closed ladder killed every
+    packed artefact.  The gate must honour NX_RB_BASE in exactly that
+    residency class, and never for real-file artefacts."""
+    from obfuscator.rollback import emit_rollback_snippet
+    snippet = emit_rollback_snippet(3)
+    assert "NX_RB_BASE" in snippet
+    assert "memfd" in snippet or "/proc/self/fd" in snippet
+    # ordering: the env redirect must be guarded by residency detection,
+    # not unconditional -- an attacker-controlled env must not redirect
+    # the marks of real-file artefacts.
+    guard_pos = min(snippet.find("/proc/self/fd"), snippet.find("memfd"))
+    env_pos = snippet.find("NX_RB_BASE")
+    assert guard_pos < env_pos
+
+
+def test_symlink_farm_template_present_in_zip_loader():
+    """The zip loader must plant python members as memfd+symlink, never
+    plaintext, where the platform supports it."""
+    from obfuscator.core.sources import ZIP_LOADER_TEMPLATE
+    assert "memfd_create" in ZIP_LOADER_TEMPLATE
+    assert "/proc/self/fd/" in ZIP_LOADER_TEMPLATE
+    assert "NX_RB_BASE" in ZIP_LOADER_TEMPLATE
+    # The template ships as plaintext in every artefact: the native-core
+    # string must not appear in it (build_on_platform grep trap).
+    assert "nixon_core" not in ZIP_LOADER_TEMPLATE

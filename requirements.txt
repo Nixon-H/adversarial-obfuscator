@@ -7,6 +7,7 @@
 # ─── Core ────────────────────────────────────────────────────────────────────
 requests==2.34.2         # GitHub API (build farms, repo mgmt, artifact download)
 urllib3==2.8.0           # HTTP retry adapter (used by CloudBuilder with requests)
+capstone==5.0.8           # x86-64 disassembly for ROP gadget scanning — without it the scanner falls back to synthetic gadgets at invented addresses (LA-825), which is not protection
 numpy==2.2.4; python_version < "3.12"  # Optional — HAS_NUMPY check; legacy floor for the 3.10/3.11 CI lanes
 numpy==2.5.5; python_version >= "3.12"  # Optional — HAS_NUMPY check; used if present for numeric obf
 

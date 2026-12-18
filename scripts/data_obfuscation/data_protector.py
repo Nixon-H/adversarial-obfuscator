@@ -1,7 +1,6 @@
 import ast
 import copy
 import random
-import secrets
 
 
 def _oram_inline_stmts():
@@ -321,7 +320,14 @@ class DataProtector:
 
     def __init__(self, level: int = 3, seed: bytes | None = None):
         self.level = level
-        self.seed = seed or secrets.token_bytes(32)
+        if seed is not None:
+            self.seed = seed
+        else:
+            # vaddr/mutation/XOR decisions driven by this seed are frozen
+            # into the artefact: route through the seed-aware authority
+            # (seeded reproducible; unseeded delegates to secrets).
+            from obfuscator.build_entropy import build_bytes as _be_bytes
+            self.seed = _be_bytes("data-protector.seed", 32)
         self._rng = random.Random(self.seed)
         self._sensitive_keywords = {
             "key", "secret", "token", "password", "priv", "hash",

@@ -24,7 +24,6 @@ from obfuscator.totp import (
     TOTP_STEP,
     TOTP_WINDOW,
     TOTPError,
-    new_base32_secret,
     normalize_base32_secret,
     otpauth_uri,
 )
@@ -72,7 +71,21 @@ def resolve_build_seed(seed: str | None = None) -> str:
     candidate = seed if seed not in (None, "") else os.environ.get(
         TOTP_BUILD_SEED_ENV, "")
     if not candidate:
-        candidate = new_base32_secret()
+        # A minted enrolment seed is frozen into the artefact (XOR-masked in
+        # the emitted gate), so under a pinned build seed it must derive from
+        # the authority rather than mint fresh -- otherwise two same-seed
+        # builds embed different gate secrets.  Unseeded builds keep fresh
+        # minting because the authority delegates to secrets.
+        import base64 as _b32
+        # Counter-free form: this value's contract is "the gate seed for
+        # this build", so repeated resolution (e.g. a future caller passing
+        # totp_seed=None after the first resolution consumed the counter)
+        # must never diverge.  Byte-identical to the first counter-mode
+        # draw when seeded (both derive at counter 0); unseeded resolution
+        # stays fresh per call exactly as before.
+        from obfuscator.build_entropy import build_constant_bytes as _be_const
+        candidate = _b32.b32encode(
+            _be_const("totp-gate.enrolment-seed", 20)).decode("ascii").rstrip("=")
     return canonical_seed(candidate)
 
 
@@ -139,7 +152,12 @@ def emit_totp_snippet(seed: str) -> str:
     accepting the previous, current and next time step.
     """
     raw = seed_bytes(seed)
-    mask = secrets.token_bytes(len(raw))
+    # The mask is frozen into the artefact beside the enciphered seed, so it
+    # is build-time entropy: it must flow through the seed-aware authority
+    # (seeded builds reproducible; unseeded builds unchanged because the
+    # authority delegates to secrets when no build seed is configured).
+    from obfuscator.build_entropy import build_bytes as _be_bytes
+    mask = _be_bytes("totp-gate.seed-xor-mask", len(raw))
     enc = bytes(a ^ b for a, b in zip(raw, mask))
     from obfuscator.kill_ladder import emit_kill_snippet as _emit_kill
 

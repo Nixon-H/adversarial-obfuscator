@@ -25,9 +25,9 @@ def test_encrypt_present_script_runs(monkeypatch, tmp_path):
     from scripts.stages import stage04_encrypt as mod
     real_exists = os.path.exists
     monkeypatch.setattr(mod.os.path, "exists",
-                        lambda p: True if p.endswith("encrypt.py") else real_exists(p))
+                        lambda p: True if str(p).endswith("encrypt.py") else real_exists(p))
     calls = []
-    monkeypatch.setattr(mod, "run", lambda cmd: calls.append(cmd))
+    monkeypatch.setattr(mod, "run", lambda cmd, **_kw: calls.append(cmd))
     inp = tmp_path / "in.o"
     inp.write_bytes(b"\x00")
     mod.stage_encrypt_binary(str(inp), str(tmp_path / "out.enc"))

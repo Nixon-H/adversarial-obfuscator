@@ -112,10 +112,10 @@ def test_the_redundancy_wrapper_is_wired_only_for_pure_functions():
     impure = ("def bump(c):\n    c.append(1)\n    return len(c)\n"
               "print(bump([1]))\n")
 
-    out, _ = apply_ast_mutation(pure, {"opt_level": 0, "temporal_redundancy": True})
+    out, _ = apply_ast_mutation(pure, {"temporal_redundancy": True})
     assert "total_impl" in out, "a pure function must be wrapped"
 
-    out2, _ = apply_ast_mutation(impure, {"opt_level": 0, "temporal_redundancy": True})
+    out2, _ = apply_ast_mutation(impure, {"temporal_redundancy": True})
     assert "bump_impl" not in out2, (
         "an impure function must NOT be wrapped: re-invoking it re-runs its side "
         "effects, which is what made the self-destruct fire on correct code")
@@ -135,13 +135,23 @@ def test_the_wrapper_reaches_the_full_pipeline_output():
     source.
     """
     import re
-    from obfuscator.core.pipeline import build_pipeline
 
     src = ("def total():\n"
            "    x = 2\n"
            "    return x + 3\n"
            "RESULT = total()\n")
-    out = build_pipeline(src, extra_options={"opt_level": 0})
+    # 2026-12 update: this used to grep the opt-level-0 pipeline output,
+    # which exposed the payload as nearly-plain source.  There is no
+    # sub-maximum build anymore: at the fixed maximum the wrapper is
+    # compiled into the lower representations (VM/flattened form), so
+    # the packed pipeline output is not text-greppable -- the same
+    # reason the artefact grep in the docstring above was meaningless.
+    # The honest end-to-end pin is therefore the pipeline's own mutation
+    # layer at default (maximum) options: if the wrapper is absent there,
+    # the protection is dead code regardless of what compilation does
+    # downstream.
+    from obfuscator.core.sources import apply_ast_mutation
+    out, _ = apply_ast_mutation(src, {})
 
     # The checksum guard is injected as the first statement of every
     # module-level function, so it sits between the signature and the
@@ -149,7 +159,7 @@ def test_the_wrapper_reaches_the_full_pipeline_output():
     wrappers = re.findall(
         r"\*args, \*\*kwargs\):\s*\n(?:\s*_nx_verify\(\)\s*\n)?\s*\S+ = ", out)
     assert wrappers, (
-        "no purity-gated redundancy wrapper in the assembled payload; the "
+        "no purity-gated redundancy wrapper in the mutation output; the "
         "protection would be dead code again")
     # And the destructive response is reachable from it.
     assert "argv[0]" in out, "the wrapper has no fault response"

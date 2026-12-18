@@ -222,3 +222,24 @@ def test_the_placeholder_guard_matches_by_shape_not_by_file():
     assert not flagged("LKME = {LKME}")
     assert not flagged("z = {OUTPUT}")
     assert not flagged("d = {'a': 1}")
+
+
+def test_master_validation_runs_are_not_cancelled_in_progress():
+    """Regression for the 2026-12-09 validation starvation defect.
+
+    The last 40 umbrella runs before the fix were 37 cancellations and three
+    queued runs -- zero completed -- because every master push cancelled the
+    hours-long run ahead of it.  Master/main refs must therefore evaluate
+    cancel-in-progress as false.  Other refs may keep interactive cancellation.
+    """
+    import yaml
+    for name in ("all-checks.yml", "ci.yml"):
+        path = os.path.join(WORKFLOWS, name)
+        text = open(path, encoding="utf-8").read()
+        conc = yaml.safe_load(text)["concurrency"]
+        assert conc.get("cancel-in-progress") is not True, (
+            "%s unconditionally cancels superseded master validation" % name)
+        expr = str(conc.get("cancel-in-progress", ""))
+        assert expr.startswith("${{") and "refs/heads/master" in expr \
+            and "refs/heads/main" in expr, (
+            "%s does not carve master/main out of cancellation" % name)

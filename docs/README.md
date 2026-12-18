@@ -151,19 +151,23 @@ Recorded here rather than hidden:
    `scripts/build.py`, but it seeds only part of the pipeline and does not make
    builds byte-reproducible. The entry now carries a dated correction, and
    `REPRODUCIBILITY.md` states the current behaviour.
-6. **The packed loader is not byte-reproducible.** `--seed` now makes the
-   source emitter byte-identical for the same payload/tool/flags (the wiring
-   fix is in `stage01_obfuscate.py`), but the loader still draws blob/string/
-   section keys and packaging choices from `secrets`. `--pin-structure` pins
-   structure only. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) §3.1 and §5.
+6. ~~**The packed loader is not byte-reproducible.**~~ **Resolved 2026-12-10,
+   completed 2026-12-18.** Under `--seed`/`NX_BUILD_SEED` the loader is
+   byte-identical end to end: blob/string/section keys and packaging draws
+   derive through the build-entropy authority (the complete embedded-entropy
+   surface since 2026-12-18 — see `REPRODUCIBILITY.md` §6.2).
+   `--pin-structure` no longer exists. Unseeded builds deliberately keep
+   per-build variation.
 7. **Attack measurement is bounded, not a study.** [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md)
    §7 records a deterministic-probe + single-LLM measurement of the maximum
    loader and the O4 source artefact. It is not a frontier-analyst study.
-8. **Trial/HWID gates did not reach the standard packed-loader artefact.**
-   Builds with `--trial 1s` or `--hwid … --hwid-lock` still ran past expiry /
-   on the wrong identity; the gates are wired into the hybrid-loader path, not
-   the `--skip-cloud` packed-loader path. Recorded as an open defect in
-   [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9.
+8. ~~**Trial/HWID gates did not reach the standard packed-loader artefact.**~~
+   **Closed.**  The gates fire in the standard packed-loader artefact at the
+   validation head: the enforcement matrix proves the expired-trial twin
+   refuses (exit 137, no output) and the wrong-geofence twin likewise, and
+   the HWID-lock integration tests (`tests/test_hwid_lock_integration.py`)
+   pass against the real artefact path.  The historic `--trial`/`--hwid`
+   spellings no longer exist either — the live input is `--access`.
 9. **The crypto review is internal, not independent.**
    [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) records the first-party audit.
 10. **Flag categories in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) are a primary-objective

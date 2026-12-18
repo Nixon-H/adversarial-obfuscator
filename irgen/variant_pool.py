@@ -662,7 +662,7 @@ def _cli_select(args: list[str]):
         print(f"{func_name} -> variant {variants.index(chosen)} (of {len(variants)})")
 
     output_path = pargs.variants_json.replace(".json", "_selected.json")
-    with open(output_path, "w") as f:
+    with open(output_path, "w", encoding="utf-8") as f:
         json.dump(selected, f, indent=2)
     print(f"Selected variants written to {output_path}")
 

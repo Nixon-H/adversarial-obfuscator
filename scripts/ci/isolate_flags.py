@@ -17,7 +17,6 @@ DEFAULT_PAYLOAD = os.path.join(ROOT, "tests", "fixtures", "portable", "construct
 # becomes mixed separators ("D:\\a\\...\\adversarial-obfuscator/tests/..."). Downstream
 # stages failed on that and the builder exited 1 after CLASSIFY with no message.
 SOURCE = os.path.normpath(os.environ.get("NX_PAYLOAD", DEFAULT_PAYLOAD))
-LEVEL = os.environ.get("NX_OPT_LEVEL", "3")
 BUILD_TIMEOUT = int(os.environ.get("NX_BUILD_TIMEOUT", "600"))
 # Builds are NOT yet reproducible: two identical commands produce different
 # artefacts, so a CI failure cannot be rebuilt locally. --seed exists and pins
@@ -63,9 +62,13 @@ def try_flag(entry, src_out):
     lane = lane_dir(entry)
     out = os.path.join(lane, "%s_iso.py" % stem)
     lane_env = {"NX_BUILD_DIR": lane}
+    # 2026-12-10: `--skip` and `--opt-level` are RETIRED spellings -- the
+    # excision made every stage unconditional, so there is nothing left to
+    # skip and no level to choose.  Passing them made EVERY lane die with
+    # "unrecognized arguments" (the "argument shape misread" signature in
+    # the flag-matrix lanes) regardless of the flag under test.
     cmd = [sys.executable, "scripts/build.py", "--payload", SOURCE,
-           "-o", out, "--force-output", "--opt-level", LEVEL,
-           "--skip", "irgen", "llvmgen", "encrypt", "relay", "extras"] \
+           "-o", out, "--force-output"] \
            + (["--seed", SEED] if SEED else []) + entry["argv"]
     built = run(cmd, ROOT, BUILD_TIMEOUT, extra_env=lane_env)
     if built is None:
@@ -83,7 +86,21 @@ def try_flag(entry, src_out):
         # traceback lands.
         err_only = (built.stderr or b"").decode("utf-8", "replace").strip()
         src_tail = err_only.splitlines() if err_only else tail
-        last = " | ".join([ln.strip() for ln in src_tail[-10:] if ln.strip()])[:1200]
+        # The traceback tail alone is often content-free: build.py's run()
+        # logs the failing subprocess's own stderr (the line that says WHY
+        # llvmgen/irgen died) several lines above it, and a bare tail-10
+        # truncates that away -- the windows --seed lane failure of
+        # 2026-12-11 was undiagnosable from CI output for exactly this
+        # reason.  Surface diagnostic lines from anywhere in the output
+        # ahead of the tail.
+        diag = [ln.strip() for ln in (err_only.splitlines() + tail)
+                if any(marker in ln for marker in
+                     ("Error lowering", "Assembly failed", "Error:",
+                      "stderr:", "unlowered instruction", "error:",
+                      "timed out", "TimeoutExpired"))]
+        tail_txt = " | ".join([ln.strip() for ln in src_tail[-10:] if ln.strip()])
+        diag_txt = (" <<diag: " + " | ".join(diag[-4:]) + ">> ") if diag else ""
+        last = (diag_txt + tail_txt)[:1600]
         # The builder deliberately refuses combinations it knows are unsound
         # ("[CONFLICT] Blocking conflicts found"). That is the product protecting
         # itself, not a defect: the flag needs companion flags this harness does
@@ -138,9 +155,9 @@ def main():
 
     entries = catalogue()
     shard = entries[start:start + count]
-    print("catalogue=%d shard=%d..%d (%d flags) payload=%s level=%s"
+    print("catalogue=%d shard=%d..%d (%d flags) payload=%s"
           % (len(entries), start, start + len(shard) - 1, len(shard),
-             os.path.basename(SOURCE), LEVEL))
+             os.path.basename(SOURCE)))
 
     src = run([sys.executable, SOURCE], ROOT, RUN_TIMEOUT)
     if src is None or src.returncode != 0:
@@ -174,6 +191,17 @@ def main():
             except Exception:
                 pass
         print("%-13s %-40s %s" % (verdict, entry["flag"], detail))
+        # Disk hygiene: the lane tree (native objects, blobs, kernel
+        # fragments -- hundreds of MB per maximal build) is ephemeral by
+        # design: the workflow uploads only ci-artifacts/, where the FAIL
+        # rescue above already copied whatever is diagnosable.  Sequential
+        # lanes otherwise accumulate tens of GB over a shard, pressuring
+        # runner disk.  Cleanup failure must never kill the shard.
+        try:
+            import shutil as _sh2
+            _sh2.rmtree(lane_dir(entry), ignore_errors=True)
+        except Exception:
+            pass
         if verdict == "FAIL":
             failures.append(entry["flag"])
         elif verdict == "NONSTANDALONE":

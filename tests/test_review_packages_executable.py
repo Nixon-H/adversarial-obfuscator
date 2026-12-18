@@ -66,8 +66,7 @@ def _build_flags():
 # ── RE protocol: the flags its two build commands use ─────────────────
 
 @pytest.mark.parametrize("flag", [
-    "--opt-level", "--skip-cloud", "--package", "--section-count",
-    "--watermark", "--in-place", "--anti-rea-level",
+    "--skip-cloud", "--package", "--watermark", "--in-place",
 ])
 def test_the_protocols_build_flags_exist(flag):
     """Every flag the protocol tells a reviewer to pass must be accepted.
@@ -222,3 +221,13 @@ def test_no_package_claims_an_independent_review_happened():
                     raise AssertionError(
                         "%s makes the affirmative claim %r at offset %d"
                         % (os.path.basename(path), phrase, m.start()))
+
+def test_the_protocol_never_instructs_retired_weakening_spellings():
+    """Stronger than existence: the protocol must not send a reviewer after
+    a build shape that cannot exist anymore."""
+    text = _text(RE_PROTOCOL)
+    import re as _re
+    for dead in ("--opt-level", "--section-count", "--anti-rea-level",
+                 "--exclude", "--skip "):
+        assert not _re.search(r"`[^`]*" + _re.escape(dead), text), \
+            "protocol instructs retired spelling %r" % dead

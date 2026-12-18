@@ -43,6 +43,7 @@ _CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "config", "default.json"
 )
 _ADVANCED_PROTECTION_ENABLED = True
+_canonical_gate = None
 try:
     # Import-time snapshot of the canonical master gate (shadow_config
     # resolves the consolidated advanced_protection master
@@ -50,14 +51,11 @@ try:
     # structure is unchanged: gates in this module read the module
     # global, and any failure to resolve leaves the historical
     # fail-open default in place.
-    try:
-        from shadow_config import advanced_protection_enabled as _canonical_gate
-    except ImportError:
-        import sys as _sys
-        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if _root not in _sys.path:
-            _sys.path.insert(0, _root)
-        from shadow_config import advanced_protection_enabled as _canonical_gate
+    import sys as _sys
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _root not in _sys.path:
+        _sys.path.insert(0, _root)
+    from shadow_config import advanced_protection_enabled as _canonical_gate
     _ADVANCED_PROTECTION_ENABLED = bool(_canonical_gate())
 except Exception:
     pass
@@ -627,6 +625,50 @@ def _watermark_marker_tag(sequence_id: str, seed: bytes, index: int,
     return digest.hexdigest()
 
 
+def _rewrite_phi_predecessor(func, target_label, old_label, new_label):
+    """Rename phi incoming-predecessor entries after edge interception.
+
+    Phi operands are (value, label) pairs where label names the predecessor
+    block the value arrives through.  Control-flow surgery that changes which
+    block actually reaches ``target_label`` must rewrite the entries or the
+    emitted LLVM is invalid (orphaned predecessor reference / mismatched phi).
+    """
+    if not target_label or old_label == new_label:
+        return
+    target = None
+    for b in func.blocks:
+        if b.label == target_label:
+            target = b
+            break
+    if target is None:
+        return
+    for inst in target.instructions:
+        if getattr(inst, "opcode", None) != "phi":
+            continue
+        inst.operands = [
+            (val, new_label if lbl == old_label else lbl)
+            for val, lbl in inst.operands
+        ]
+
+
+def _unique_block_label(func, prefix, rand):
+    """Mint a block label that does not collide inside ``func``.
+
+    The previous ``%04x`` spelling drew from a 16-bit space: with ~72 dead
+    blocks per watermarked function (one per embedded bit) the birthday
+    bound put per-build duplicate-label probability around 4% — and
+    IrFunction.new_block appends without checking, so a collision emitted
+    two blocks with the same label and llc rejected the module.  Draws
+    widen to 48 bits and redraw on collision, so duplicates cannot occur
+    regardless of seed.
+    """
+    existing = {b.label for b in func.blocks}
+    while True:
+        label = f"{prefix}_{rand.randint(0, 0xFFFFFFFFFFFF):012x}"
+        if label not in existing:
+            return label
+
+
 def _make_watermark_block(
     func: IrFunction,
     pattern_type: str,
@@ -671,7 +713,7 @@ def _make_watermark_block(
 
     pred_cond = predicate.result
 
-    dead_block = func.new_block(label=f"_wm_dead_{rand.randint(0, 0xFFFF):04x}")
+    dead_block = func.new_block(label=_unique_block_label(func, "_wm_dead", rand))
     dead_val = IrValue.const_int(rand.randint(0, 0xFFFFFF))
     # The IR's ret format is `ret <type> <value>`; dropping the type
     # operand made IrInstruction.__str__ raise IndexError.
@@ -786,6 +828,15 @@ def embed_watermark(
             elif term.opcode == "br" and len(term.operands) >= 3:
                 for edge_idx in (1, 2):
                     if term.operands[edge_idx] != wm_block.label:
+                        other = term.operands[2 if edge_idx == 1 else 1]
+                        if other == term.operands[edge_idx]:
+                            # both edges reach the same target: intercepting one
+                            # leaves the victim a direct predecessor through the
+                            # other, so the phi entries must NOT be renamed --
+                            # and the watermark block would need a duplicate
+                            # incoming entry.  Skip the configuration instead of
+                            # emitting invalid IR.
+                            continue
                         candidates.append((cand, term, edge_idx, term.operands[edge_idx]))
         splice_victim = None
         if not candidates:
@@ -803,10 +854,17 @@ def embed_watermark(
                     splice_victim = cand
                     break
             if splice_victim is not None:
-                cont = func.new_block(label=f"_wm_cont_{rand.randint(0, 0xFFFF):04x}")
-                cont.terminator = splice_victim.terminator
-                cont.terminator.parent_block = cont
+                cont = func.new_block(label=_unique_block_label(func, "_wm_cont", rand))
+                moved = splice_victim.terminator
+                cont.terminator = moved
+                moved.parent_block = cont
                 splice_victim.set_terminator("jmp", operands=[wm_block.label])
+                # every target of the moved terminator now receives control
+                # from cont, not the victim -- rewrite the phi predecessor
+                # entries or they are orphaned exactly as in the edge case.
+                if moved is not None:
+                    for tgt in set(moved.operands[1:] if moved.opcode == "br" else moved.operands):
+                        _rewrite_phi_predecessor(func, tgt, splice_victim.label, cont.label)
                 candidates = [(splice_victim, None, None, cont.label)]
             else:
                 # no interceptable edge and no terminator to splice — the
@@ -819,6 +877,15 @@ def embed_watermark(
 
         if victim_term is not None:
             victim_term.operands[victim_edge] = wm_block.label
+        # Line audit: intercepting the victim edge makes the watermark block
+        # the new predecessor of victim_target.  Phi entries in the target
+        # that still name the victim are orphaned -- the verifier rejects the
+        # module, or worse the lowering mis-resolves the incoming value.
+        # Rewrite them to name the watermark block, through which control
+        # actually arrives.  When the victim keeps no other edge to the
+        # target (guaranteed by the scan above for br, and structurally for
+        # jmp) this is exact.
+        _rewrite_phi_predecessor(func, victim_target, victim.label, wm_block.label)
         wm_term = wm_block.terminator
         taken_idx = 2 if bit_val == 1 else 1
         if wm_term is not None and wm_term.opcode == "br" and len(wm_term.operands) >= 3:
@@ -964,9 +1031,6 @@ def main():
     gen_p.add_argument(
         "--build-id", required=True, help="Per-build identifier (hex)"
     )
-    gen_p.add_argument(
-        "--no-ecc", action="store_true", help="Disable error correction"
-    )
 
     embed_p = sub.add_parser("embed", help="Embed watermark into IR")
     embed_p.add_argument("input", help="Input IR file")
@@ -1004,7 +1068,7 @@ def main():
         customer_id = bytes.fromhex(args.customer_id)
         build_id = bytes.fromhex(args.build_id)
         wm, meta = generate_watermark(
-            customer_id, build_id, error_correct=not args.no_ecc
+            customer_id, build_id, error_correct=True
         )
         print(f"Watermark: {wm.hex()}")
         print(f"Bit count: {meta.get('bit_count', 0)}")

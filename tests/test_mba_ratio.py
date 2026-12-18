@@ -32,17 +32,16 @@ def _transform(src, level, seed):
     return ast.unparse(out)
 
 
-def test_level3_size_gte_level1_fixed_seed():
-    c1 = _transform(SRC, level=1, seed=1234)
+def test_submaximum_mba_levels_fail_closed():
+    # The level ladder is gone with the excision: 3 is the only valid
+    # level, so the comparison contract becomes a rejection contract.
+    import pytest
+    for submaximum in (0, 1, 2):
+        with pytest.raises(ValueError):
+            _transform(SRC, level=submaximum, seed=1234)
+
+
+def test_maximum_mba_level_fires_and_compiles():
     c3 = _transform(SRC, level=3, seed=1234)
-    compile(c1, "<t>", "exec")
     compile(c3, "<t>", "exec")
-    assert len(c3) >= len(c1), (len(c1), len(c3))
-
-
-def test_level3_size_gte_level1_aggregate():
-    tot1 = tot3 = 0
-    for seed in range(3):
-        tot1 += len(_transform(SRC, level=1, seed=seed))
-        tot3 += len(_transform(SRC, level=3, seed=seed))
-    assert tot3 >= tot1, (tot1, tot3)
+    assert len(c3) > len(SRC) * 2, "level-3 MBA substitution must fire"

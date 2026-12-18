@@ -144,6 +144,40 @@ def test_key_file_refuses_existing_0644_file_without_changing_it(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
 
 
+def test_key_file_survives_windows_directory_open_refusal(tmp_path, monkeypatch):
+    # Windows os.open() on a directory raises PermissionError Errno 13 (the
+    # unix EISDIR analogue is EACCES there) -- the 2026-12-12 windows shard-2
+    # --seed lane failure.  The publish path must skip the post-link directory
+    # fsync entirely on win32 rather than die on the platform asymmetry.
+    real_open = os.open
+
+    def no_dir_open(path, flags=0, *a, **kw):
+        if isinstance(path, (str, bytes, os.PathLike)) and os.path.isdir(path):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, flags, *a, **kw)
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "open", no_dir_open)
+    path = tmp_path / "artifact.key"
+    _write_key_file(str(path), KEY)
+    assert path.read_bytes() == KEY
+    monkeypatch.undo()
+
+    real_dir_fd = {}
+
+    def recording_open(path, flags=0, *a, **kw):
+        fd = real_open(path, flags, *a, **kw)
+        if os.path.isdir(path):
+            real_dir_fd["hit"] = True
+        return fd
+
+    monkeypatch.setattr(os, "open", recording_open)
+    path2 = tmp_path / "artifact2.key"
+    _write_key_file(str(path2), KEY)
+    assert path2.read_bytes() == KEY
+    assert real_dir_fd.get("hit") is True
+
+
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not available")
 def test_same_reproducibility_seed_and_key_do_not_reuse_artifact_keystream(
     tmp_path, monkeypatch

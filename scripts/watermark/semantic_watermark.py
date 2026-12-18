@@ -516,6 +516,50 @@ def embed_fragmentation_watermark(
             if term is None or getattr(term, "opcode", None) not in ("ret", "unreachable"):
                 continue
 
+            # The end-in-ret guard is necessary but not sufficient: the split
+            # point is positional, so INTERIOR blocks of the kept half can
+            # still branch forward into the moved tail (forward conditionals
+            # jumping past the midpoint), and moved blocks can branch back
+            # into the kept half (loop backedges).  Either direction leaves a
+            # `br`/`jmp`/`switch` naming a label no block in the same function
+            # defines -- llc rejected real matrix-lane builds with exactly
+            # this shape (`use of undefined value '%bb69'` where bb69 lived in
+            # the fragment).  Phi entries cannot cross without a crossing
+            # terminator, but checking them too keeps the invariant explicit.
+            # Any crossing reference makes the split unrepairable: decline it.
+            kept_blocks = func.blocks[:split_point]
+            tail_blocks = func.blocks[split_point:]
+            kept_labels = {b.label for b in kept_blocks}
+            tail_labels = {b.label for b in tail_blocks}
+
+            def _referenced_labels(block):
+                found = []
+                terminator = getattr(block, "terminator", None)
+                if terminator is not None:
+                    for operand in getattr(terminator, "operands", []) or []:
+                        if isinstance(operand, str):
+                            found.append(operand)
+                for inst in getattr(block, "instructions", []) or []:
+                    if getattr(inst, "opcode", None) != "phi":
+                        continue
+                    for pair in getattr(inst, "operands", []) or []:
+                        if isinstance(pair, (tuple, list)) and len(pair) >= 2 \
+                                and isinstance(pair[1], str):
+                            found.append(pair[1])
+                return found
+
+            crossing = any(
+                ref in tail_labels
+                for block in kept_blocks
+                for ref in _referenced_labels(block)
+            ) or any(
+                ref in kept_labels
+                for block in tail_blocks
+                for ref in _referenced_labels(block)
+            )
+            if crossing:
+                continue
+
             frag_name = f"_wm_frag_{func.name}_{bit_idx}"
             fragment = IrFunction(frag_name, func.return_type)
 

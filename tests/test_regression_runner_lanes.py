@@ -332,18 +332,20 @@ def test_section_split_flags_removed_per_operator_rule():
             "%s must not parse (rc=%d)" % (dead, r.returncode)
 
 
-def test_shadow_build_stage1_skips_manual_stages():
-    """Stage 1 must not run irgen/llvmgen/encrypt: the lane re-runs them in
-    later steps, and a second encrypt hits the key sidecar's O_EXCL write
-    (FileExistsError: build/encrypted.o.key)."""
+def test_shadow_build_stage1_is_the_full_unconditional_build():
+    """Stage 1 runs every stage unconditionally -- the skip spellings are
+    gone with the excision.  The lane's later diagnostic re-runs must not
+    collide with the integrated build's outputs: they write distinct
+    artifact names, so the key sidecar's O_EXCL write cannot be hit twice.
+    """
     import re
     yml = open(os.path.join(_ROOT, ".github/workflows/shadow-build.yml"), encoding="utf-8").read()
-    m = re.search(r"scripts/build\.py --payload examples/hello\.py --skip ([^\n]+)", yml)
+    m = re.search(r"scripts/build\.py --payload examples/hello\.py([^\n]*)", yml)
     assert m, "stage 1 invocation not found"
-    skips = m.group(1).split()
-    for stage in ("irgen", "llvmgen", "encrypt"):
-        assert stage in skips, \
-            "stage 1 must skip %s (the lane runs it manually later)" % stage
+    assert "--skip" not in m.group(1), \
+        "stage 1 must not skip stages: skipping is not expressible anymore"
+    # the diagnostic re-run writes to its own output, not the integrated one
+    assert "program_manual.ir" in yml
 
 
 def test_newly_registered_flags_stay_documented():

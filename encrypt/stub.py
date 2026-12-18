@@ -73,6 +73,33 @@ def _c_array(data: bytes) -> str:
     return ",".join(str(value) for value in data)
 
 
+def _select_stub_toolchain(platform=None, which=None):
+    """Pick the compile/extract toolchain for the freestanding stub.
+
+    Returns (use_gnu, clang, ld_lld, llvm_objcopy); the caller consults
+    use_gnu first and falls to the LLVM cross path otherwise.  Pure
+    function of (platform, which) so tests can exercise every host shape
+    without patching interpreter state.
+    """
+    import shutil
+    import sys
+    if platform is None:
+        platform = sys.platform
+    if which is None:
+        which = shutil.which
+    gnu_cc = which("gcc")
+    gnu_objcopy = which("objcopy")
+    clang = which("clang")
+    lld = which("ld.lld")
+    llvm_objcopy = which("llvm-objcopy")
+    use_gnu = (
+        platform.startswith("linux")
+        and gnu_cc is not None
+        and gnu_objcopy is not None
+    )
+    return use_gnu, clang, lld, llvm_objcopy
+
+
 @functools.lru_cache(maxsize=128)
 def _compile_aead_template(text_size: int, path_len: int,
                            rodata_size: int) -> tuple[bytes, int]:
@@ -119,22 +146,81 @@ def _compile_aead_template(text_size: int, path_len: int,
             "}\n",
             encoding="ascii",
         )
-        subprocess.run([
-            "gcc", "-Os", "-fPIE", "-pie", "-nostdlib", "-static",
-            "-fno-stack-protector", "-fno-builtin", "-Wl,--build-id=none",
-            "-Wl,-z,noseparate-code", "-Wl,-T", str(script_path),
-            "-o", str(elf_path), str(c_path),
-        ], check=True, capture_output=True, timeout=60)
-        subprocess.run([
-            "objcopy", "-O", "binary", "--only-section=.text.stub_main",
-            "--only-section=.text", "--only-section=.rodata",
-            str(elf_path), str(bin_path),
-        ], check=True, capture_output=True, timeout=30)
+        # The stub ELF is never executed on the build host: objcopy extracts
+        # the raw x86-64 machine code bytes and those bytes are what ship.
+        # The Linux ELF container is therefore load-bearing (exactly as in
+        # llvmgen) while the host platform is irrelevant -- which means the
+        # host-native gcc/objcopy pair only works on Linux.  On Windows the
+        # MinGW gcc targets PE and on macOS the `gcc` shim is clang targeting
+        # Mach-O; both reject or mis-handle the ELF linker-script invocation.
+        # clang/ld.lld/llvm-objcopy are cross tools by design and produce the
+        # same x86-64 ELF on every host, so they are the portable path.
+        _use_gnu, _clang, _lld, _llvm_objcopy = _select_stub_toolchain()
+        if _use_gnu:
+            compile_cmd = [
+                "gcc", "-Os", "-fPIE", "-pie", "-nostdlib", "-static",
+                "-fno-stack-protector", "-fno-builtin", "-Wl,--build-id=none",
+                "-Wl,-z,noseparate-code", "-Wl,-T", str(script_path),
+                "-o", str(elf_path), str(c_path),
+            ]
+            objcopy_cmd = [
+                "objcopy", "-O", "binary", "--only-section=.text.stub_main",
+                "--only-section=.text", "--only-section=.rodata",
+                str(elf_path), str(bin_path),
+            ]
+            dump_cmd = "objcopy"
+        elif _clang is not None and _lld is not None and _llvm_objcopy is not None:
+            # Two-step compile+link with ld.lld invoked DIRECTLY.  Do not go
+            # through `clang -fuse-ld=lld`: on Windows the clang driver maps
+            # that flag to a bare `ld.lld` executable lookup that does not try
+            # the .exe suffix (the LLVM D43621 defect class), so the link dies
+            # with "invalid linker name in argument" even when ld.lld.exe is
+            # present on PATH -- which is exactly the configuration the
+            # selector above verified with shutil.which.  Compile-only cannot
+            # fail for linker reasons, and the explicit ld.lld invocation is
+            # byte-identical to what the driver would have run.
+            obj_path = scratch / "stub.o"
+            compile_cmds = [
+                [_clang, "--target=x86_64-linux-gnu", "-Os", "-fPIE",
+                 "-nostdlib", "-fno-stack-protector", "-fno-builtin",
+                 "-c", "-o", str(obj_path), str(c_path)],
+                [_lld, "--build-id=none", "-z", "noseparate-code", "-static",
+                 "-T", str(script_path), "-o", str(elf_path), str(obj_path)],
+            ]
+            objcopy_cmd = [
+                "llvm-objcopy", "-O", "binary", "--only-section=.text.stub_main",
+                "--only-section=.text", "--only-section=.rodata",
+                str(elf_path), str(bin_path),
+            ]
+            dump_cmd = "llvm-objcopy"
+        else:
+            raise SystemExit(
+                "AEAD stub compile needs either gcc+objcopy on Linux or "
+                "clang+ld.lld+llvm-objcopy (the LLVM toolchain already required "
+                "for the llc lowering stage); neither pair is on PATH.  "
+                "Refusing to ship an artifact without its decryptor."
+            )
+        if _use_gnu:
+            compile_cmds = [compile_cmd]
+
+        def _run_stub_step(cmd, step_timeout):
+            proc = subprocess.run(cmd, capture_output=True, timeout=step_timeout)
+            if proc.returncode != 0:
+                err = proc.stderr.decode("utf-8", "replace")[:600]
+                raise SystemExit(
+                    "AEAD stub toolchain step failed rc=%d: %s\n%s"
+                    % (proc.returncode,
+                       " ".join(str(c) for c in cmd)[:240], err)
+                )
+
+        for _cmd in compile_cmds:
+            _run_stub_step(_cmd, 60)
+        _run_stub_step(objcopy_cmd, 30)
         blob = bin_path.read_bytes()
         rodata_path = scratch / "rodata.bin"
-        subprocess.run([
-            "objcopy", "--dump-section", f".rodata={rodata_path}", str(elf_path),
-        ], check=True, capture_output=True, timeout=30)
+        _run_stub_step([
+            dump_cmd, "--dump-section", f".rodata={rodata_path}", str(elf_path),
+        ], 30)
         if not blob or not rodata_path.exists():
             raise RuntimeError("compiled AEAD stub is empty")
         rodata = rodata_path.read_bytes()

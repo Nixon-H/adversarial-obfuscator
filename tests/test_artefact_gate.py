@@ -37,7 +37,13 @@ def _top_level_defs(source):
 
 def _load_obfuscated(source, label, artefact_dir):
     """Generate, compile, and import one artefact; return (module, code)."""
-    code = generate_variant(source, 0, {"master_seed": 4242})
+    # Structural measurement isolation: the unconditional decoy/attention
+    # layers inject additional top-level names that are not part of the
+    # payload under measurement (correct protection behaviour in a product
+    # build, noise in this contract), so this arm disengages them through
+    # the diagnostic composition seam.
+    code = generate_variant(source, 0, {"master_seed": 4242, "extra_options": {
+        "decoy_apis": False, "attention_poison": False}})
     path = artefact_dir / ("artefact_%s.py" % label)
     path.write_text(code, encoding="utf-8")
     compile(code, str(path), "exec")       # 1. parses

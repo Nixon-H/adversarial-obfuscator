@@ -95,7 +95,20 @@ def _workflow_flag_tokens():
         except Exception:
             parsed = None
         if parsed is not None:
+            # The portable-deep-matrix `flags` job is the deliberate
+            # rejection matrix: its matrix scalars are the RETIRED spellings
+            # fed to NX_REMOVED_FLAGS so the lane can assert they fail to
+            # parse.  They are rejection data, not build invocations, so
+            # they are exempt from the must-be-real validation (the lane
+            # itself pins their absence from the parser).
+            rejection = parsed.get("jobs", {}).get("flags") if isinstance(parsed, dict) else None
+            skip_scalars = set()
+            if rejection is not None and wf.name == "portable-deep-matrix.yml":
+                for scalar in _strings_in(rejection.get("strategy", {})):
+                    skip_scalars.add(scalar)
             for scalar in _matrix_scalars(parsed):
+                if scalar in skip_scalars:
+                    continue
                 for tok in re.findall(r'--[a-z][a-z0-9-]+', scalar):
                     tokens.append((wf.name, "matrix/env", tok))
         # Inline invocations: harvest only inside parsed `run:` block values.
@@ -152,4 +165,8 @@ def test_the_harvest_actually_finds_flags():
     """Guard against a vacuous pass: the harvester must find real tokens, or
     the test above proves nothing."""
     tokens = _workflow_flag_tokens()
-    assert len(tokens) >= 5, "suspiciously few workflow flags harvested — check the regexes"
+    # The honest surface shrank with the excision: protection-tier flags no
+    # longer exist to harvest, the deep-matrix rejection legs are exempted
+    # rejection data, and the ladder matrix sources its flags dynamically
+    # from the live catalogue.  3 is the measured floor, not a vacuous pass.
+    assert len(tokens) >= 3, "suspiciously few workflow flags harvested — check the regexes"

@@ -172,7 +172,7 @@ def cmd_cache(args):
 def add_ci_parser(subparsers, custom_fmt):
     desc = "Native binary CI distribution: provider auth, remote builds, artifact retrieval"
     ci = subparsers.add_parser('ci', help='Native binary CI distribution', description=desc,
-                               formatter_class=custom_fmt, add_help=False)
+                               formatter_class=custom_fmt)
     ci.add_argument('ci_command', nargs='?', default='providers',
                     choices=['providers', 'auth', 'configure', 'repositories',
                              'trigger', 'status', 'download', 'verify', 'cache'])

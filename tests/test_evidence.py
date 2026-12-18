@@ -631,26 +631,28 @@ def test_ir_llvm_features_default_on_with_degradation():
 
 
 def test_graceful_degradation_semantics():
-    """Degradation turns off only defaulted features whose stage is
-    skipped; explicit requests survive so the conflict detector can
-    hard-fail them."""
+    """No degradation exists anymore: stages cannot be skipped, so
+    defaulted features stay on; explicit requests survive unchanged."""
     import argparse
 
     import scripts.build as b
+    # 2026-12: degradation keyed on stage skips is gone with the skip
+    # spellings -- no stage can be skipped, so nothing degrades.  A caller
+    # smuggling retired skip state into the namespace changes nothing.
     opts = argparse.Namespace()
     b._set_defaults(opts)
     opts.skip_irgen = True
     opts.research = None
     b._apply_build_namespaces(opts)
-    assert opts.fhe_vm is False  # degraded
-    assert opts.rop is True      # llvm-dependent, unaffected by irgen skip
+    assert opts.fhe_vm is True   # NOT degraded: the stage cannot be skipped
+    assert opts.rop is True
 
     opts2 = argparse.Namespace()
     b._set_defaults(opts2)
     opts2.skip_irgen = True
     opts2.research = ["fhe-vm"]
     b._apply_build_namespaces(opts2)
-    assert opts2.fhe_vm is True  # explicit: survives, conflict detector errors
+    assert opts2.fhe_vm is True  # explicit research request survives
     assert "fhe_vm" in opts2._explicit_dests
 
 

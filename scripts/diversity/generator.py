@@ -105,7 +105,13 @@ def generate_variant(source: str, variant_id: int, config: dict) -> str:
     # drew Mersenne-Twister output, and its single global _SAVED_SECRETS
     # slot corrupted restore order under interleaved calls.  Determinism
     # is unchanged: the pipeline derives it from the same combined_seed.
-    result = transformer.transform(source, options=options)
+    # Ablation arms deliberately compose pass subsets -- that is the
+    # measurement this generator exists for (transfer H0-H5 need negative
+    # controls), not a product artefact.  The strict production path fails
+    # closed on exactly these inputs, so the composition goes through the
+    # transformer's diagnostic seam -- the same non-strict mode the engine
+    # keeps for isolated tests.  Product builds never pass diagnostic=True.
+    result = transformer.transform(source, options=options, diagnostic=True)
     return _hoist_future_imports(_repair_empty_bodies(result))
 
 

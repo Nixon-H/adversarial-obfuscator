@@ -24,11 +24,6 @@ def main():
                         help="OLLVM obfuscation passes to apply")
     parser.add_argument("--module-name", default="nixon_module",
                         help="LLVM module name (default: nixon_module)")
-    parser.add_argument("--integrity", action="store_true", default=True,
-                        help="Inject a startup CRC32 check of the embedded IR-text "
-                             "blob (not a .text check; default: True)")
-    parser.add_argument("--no-integrity", action="store_false", dest="integrity",
-                        help="Skip embedded-IR-text integrity check injection")
     parser.add_argument("--emit-llvm", action="store_true",
                         help="Emit LLVM IR to stdout instead of assembling")
     parser.add_argument("--keep-ll", action="store_true",
@@ -40,7 +35,7 @@ def main():
         if not os.path.exists(args.input):
             print(f"Error: input file not found: {args.input}", file=sys.stderr)
             sys.exit(1)
-        with open(args.input, "r") as f:
+        with open(args.input, "r", encoding="utf-8") as f:
             ir_text = f.read()
     else:
         ir_text = sys.stdin.read()
@@ -58,8 +53,7 @@ def main():
     if args.ollvm_passes:
         llvm_ir = apply_all(llvm_ir, args.ollvm_passes)
 
-    if args.integrity:
-        llvm_ir = inject_integrity_check(llvm_ir)
+    llvm_ir = inject_integrity_check(llvm_ir)
 
     if args.emit_llvm:
         print(llvm_ir)
@@ -71,7 +65,7 @@ def main():
 
     if args.keep_ll:
         ll_path = args.output + ".ll" if not args.output.endswith(".o") else args.output[:-2] + ".ll"
-        with open(ll_path, "w") as f:
+        with open(ll_path, "w", encoding="utf-8") as f:
             f.write(llvm_ir)
         print(f"LLVM IR saved to {ll_path}", file=sys.stderr)
 
