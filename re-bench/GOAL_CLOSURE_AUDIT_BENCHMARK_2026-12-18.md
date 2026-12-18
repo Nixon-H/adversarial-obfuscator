@@ -389,7 +389,7 @@ records are INVALID evidence throughout — never counted as resistance.
    sidecar-only in current production paths.
 3. `section_split` unseeded defaults — verified unreachable: the sole
    production caller passes authority-derived key and nonce_seed.
-4. `utils.py:1431` farm-runner diversification — deliberate per-runner
+4. `obfuscator/core/utils.py::create_workflow` farm-runner diversification — deliberate per-runner
    anti-correlation on the GitHub farm lane only, with `NIXON_REPRODUCIBLE`
    opt-out; local builds use seeded derivation.
 5. Ledger-proof sidecar files are per-build nondeterministic by design;
