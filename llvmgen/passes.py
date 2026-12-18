@@ -197,6 +197,90 @@ def _block_predecessors(blocks: list[dict]) -> dict:
 _PHI_RE = re.compile(r'^(\s*)(%[\w.]+)\s*=\s*phi\s+(\S+)\s+(.*)$')
 _SSA_DEF_RE = re.compile(r'^\s*(%[A-Za-z0-9_.$]+)\s*=\s*(.*)$')
 _SSA_USE_RE = re.compile(r'%[A-Za-z0-9_.$]+')
+_NUMERIC_SSA_DEF_RE = re.compile(r'^\s*%(\d+)\s*=', re.MULTILINE)
+_NUMERIC_SSA_REF_RE = re.compile(r'%(\d+)(?![\w.$])')
+
+
+def _rewrite_numeric_ssa_line(line: str, mapping: dict[str, str]) -> str:
+    """Rewrite numeric SSA refs outside strings and comments."""
+    out = []
+    plain = []
+
+    def flush_plain():
+        if plain:
+            text = "".join(plain)
+            out.append(_NUMERIC_SSA_REF_RE.sub(
+                lambda m: mapping.get(m.group(1), m.group(0)), text))
+            plain[:] = []
+
+    in_string = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(line):
+                i += 1
+                out.append(line[i])
+            elif ch == '"':
+                in_string = False
+        elif ch == ';':
+            flush_plain()
+            out.append(line[i:])
+            return "".join(out)
+        elif ch == '"':
+            flush_plain()
+            out.append(ch)
+            in_string = True
+        else:
+            plain.append(ch)
+        i += 1
+    flush_plain()
+    return "".join(out)
+
+
+def _fresh_ssa_name(existing: set[str]) -> str:
+    while True:
+        candidate = _get_new_var("ssa")
+        if candidate not in existing:
+            existing.add(candidate)
+            return candidate
+
+
+def _rename_numeric_ssa_results(llvm_ir: str) -> str:
+    """Rename numeric SSA instruction results to ordinary named values.
+
+    LLVM requires numeric results to be consecutive in textual order.
+    Control-flow passes may legitimately reorder blocks after the lowering
+    has already assigned those numbers, making the first instruction in a
+    flattened function `%3` while llc demands `%0`.  Numeric names carry no
+    obfuscation value (they do not survive into machine code), so rewrite
+    them to collision-free names after pass composition.  This is simpler
+    and less brittle than trying to keep a global numeric order through
+    every text-transforming pass.
+    """
+    header_lines, functions = _split_functions(llvm_ir)
+    parts = ["\n".join(header_lines)] if header_lines else []
+    for func_header, _func_name, body_lines in functions:
+        function_text = func_header + "\n" + "\n".join(body_lines)
+        existing = set(_SSA_USE_RE.findall(function_text))
+        for line in body_lines:
+            label_match = re.match(r'^\s*([^\s:()]+)\s*:', line)
+            if label_match:
+                existing.add("%" + label_match.group(1))
+        mapping: dict[str, str] = {}
+        for line in body_lines:
+            match = _NUMERIC_SSA_DEF_RE.match(line)
+            if match:
+                number = match.group(1)
+                if number not in mapping:
+                    mapping[number] = _fresh_ssa_name(existing)
+        if mapping:
+            body_lines = [
+                _rewrite_numeric_ssa_line(line, mapping) for line in body_lines
+            ]
+        parts.append(func_header + "\n" + "\n".join(body_lines) + "\n}")
+    return "\n".join(parts)
 
 
 def _has_cross_block_ssa_uses(blocks: list[dict]) -> bool:
@@ -1089,4 +1173,4 @@ def apply_all(llvm_ir: str, passes: list[str]) -> str:
                 "fla/flatten, sub/substitute, replay/replay_poison, "
                 "transient, crypto_cfg/crypto_checkpoint, "
                 "speculative/spec_traps)" % (p,))
-    return result
+    return _rename_numeric_ssa_results(result)

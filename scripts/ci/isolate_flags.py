@@ -5,6 +5,7 @@ named by the flag that enables it rather than hiding inside a bundle. Sharded so
 the whole catalogue fits in CI: --start/--count select a contiguous slice.
 """
 import os
+import signal
 import subprocess
 import sys
 
@@ -27,14 +28,57 @@ SEED = os.environ.get("NX_BUILD_SEED", "")
 RUN_TIMEOUT = int(os.environ.get("NX_RUN_TIMEOUT", "300"))
 
 
+def _kill_process_tree(proc):
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    elif os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        proc.kill()
+
+
+def _reap_after_kill(proc):
+    try:
+        proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+
+
 def run(cmd, cwd, timeout, extra_env=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     if extra_env:
         env.update(extra_env)
+    popen_kwargs = {}
+    if hasattr(os, "setsid"):
+        # builders spawn irgen/llvmgen/llc grandchildren.  subprocess.run's
+        # timeout kills only the direct child; the grandchildren then keep
+        # compiling in parallel with later lanes and contaminate their time
+        # and memory measurements.  A session boundary makes the execution
+        # unit killable as one process group.
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=env, **popen_kwargs)
     try:
-        return subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, env=env)
+        stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        _kill_process_tree(proc)
+        _reap_after_kill(proc)
         return None
+    except BaseException:
+        # The detached builder is deliberately outside the terminal's
+        # foreground process group, so Ctrl+C does not reach it.  Interrupts
+        # and other communicate() failures must apply the same execution-unit
+        # cleanup as a timeout instead of leaving a multi-GB builder running.
+        _kill_process_tree(proc)
+        _reap_after_kill(proc)
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def norm(text):
@@ -60,6 +104,16 @@ def lane_dir(entry):
 def try_flag(entry, src_out):
     stem = os.path.splitext(os.path.basename(SOURCE))[0]
     lane = lane_dir(entry)
+    # The lane directory is hermetic per run as well as per flag.  A killed
+    # or interrupted previous matrix run must not leave a stale artefact
+    # behind: without this reset a successful build that failed to emit could
+    # execute the old bytes and report a false PASS.
+    try:
+        import shutil as _lane_shutil
+        _lane_shutil.rmtree(lane)
+    except FileNotFoundError:
+        pass
+    os.makedirs(lane, exist_ok=True)
     out = os.path.join(lane, "%s_iso.py" % stem)
     lane_env = {"NX_BUILD_DIR": lane}
     # 2026-12-10: `--skip` and `--opt-level` are RETIRED spellings -- the

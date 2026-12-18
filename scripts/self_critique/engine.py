@@ -494,7 +494,7 @@ class SelfCritiqueEngine:
         refs: list[str] = []
         try:
             from scripts.claim_verifier.detector import ClaimDetector
-            from scripts.claim_verifier.verifier import check_evidence
+            from scripts.claim_verifier.verifier import check_evidence_batch
             detector = ClaimDetector(self.root)
             result = detector.scan_all()
             matches = list(getattr(result, "matches", []) or [])
@@ -515,8 +515,7 @@ class SelfCritiqueEngine:
                 references=[],
             )
         scored = []
-        for i, m in enumerate(matches):
-            ev = check_evidence(m, self.root)
+        for m, ev in zip(matches, check_evidence_batch(matches, self.root)):
             support = sum(1 for k in ("has_test", "has_benchmark",
                                       "has_implementation", "has_proof",
                                       "has_documentation")

@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from irgen.compile import compile_py_to_ir, IrValue
 from irgen.watermark import embed_watermark
+from llvmgen.assemble import _llc_opaque_pointer_flags
 from llvmgen.lower import lower_ir_to_llvm
 from llvmgen.passes import apply_all
 
@@ -75,7 +76,7 @@ def _llc_accepts(llvm: str) -> tuple:
         fp.write(llvm)
         path = fp.name
     try:
-        r = subprocess.run([_LLC, "-o", "/dev/null", path],
+        r = subprocess.run([_LLC, *_llc_opaque_pointer_flags(_LLC), "-o", "/dev/null", path],
                            capture_output=True, text=True)
         return r.returncode == 0, r.stderr
     finally:
@@ -125,7 +126,7 @@ def test_no_duplicate_entries_for_single_edge_predecessors():
                         preds[t].append(name)
         for name, blines in blocks.items():
             for l in blines:
-                pm = re.match(r"%\d+ = phi \S+ (.*)", l)
+                pm = re.match(r"%[A-Za-z0-9_.$]+ = phi \S+ (.*)", l)
                 if not pm:
                     continue
                 entries = sorted(re.findall(

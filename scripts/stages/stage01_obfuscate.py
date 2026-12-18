@@ -168,11 +168,9 @@ def stage_obfuscate(payload, output, opts):
                 tree = injector.inject(tree)
             result = ast.unparse(tree)
 
-        # Item 123: Speculation obfuscation (post-pipeline AST pass)
-        if getattr(opts, "speculation_obfuscation", False):
-            from obfuscator.speculation_obfuscation import obfuscate_with_speculation
-            log("SPECULATION", "Applying AST-level speculation obfuscation...")
-            result = obfuscate_with_speculation(result, seed=getattr(opts, 'randomization_seed', None) or 0xCAFEBABE)
+        # Item 123 is applied once in scripts/build.py after adversarial and
+        # provenance poisoning.  Running it here as well made every build pay
+        # for a second full-source speculation round.
 
         # Data-oriented obfuscation
         if getattr(opts, "data_obfuscation", False):

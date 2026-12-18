@@ -403,6 +403,24 @@ def _stage_seed(opts, stage):
         ("stage:%s:%s" % (base, stage)).encode()).hexdigest()[:8], 16)
 
 
+def _apply_speculation_obfuscation(output_path, opts):
+    """Apply the relocated once-per-artifact speculation pass to a source file."""
+    if not opts.speculation_obfuscation:
+        return
+    log("SPECULATION", "Applying speculation obfuscation...")
+    try:
+        from obfuscator.speculation_obfuscation import obfuscate_with_speculation
+        with open(output_path, encoding='utf-8') as f:
+            source = f.read()
+        spec_source = obfuscate_with_speculation(
+            source, seed=opts.randomization_seed or 0xCAFEBABE)
+        with open(output_path, "w", encoding='utf-8') as f:
+            f.write(spec_source)
+        log("SPECULATION", "Speculation obfuscation applied successfully")
+    except Exception as e:
+        log("ERROR", f"Speculation obfuscation failed: {e}")
+
+
 def _payload_demo_inputs(payload_path):
     """Machinery-demonstration inputs derived from the REAL payload.
 
@@ -1629,60 +1647,10 @@ in config/default.json.
     else:
         log("SKIP", "Adaptive protection not enabled (use --research adaptive)")
 
-    # =========================================================================
-    # Stage 0.7: Pre-Obfuscation AST Passes (Attention Poison, Decoy APIs)
-    # =========================================================================
+    # Attention poisoning and decoy APIs are applied inside the obfuscation
+    # pipeline, immediately before function-level virtualization.  Running
+    # them here as well squared their expansion before the native chain.
     preprocessed_payload = opts.payload
-    if opts.attention_poison > 0:
-        log("ATTENTION_POISON", f"Injecting attention poison with fan-out {opts.attention_poison}")
-        try:
-            import ast as _ap_ast
-            from obfuscator.attention_poison import AttentionPoisonInjector
-            with open(preprocessed_payload, encoding='utf-8') as _f:
-                _ap_src = _f.read()
-            _ap_tree = _ap_ast.parse(_ap_src)
-            _ap_injector = AttentionPoisonInjector(fan_out=opts.attention_poison)
-            _ap_tree = _ap_injector.visit(_ap_tree)
-            _ap_ast.fix_missing_locations(_ap_tree)
-            _ap_out = _ap_ast.unparse(_ap_tree)
-            # Pipeline intermediates belong in BUILD_DIR: writing
-            # beside the user's payload pollutes the source tree.
-            preprocessed_payload = os.path.join(
-                BUILD_DIR, os.path.basename(opts.payload) + ".attention_poison.py")
-            with open(preprocessed_payload, "w", encoding='utf-8') as _f:
-                _f.write(_ap_out)
-            log("ATTENTION_POISON", f"Written to {preprocessed_payload} (explosion ratio: {_ap_injector.explosion_ratio():.2f}x)")
-        except Exception as _e:
-            # Opt-in transform: reverting to the original payload ships an
-            # untransformed build indistinguishable from success (audit:
-            # fail-open transform). Enabled means required: fail the build.
-            raise RuntimeError(
-                f"attention poison failed (explicitly enabled): {_e}") from _e
-    if opts.decoy_apis:
-        log("DECOY_APIS", f"Injecting {opts.decoy_api_count} decoy API functions")
-        try:
-            import ast as _da_ast
-            from obfuscator.decoy_apis import SemanticDecoyApiInjector
-            with open(preprocessed_payload, encoding='utf-8') as _f:
-                _da_src = _f.read()
-            _da_tree = _da_ast.parse(_da_src)
-            # Seed it: unseeded it uses secrets.SystemRandom(), which made
-            # every level>=1 build different and no CI failure reproducible.
-            _da_injector = SemanticDecoyApiInjector(
-                count=opts.decoy_api_count, seed=getattr(opts, 'seed', None))
-            _da_tree = _da_injector.inject(_da_tree)
-            _da_ast.fix_missing_locations(_da_tree)
-            _da_out = _da_ast.unparse(_da_tree)
-            _da_path = os.path.join(
-                BUILD_DIR,
-                os.path.basename(opts.payload) + ".decoy.py")
-            with open(_da_path, "w", encoding='utf-8') as _f:
-                _f.write(_da_out)
-            preprocessed_payload = _da_path
-            log("DECOY_APIS", f"Written to {preprocessed_payload}")
-        except Exception as _e:
-            raise RuntimeError(
-                f"decoy api injection failed (explicitly enabled): {_e}") from _e
 
     # =========================================================================
     # Stage 1: AST Obfuscation
@@ -1834,17 +1802,7 @@ in config/default.json.
     # Stage 1.6b: Speculation Obfuscation (Item 123, AST-level)
     # =========================================================================
     if opts.speculation_obfuscation:
-        log("SPECULATION", "Applying speculation obfuscation...")
-        try:
-            from obfuscator.speculation_obfuscation import obfuscate_with_speculation
-            with open(obfuscated_output, encoding='utf-8') as f:
-                source = f.read()
-            spec_source = obfuscate_with_speculation(source, seed=opts.randomization_seed or 0xCAFEBABE)
-            with open(obfuscated_output, "w", encoding='utf-8') as f:
-                f.write(spec_source)
-            log("SPECULATION", "Speculation obfuscation applied successfully")
-        except Exception as e:
-            log("ERROR", f"Speculation obfuscation failed: {e}")
+        _apply_speculation_obfuscation(obfuscated_output, opts)
 
     # =======================================================================
     # Stage 1.7: Multi-Agent Deception Storylines
@@ -2077,28 +2035,7 @@ in config/default.json.
     # =========================================================================
 
     _diag_mark(opts, "irgen")
-    stage_ir_compile(obfuscated_output, ir_output)
-
-    # Line audit LA-258: the stage wrote IR TEXT and discarded the
-    # module object, so `ir_module` stayed None unless the unrelated
-    # preservation branch happened to run -- and --verify coverage-map
-    # then hit the explicit "No IR module available" skip even though
-    # the IR stage ran.  The requested verification silently did not
-    # happen while the build succeeded.  Compile the module in-process
-    # from the same input the stage compiles, so downstream consumers
-    # (coverage map, VM/kernel stages) can actually use it.  Failure
-    # here fails closed in step with the stage itself: emitting IR
-    # text while being unable to represent it in-process is a pipeline
-    # inconsistency, not a degradation.
-    try:
-        from irgen.compile import compile_py_to_ir as _cpti
-        with open(obfuscated_output, encoding="utf-8") as _ir_src_fh:
-            ir_module = _cpti(_ir_src_fh.read())
-    except Exception as _ir_mod_exc:
-        raise SystemExit(
-            "IR stage wrote program.ir but in-process compilation of "
-            "the same input failed: %s; refusing to continue with "
-            "verification consumers silently starved" % (_ir_mod_exc,))
+    ir_module = stage_ir_compile(obfuscated_output, ir_output)
 
     # Preservation check: AST -> IR
     if opts.verify_preservation:
@@ -2110,15 +2047,15 @@ in config/default.json.
                 source = f.read()
             tree = py_ast.parse(source)
             from irgen.compile import compile_py_to_ir
-            ir_module = compile_py_to_ir(source)
-            result = check_ast_ir(tree, ir_module)
+            preservation_ir_module = compile_py_to_ir(source)
+            result = check_ast_ir(tree, preservation_ir_module)
             status = "PASS" if result.passed else "FAIL"
             log("PRESERVATION", f"  AST->IR: {status} ({result.duration_ms:.1f}ms)")
             if certificate_collector is not None:
                 certificate_collector.record(
                     pass_name="preservation_ast_ir",
                     input_data=source,
-                    output_data=str(ir_module),
+                    output_data=str(preservation_ir_module),
                     smt_result={"equivalent": result.passed},
                     duration_ms=result.duration_ms,
                 )
@@ -2256,9 +2193,9 @@ in config/default.json.
             from irgen.compile import compile_py_to_ir
             with open(opts.payload, encoding='utf-8') as f:
                 source = f.read()
-            ir_module = compile_py_to_ir(source)
+            preservation_ir_module = compile_py_to_ir(source)
             llvm_ir = lower_ir_to_llvm(ir_text)
-            result = check_ir_llvm(ir_module, llvm_ir)
+            result = check_ir_llvm(preservation_ir_module, llvm_ir)
             status = "PASS" if result.passed else "FAIL"
             log("PRESERVATION", f"  IR->LLVM: {status} ({result.duration_ms:.1f}ms)")
             if certificate_collector is not None:
@@ -2629,9 +2566,9 @@ in config/default.json.
                 from irgen.compile import compile_py_to_ir
                 with open(opts.payload, encoding='utf-8') as f:
                     source = f.read()
-                ir_module = compile_py_to_ir(source)
+                preservation_ir_module = compile_py_to_ir(source)
                 vm_bytecode = bytearray()
-                for func in ir_module.functions:
+                for func in preservation_ir_module.functions:
                     bc = compile_to_bytecode(func)
                     vm_bytecode.extend(bc)
                 result = check_llvm_vm(llvm_ir, bytes(vm_bytecode))
@@ -2657,7 +2594,7 @@ in config/default.json.
     # =========================================================================
 
     if protection_cfg.get("enabled", False) and protection_cfg.get("features", {}).get("jit_templates", False):
-        stage_jit_generate(obfuscated_output, protection_cfg)
+        stage_jit_generate(obfuscated_output, protection_cfg, ir_module=ir_module)
     else:
         log("SKIP", "JIT generation skipped (not enabled)")
 
@@ -3383,6 +3320,12 @@ in config/default.json.
                 opts.honey_functions = max(opts.honey_functions or 0, (iteration + 1) * 5)
                 try:
                     stage_obfuscate(opts.payload, obfuscated_output, opts)
+                    # stage_obfuscate rebuilds the artifact from the original
+                    # payload.  Item 123 intentionally lives outside that
+                    # stage (once per artifact, after poisoning), so the
+                    # auto-tune rebuild must reapply the same relocated pass
+                    # before replacing the packaged source.
+                    _apply_speculation_obfuscation(obfuscated_output, opts)
                 except RuntimeError as e:
                     log("ERROR", f"Obfuscation failed during auto-tune iteration {iteration}: {e}")
                     break

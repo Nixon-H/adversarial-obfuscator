@@ -18,6 +18,7 @@ import subprocess
 import pytest
 
 from llvmgen import passes as P
+from llvmgen.assemble import _llc_opaque_pointer_flags
 from llvmgen.lower import lower_ir_to_llvm
 
 IR = """module @nixon_module
@@ -65,7 +66,8 @@ def _assemble(ir_text, tmp_path, name):
     path = tmp_path / f"{name}.ll"
     path.write_text(ir_text)
     return subprocess.run(
-        ["llc", "-filetype=obj", "-o", os.devnull, str(path)],
+        ["llc", *_llc_opaque_pointer_flags("llc"),
+         "-filetype=obj", "-o", os.devnull, str(path)],
         capture_output=True, text=True,
     )
 
@@ -107,6 +109,46 @@ def test_every_pass_assembles(pass_name, lowered, tmp_path):
     out = P.apply_all(lowered, [pass_name])
     result = _assemble(out, tmp_path, pass_name)
     assert result.returncode == 0, f"{pass_name} emitted invalid IR:\n{result.stderr}"
+
+
+@pytest.mark.skipif(shutil.which("llc") is None, reason="llc not installed")
+def test_apply_all_removes_order_sensitive_numeric_ssa(tmp_path):
+    """FLA may reorder blocks after lowering assigns `%0`, `%1`, ... .  The
+    first numeric result in textual order can then be `%3`, which llc rejects
+    with "instruction expected to be numbered '%0'".  apply_all must erase
+    that order-sensitive spelling rather than emit invalid IR."""
+    ir = (
+        "define i32 @f(i32 %x) {\n"
+        "entry:\n"
+        "  %3 = add i32 %x, 1\n"
+        "  %4 = mul i32 %3, 2\n"
+        "  ret i32 %4\n"
+        "}\n"
+    )
+    out = P.apply_all(ir, ["sub"])
+    assert not P._NUMERIC_SSA_DEF_RE.search(out)
+    result = _assemble(out, tmp_path, "numeric-ssa")
+    assert result.returncode == 0, result.stderr
+
+
+def test_numeric_ssa_renames_skip_existing_names(monkeypatch):
+    """A symbol-shaped generated name may already exist in input IR (for
+    example as a parameter).  Renaming numeric results must skip it rather
+    than create a duplicate definition."""
+    names = iter(["%existing", "%fresh", "%fresh2"])
+    monkeypatch.setattr(P, "_get_new_var", lambda base: next(names))
+    ir = (
+        "define i32 @f(i32 %existing) {\n"
+        "entry:\n"
+        "  %3 = add i32 %existing, 1\n"
+        "  %4 = mul i32 %3, 2\n"
+        "  ret i32 %4\n"
+        "}\n"
+    )
+    out = P._rename_numeric_ssa_results(ir)
+    assert "%fresh = add i32 %existing, 1" in out
+    assert "%fresh2 = mul i32 %fresh, 2" in out
+    assert "%existing = add" not in out
 
 
 @pytest.mark.skipif(shutil.which("llc") is None, reason="llc not installed")
@@ -181,9 +223,10 @@ def test_fla_cross_block_ssa_skip_and_safe_execution(tmp_path):
     obj = tmp_path / "fla.o"
     exe = tmp_path / "fla"
     ll.write_text(out)
-    subprocess.run(["llvm-as", str(ll), "-o", str(bc)], check=True,
+    opaque_flags = _llc_opaque_pointer_flags("llc")
+    subprocess.run(["llvm-as", *opaque_flags, str(ll), "-o", str(bc)], check=True,
                    capture_output=True, text=True, timeout=20)
-    subprocess.run(["llc", "-filetype=obj", str(bc), "-o", str(obj)], check=True,
+    subprocess.run(["llc", *opaque_flags, "-filetype=obj", str(bc), "-o", str(obj)], check=True,
                    capture_output=True, text=True, timeout=20)
     subprocess.run(["clang", str(obj), "-o", str(exe)], check=True,
                    capture_output=True, text=True, timeout=20)

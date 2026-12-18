@@ -4,6 +4,9 @@ from one flag's lane into the next."""
 import os
 import subprocess
 import sys
+import time
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -61,3 +64,96 @@ def test_no_shared_staging_path_in_source():
     # the shared-tree staging/artifact shapes must be gone
     assert 'os.path.join(ROOT, "build", "%s_iso.py"' not in src
     assert 'os.path.join(ROOT, "build", "%s_obfuscated.py"' not in src
+
+
+def test_lane_tree_is_reset_before_build():
+    src = open(ISOLATE).read()
+    assert "_lane_shutil.rmtree(lane)" in src
+    assert "stale artefact" in src
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
+def test_interrupt_kills_builder_process_group(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..",
+                                    "scripts", "ci"))
+    import isolate_flags
+
+    pid_file = tmp_path / "child.pid"
+    child_src = (
+        "import os,time;"
+        "open(%r,'w').write(str(os.getpid()));"
+        "time.sleep(300)" % str(pid_file)
+    )
+    real_popen = isolate_flags.subprocess.Popen
+
+    def interrupting_popen(*args, **kwargs):
+        proc = real_popen(*args, **kwargs)
+        original_communicate = proc.communicate
+        raised = {"done": False}
+
+        def communicate(timeout=None):
+            if not raised["done"]:
+                deadline = time.time() + 2
+                while not pid_file.exists() and time.time() < deadline:
+                    time.sleep(0.01)
+                raised["done"] = True
+                raise KeyboardInterrupt
+            return original_communicate(timeout=timeout)
+
+        proc.communicate = communicate
+        return proc
+
+    monkeypatch.setattr(isolate_flags.subprocess, "Popen", interrupting_popen)
+    with pytest.raises(KeyboardInterrupt):
+        isolate_flags.run(
+            [sys.executable, "-c", child_src],
+            os.path.join(os.path.dirname(__file__), ".."), 30)
+    child = int(pid_file.read_text())
+    alive = True
+    for _ in range(30):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            alive = False
+            break
+        time.sleep(0.05)
+    if alive:
+        try:
+            os.kill(child, 9)
+        except ProcessLookupError:
+            alive = False
+    assert not alive, "interrupted builder survived lane cleanup"
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
+def test_timeout_kills_builder_process_group(tmp_path):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..",
+                                    "scripts", "ci"))
+    import isolate_flags
+
+    pid_file = tmp_path / "grandchild.pid"
+    child_src = (
+        "import subprocess,sys,time;"
+        "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(300)']);"
+        "open(%r,'w').write(str(p.pid));"
+        "time.sleep(300)" % str(pid_file)
+    )
+    result = isolate_flags.run(
+        [sys.executable, "-c", child_src],
+        os.path.join(os.path.dirname(__file__), ".."), 1)
+    assert result is None
+    grandchild = int(pid_file.read_text())
+    alive = True
+    for _ in range(30):
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            alive = False
+            break
+        time.sleep(0.05)
+    if alive:
+        try:
+            os.kill(grandchild, 9)
+        except ProcessLookupError:
+            alive = False
+    assert not alive, "timed-out builder's grandchild survived"

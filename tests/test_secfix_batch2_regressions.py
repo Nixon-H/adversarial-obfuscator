@@ -194,13 +194,19 @@ def test_crypto_multiprocess_never_returns_plaintext_on_failure():
     assert '"gpu_error" in results' in src
 
 
-def test_optin_attention_poison_decoy_fail_closed():
-    """attention_poison/decoy_apis reverting to original payload on failure
-    shipped silently-untransformed builds (audit: fail-open transform)."""
+def test_attention_poison_decoy_apply_once_in_obfuscation_pipeline():
+    """build.py used to attention-poison and decoy-inject the payload before
+    stage_obfuscate, whose pipeline applied both again.  The squared expansion
+    made ordinary shard builds multi-GB/multi-hour; the protection remains
+    unconditional exactly once in the pipeline."""
     src = (ROOT / 'scripts/build.py').read_text()
-    assert 'attention poison failed (explicitly enabled)' in src
-    assert 'decoy api injection failed (explicitly enabled)' in src
-    assert 'preprocessed_payload = opts.payload\n' not in src.split('ATTENTION_POISON')[1].split('DECOY_APIS')[0] if 'ATTENTION_POISON' in src else True
+    assert 'AttentionPoisonInjector' not in src
+    assert 'SemanticDecoyApiInjector' not in src
+    stage = (ROOT / 'scripts/stages/stage01_obfuscate.py').read_text()
+    assert "extra_opts['attention_poison'] = True" in stage
+    assert "extra_opts['decoy_apis'] = True" in stage
+    pipeline = (ROOT / 'obfuscator/core/sources.py').read_text()
+    assert "options.get('attention_poison')" in pipeline
 
 
 def test_startup_hook_check_uses_realpath_not_abspath():
