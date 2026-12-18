@@ -145,9 +145,23 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
     assert _build(str(source), str(run_dir),
                   [], env_extra=seeded).returncode == 0
     first = open(_packed_artifact(src_dir), "rb").read()
+
+    def _core_so_bytes():
+        # The native core is the prime software-external nondeterminism
+        # suspect (toolchain probing/codegen): if two seeded builds diverge
+        # while their cores are byte-identical the leak is software-side,
+        # and if the cores differ the artifact divergence is downstream of
+        # the native build, not the mutation pipeline.
+        for cand in (src_dir / "nixon_core.so", run_dir / "nixon_core.so"):
+            if cand.exists():
+                return open(str(cand), "rb").read()
+        return None
+
+    first_core = _core_so_bytes()
     assert _build(str(source), str(run_dir),
                   [], env_extra=seeded).returncode == 0
     second = open(_packed_artifact(src_dir), "rb").read()
+    second_core = _core_so_bytes()
     if first != second:
         # Divergence map: the bare equality failure used to say nothing but
         # "different", and the self-digest field sits at byte ~200, so every
@@ -178,41 +192,39 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
             lines.append("offset %d:" % i)
             lines.append("  first : %r" % comp_a[lo:i + 72])
             lines.append("  second: %r" % comp_b[lo:i + 72])
-        # Plaintext-level diagnosis (2026-12-18): ciphertext offsets cannot
-        # name the leaking pass because compression amplifies one differing
-        # plaintext byte into avalanche.  Decode the embedded xz blob from
-        # each artifact and pinpoint the first plaintext divergence instead —
-        # the context window then names the component (variable names, key
-        # literals, embedded timestamps) directly in the CI log.
+        # Divergence-shape and native-core diagnosis (2026-12-18, replacing
+        # the first regex-based extraction attempt, which could never fire:
+        # the loader's blob variables are minted names, the blob is base85
+        # of XOR ciphertext, and the inner loader is itself sealed inside
+        # the recursive packaging).  Two signals that DO work on the raw
+        # artifacts:
+        #   * divergence sparsity — a handful of clustered differing regions
+        #     means a small plaintext change amplified by compression; dense
+        #     uniformly-distributed differences mean key-material avalanche;
+        #   * the native-core comparison — names the native build as the
+        #     leak source or clears it.
         try:
-            import base64 as _b64
-            import lzma as _lz
-
-            def _plain(art):
-                m = _re.search(rb'_nixon[A-Za-z0-9_]*\s*=\s*"((?:[^"\\]|\\.){10000,})"', art)
-                if not m:
-                    return None
-                raw = _b64.b64decode(m.group(1))
-                if raw[:6] != b'\xfd7zXZ\x00':
-                    return None
-                return _lz.decompress(raw)
-
-            pa, pb = _plain(first), _plain(second)
-            if pa is not None and pb is not None:
-                lines.append("plaintext len(first)=%d len(second)=%d" % (len(pa), len(pb)))
-                pspan = min(len(pa), len(pb))
-                poff = next((i for i in range(pspan) if pa[i] != pb[i]), None)
-                if poff is None and len(pa) != len(pb):
-                    poff = pspan
-                if poff is None:
-                    lines.append("plaintexts identical — divergence is in packaging, not loader content")
-                else:
-                    lo = max(0, poff - 160)
-                    lines.append("first plaintext divergence at %d:" % poff)
-                    lines.append("  first : %r" % pa[lo:poff + 200])
-                    lines.append("  second: %r" % pb[lo:poff + 200])
+            if first_core is not None or second_core is not None:
+                lines.append("nixon_core.so: first=%s second=%s identical=%s" % (
+                    "none" if first_core is None else "%dB" % len(first_core),
+                    "none" if second_core is None else "%dB" % len(second_core),
+                    first_core == second_core))
+            span2 = min(len(comp_a), len(comp_b))
+            if offs:
+                # cluster differing offsets into regions (gap > 256 bytes)
+                regions = 1
+                for _a, _b in zip(offs, offs[1:]):
+                    if _b - _a > 256:
+                        regions += 1
+                density = len(offs) / float(span2) if span2 else 0.0
+                lines.append(
+                    "divergence shape: %d regions, density %.4f — %s" % (
+                        regions, density,
+                        "sparse (small plaintext change, compression-amplified)"
+                        if density < 0.01 else
+                        "dense (key-material avalanche: a key/seed input differs)"))
         except Exception as _diag_exc:
-            lines.append("plaintext diagnosis unavailable: %s" % (_diag_exc,))
+            lines.append("divergence-shape diagnosis unavailable: %s" % (_diag_exc,))
         raise AssertionError("\n".join(lines))
     artifact = _packed_artifact(src_dir)
     for _ in range(2):

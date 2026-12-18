@@ -3054,10 +3054,11 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # mask R, not key material, and the XOR shares embed xor(raw_key, R)
     # — extraction of either representation alone yields no key material.
     if build_id is None:
-        try:
-            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
-        except Exception:
-            build_id = uuid.uuid4().hex[:16]
+        # Authority-routed in both modes: seeded builds derive deterministically,
+        # unseeded builds draw fresh secrets (the per-build diversity the comment
+        # above requires).  The legacy uuid4 fallback only fired if the authority
+        # itself raised — and would silently have broken byte reproducibility.
+        build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
     build_id = str(build_id)
     _split_bootstrap_on = False
     _nx_sb_mask_r = None  # random Shamir-carried mask when armed (LA-1577)
@@ -3513,10 +3514,11 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     # fresh random id so identical payload+key pairs still emit different
     # blobs/loaders per build. Pass a fixed string for deterministic tests.
     if build_id is None:
-        try:
-            build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
-        except Exception:
-            build_id = uuid.uuid4().hex[:16]
+        # Authority-routed in both modes: seeded builds derive deterministically,
+        # unseeded builds draw fresh secrets (the per-build diversity the comment
+        # above requires).  The legacy uuid4 fallback only fired if the authority
+        # itself raised — and would silently have broken byte reproducibility.
+        build_id = _build_token_hex("pipeline.hybrid.build-id", 8)
     build_id = str(build_id)
     # HWID-lock marker: the lock pack itself travels INSIDE the fallback blob
     # (locked bytes are the payload), so the loader only needs an on/off flag
@@ -7072,12 +7074,15 @@ def build_project(args):
                 _be_restore_counters(_bc_counter_snapshot)
                 try:
                     _fallback_raw = open(source, 'r', encoding='utf-8').read()
-                    try:
-                        from obfuscator.macros import collect_macros as _cm, apply_macros as _am
-                        if _cm(_fallback_raw):
-                            _fallback_raw = _am(_fallback_raw, hwid=_w_hwid)
-                    except Exception:
-                        pass
+                    # Macro expansion must not be exception-path dependent:
+                    # swallowing a transient failure here would ship
+                    # un-expanded source — byte-different from a build where
+                    # the transient never fired, and broken at runtime when
+                    # the payload actually uses macros.  Errors propagate to
+                    # the retry loop like every other transient in this block.
+                    from obfuscator.macros import collect_macros as _cm, apply_macros as _am
+                    if _cm(_fallback_raw):
+                        _fallback_raw = _am(_fallback_raw, hwid=_w_hwid)
                     protected_source_fallback, _ = apply_ast_mutation(_fallback_raw, fallback_opts, strict=True)
                     bytecode_obj = compile(protected_source_fallback, "<hybrid>", "exec")
                     bytecode_data = marshal.dumps(bytecode_obj)
@@ -7106,7 +7111,15 @@ def build_project(args):
                     real_fallback_enc = fast_xor_bytes(_cc_pack(_cc_name, _cc_blob), blob_key)
                     _bc_ok = True
                     break
-                except Exception as e:
+                except (Exception, SystemExit) as e:
+                    # SystemExit is included deliberately: apply_ast_mutation
+                    # (strict=True) and the hwid-lock wrapper raise it for
+                    # failures that can be transient (allocation pressure on
+                    # a saturated runner), and without the retry a transient
+                    # kills the whole build — the same flake class this loop
+                    # exists to absorb.  Deterministic failures still fail
+                    # the build after the third attempt, so nothing ships
+                    # that should not.
                     if _bc_try < 2:
                         t.update(value=f"Retry {_bc_try+1}/3 (state restored)...")
                     else:
@@ -8165,14 +8178,21 @@ def _VERIFY_INTEGRITY():
                     and not getattr(args, "_real_native_blobs_packed", False):
                 _rt_blob_key = bytes.fromhex(_key_raw_hex)
                 if _core_so and os.path.exists(_core_so) and not ast_options.get('portable'):
+                    # The loader applies the core mix unconditionally at run
+                    # time, so skipping it here on a transient read failure
+                    # would ship a blob packed under the wrong key — an
+                    # artifact that cannot dlopen — and two builds would
+                    # diverge on exactly one of them hitting the transient.
+                    # Fail closed instead.
                     try:
                         with open(_core_so, "rb") as _rt_fh:
                             _rt_mix = hashlib.sha256(_rt_fh.read()).digest()
-                        _rt_blob_key = bytes(
-                            _b ^ _rt_mix[_i % len(_rt_mix)]
-                            for _i, _b in enumerate(_rt_blob_key))
                     except Exception as _rt_exc:
-                        print("  [!] Native blob key: core mix skipped: %s" % (_rt_exc,))
+                        raise SystemExit(
+                            "native blob key: core mix read failed: %s" % (_rt_exc,))
+                    _rt_blob_key = bytes(
+                        _b ^ _rt_mix[_i % len(_rt_mix)]
+                        for _i, _b in enumerate(_rt_blob_key))
                 if _seal_salt or _licence_bound:
                     _rt_mask = hashlib.sha256(
                         b"nx-customer:" + _seal_salt.encode()).digest()
