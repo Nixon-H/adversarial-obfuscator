@@ -131,6 +131,26 @@ def test_apply_all_removes_order_sensitive_numeric_ssa(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
+def test_numeric_ssa_renames_skip_existing_names(monkeypatch):
+    """A symbol-shaped generated name may already exist in input IR (for
+    example as a parameter).  Renaming numeric results must skip it rather
+    than create a duplicate definition."""
+    names = iter(["%existing", "%fresh", "%fresh2"])
+    monkeypatch.setattr(P, "_get_new_var", lambda base: next(names))
+    ir = (
+        "define i32 @f(i32 %existing) {\n"
+        "entry:\n"
+        "  %3 = add i32 %existing, 1\n"
+        "  %4 = mul i32 %3, 2\n"
+        "  ret i32 %4\n"
+        "}\n"
+    )
+    out = P._rename_numeric_ssa_results(ir)
+    assert "%fresh = add i32 %existing, 1" in out
+    assert "%fresh2 = mul i32 %fresh, 2" in out
+    assert "%existing = add" not in out
+
+
 @pytest.mark.skipif(shutil.which("llc") is None, reason="llc not installed")
 def test_fla_skips_cross_block_ssa_values():
     """A dispatcher edge destroys the entry block's dominance of %value."""

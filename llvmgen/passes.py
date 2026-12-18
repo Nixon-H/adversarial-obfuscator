@@ -239,6 +239,14 @@ def _rewrite_numeric_ssa_line(line: str, mapping: dict[str, str]) -> str:
     return "".join(out)
 
 
+def _fresh_ssa_name(existing: set[str]) -> str:
+    while True:
+        candidate = _get_new_var("ssa")
+        if candidate not in existing:
+            existing.add(candidate)
+            return candidate
+
+
 def _rename_numeric_ssa_results(llvm_ir: str) -> str:
     """Rename numeric SSA instruction results to ordinary named values.
 
@@ -254,13 +262,19 @@ def _rename_numeric_ssa_results(llvm_ir: str) -> str:
     header_lines, functions = _split_functions(llvm_ir)
     parts = ["\n".join(header_lines)] if header_lines else []
     for func_header, _func_name, body_lines in functions:
+        function_text = func_header + "\n" + "\n".join(body_lines)
+        existing = set(_SSA_USE_RE.findall(function_text))
+        for line in body_lines:
+            label_match = re.match(r'^\s*([^\s:()]+)\s*:', line)
+            if label_match:
+                existing.add("%" + label_match.group(1))
         mapping: dict[str, str] = {}
         for line in body_lines:
             match = _NUMERIC_SSA_DEF_RE.match(line)
             if match:
                 number = match.group(1)
                 if number not in mapping:
-                    mapping[number] = _get_new_var("ssa")
+                    mapping[number] = _fresh_ssa_name(existing)
         if mapping:
             body_lines = [
                 _rewrite_numeric_ssa_line(line, mapping) for line in body_lines
