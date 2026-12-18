@@ -77,9 +77,15 @@ def resolve_build_seed(seed: str | None = None) -> str:
         # builds embed different gate secrets.  Unseeded builds keep fresh
         # minting because the authority delegates to secrets.
         import base64 as _b32
-        from obfuscator.build_entropy import build_bytes as _be_bytes
+        # Counter-free form: this value's contract is "the gate seed for
+        # this build", so repeated resolution (e.g. a future caller passing
+        # totp_seed=None after the first resolution consumed the counter)
+        # must never diverge.  Byte-identical to the first counter-mode
+        # draw when seeded (both derive at counter 0); unseeded resolution
+        # stays fresh per call exactly as before.
+        from obfuscator.build_entropy import build_constant_bytes as _be_const
         candidate = _b32.b32encode(
-            _be_bytes("totp-gate.enrolment-seed", 20)).decode("ascii").rstrip("=")
+            _be_const("totp-gate.enrolment-seed", 20)).decode("ascii").rstrip("=")
     return canonical_seed(candidate)
 
 

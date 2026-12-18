@@ -389,7 +389,14 @@ class ObfuscationTransformer:
             from obfuscator.residue_random import apply_residue as _apply_rr
             _rr_seed = options.get('residue_seed', self.seed)
             if _rr_seed is None:
-                return result
+                # Silent protection skip pre-fix: env-seeded and unseeded
+                # builds reached this point with no explicit seed and the
+                # residue-randomization pass simply did not run, despite
+                # being default-on.  Derive through the authority instead --
+                # seeded builds reproduce, unseeded builds get per-build
+                # diversity, and the protection actually applies in both.
+                from obfuscator.build_entropy import build_seed_int as _be_seed_int_rr
+                _rr_seed = _be_seed_int_rr("pipeline.residue-seed", 64)
             new_result, _rr_map = _apply_rr(result, _rr_seed, enabled=True)
             try:
                 options['residue_map'] = _rr_map
@@ -960,7 +967,12 @@ def confined_path(root, name, allow_subdirs=False):
 def build_native_vm(build_dir):
     print("    [+] Attempting to build Native VM (Cython)...") 
     try:
-        unique_name = f"native_vm_{uuid.uuid4().hex}"
+        # The module name is baked into PyInit_* inside the compiled blob,
+        # which ships base64-embedded in the artifact: a uuid here breaks
+        # same-seed byte reproducibility for the native path.  Derive
+        # through the authority (unseeded still varies per build).
+        from obfuscator.build_entropy import build_constant_bytes as _be_const_nv
+        unique_name = "native_vm_" + _be_const_nv("pipeline.native-vm-module", 16).hex()
         pyx_path = confined_path(build_dir, f"{unique_name}.pyx")
         with open(pyx_path, "w", encoding='utf-8') as f: f.write(CYTHON_VM_SOURCE)
         setup_py = confined_path(build_dir, "setup.py")
@@ -7973,7 +7985,8 @@ def _VERIFY_INTEGRITY():
             from obfuscator.build_entropy import (
                 build_constant_bytes as _be_const, seed_configured as _be_seeded)
             build_timestamp = (1700000000 if getattr(args, 'pin_structure', False)
-                               else (int.from_bytes(_be_const("pipeline.build-timestamp", 4), "big")
+                               else ((1_600_000_000 + int.from_bytes(
+                                         _be_const("pipeline.build-timestamp", 3), "big"))
                                      if _be_seeded() else int(time.time())))
             time_salt = hashlib.sha256(str(0).encode()).digest()
             sim_h = 0

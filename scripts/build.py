@@ -78,7 +78,6 @@ if _early_seed is not None:
 import json
 import os
 import hashlib
-import secrets
 import shutil
 import struct
 import platform
@@ -386,7 +385,16 @@ def _stage_seed(opts, stage):
     """
     base = getattr(opts, 'seed', None)
     if base is None:
-        return secrets.randbits(32)
+        # Same coverage gap as the stage09/10 fixes: the stage outputs ship
+        # in the artifact, so NX_BUILD_SEED-only builds must derive through
+        # the authority.  Per-stage purposes keep the streams separated
+        # exactly as the hash-mixing below intends; unseeded still delegates
+        # to secrets with identical distribution.
+        if not stage:
+            raise ValueError("_stage_seed requires a stage identity; an empty "
+                             "one would recreate the shared-stream defect")
+        from obfuscator.build_entropy import build_seed_int as _be_seed_int_st
+        return _be_seed_int_st("build.stage-seed." + stage, 32)
     if not stage:
         raise ValueError("_stage_seed requires a stage identity; an empty "
                          "one would recreate the shared-stream defect")

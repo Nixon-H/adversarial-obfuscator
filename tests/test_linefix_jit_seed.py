@@ -23,7 +23,16 @@ def test_seeded_path_stays_deterministic():
 
 def test_unseeded_path_uses_fresh_entropy():
     src = open(STAGE).read()
-    assert "token_bytes(32)" in src
+    # LA-273's invariant is behavioural: no fixed predictable seed for
+    # unseeded builds.  The entropy-authority campaign rerouted the fresh
+    # draw through build_bytes (which delegates to secrets when unseeded,
+    # so the diversity semantics are unchanged), so the bare
+    # "token_bytes(32)" literal no longer appears in this file.  Pin the
+    # authority routing and the continued absence of any fixed fallback;
+    # end-to-end unseeded diversity of authority-backed draws is pinned
+    # behaviourally in tests/test_gated_shape_reproducibility.py.
+    assert "build_bytes" in src and "stage07.jit-templates" in src
+    assert 'config.get("seed", 42)' not in src
 
 
 def test_real_functions_iterated():

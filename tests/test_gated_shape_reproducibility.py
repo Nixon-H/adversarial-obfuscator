@@ -238,3 +238,54 @@ def test_generate_payload_h_dictionary_is_seed_deterministic_across_processes():
         "generate_payload_h dictionary/key-material diverges across "
         "same-seed build processes")
     assert len(first) > 1000, "dictionary output suspiciously small -- execution pin vacuous"
+
+
+def test_provenance_seed_is_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.provenance import _provenance_seed\n"
+        "print(_provenance_seed())\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "provenance seed diverges across same-seed build processes")
+
+
+def test_provenance_seed_unseeded_still_varies():
+    """The CRITICAL regression pin: pre-fix _provenance_seed returned the
+    literal 0 for every unseeded build -- zero diversity exactly where the
+    transform exists to provide it.  Unseeded resolution must vary."""
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.provenance import _provenance_seed\n"
+        "print(_provenance_seed())\n"
+    )
+    import os as _os
+    env = {k: v for k, v in _os.environ.items() if k != "NX_BUILD_SEED"}
+    env["PYTHONHASHSEED"] = "0"
+    import subprocess as _sp, sys as _sys
+    first = _sp.run([_sys.executable, "-c", prog], capture_output=True,
+                    cwd=REPO, env=env, timeout=60, check=True, text=True).stdout
+    second = _sp.run([_sys.executable, "-c", prog], capture_output=True,
+                     cwd=REPO, env=env, timeout=60, check=True, text=True).stdout
+    assert first.strip() not in ("", "0"), "provenance seed degenerate: " + first
+    assert first != second, (
+        "unseeded provenance seed is frozen across builds -- the zero-diversity "
+        "regression is back")
+
+
+def test_stage_seed_is_env_seed_deterministic_across_processes():
+    prog = (
+        "import sys, types; sys.path.insert(0, '.')\n"
+        "from scripts.build import _stage_seed\n"
+        "opts = types.SimpleNamespace(seed=None)\n"
+        "print(_stage_seed(opts, 'llvm-codegen'), _stage_seed(opts, 'function-intent'))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "_stage_seed diverges across same-seed (NX_BUILD_SEED-only) builds")
+    parts = first.strip().split()
+    assert len(parts) == 2 and parts[0] != parts[1], (
+        "per-stage purposes must not share a stream: " + first)
