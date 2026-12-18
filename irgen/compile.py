@@ -2708,11 +2708,13 @@ def compile_py_to_ir(python_source: str, module_name: Optional[str] = None,
 def _irtype_to_json(ty):
     if ty is None:
         return None
-    d = {"kind": ty.kind}
-    for k, v in ty.__dict__.items():
-        if k != "kind":
-            d[k] = v
-    return d
+    return {
+        "kind": ty.kind,
+        "size": ty.size,
+        "element_type": _irtype_to_json(ty.element_type),
+        "field_types": ([_irtype_to_json(field) for field in ty.field_types]
+                        if ty.field_types is not None else None),
+    }
 
 
 def _irtype_from_json(d):
@@ -2720,6 +2722,10 @@ def _irtype_from_json(d):
         return None
     d = dict(d)
     kind = d.pop("kind")
+    if d.get("element_type") is not None:
+        d["element_type"] = _irtype_from_json(d["element_type"])
+    if d.get("field_types") is not None:
+        d["field_types"] = [_irtype_from_json(field) for field in d["field_types"]]
     return IrType(kind, **d)
 
 

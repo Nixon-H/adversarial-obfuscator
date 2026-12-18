@@ -1801,7 +1801,8 @@ in config/default.json.
     # =========================================================================
     # Stage 1.6b: Speculation Obfuscation (Item 123, AST-level)
     # =========================================================================
-    _apply_speculation_obfuscation(obfuscated_output, opts)
+    if opts.speculation_obfuscation:
+        _apply_speculation_obfuscation(obfuscated_output, opts)
 
     # =======================================================================
     # Stage 1.7: Multi-Agent Deception Storylines
