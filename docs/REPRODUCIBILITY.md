@@ -177,19 +177,19 @@ NIXON_LOG_REDIRECT=0 python3 -m pytest \
 echo 'print("hello-nixon")' > /tmp/hello.py
 
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
-  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip irgen llvmgen encrypt relay extras
+  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output
 
 NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-Measured: about one second; ~15 KB artefact from a 21-byte source at the
-default `--opt-level 5` (4 when the measurement was taken). Level 0 disables
-the 17 ladder transforms but still
-runs always-on passes, so it is **not** byte-identical through the CLI.
-`--skip obfuscate` is the byte-identical path: verified on a 2,635-byte
-payload, 2,635 bytes out, `diff` clean.
+Corrected 2026-12-18: the `--skip`/`--opt-level` controls no longer exist —
+protection is never optional, so a `scripts/build.py` invocation always
+applies the full transform ladder (the optimisation level is fixed at 5 in
+`obfuscator/opt_levels.py::resolve`; there is no level surface).  The
+one-second/~15 KB measurement above predates the excision and described the
+skippable build; expect a full-protection build to cost more.  There is no
+byte-identical passthrough path by design.
 
 ### 5.2 Packed loader build
 
@@ -205,8 +205,7 @@ The packed build writes to `<dirname(source)>/dist/`, not the current
 directory and not `build/`. For `/tmp/hello.py`, that is
 `/tmp/dist/hello_protected.py` (verified 2026-11-10: 58 s, 2.8 MB). Without
 `--package layers=25`, the default is 100 packaging layers; loader defaults then took
-**387 s** on a 2,635-byte payload. Its flags do not overlap with `build.py`'s;
-the equivalent of `--skip extras` is `--skip-cloud`.
+**387 s** on a 2,635-byte payload. Its flags do not overlap with `build.py`'s.
 
 ### 5.3 Maximum-security build
 
@@ -221,8 +220,6 @@ python3 -m obfuscator.licensing issue --key-hex "$ISSUER_SEED" \
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
   python3 -m obfuscator.core.pipeline build payload.py \
     --skip-cloud \
-    --anti-rea-level maximum \
-    --section-count 6 \
     --watermark NX-MAX-001 \
     --access trial=7d \
     --licence token=payload.licence \
@@ -282,8 +279,9 @@ Until 2026-12-10 this did **not** make the packed loader reproducible: its
 blob key, string keys, section keys, timestamps and packaging draws came from
 `secrets`/`os.urandom`. That is no longer true — those draws now go through
 the seed-aware build-entropy authority, and the seeded packed loader is
-byte-identical end to end (§6.2). `--pin-structure` still pins structure but
-not key material.
+byte-identical end to end (§6.2). The `--pin-structure` flag itself was removed in the
+2026-12-09 excision; neither structure nor key material is operator-pinnable
+outside the seed authority any more.
 
 Before the fix, three `--seed 42` builds differed (29,805 / 29,800 / 29,805
 bytes); the first differing line was the string-encryption key. The cause was
@@ -292,9 +290,11 @@ transformer never ran its `secrets` patch. [`SEED_ARCHITECTURE.md`](SEED_ARCHITE
 records the experiment and the fix.
 
 `docs/CHANGELOG.md` carries a dated correction to its old "the flag is gone"
-entry. The retired `--randomization-seed` spelling no longer exists; the live
-input is `--transforms seed=N` on `scripts/build.py`, which seeds structure
-randomisation, speculation, and the CPU-port phase.
+entry. The retired `--randomization-seed` and `--transforms seed=N` spellings no
+longer exist; the live inputs are `--seed N` on `scripts/build.py` and the
+`NX_BUILD_SEED` environment variable, both of which configure the
+build-entropy authority that seeds structure randomisation, speculation, the
+CPU-port phase, and every embedded key-material draw.
 
 ### 6.2 The packed loader IS byte-reproducible under an opt-in seed — the decision, revised
 

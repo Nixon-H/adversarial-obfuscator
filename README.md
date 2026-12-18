@@ -125,7 +125,7 @@ opt-in and partially validated.
 | **Packaging** | Cython native blobs, recursive layers, ZIP wrappers, portable mode, cloud build farm (win/linux/mac matrix), split bootstrap | Implemented or research-only, marked per flag |
 | **Verification** | Preservation checks, SMT validation, proof coverage, evidence ledger, artefact gate | Implemented; a variant mismatch fails the build |
 
-The complete flag surface — 18 options for the source emitter and 18 for the
+The complete flag surface — 18 options for the source emitter and 15 for the
 packed loader, plus the `--verify`/`--research` namespaces — is in
 [`docs/CLI.md`](docs/CLI.md), generated from the live parsers and checked in
 CI. The retired `--skip`/`--exclude`/`--opt-level`/`--anti-rea-level` spellings
@@ -135,9 +135,10 @@ security exists as an option at all.
 **Seeds are not keys.** `--seed` exists to make a
 debug build reconstructible; `--build-id` seeds the `--package pytoc` lowering kernel;
 `--access lock-hwid=` seeds only the loader's polymorphic map. Key material comes from
-`secrets`/`os.urandom`. `--seed` now makes the **source emitter** byte-identical
-for the same payload, tool version, and flags; the **packed loader** is still
-not reproducible because its keys and packaging draws are random.
+`secrets`/`os.urandom`. `--seed` (or `NX_BUILD_SEED`) now makes the build byte-reproducible
+end to end — source emitter, packed loader keys, and packaging draws all
+derive from the seed through the build-entropy authority; unseeded builds
+deliberately keep per-build variation.
 See
 [`docs/SEED_ARCHITECTURE.md`](docs/SEED_ARCHITECTURE.md).
 
@@ -148,8 +149,10 @@ See
   trust decision to a server.
 - **Not a measured defence against a frontier analyst.** No adversary-in-the-loop
   measurement of the full stack exists in this repository.
-- **Not reproducible builds.** Two builds of the same payload differ by ~18%;
-  comparisons must mask the per-build key.
+- **Not reproducible builds by default.** Unseeded builds of the same payload
+  deliberately differ; byte-reproducible builds are available under `--seed`/
+  `NX_BUILD_SEED` (the seed is keying material — never publish or reuse it
+  across customers).
 - **Not a finished research result.** The paper's claim is narrow, and its
   primary limitation — only two independently specified load-bearing tasks — is
   not fixable by re-analysis.
@@ -332,7 +335,7 @@ minute on the representative payload:
 ```bash
 NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
   python3 -m obfuscator.core.pipeline build /tmp/hello.py \
-    --skip-cloud --package layers=N 25
+    --skip-cloud --package layers=25
 
 python3 /tmp/dist/hello_protected.py
 # hello-nixon

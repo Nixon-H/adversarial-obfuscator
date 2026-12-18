@@ -185,9 +185,11 @@ What the flags do **not** buy:
    spelling and the whole level ladder were removed on 2026-12-09 because a
    build that emits less than the maximum artefact is itself a weakening
    surface.
-2. The packed loader is not byte-reproducible: blob keys, string keys, section
-   keys, timestamps and packaging draws come from `secrets`/`os.urandom` and
-   several values cross the pack/run boundary.
+2. The packed loader is byte-reproducible only under an opt-in seed: blob
+   keys, string keys, section keys, timestamps and packaging draws derive
+   from `--seed`/`NX_BUILD_SEED` through the build-entropy authority since
+   2026-12-10 (and the full embedded-entropy surface since 2026-12-18);
+   unseeded builds deliberately keep per-build variation.
 3. Structure and timestamps cannot be pinned at all: the retired `--pin-structure`
    spelling never covered key material, and it was removed with the rest of
    the weakening surface on 2026-12-09 — layout pinning is not requestable

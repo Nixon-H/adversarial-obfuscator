@@ -21,6 +21,21 @@ delegates to `secrets` and builds keep full per-build variation. Sections
 marked [*amended*] below carry the corrected contract; measurements in §5
 remain accurate for the layer they measured.
 
+**2026-12-18 amendment.** The control surface this audit enumerated no longer
+exists as described: `--transforms seed=N` and `--pin-structure` were removed
+in the 2026-12-09 weakening excision (protection is never optional; nothing
+that reduces security exists as an option at all).  The live seeding inputs
+are exactly two: `--seed N` on `scripts/build.py` and the `NX_BUILD_SEED`
+environment variable, both of which configure the build-entropy authority.
+Sections 3.2/3.5 and the retired rows of the at-a-glance table below are
+kept as the historical record of how the seeding taxonomy evolved; read them
+as history, not as a callable interface.  Since 2026-12-18 the authority
+covers the complete embedded-entropy surface — including the gate-embedding
+paths (watermark/TOTP/trial/hwid), the entropy-TLV pads, function-intent
+renaming, the native payload key schedule, and the `scripts/build.py` stage
+transforms — verified byte-identical across independent same-seed builds of
+the full premier gated shape.
+
 Scope: `scripts/build.py`, `obfuscator/core/pipeline.py`, and every consumer
 reachable from them. The audit is static (parser + consumer tracing) plus the
 experiments in §5. It does not claim that every RNG draw in the tree has been
@@ -36,12 +51,12 @@ Related: [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md),
 | Input | Parser | Default | What it actually controls | What it does **not** control |
 |---|---|---|---|---|
 | `--seed N` | `scripts/build.py` only | `None` | Seeds Python's global `random` before heavy imports; threaded into decoy, anti-REA, adversarial, provenance and fingerprint stages; **configures the build-entropy authority** [*amended*] | When configured it DOES cover string-encryption keys, blob keys and build-time `secrets` draws through the authority — it is keying material [*amended*] |
-| `--transforms seed=N` | `scripts/build.py` only | unset | Structure randomisation, speculation obfuscation, CPU-port phase | AST transform order, string keys, or the packed loader |
+| ~~`--transforms seed=N`~~ **removed 2026-12-09** | — | — | historical: structure randomisation, speculation, CPU-port phase — now seeded through `--seed`/`NX_BUILD_SEED` | — |
 | `SEED` / `NIXON_SEED` | environment | unset | Fallback for `--transforms seed=N` only; `NIXON_SEED` is checked first, explicit flag wins | `--seed`; the packed loader |
 | `NX_BUILD_SEED` | environment, CI only | unset | The reproducibility lever for `python -m obfuscator.core.pipeline build`: seeds global `random` before the emitter modules import AND activates the build-entropy authority for every build-time key/nonce/packaging draw — two builds under it are byte-identical [*amended*] | Artefact-runtime entropy (TOTP, temp names, licence handshakes), which correctly stays OS-random |
 | `--build-id STR` | `scripts/build.py` only | `""` (random per build) | Seeds the **semantic-lowering native kernel** symbol map when `--package pytoc` is used; recorded in the manifest/signature sidecar | The rest of the build; it does not make the artefact byte-reproducible |
 | `--access lock-hwid=STR` | packed loader only | `""` | Registers a licence for a target HWID and seeds the **polymorphic-map / poly-VM RNG** only | The blob key, string keys, or the whole build — it is not a build-determinism seed |
-| `--pin-structure` | packed loader only | off | Pins emitter-only draws: encoding order, slot picks, names, VM op-map, marker token, build timestamp | Key material — the flag's own help says artefacts are not byte-identical |
+| ~~`--pin-structure`~~ **removed 2026-12-09** | — | — | historical: pinned emitter-only draws; structure pinning is no longer operator-requestable at all | — |
 | `secrets` / `os.urandom` | internal | always | Unseeded builds: everything below, unchanged. Seeded builds: only artefact-runtime entropy and the few draws the authority does not own | Build-time key/nonce material is user-seeded through the authority when a seed is configured [*amended*] |
 
 The distinction that matters:

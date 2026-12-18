@@ -151,11 +151,13 @@ Recorded here rather than hidden:
    `scripts/build.py`, but it seeds only part of the pipeline and does not make
    builds byte-reproducible. The entry now carries a dated correction, and
    `REPRODUCIBILITY.md` states the current behaviour.
-6. **The packed loader is not byte-reproducible.** `--seed` now makes the
-   source emitter byte-identical for the same payload/tool/flags (the wiring
-   fix is in `stage01_obfuscate.py`), but the loader still draws blob/string/
-   section keys and packaging choices from `secrets`. `--pin-structure` pins
-   structure only. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) §3.1 and §5.
+6. ~~**The packed loader is not byte-reproducible.**~~ **Resolved 2026-12-10,
+   completed 2026-12-18.** Under `--seed`/`NX_BUILD_SEED` the loader is
+   byte-identical end to end: blob/string/section keys and packaging draws
+   derive through the build-entropy authority (the complete embedded-entropy
+   surface since 2026-12-18 — see `REPRODUCIBILITY.md` §6.2).
+   `--pin-structure` no longer exists. Unseeded builds deliberately keep
+   per-build variation.
 7. **Attack measurement is bounded, not a study.** [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md)
    §7 records a deterministic-probe + single-LLM measurement of the maximum
    loader and the O4 source artefact. It is not a frontier-analyst study.

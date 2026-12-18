@@ -73,8 +73,9 @@ Out of scope by construction. No detector can run above its attacker.
 
 `--research temporal-keys` is inert: it produces metadata nothing reads.
 `--research crypto-binding`
-is build-time validation only: nothing decrypts at run time. `--transforms seed=N`
-seeds part of the pipeline but does not make builds byte-reproducible. These are
+is build-time validation only: nothing decrypts at run time. Seeding is
+`--seed N`/`NX_BUILD_SEED` (the `--transforms seed=N` spelling no longer
+exists), which does make builds byte-reproducible end to end. These are
 documented in [`TRANSFORMS.md`](TRANSFORMS.md) §8 so a reader does not trust
 them by name.
 
@@ -245,7 +246,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Python 3.10–3.14** | Older and newer versions unsupported | `obfuscator/nyser.py`, `py_matrix.py` |
 | **Kill primitives can destroy work** | A false positive can delete the operator's artefact | Mitigated by default posture; opt-in strict mode restores destructive behaviour |
 | **Temporal-redundancy self-destruct never ran** | `execute_redundant` has no call sites; the "hardware fault" response is dead code in both modes | Recorded in `research/evidence-archive.md#transform-defects-2026-11`; either wire it soundly or delete it |
-| **Many flags are accepted but not isolated** | 253 of 273 ladder flags were not isolated in the flag sweep | Ongoing; the sweep runner separates PASS/FAIL/CONFLICT/etc. |
+| **Many flags are accepted but not isolated** | historical pre-excision framing: the 273-flag surface no longer exists; the live catalogue is 17 entries with exactly 7 non-excluded isolatable flags, all green on ubuntu ladder lanes at the validation head | Resolved by the 2026-12 excision; ladder lanes carry the isolation evidence |
 
 ---
 
