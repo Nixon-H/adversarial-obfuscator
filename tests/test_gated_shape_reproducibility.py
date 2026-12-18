@@ -41,6 +41,16 @@ def _emit_in_subprocess(program):
     ).stdout
 
 
+def _hash_line(stdout_text):
+    """Extract the trailing sha256 hex digest line from stage output polluted
+    with timestamped log lines."""
+    for line in reversed(stdout_text.strip().splitlines()):
+        cand = line.strip().split()[-1] if line.strip() else ""
+        if len(cand) == 64 and all(c in "0123456789abcdef" for c in cand):
+            return cand
+    raise AssertionError("no sha256 digest line found in: " + stdout_text[-200:])
+
+
 def test_watermark_context_is_seed_deterministic_across_processes():
     prog = (
         "import sys; sys.path.insert(0, '.')\n"
@@ -170,3 +180,42 @@ def test_function_intent_is_seed_deterministic_across_processes():
     assert first == second, (
         "function-intent transform diverges across same-seed build "
         "processes; identifier entropy is not flowing through the seeded RNG")
+
+
+def test_stage09_adversarial_is_env_seed_deterministic_across_processes():
+    """The scripts/build.py stage path historically gated seeding on the
+    --seed flag only; an NX_BUILD_SEED-only build embedded fresh entropy.
+    Pin the authority fallback end-to-end through the stage."""
+    prog = (
+        "import sys, types, tempfile, os, hashlib; sys.path.insert(0, '.')\n"
+        "from scripts.stages.stage09_adversarial import stage_adversarial_injection\n"
+        "opts = types.SimpleNamespace(seed=None, adversarial_injection=True, adversarial_level=3)\n"
+        "d = tempfile.mkdtemp()\n"
+        "src_path = os.path.join(d, 'in.py'); out_path = os.path.join(d, 'out.py')\n"
+        "open(src_path, 'w').write('print(1)' + chr(10))\n"
+        "stage_adversarial_injection(src_path, out_path, opts)\n"
+        "print(hashlib.sha256(open(out_path, 'rb').read()).hexdigest())\n"
+    )
+    first = _hash_line(_emit_in_subprocess(prog))
+    second = _hash_line(_emit_in_subprocess(prog))
+    assert first == second, (
+        "stage09 adversarial injection diverges across same-seed "
+        "(NX_BUILD_SEED-only) build processes")
+
+
+def test_stage10_provenance_is_env_seed_deterministic_across_processes():
+    prog = (
+        "import sys, types, tempfile, os, hashlib; sys.path.insert(0, '.')\n"
+        "from scripts.stages.stage10_provenance import stage_provenance_poison\n"
+        "opts = types.SimpleNamespace(seed=None, provenance_poison=True)\n"
+        "d = tempfile.mkdtemp()\n"
+        "src_path = os.path.join(d, 'in.py'); out_path = os.path.join(d, 'out.py')\n"
+        "open(src_path, 'w').write('print(1)' + chr(10))\n"
+        "stage_provenance_poison(src_path, out_path, opts)\n"
+        "print(hashlib.sha256(open(out_path, 'rb').read()).hexdigest())\n"
+    )
+    first = _hash_line(_emit_in_subprocess(prog))
+    second = _hash_line(_emit_in_subprocess(prog))
+    assert first == second, (
+        "stage10 provenance poisoning diverges across same-seed "
+        "(NX_BUILD_SEED-only) build processes")

@@ -439,8 +439,11 @@ def stage_jit_generate(python_source_path, config):
         if config.get("seed") is not None:
             seed = hashlib.sha256(str(config.get("seed")).encode()).digest()
         else:
-            import secrets as _jit_secrets
-            seed = _jit_secrets.token_bytes(32)
+            # JIT template bytes ship in the artifact: derive through the
+            # authority so NX_BUILD_SEED-only seeded builds reproduce
+            # (unseeded still delegates to secrets -- diversity kept).
+            from obfuscator.build_entropy import build_bytes as _be_bytes_jit
+            seed = _be_bytes_jit("stage07.jit-templates", 32)
         templates = {}
         for func in module.functions:
             if func.name.startswith("__"):

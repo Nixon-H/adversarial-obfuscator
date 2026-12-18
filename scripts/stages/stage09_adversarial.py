@@ -121,7 +121,6 @@ def stage_adversarial_loop(ir_path, opts):
     return None
 
 
-import secrets
 
 
 def stage_adversarial_injection(payload, output, opts):
@@ -161,7 +160,11 @@ def stage_adversarial_injection(payload, output, opts):
     if _explicit is not None:
         seed = int(_explicit) & 0xFFFFFFFF
     else:
-        seed = int.from_bytes(secrets.token_bytes(4), "little")
+        # The injected decoys ship in the artifact: honour NX_BUILD_SEED-only
+        # seeding as well as --seed by drawing through the entropy authority
+        # (unseeded still delegates to secrets -- diversity preserved).
+        from obfuscator.build_entropy import build_seed_int as _be_seed_int
+        seed = _be_seed_int("stage09.adversarial-injection", 32)
 
     modified = inject_adversarial_code(source, {
         "seed": seed,

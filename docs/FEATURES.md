@@ -737,7 +737,7 @@ they are not automatically obfuscation strength.
 | Post-link ELF encryption | ChaCha20-Poly1305 encryption of ELF `.text`/`.rodata` with authenticated container packing | `encrypt/encrypt.py::encrypt_binary`, `encrypt/container.py::pack_encrypted_payload`; standalone/native-path component |
 | VM bytecode compiler/interpreter | custom bytecode compilation, encryption, authentication failure type, interpreter execution | `vm/bytecode_compiler.py::compile_to_bytecode`, `vm/interpreter.py::VMInterpreter`; research/native VM substrate |
 | Native enforcement export | native blob re-applies dump protections after `dlopen` before module initialization | `native/enforcement.c::nx_apply_protections`; platform-dependent second enforcement |
-| Reproducible source-emitter seeding | `NX_BUILD_SEED` seeds the source emitter early; packed-loader key material remains random unless separately controlled | reproducibility is scoped, not artifact-wide; see [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
+| Seeded byte-reproducible builds | `NX_BUILD_SEED` routes every build-time entropy draw embedded in shipped artifact bytes through the seed-aware build-entropy authority — emitter, gate-embedding keys, native payload key material, packaging | seeded builds are byte-reproducible end to end (cross-process pinned); unseeded builds keep full per-build diversity by design; see [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) and [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
 
 Native compilation can raise the cost of casual source recovery, but it also
 changes platform/toolchain risk. A native backend that cannot compile must not

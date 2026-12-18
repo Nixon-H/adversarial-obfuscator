@@ -100,8 +100,11 @@ def stage_provenance_poison(payload: str, output: str, opts) -> None:
     if _explicit is not None:
         seed = int(_explicit) & 0xFFFFFFFF
     else:
-        import secrets as _secrets
-        seed = int.from_bytes(_secrets.token_bytes(4), "little")
+        # Same coverage gap as stage09: the poisoned provenance markers are
+        # embedded in the artifact, so NX_BUILD_SEED-only builds must derive
+        # through the authority (unseeded delegates to secrets).
+        from obfuscator.build_entropy import build_seed_int as _be_seed_int
+        seed = _be_seed_int("stage10.provenance-poison", 32)
     poisoner = ProvenancePoisoner(seed=seed)
     tree = poisoner.poison(tree, {"categories": enabled_categories})
 

@@ -1885,8 +1885,14 @@ in config/default.json.
             # seed the injector used secrets.randbits(32), which is why two
             # identical commands produced different artefacts and a CI
             # failure could never be rebuilt locally.
-            _fp = LLMFingerprinter(seed=(opts.seed if getattr(opts, 'seed', None) is not None
-                                         else secrets.randbits(32)))
+            if getattr(opts, 'seed', None) is not None:
+                _fp_seed = opts.seed
+            else:
+                # fingerprint bytes ship in the artifact: NX_BUILD_SEED-only
+                # builds derive through the authority (unseeded -> secrets).
+                from obfuscator.build_entropy import build_seed_int as _be_seed_int_fp
+                _fp_seed = _be_seed_int_fp("build.llm-fingerprint", 32)
+            _fp = LLMFingerprinter(seed=_fp_seed)
             _tree_fp = _fp.embed_fingerprint(_tree_fp, opts.fingerprint_model)
             with open(obfuscated_output, "w", encoding='utf-8') as f:
                 f.write(_ast_fp.unparse(_tree_fp))
@@ -2890,7 +2896,13 @@ in config/default.json.
         # contract as the other randomized stages: --seed reproduces,
         # otherwise derive from the process random source.
         _isa_explicit = getattr(opts, 'seed', None)
-        _isa_seed = (int(_isa_explicit) & 0xFFFFFFFF) if _isa_explicit is not None             else int.from_bytes(__import__('secrets').token_bytes(4), 'big')
+        if _isa_explicit is not None:
+            _isa_seed = int(_isa_explicit) & 0xFFFFFFFF
+        else:
+            # ISA rotation ships in the artifact: NX_BUILD_SEED-only builds
+            # derive through the authority (unseeded delegates to secrets).
+            from obfuscator.build_entropy import build_seed_int as _be_seed_int_isa
+            _isa_seed = _be_seed_int_isa("build.state-isa", 32)
         stage_state_isa(history_len=opts.state_isa_history_len, seed=_isa_seed)
 
     if opts.per_exec_recompile:
