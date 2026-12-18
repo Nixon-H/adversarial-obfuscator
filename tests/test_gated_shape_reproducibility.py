@@ -122,3 +122,51 @@ def test_unseeded_emission_still_varies():
     assert len(outs) == 2, (
         "unseeded watermark builds no longer vary; the authority must "
         "delegate to secrets when no build seed is configured")
+
+
+def test_hwid_lock_pack_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.hwid_lock import lock_payload\n"
+        "pack = lock_payload(b'payload-bytes-for-lock-test', 'HWID-TEST-01')\n"
+        "print(pack['salt'], pack['nonce'], pack['mac'])\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "hwid-lock pack diverges across same-seed build processes; salt/"
+        "nonce are not flowing through the entropy authority")
+
+
+def test_entropy_tlv_pad_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from obfuscator.core.sources import inject_entropy_tlv\n"
+        "out = inject_entropy_tlv(bytes(range(256)) * 4, b'MARKER')\n"
+        "import hashlib\n"
+        "print(hashlib.sha256(bytes(out)).hexdigest())\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "entropy-TLV padding diverges across same-seed build processes; "
+        "the interleaved pads are not flowing through the entropy authority")
+
+
+def test_function_intent_is_seed_deterministic_across_processes():
+    prog = (
+        "import sys, ast; sys.path.insert(0, '.')\n"
+        "from obfuscator.function_intent import FunctionIntentObfuscator\n"
+        "from obfuscator.build_entropy import build_seed_int\n"
+        "src = chr(10).join(['def alpha(x):', '    return x + 1', '',"
+        " 'def beta(y):', '    return alpha(y) * 2', ''])\n"
+        "tree = FunctionIntentObfuscator(\n"
+        "    seed=build_seed_int('pipeline.tx-function-intent', 64)\n"
+        ").obfuscate_intent(ast.parse(src))\n"
+        "print(ast.unparse(ast.fix_missing_locations(tree)))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "function-intent transform diverges across same-seed build "
+        "processes; identifier entropy is not flowing through the seeded RNG")

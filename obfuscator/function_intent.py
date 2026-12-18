@@ -7,7 +7,6 @@ parameter order, injects fake docstrings, and wraps bodies in unrelated
 """
 
 import ast
-import secrets
 import random as _random
 
 
@@ -77,8 +76,9 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         self._shadow: list[set[str]] = []
 
     def _rng_hex(self) -> str:
-        import secrets as _secrets
-        return _secrets.token_hex(4)
+        # Identifier entropy is frozen into the transformed AST, so it must
+        # come from the seeded instance RNG, never bare secrets.
+        return "%08x" % self._rng.getrandbits(32)
 
     def obfuscate_intent(self, tree: ast.AST) -> ast.AST:
         self._name_map.clear()
@@ -149,7 +149,7 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         for keyword, replacements in _MISLEADING_MAP.items():
             if keyword in lower:
                 return self._rng.choice(replacements)
-        return f"_nx_op_{secrets.token_hex(4)}"
+        return f"_nx_op_{self._rng_hex()}"
 
     @staticmethod
     def _param_names(node) -> set[str]:
@@ -294,8 +294,8 @@ class FunctionIntentObfuscator(ast.NodeTransformer):
         return func
 
     def _wrap_body(self, func: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.FunctionDef | ast.AsyncFunctionDef:
-        wrapper_var = f"_nx_gc_{secrets.token_hex(4)}"
-        sentinel_var = f"_nx_sentinel_{secrets.token_hex(4)}"
+        wrapper_var = f"_nx_gc_{self._rng_hex()}"
+        sentinel_var = f"_nx_sentinel_{self._rng_hex()}"
 
         preamble = [
             ast.Assign(

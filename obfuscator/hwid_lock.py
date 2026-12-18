@@ -27,7 +27,6 @@ HWID fingerprint formats (AUDIT GAP #33):
 import hashlib
 import hmac
 import re
-import secrets
 
 _ITERATIONS_DEFAULT = 100_000
 _SALT_LEN = 16
@@ -121,8 +120,13 @@ def lock_payload(payload: bytes, hwid: str) -> dict:
     PBKDF2 key. Returns {'salt','nonce','data','mac','v'} (hex fields).
     """
     data = bytes(payload)
-    salt = secrets.token_bytes(_SALT_LEN)
-    nonce = secrets.token_bytes(_NONCE_LEN)
+    # Salt and nonce are frozen into the shipped pack dict, so they are
+    # build-time entropy: route through the seed-aware authority (seeded
+    # builds reproducible; unseeded builds unchanged because the authority
+    # delegates to secrets when no build seed is configured).
+    from obfuscator.build_entropy import build_bytes as _be_bytes
+    salt = _be_bytes("hwid-lock.salt", _SALT_LEN)
+    nonce = _be_bytes("hwid-lock.nonce", _NONCE_LEN)
     key = derive_hwid_key(hwid, salt)
     stream = _keystream(key, nonce, len(data))
     enc = bytes(a ^ b for a, b in zip(data, stream))

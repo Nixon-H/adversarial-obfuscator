@@ -7086,13 +7086,19 @@ def compile_vm_stage1_decryptor(op_map, key_byte, seed=None):
     ops = [(1, [key_byte]), (7, []), (10, [])]
     return encode_vm_bytecode(ops, op_map, seed)
 def inject_entropy_tlv(data, marker):
-    out = bytearray()
+    # The interleaved pads are frozen into the compressed artefact core, so
+    # they are build-time entropy: one authority draw expanded across the
+    # chunks (seeded reproducible; unseeded delegates to secrets, unchanged).
+    from obfuscator.build_entropy import build_bytes as _be_bytes
     chunk_size = 32
+    n_chunks = (len(data) + chunk_size - 1) // chunk_size
+    pad = _be_bytes("sources.entropy-tlv-pad", n_chunks * 16)
+    out = bytearray()
     for i in range(0, len(data), chunk_size):
         chunk = data[i:i+chunk_size]
         out.append(len(chunk))
         out.extend(chunk)
-        out.extend(os.urandom(16))
+        out.extend(pad[(i // chunk_size) * 16:(i // chunk_size) * 16 + 16])
     return marker + out
 def remove_entropy_source(marker_var_name):
     return f'''

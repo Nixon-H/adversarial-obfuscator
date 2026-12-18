@@ -5827,7 +5827,12 @@ def polymorph_cpp_stub():
         #     predictably-seeded global is not diversification -- a rebuild with
         #     the same interpreter state would repeat the same junk.
         # os.urandom is the seed source; the RNG itself stays local.
-        _rng = random.Random(secrets.token_bytes(16))
+        # The junk blocks ship in the native stub: build-time entropy.  The
+        # authority keeps unseeded builds fully diversified (it delegates to
+        # secrets) while making seeded builds reproducible -- satisfying both
+        # the diversification claim and the reproducibility contract.
+        from obfuscator.build_entropy import build_bytes as _be_bytes_poly
+        _rng = random.Random(_be_bytes_poly("pipeline.polymorph-cpp-stub", 16))
         mutated = []
         for line in lines:
             mutated.append(line)
@@ -7959,8 +7964,17 @@ def _VERIFY_INTEGRITY():
             # Emitted for the record only: the key derivation uses the
             # pack-time window constant, not this value, so pinning it
             # cannot desynchronise pack from run.
+            # Emitted for the record only, but it IS emitted: wall-clock
+            # here breaks byte-reproducibility for any packaging path that
+            # carries the substitution.  Follow the seeded-ZIP-timestamp
+            # precedent -- derive a stable per-seed value when seeded and
+            # keep wall-clock for unseeded builds (where reproducibility
+            # is explicitly not the contract).
+            from obfuscator.build_entropy import (
+                build_constant_bytes as _be_const, seed_configured as _be_seeded)
             build_timestamp = (1700000000 if getattr(args, 'pin_structure', False)
-                               else int(time.time()))
+                               else (int.from_bytes(_be_const("pipeline.build-timestamp", 4), "big")
+                                     if _be_seeded() else int(time.time())))
             time_salt = hashlib.sha256(str(0).encode()).digest()
             sim_h = 0
             for i in range(7): sim_h = next_h(sim_h, i)
@@ -9210,7 +9224,15 @@ def _run_loader_transforms(source: str, args) -> str:
     import ast as _ast
     if getattr(args, "tx_function_intent", False):
         from obfuscator.function_intent import FunctionIntentObfuscator
-        tree = FunctionIntentObfuscator().obfuscate_intent(_ast.parse(source))
+        # The transform freezes identifier entropy into the artefact; the
+        # bare constructor auto-seeds from OS entropy.  Derive the stage
+        # seed from the build-entropy authority instead (seeded builds
+        # reproducible; unseeded unchanged because the authority delegates
+        # to secrets).
+        from obfuscator.build_entropy import build_seed_int as _be_seed_int
+        tree = FunctionIntentObfuscator(
+            seed=_be_seed_int("pipeline.tx-function-intent", 64),
+        ).obfuscate_intent(_ast.parse(source))
         source = _ast.unparse(_ast.fix_missing_locations(tree))
     if getattr(args, "tx_speculation", False):
         from obfuscator.speculation_obfuscation import obfuscate_with_speculation
