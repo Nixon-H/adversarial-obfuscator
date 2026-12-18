@@ -146,6 +146,17 @@ class TestSpeculationPipeline:
         assert "obfuscate_with_speculation" in build_content
         assert "obfuscate_with_speculation(" not in stage_content
 
+    def test_auto_tune_reapplies_relocated_speculation_pass(self):
+        """The resilience auto-tune rebuilds the artifact through
+        stage_obfuscate, which intentionally no longer contains Item 123.
+        It must re-run the relocated pass before replacing packaged source."""
+        with open(os.path.join(_REPO_ROOT, "scripts", "build.py")) as f:
+            build_content = f.read()
+        loop = build_content.split("for iteration in range(4):", 1)[1]
+        loop = loop.split("shutil.copy2(obfuscated_output, prot_source)", 1)[0]
+        assert "stage_obfuscate(opts.payload, obfuscated_output, opts)" in loop
+        assert "_apply_speculation_obfuscation(obfuscated_output, opts)" in loop
+
     def test_llvm_speculative_traps_exist(self):
         from llvmgen.passes import apply_speculative_traps
         ir = """

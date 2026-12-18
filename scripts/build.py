@@ -403,6 +403,24 @@ def _stage_seed(opts, stage):
         ("stage:%s:%s" % (base, stage)).encode()).hexdigest()[:8], 16)
 
 
+def _apply_speculation_obfuscation(output_path, opts):
+    """Apply the relocated once-per-artifact speculation pass to a source file."""
+    if not opts.speculation_obfuscation:
+        return
+    log("SPECULATION", "Applying speculation obfuscation...")
+    try:
+        from obfuscator.speculation_obfuscation import obfuscate_with_speculation
+        with open(output_path, encoding='utf-8') as f:
+            source = f.read()
+        spec_source = obfuscate_with_speculation(
+            source, seed=opts.randomization_seed or 0xCAFEBABE)
+        with open(output_path, "w", encoding='utf-8') as f:
+            f.write(spec_source)
+        log("SPECULATION", "Speculation obfuscation applied successfully")
+    except Exception as e:
+        log("ERROR", f"Speculation obfuscation failed: {e}")
+
+
 def _payload_demo_inputs(payload_path):
     """Machinery-demonstration inputs derived from the REAL payload.
 
@@ -1783,18 +1801,7 @@ in config/default.json.
     # =========================================================================
     # Stage 1.6b: Speculation Obfuscation (Item 123, AST-level)
     # =========================================================================
-    if opts.speculation_obfuscation:
-        log("SPECULATION", "Applying speculation obfuscation...")
-        try:
-            from obfuscator.speculation_obfuscation import obfuscate_with_speculation
-            with open(obfuscated_output, encoding='utf-8') as f:
-                source = f.read()
-            spec_source = obfuscate_with_speculation(source, seed=opts.randomization_seed or 0xCAFEBABE)
-            with open(obfuscated_output, "w", encoding='utf-8') as f:
-                f.write(spec_source)
-            log("SPECULATION", "Speculation obfuscation applied successfully")
-        except Exception as e:
-            log("ERROR", f"Speculation obfuscation failed: {e}")
+    _apply_speculation_obfuscation(obfuscated_output, opts)
 
     # =======================================================================
     # Stage 1.7: Multi-Agent Deception Storylines
@@ -3312,6 +3319,12 @@ in config/default.json.
                 opts.honey_functions = max(opts.honey_functions or 0, (iteration + 1) * 5)
                 try:
                     stage_obfuscate(opts.payload, obfuscated_output, opts)
+                    # stage_obfuscate rebuilds the artifact from the original
+                    # payload.  Item 123 intentionally lives outside that
+                    # stage (once per artifact, after poisoning), so the
+                    # auto-tune rebuild must reapply the same relocated pass
+                    # before replacing the packaged source.
+                    _apply_speculation_obfuscation(obfuscated_output, opts)
                 except RuntimeError as e:
                     log("ERROR", f"Obfuscation failed during auto-tune iteration {iteration}: {e}")
                     break
