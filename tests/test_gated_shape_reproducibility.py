@@ -289,3 +289,38 @@ def test_stage_seed_is_env_seed_deterministic_across_processes():
     parts = first.strip().split()
     assert len(parts) == 2 and parts[0] != parts[1], (
         "per-stage purposes must not share a stream: " + first)
+
+
+def test_counter_snapshot_restore_replays_byte_exact():
+    """Retry-transparency primitive pin (2026-12-18 reproducibility defect).
+
+    The fallback-compile retry loop snapshots the authority counters before
+    the loop and restores them at the start of every attempt.  A partial
+    failure that consumed draws before raising must not shift later
+    same-purpose derivations: after restore, the replayed sequence must be
+    byte-identical to the no-failure sequence.
+    """
+    from obfuscator.build_entropy import (
+        build_bytes,
+        configure_seed,
+        restore_counters,
+        snapshot_counters,
+    )
+
+    configure_seed(424242)
+    try:
+        pre = build_bytes("pin.retry-transparency.pre", 16)
+        snap = snapshot_counters()
+        # Simulate attempt 1: consumes draws, then "fails" partway.
+        attempt1_partial = build_bytes("pin.retry-transparency.inblock", 16)
+        build_bytes("pin.retry-transparency.more", 16)
+        # Retry: restore, then replay exactly what a clean single pass does.
+        restore_counters(snap)
+        attempt2_full = build_bytes("pin.retry-transparency.inblock", 16)
+        # The replayed draw must equal the partial attempt's first draw...
+        assert attempt2_full == attempt1_partial
+        # ...and the pre-snapshot draw must be reproducible as a control:
+        configure_seed(424242)
+        assert build_bytes("pin.retry-transparency.pre", 16) == pre
+    finally:
+        configure_seed(None)

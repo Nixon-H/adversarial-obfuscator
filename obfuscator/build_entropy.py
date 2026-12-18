@@ -93,6 +93,25 @@ def _reset_counters_locked() -> None:
     _counter_seed = None
 
 
+def snapshot_counters() -> dict:
+    """Snapshot the deterministic counter table.
+
+    Paired with ``restore_counters`` this lets retry logic replay an
+    attempt byte-for-byte: without it, a partial failure that consumed
+    authority draws before raising would shift every later same-purpose
+    derivation, so the artifact would depend on how many retries fired.
+    """
+    with _lock:
+        return dict(_counters)
+
+
+def restore_counters(snapshot) -> None:
+    """Restore a counter table snapshot taken by ``snapshot_counters``."""
+    with _lock:
+        _counters.clear()
+        _counters.update(snapshot)
+
+
 def _next_counter(seed: str, purpose: str) -> int:
     global _counter_seed
     with _lock:

@@ -7053,7 +7053,23 @@ def build_project(args):
             fallback_opts['driver_check'] = _w_driver_check
             fallback_opts['split_bootstrap'] = _w_split_bootstrap
             _bc_ok = False
+            # Retry-transparency (2026-12-18): a transient failure in this
+            # block (allocation pressure on a loaded runner, say) must not
+            # change the artifact.  Snapshot the RNG stream before the loop
+            # and restore it before every attempt: the retry then replays
+            # byte-for-byte identically instead of reseeding the global
+            # stream, which shifted every downstream draw and broke seeded
+            # byte reproducibility whenever exactly one of two builds hit
+            # the retry arm.
+            _bc_rng_snapshot = random.getstate()
+            from obfuscator.build_entropy import (
+                restore_counters as _be_restore_counters,
+                snapshot_counters as _be_snapshot_counters,
+            )
+            _bc_counter_snapshot = _be_snapshot_counters()
             for _bc_try in range(3):
+                random.setstate(_bc_rng_snapshot)
+                _be_restore_counters(_bc_counter_snapshot)
                 try:
                     _fallback_raw = open(source, 'r', encoding='utf-8').read()
                     try:
@@ -7078,23 +7094,21 @@ def build_project(args):
                     # Batch-2 compress contest (additive): best-of-N backends at
                     # the FALLBACK_BLOB choke point. Envelope = backend-ID byte
                     # + compressed bytes; loader handles the prefix, legacy
-                    # prefix-less zlib blobs still decode. Falls back to plain
-                    # zlib on any contest error (behavior-preserving).
-                    try:
-                        from obfuscator.compress_contest import (
-                            best_compress as _cc_best,
-                            pack as _cc_pack,
-                        )
-                        _cc_name, _cc_blob = _cc_best(bytecode_data)
-                        real_fallback_enc = fast_xor_bytes(_cc_pack(_cc_name, _cc_blob), blob_key)
-                    except Exception:
-                        real_fallback_enc = fast_xor_bytes(zlib.compress(bytecode_data), blob_key)
+                    # prefix-less zlib blobs still decode. Contest errors
+                    # propagate to the retry loop on purpose: silently falling
+                    # back to plain zlib would make the shipped bytes depend on
+                    # transient failure, breaking seeded byte reproducibility.
+                    from obfuscator.compress_contest import (
+                        best_compress as _cc_best,
+                        pack as _cc_pack,
+                    )
+                    _cc_name, _cc_blob = _cc_best(bytecode_data)
+                    real_fallback_enc = fast_xor_bytes(_cc_pack(_cc_name, _cc_blob), blob_key)
                     _bc_ok = True
                     break
                 except Exception as e:
                     if _bc_try < 2:
-                        t.update(value=f"Retry {_bc_try+1}/3 (seed reset)...")
-                        random.seed(_build_bytes("pipeline.fallback-compile-retry-seed", 32))
+                        t.update(value=f"Retry {_bc_try+1}/3 (state restored)...")
                     else:
                         traceback.print_exc()
                         t.fail(f"Bytecode Compilation Failed: {e}")
@@ -8035,8 +8049,22 @@ def _VERIFY_INTEGRITY():
             map1 = generate_polymorphic_map(rng_seed)
             map2 = generate_polymorphic_map(rng_seed + 1 if rng_seed else None)
             map3 = generate_polymorphic_map(rng_seed + 2 if rng_seed else None)
-            rng_ctx = (random.Random(rng_seed + 3) if rng_seed
-                       else (get_structure_rng() or secrets))
+            # Seed-aware VM shuffle stream (2026-12-18): the legacy fallback
+            # was ``get_structure_rng() or secrets`` — but the structure RNG
+            # is only installed for the excised --pin-structure path, so a
+            # seeded build reaching this pack path drew raw OS entropy and
+            # byte reproducibility was impossible whenever it did.  Seeded
+            # builds now derive the shuffle stream from the authority;
+            # unseeded builds keep the secrets behavior unchanged.
+            if rng_seed:
+                rng_ctx = random.Random(rng_seed + 3)
+            elif get_structure_rng() is not None:
+                rng_ctx = get_structure_rng()
+            elif _build_seed_configured():
+                rng_ctx = random.Random(int.from_bytes(
+                    _build_bytes("pipeline.pack.poly-vm-shuffle", 32), "big"))
+            else:
+                rng_ctx = secrets
             vm_source = generate_poly_vm(VARS, rng_ctx)
             vm_seed1 = _struct_randbelow(256)
             vm_seed2 = _struct_randbelow(256)

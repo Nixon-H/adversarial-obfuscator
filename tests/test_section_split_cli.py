@@ -178,6 +178,41 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
             lines.append("offset %d:" % i)
             lines.append("  first : %r" % comp_a[lo:i + 72])
             lines.append("  second: %r" % comp_b[lo:i + 72])
+        # Plaintext-level diagnosis (2026-12-18): ciphertext offsets cannot
+        # name the leaking pass because compression amplifies one differing
+        # plaintext byte into avalanche.  Decode the embedded xz blob from
+        # each artifact and pinpoint the first plaintext divergence instead —
+        # the context window then names the component (variable names, key
+        # literals, embedded timestamps) directly in the CI log.
+        try:
+            import base64 as _b64
+            import lzma as _lz
+
+            def _plain(art):
+                m = _re.search(rb'_nixon[A-Za-z0-9_]*\s*=\s*"((?:[^"\\]|\\.){10000,})"', art)
+                if not m:
+                    return None
+                raw = _b64.b64decode(m.group(1))
+                if raw[:6] != b'\xfd7zXZ\x00':
+                    return None
+                return _lz.decompress(raw)
+
+            pa, pb = _plain(first), _plain(second)
+            if pa is not None and pb is not None:
+                lines.append("plaintext len(first)=%d len(second)=%d" % (len(pa), len(pb)))
+                pspan = min(len(pa), len(pb))
+                poff = next((i for i in range(pspan) if pa[i] != pb[i]), None)
+                if poff is None and len(pa) != len(pb):
+                    poff = pspan
+                if poff is None:
+                    lines.append("plaintexts identical — divergence is in packaging, not loader content")
+                else:
+                    lo = max(0, poff - 160)
+                    lines.append("first plaintext divergence at %d:" % poff)
+                    lines.append("  first : %r" % pa[lo:poff + 200])
+                    lines.append("  second: %r" % pb[lo:poff + 200])
+        except Exception as _diag_exc:
+            lines.append("plaintext diagnosis unavailable: %s" % (_diag_exc,))
         raise AssertionError("\n".join(lines))
     artifact = _packed_artifact(src_dir)
     for _ in range(2):

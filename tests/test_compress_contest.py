@@ -75,3 +75,31 @@ def test_unknown_backend_rejected():
         decompress_auto("rot13", b"xx")
     with pytest.raises(ValueError):
         pack("rot13", b"xx")
+
+
+def test_core_backend_failure_propagates(monkeypatch):
+    """A transient core-backend failure must NOT be swallowed silently.
+
+    Swallowing made the contest winner depend on transient failure, so two
+    seeded builds of identical input could embed different blobs.  The error
+    must reach the pipeline retry loop, which replays with restored state.
+    """
+    import lzma as _lzma
+    import pytest
+
+    import obfuscator.compress_contest as _cc
+
+    def _boom(data, *a, **k):
+        raise MemoryError("simulated transient allocation failure")
+
+    monkeypatch.setattr(_lzma, "compress", _boom)
+    monkeypatch.setattr(_cc, "lzma", _lzma)
+    with pytest.raises(MemoryError):
+        best_compress(PAYLOAD)
+
+
+def test_missing_pyzstd_still_tolerated():
+    """pyzstd absence is environment-deterministic: contest must still run."""
+    name, blob = best_compress(PAYLOAD)
+    assert name in BACKEND_IDS
+    assert decompress_auto(name, blob) == PAYLOAD
