@@ -6,7 +6,7 @@ they write to different places.
 | Entry point | Output | What it is for |
 |---|---|---|
 | `python3 scripts/build.py --payload P` | `build/<name>_obfuscated.py` | the source emitter: AST ladder, semantic lowering, IR/LLVM, encryption, packaging |
-| `python3 -m obfuscator.core.pipeline build P` | `<dirname(P)>/dist/<name>_protected.py` (+ `_dbg`), `nixon_core.so`, cert | the packed loader: counter-REA, section splitting, licensing, attestation |
+| `python3 -m obfuscator.core.pipeline build P` | `<dirname(P)>/dist-staging/<name>-<epoch>/<name>_protected.py` (+ `_dbg`) by default, `<dirname(P)>/dist/` with `--in-place`; `nixon_core.so` | the packed loader: counter-REA, section splitting, licensing, attestation |
 
 For task-oriented examples, see [`USER_GUIDE.md`](USER_GUIDE.md). For the
 minimum build with no toolchain, see the quick start in

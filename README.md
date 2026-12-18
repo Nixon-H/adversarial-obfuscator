@@ -337,20 +337,27 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
   python3 -m obfuscator.core.pipeline build /tmp/hello.py \
     --skip-cloud --package layers=25
 
-python3 /tmp/dist/hello_protected.py
+python3 /tmp/dist-staging/hello-*/hello_protected.py
 # hello-nixon
 ```
 
-The packed loader writes **next to the payload**, not to the current directory:
-`<dirname(payload)>/dist/<name>_protected.py`. A build of `/tmp/hello.py`
-therefore writes `/tmp/dist/hello_protected.py` (verified 2026-11-10).
+The packed loader writes **next to the payload**, not to the current directory.
+The default is a staging layout — `<dirname(payload)>/dist-staging/<name>-<epoch>/`
+holding `<name>_protected.py` (+ `_dbg`) — because the source directory is a
+different trust boundary from the artefact; pass `--in-place` to write
+`<dirname(payload)>/dist/<name>_protected.py` instead.  A default build of
+`/tmp/hello.py` therefore writes `/tmp/dist-staging/hello-<epoch>/hello_protected.py`
+(verified end-to-end 2026-12-18: build + execution print `hello-nixon`).
 
 ### Verify the output
 
-1. The file exists: `ls -lh /tmp/dist/hello_protected.py`.
-2. It runs: `python3 /tmp/dist/hello_protected.py` prints the payload's output.
-3. The loader furniture is present: `nixon_core.so` and
-   `Nixon_Security_Root.cer` are in the same `dist/` directory.
+1. The file exists: `ls -lh /tmp/dist-staging/hello-*/hello_protected.py`.
+2. It runs: `python3 /tmp/dist-staging/hello-*/hello_protected.py` prints the payload's output.
+3. The loader furniture is present: `nixon_core.so` lands in
+   `<dirname(payload)>/dist/` beside the staging tree.  No
+   `Nixon_Security_Root.cer` is produced — the trust-launcher feature that
+   installed one was removed 2026-12-07 because nothing that weakens the end
+   user's machine may exist in the product.
 4. A licence-bound build refuses without its token (exit 1); a trial-bound
    build reports expiry after the window.
 

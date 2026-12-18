@@ -41,7 +41,7 @@ There are two entry points, and they are not variants of one thing.
 | | Source emitter | Packed loader emitter |
 |---|---|---|
 | Command | `python3 scripts/build.py --payload P` | `python3 -m obfuscator.core.pipeline build P` |
-| Output | `build/<name>_obfuscated.py` | `<dirname(source)>/dist/<name>_protected.py` (+ `_dbg`), `nixon_core.so`, self-signed root cert |
+| Output | `build/<name>_obfuscated.py` | `<dirname(source)>/dist-staging/<name>-<epoch>/<name>_protected.py` (+ `_dbg`) by default (`dist/` with `--in-place`), `nixon_core.so` |
 | Payload form | transformed Python source | loader + encrypted payload blob |
 | Payload key | none | per-build blob key |
 | Applies | AST ladder, lowering, IR/LLVM/encrypt, packaging, native backends | counter-REA shields, section splitting, loader gates, licensing, attestation |

@@ -179,7 +179,7 @@ echo 'print("hello-nixon")' > /tmp/hello.py
 NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output
 
-NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
+NIXON_LOG_REDIRECT=0 timeout 60 python3 /tmp/qs_hello.py
 # hello-nixon
 ```
 
@@ -198,12 +198,14 @@ NIXON_LOG_REDIRECT=0 PYTHONPATH=$PWD \
   python3 -m obfuscator.core.pipeline build /tmp/hello.py \
     --skip-cloud --package layers=25
 
-python3 /tmp/dist/hello_protected.py
+python3 /tmp/dist-staging/hello-*/hello_protected.py
 ```
 
-The packed build writes to `<dirname(source)>/dist/`, not the current
-directory and not `build/`. For `/tmp/hello.py`, that is
-`/tmp/dist/hello_protected.py` (verified 2026-11-10: 58 s, 2.8 MB). Without
+The packed build writes beside the source, not the current directory and not
+`build/` — to `<dirname(source)>/dist-staging/<name>-<epoch>/` by default
+(`<dirname(source)>/dist/` with `--in-place`).  For `/tmp/hello.py`, that is
+`/tmp/dist-staging/hello-<epoch>/hello_protected.py` (layout re-verified
+end-to-end 2026-12-18; the 2026-11-10 measurement: 58 s, 2.8 MB). Without
 `--package layers=25`, the default is 100 packaging layers; loader defaults then took
 **387 s** on a 2,635-byte payload. Its flags do not overlap with `build.py`'s.
 
