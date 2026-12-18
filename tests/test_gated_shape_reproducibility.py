@@ -219,3 +219,22 @@ def test_stage10_provenance_is_env_seed_deterministic_across_processes():
     assert first == second, (
         "stage10 provenance poisoning diverges across same-seed "
         "(NX_BUILD_SEED-only) build processes")
+
+
+def test_generate_payload_h_dictionary_is_seed_deterministic_across_processes():
+    """End-to-end execution pin: the native payload key-material/dictionary
+    RNG must execute on all supported interpreters (the randbelow regression
+    only executed on some) and reproduce across same-seed processes."""
+    prog = (
+        "import sys, json; sys.path.insert(0, '.')\n"
+        "from scripts.generate_payload_h import generate_dictionary, _init_rng\n"
+        "d = generate_dictionary()\n"
+        "rng = _init_rng()\n"
+        "print(json.dumps([d, rng.getrandbits(8), [rng.getrandbits(8) for _ in range(16)]]))\n"
+    )
+    first = _emit_in_subprocess(prog)
+    second = _emit_in_subprocess(prog)
+    assert first == second, (
+        "generate_payload_h dictionary/key-material diverges across "
+        "same-seed build processes")
+    assert len(first) > 1000, "dictionary output suspiciously small -- execution pin vacuous"

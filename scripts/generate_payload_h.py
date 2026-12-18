@@ -60,7 +60,7 @@ def _random_str(min_len=4, max_len=12) -> str:
     """Generate a random identifier-safe string."""
     rng = _init_rng()
     chars = string.ascii_letters + string.digits + '_'
-    n = rng.randbelow(max_len - min_len + 1) + min_len
+    n = rng.randrange(max_len - min_len + 1) + min_len
     return ''.join(rng.choice(chars) for _ in range(n))
 
 
