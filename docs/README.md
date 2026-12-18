@@ -161,11 +161,13 @@ Recorded here rather than hidden:
 7. **Attack measurement is bounded, not a study.** [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md)
    §7 records a deterministic-probe + single-LLM measurement of the maximum
    loader and the O4 source artefact. It is not a frontier-analyst study.
-8. **Trial/HWID gates did not reach the standard packed-loader artefact.**
-   Builds with `--trial 1s` or `--hwid … --hwid-lock` still ran past expiry /
-   on the wrong identity; the gates are wired into the hybrid-loader path, not
-   the `--skip-cloud` packed-loader path. Recorded as an open defect in
-   [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9.
+8. ~~**Trial/HWID gates did not reach the standard packed-loader artefact.**~~
+   **Closed.**  The gates fire in the standard packed-loader artefact at the
+   validation head: the enforcement matrix proves the expired-trial twin
+   refuses (exit 137, no output) and the wrong-geofence twin likewise, and
+   the HWID-lock integration tests (`tests/test_hwid_lock_integration.py`)
+   pass against the real artefact path.  The historic `--trial`/`--hwid`
+   spellings no longer exist either — the live input is `--access`.
 9. **The crypto review is internal, not independent.**
    [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) records the first-party audit.
 10. **Flag categories in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) are a primary-objective

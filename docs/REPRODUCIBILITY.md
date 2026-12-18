@@ -234,19 +234,22 @@ spellings are omitted: the loader default is already maximum, and the
 spellings no longer exist. With the default 100 packaging layers, the same
 anti-REA-maximum configuration **did not finish in 600 s** — see
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md). Loader defaults alone measured
-**387 s** and 3.55 MB. Output includes `nixon_core.so` and a self-signed
-`Nixon_Security_Root.cer`; it is written to `<dirname(source)>/dist/`.
+**387 s** and 3.55 MB. Output includes `nixon_core.so` (in
+`<dirname(source)>/dist/`) and the artefact pair in
+`<dirname(source)>/dist-staging/<name>-<epoch>/`; no certificate is emitted.
 
-**Known gap in this command:** `--access trial=...` and `--access hwid-lock` are accepted here
-but did **not** reach the standard packed-loader artefact in the measured
-builds (`MAXIMUM_SECURITY.md` §6.9). The licence token is the binding that is
-verified to fire.
+Correction 2026-12-18: the trial/HWID reachability gap this paragraph used
+to record is closed — the gates fire in the standard packed-loader artefact,
+proven by the enforcement matrix at the validation head: the expired-trial
+twin refuses with exit 137 and no output, the wrong-geofence twin likewise,
+and a licence-bound build refuses without its token.  The licence token
+remains the binding with the richest evidence chain.
 
 ### 5.4 Verifying a hardened build
 
 ```bash
-python3 <dirname(payload)>/dist/payload_protected.py
-strings <dirname(payload)>/dist/payload_protected.py | grep -c NX-WM-001
+python3 <dirname(payload)>/dist-staging/payload-*/payload_protected.py
+strings <dirname(payload)>/dist-staging/payload-*/payload_protected.py | grep -c NX-WM-001
 ```
 
 A build whose phase-3 table reports a variant **mismatch** fails (exit 1). A
