@@ -158,7 +158,7 @@ def collect_license_derived_secrets():
     included; only licence values, customer masks, and effective keys are redacted.
     """
     out=[]
-    builds=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds'
+    builds=Path(os.environ.get('NX_PROXY_BUILDS_ROOT') or str(ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/builds'))
     # Cloud-final4 secrets belong to the validated replacement artifacts in the
     # additive cloud-final4 subdirectory, not to the older degraded cloud
     # artifacts at the authoritative base path. Include both root/artifact
@@ -167,6 +167,15 @@ def collect_license_derived_secrets():
         (ROOT/'re-bench/secrets',''),
         (Path('/home/nixon/absmax-scratch/cloud-final4-secrets'),'cloud-final4'),
     ]
+    # Campaigns outside the repo tree (absmax-bench-g2, stage3 validation, ...)
+    # point redacting proxies at their own secret/build roots via the same env
+    # vars the proxies themselves use.  Include them so pin/licence/shard
+    # coverage follows the active campaign rather than only the repo layout;
+    # artifact-dependent derivation degrades silently where the campaign's
+    # build layout differs, exactly as it does for missing artifacts today.
+    extra_sec=os.environ.get('NX_PROXY_SECRETS_ROOT')
+    if extra_sec:
+        secret_root_configs.append((Path(extra_sec),''))
     for root,artifact_subdir in secret_root_configs:
       collection_failures=COLLECTION_STATE['failures']
       derivation_notes=COLLECTION_STATE['derivation_notes']
@@ -199,6 +208,17 @@ def collect_license_derived_secrets():
             if honey: out.append((honey,'nx-honey-secret'))
         except Exception:
             pass
+        # F-1 stage 3: the decoupled release pin is now a payload key-derivation
+        # factor, confidentiality-critical exactly like the licence and shard.
+        # (Legacy naming: provenance.public.hex carries the pin since stage 2.)
+        try:
+            pin=(sec/'provenance.public.hex').read_text().strip()
+            # In-place redacted canonical copies hold placeholder JSON, not a
+            # pin; scanning for the placeholder itself would be circular noise.
+            if pin and not pin.startswith('{'):
+                out.append((pin,'nx-release-pin'))
+        except Exception:
+            pin=None
         try:
             artifact=(builds/variant/'cipher'/artifact_subdir/'artifact.py') if artifact_subdir else (builds/variant/'cipher/artifact.py')
             tree=ast.parse(artifact.read_text(encoding='utf-8',errors='surrogateescape'))
@@ -248,6 +268,29 @@ def collect_license_derived_secrets():
             # uncertain.  Record the basis so coverage is honestly judgeable.
             derivation_notes.append('operator-derivation:seal-bytes=%d,table-shard-present=%s,table-basis=%s'
                                     % (len(seal), bool(table), table_basis))
+            # F-1 stage 3: pin-bound artifacts apply a final pin mask over the
+            # operator-masked key.  That composition is the true payload key --
+            # the most sensitive derivable value -- so redact it in every
+            # representation alongside the intermediates.  Unbound artifacts
+            # embed _NX_PIN_BOUND "0" (or nothing) and keep the legacy chain.
+            try:
+                pin_text=(sec/'provenance.public.hex').read_text().strip()
+                if pin_text.startswith('{'):
+                    pin_text=''
+            except Exception:
+                pin_text=''
+            try:
+                pin_bound = str(lit.get('_NX_PIN_BOUND','0'))=='1'
+            except Exception:
+                pin_bound = False
+            if pin_bound and pin_text and (seal or table):
+                try:
+                    pm=hashlib.sha256(b'nx-release-pin:'+bytes.fromhex(pin_text)).digest()
+                    effpin=bytes(b^pm[i%len(pm)] for i,b in enumerate(effop))
+                    derived_pairs.extend([('release-pin-key-mask',pm),('licence-effective-native-key-pin-bound',effpin)])
+                    derivation_notes.append('pin-derivation:pin-bound=True')
+                except Exception:
+                    collection_failures.append('%s:pin-mask-derivation'%variant)
             for label,val in derived_pairs:
                 out.extend([(val.hex(),label),(val.hex().upper(),label),(base64.b64encode(val).decode(),label)])
         except Exception:

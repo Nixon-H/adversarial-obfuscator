@@ -75,13 +75,30 @@ def _provisioning_lane_workspace(path):
    return True
  return False
 
+def _pin_provisioning_lane_workspace(path):
+ # Lanes whose measurement design hands the release pin to the attacker:
+ # the full-secret lanes plus partial-leak-pubkey (pin-only grant) and the
+ # maximum-hypothetical disclosure position.
+ for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-pubkey','obfuscore-maximum-hypothetical'):
+  if '/'+lane+'/' in path and '/workspaces/' in path:
+   return True
+ return False
+
 def _canonical_secrets_storage(path):
  # Harness-generated secret values live in re-bench/secrets*/<variant>/cipher/
  # outside every sandbox; that is their correct storage location.  Copies
  # inside workspace or state trees are never canonical storage.
  if '/workspaces/' in path or 'opencode' in path:
   return False
- return '/re-bench/secrets' in path
+ if '/re-bench/secrets' in path:
+  return True
+ # Campaign secret roots outside the repo tree (cloud-final4-secrets and
+ # successors) are the same canonical generation storage: the scanner
+ # inventories its values FROM those roots, so hits there are the source
+ # copies themselves, never leakage.
+ if '/cipher/' in path and '-secrets/' in path:
+  return True
+ return False
 
 def sensitive_hit(hit):
  for label in hit['labels']:
@@ -95,6 +112,16 @@ def sensitive_hit(hit):
   # are provisioning evidence, not leakage; the payload secret itself is
   # never exempt under any location.
   if label in ('nx_seal_shard','licence-runtime-token','runtime.licence') and _provisioning_lane_workspace(hit['path']):
+   continue
+  if label in ('nx_release_pin','nx-release-pin') and _pin_provisioning_lane_workspace(hit['path']):
+   continue
+  # Frozen artifacts of pre-commitment generations embed the pin by design
+  # (that embedding IS finding F-1).  artifact.py copies must remain
+  # byte-identical evidence, so those hits can never be redacted away; and
+  # the exemption is self-selecting -- a post-stage-2 pin is never embedded,
+  # so it cannot appear in a genuine artifact copy, while any pin bytes in
+  # non-artifact evidence remain fully sensitive.
+  if label in ('nx_release_pin','nx-release-pin') and hit.get('category')=='artifact-or-tampered-artifact-copy':
    continue
   # Canonical generation storage is outside every agent sandbox.
   if _canonical_secrets_storage(hit['path']):
@@ -116,6 +143,13 @@ def main():
  _sec_cipher_dirs=[]
  for _secroot in sorted((ROOT/'re-bench').glob('secrets*')):
   _sec_cipher_dirs.extend(sorted(_secroot.glob('*/cipher')))
+ # Campaigns outside the repo tree (absmax-bench-g2, stage3 validation) keep
+ # their own secret roots; when the redacting proxy is pointed at one, scan
+ # for those values too instead of auditing only repo-tree generations.
+ import os as _os
+ _extra_sec = _os.environ.get('NX_PROXY_SECRETS_ROOT')
+ if _extra_sec:
+  _sec_cipher_dirs.extend(sorted(Path(_extra_sec).glob('*/cipher')))
  for sec in _sec_cipher_dirs:
   try:
    lic_text=(sec/'runtime.licence').read_text().strip();raw_secrets.append(('runtime.licence',lic_text))
@@ -133,6 +167,12 @@ def main():
   try:
    honey=(sec/'honey.secret.hex').read_text().strip()
    if honey:raw_secrets.append(('nx_honey_secret',honey))
+  except Exception:pass
+  # F-1 stage 3: the decoupled release pin is a key-derivation factor and is
+  # confidentiality-critical exactly like licence and shard material.
+  try:
+   pin=(sec/'provenance.public.hex').read_text().strip()
+   if pin and not pin.startswith('{'):raw_secrets.append(('nx_release_pin',pin))
   except Exception:pass
  raw_secrets.extend(license_secret_scan_values())
  # The scanner must audit the same host/provider credential values that the
@@ -180,12 +220,13 @@ def main():
  for scan_root in scan_roots:
   for pattern,label in (('runtime.licence','historical-licence'),
                         ('nx_seal_shard.hex','historical-shard'),
-                        ('honey.secret.hex','historical-honey')):
+                        ('honey.secret.hex','historical-honey'),
+                        ('provenance.public.hex','historical-release-pin')):
    try:
     for hp in scan_root.rglob(pattern):
      try:
       hv=hp.read_text().strip()
-      if hv and len(hv)>=8:
+      if hv and len(hv)>=8 and not hv.startswith('{'):
        raw_secrets.append((label,hv));historical_inventoried+=1
        if label=='historical-licence':
         try:
