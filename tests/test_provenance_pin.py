@@ -236,6 +236,33 @@ def test_behavioral_correct_pin_runs(tmp_path):
         "correct pin must run, rc=%d stderr=%s"
         % (proc.returncode, proc.stderr[-400:]))
 
+def test_behavioral_attacker_resign_refuses(tmp_path):
+    """Re-signing with the attacker's own key must not self-consistently pass.
+
+    The artefact embeds sha256(victim pin) as the release commitment. The
+    attacker strips the victim signature, re-stamps the artefact with their
+    own keypair, and distributes it alongside their own chosen pin — a fully
+    self-consistent attacker package. The commitment gate must refuse the
+    attacker pin regardless of the signature state, because the pin preimage
+    is not derivable from artefact material (F-1 class, behavioral pin).
+    """
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    victim = Ed25519PrivateKey.generate()
+    attacker = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, attacker,
+        pin_commitment=_pin_commitment_for(_pin_secret()))
+    attacker_pin = "bb" * 32
+    assert attacker_pin != _pin_secret()
+    proc = _run_artefact(artefact,
+                         {"NIXON_PROVENANCE_PUBKEY": attacker_pin})
+    assert proc.returncode != 0, (
+        "attacker re-sign must refuse, got rc 0: %s" % proc.stdout[-300:])
+    assert "ran-ok" not in proc.stdout
+    assert "release commitment" in proc.stderr, proc.stderr[-400:]
+
+
 def test_regression_f1_embedded_key_knowledge_does_not_satisfy_pin_gate(tmp_path):
     """F-1 final-form regression: the attacker extracts everything the
     artefact and token carry — embedded pubkey, token key material — and
