@@ -3,8 +3,9 @@
 **Status:** current consolidation, 2026-12-20.
 **Scope:** everything completed in the ZCode audit/restructuring sessions and
 the Devin `equal-sloth` tracking session through the product head
-`remediation-pin-anchor` (`d606a35c` + redaction commit `bf37a168` + this
-documentation pass). Product-level detail remains in
+`remediation-pin-anchor` (F-1 product code `d606a35c` + redaction `bf37a168`;
+documentation pass `af8ca179`; Campaign G2 paper `899439f1`; release-gate
+pin fix `caeaaccc`; plus this sync commit). Product-level detail remains in
 [`CHANGELOG.md`](CHANGELOG.md); benchmark method and measurement detail live in
 [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md), `re-bench/`, and the campaign
 archives named below.
@@ -102,6 +103,14 @@ they are not confused with this repository's remediation history.
   - `bf37a168` — provenance: redact the stage-3 release pin across harness,
     inventory and scanner (cherry-picked from `weakening-excision-20261209`
     commit `321dc00c`; the weakening branch also carries this commit).
+  - `af8ca179` — documentation consolidation, tracking and provenance-pin
+    documentation updates.
+  - `5b0a8f4f` / `899439f1` — Campaign G2 paper draft pointer / complete
+    12-page ACM manuscript, verified references, figures and artifact bundle.
+  - `caeaaccc` — CI release-acceptance gates generate and enforce the
+    independent F-1 stage-3 release pin.
+  - `61e8a90f` — rebenchmark lane tests aligned with approved G2
+    hypothetical/control lanes and source-granted audit budget.
 - `weakening-excision-20261209` — `7cf1c8b1` + `321dc00c`; previously pushed
   at `7cf1c8b1` (origin).
 - `master` — `f0af3f38` (31 commits ahead of `origin/master` `40f4c76a`).
@@ -150,7 +159,7 @@ entries.
 | 2026-12-10 → 12-12 | Build-entropy authority and seeded reproducibility contract; config/credential fixes; Windows/macOS portability (fchmod, cross-compiled AEAD stub, direct `llc -obj`); string-KEK trigraph fix; llvmgen/JIT fixes; CI deflakes; max-doc inventory additions. | `258bef3b`, `727e197a`, `2a344b4f`, `414244f2`, `d3fda242`, `70428956`, `76467316`; `docs/CHANGELOG.md` |
 | 2026-12-13 → 12-18 | G2 integration/baseline/incident recovery; final entropy-authority coverage completion; exception-path nondeterminism family; platform fixes (Windows verbatim/MinGW/.exe, relay CRC, split-lld); SSA collision fix; LA-863 fix; CI/test calibrations; closure artifact; final **4762+ green / 0 unresolved** piecewise regression, 10/10 acceptance. | `ecd6577e`…`df8f5736`, `GOAL_CLOSURE_AUDIT_BENCHMARK_2026-12-18.md`, `/home/nixon/absmax-bench-g2/FINDINGS.md` |
 | 2026-12-19 | F-1 provenance finding confirmed (pin self-satisfiable), adjudication; stage-1 pin-keyed verification (superseded); **stage 2** independent decoupled pin + SHA-256 commitment gate (`12b70ec7`); restore attacker-resign behavioural coverage (`76f0a139`); document `NIXON_RELEASE_PIN` (`7090c803`); **stage 3** pin enters payload key derivation (`d606a35c`); independent offline PoC fixed/verified; G2 rebenchmark waves; pin redaction fix + evidence repair (`bf37a168`); free-only Cloudflare Worker split local validation. | `/home/nixon/absmax-bench-g2/FINDINGS.md`, `s3/benchmark-summary.json`, `tests/test_provenance_pin.py`, `tests/test_linefix_pin_redaction.py`, `/home/nixon/absmax-scratch/cloudflare-remote-test-run/result-summary.json` |
-| 2026-12-20 | Documentation and tracking consolidation (this file, changelog additions, doc-drift corrections, index updates, verification). | Working-tree docs commit on `remediation-pin-anchor` |
+| 2026-12-20 | Documentation and tracking consolidation (`af8ca179`); complete Campaign G2 ACM `sigconf` manuscript with 36 programmatically verified references, figures and anonymised artifact bundle (`5b0a8f4f`, `899439f1`); release-acceptance workflow pin fix for F-1 stage 3 in `release.yml`/`ci.yml` plus regression test (`caeaaccc`, standalone run `50537265715` green); stale lane-test alignment (`61e8a90f`). | Working-tree commits on `remediation-pin-anchor`; `paper/README.md`, `paper/REVIEW.md`; isolated workflow replays |
 
 ### 2.3 Product changes added in the 2026-12-12 → 19 window
 
@@ -206,6 +215,29 @@ baseline as generation-invariant; single model lane
 disclosed canonical `cloud-final4` pin-overwrite loss during repair (superseded
 generation; values remain artifact-extractable under F-1 design).
 
+### 2.4 Campaign G2 research manuscript and release-gate follow-up
+
+- **Complete paper package** (`899439f1`, on top of `5b0a8f4f`): 12-page ACM
+  `sigconf` double-blind manuscript at `paper/main.tex` / `paper/main.pdf`
+  (`What the Gate Cannot Hide: Adversarial Evaluation of a Hardened Python
+  Protection Pipeline`), 36 verified references (`paper/references.bib`,
+  `paper/reference-verification.json`, `paper/REFERENCE_NOTES.md`), five
+  exact data tables and two generated figures
+  (`paper/figures/make_figures.py`), anonymised aggregate artifact bundle
+  under `paper/artifact/`, and self-review/claim-audit record
+  (`paper/REVIEW.md`). Scope is bounded to the G2 evidence: baseline,
+  F-1 stage-3 rebenchmark, controls and disclosed validity limits.
+- **Release-acceptance pin follow-up** (`caeaaccc`): F-1 stage 3 made
+  `NIXON_RELEASE_PIN` mandatory under `NIXON_REQUIRE_PROVENANCE=1`, but the
+  `release.yml` and `ci.yml` acceptance blocks still built without it and
+  used the publisher public key as the runtime pin. Both now generate an
+  ephemeral independent pin, pass it at build time, verify the embedded
+  `sha256(pin)` commitment and non-embedding, run the refusal matrix with
+  the pin, and reject the signing pubkey as a pin. Isolated replays of both
+  workflow blocks passed every pin check; focused workflow/provenance tests
+  passed (132 tests). The pre-existing full-history `gitleaks` finding and
+  the runner-shutdown job on the earlier all-checks run are separate.
+
 ---
 
 ## 3. Feature and progress tracker (consolidated state)
@@ -257,9 +289,20 @@ never stronger than its strongest evidence label.
 
 ### 4.2 Engineering follow-ups (not defects in the tested scope)
 
-- Full 31k-test partition sweep was not re-run after the last provenance
-  change; the piecewise correct-tree regression and focused provenance tests
-  are green, and CI awaits the pushed branch.
+- **Post-provenance partition sweep:** six groups green —
+  `security-hardening` (1677 passed, 1 skipped), `vm-ir-llvm` (2535/1),
+  `crypto-container` (1408/1), `unit-static` (276/0), `licensing-updates`
+  (479/0) and `distributed-network` (25105/0): **31,480 passed, 3 skipped**
+  (results in `/home/nixon/absmax-tmp/partitions-final-20261220/`).
+  `build-native-loader` was interrupted in its documented 2800s
+  adaptive-classifier stress test after 1,389 recorded tests with 4
+  failures; all four were stale expectations for the approved G2
+  `obfuscore-*` / `totp-full-hypothetical` lanes and source-granted budget
+  (fixed in `61e8a90f`, 21/21 lane tests pass). Post-fix continuation runs
+  completed 2,291 tests with no failures, then a further 659 tests with no
+  failures (one skip) before being stopped at long-running pipeline
+  build/self-critique tests; the remaining heavy tests in
+  `build-native-loader` were not completed in this window.
 - Benchmark evidence remains bounded: single model lane, one attempt/cell for
   the diagnostic matrix, decisive-lane rebenchmark rather than a full matrix
   rerun, and the documented legitimate-user reversibility boundary.

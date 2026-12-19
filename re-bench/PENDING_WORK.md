@@ -8,10 +8,11 @@
 
 ## Current consolidated state — 2026-12-20
 
-**Product branch / head:** `remediation-pin-anchor` at `bf37a168`
-(`d606a35c` F-1 stage-3 pin-key binding + `bf37a168` release-pin redaction),
-with this documentation-consolidation commit on top. Ancestor lineage
-includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
+**Product branch / head:** `remediation-pin-anchor` at `61e8a90f`
+(F-1 stage-3 pin-key binding `d606a35c`, redaction `bf37a168`, docs
+`af8ca179`, Campaign G2 paper `899439f1`, CI release-gate pin fix
+`caeaaccc`, lane-test alignment `61e8a90f`), plus this docs sync. Ancestor
+lineage includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
 `321dc00c` equivalent redaction commit) and `master` (`f0af3f38`).
 
 **Closed (verified, with evidence):**
@@ -60,6 +61,22 @@ includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
   docs synchronised; pin-as-pubkey wording corrected in MAXIMUM_SECURITY,
   CONFIGURATION, ENVIRONMENT_VARIABLES, INCIDENT_RESPONSE,
   THREAT_BOUNDARY_LOADER, CRYPTO_REVIEW_PACKAGE.
+- **Campaign G2 research manuscript (`899439f1`):** complete 12-page ACM
+  `sigconf` paper at `paper/main.tex` / `paper/main.pdf`, 36 verified
+  references, exact evidence tables, reproducible figures, anonymised
+  artifact bundle, `paper/REFERENCE_NOTES.md`, and `paper/REVIEW.md`
+  (Minor Revision / submission-ready after packaging checks).
+- **CI release-acceptance pin fix (`caeaaccc`):** `release.yml` and `ci.yml`
+  now supply an independent ephemeral `NIXON_RELEASE_PIN`, verify its
+  SHA-256 commitment and non-embedding, execute the refusal matrix with the
+  pin, and reject the signing pubkey as a pin. Standalone `release.yml`
+  workflow run `50537265715` on `caeaaccc` completed **success** (all 16
+  acceptance checks PASS, publish gate digest re-verification PASS).
+- **Lane-test alignment (`61e8a90f`):** aligned stale expansion-lane tests
+  with the committed G2 `obfuscore-*` / `totp-full-hypothetical` controls,
+  randomized fake secret fixture values to avoid source-tree self-collision,
+  and made the provisioning audit test assert the known source-granted
+  over-budget status honestly (21/21 lane tests pass).
 
 **Open — owner / operator actions:**
 
@@ -76,13 +93,24 @@ includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
 
 **Open — engineering/next:**
 
-- Push the remediation branch after the docs commit and confirm CI green
-  (`python3 scripts/verify/preflight.py` locally first).
-- Full 31k partition sweep after the last provenance change (focused
-  provenance/redaction batteries green; piecewise closure regression green).
-- Start the research paper from `docs/RESEARCH.md`, `docs/RESULTS.md`, the
-  paper draft, and the G2 evidence record, without exceeding the evidence
-  labels in `docs/PROJECT_CHANGE_LOG.md` §3.
+- Confirm full CI on the latest branch head. The standalone release
+  deployment workflow is green (`50537265715`); the earlier all-checks
+  dispatch (`50530923233`, head `5b0a8f4f`) was cancelled after recording
+  the release-gate pin failure (fixed in `caeaaccc`), a pre-existing
+  full-history `gitleaks` failure, and one runner-shutdown job. All-checks
+  remains subject to the free-runner queue and the separate gitleaks history
+  baseline.
+- Post-provenance partition sweep status: six partition groups green
+  (`security-hardening`, `vm-ir-llvm`, `crypto-container`, `unit-static`,
+  `licensing-updates`, `distributed-network`) = **31,480 passed, 3 skipped**
+  in `/home/nixon/absmax-tmp/partitions-final-20261220/results.json`.
+  `build-native-loader` was interrupted in the known 2800-second
+  adaptive-classifier stress test after 1,389 tests with 4 failures in stale
+  lane-alignment tests (fixed in `61e8a90f`, 21/21 lane tests pass).
+  Post-fix continuation runs completed 2,291 + 659 tests with zero recorded
+  failures before stopping at further long-running pipeline-build /
+  self-critique tests; remaining heavy tests in that partition are not yet
+  completed.
 
 ---
 

@@ -12,6 +12,22 @@ checks they agree).
 
 ## Unreleased
 
+### Research manuscript and CI release-gate fix (2026-12-20)
+
+- **Campaign G2 research paper** (`899439f1`): complete 12-page ACM
+  `sigconf` manuscript `paper/main.tex` / `paper/main.pdf` with 36
+  programmatically verified references, reproducible data figures, exact
+  evidence tables, anonymised aggregate artifact bundle, reference notes
+  and self-review/claim-audit record. Bounded to measured G2 evidence and
+  disclosed validity limits.
+- **Release-acceptance gates supply the F-1 stage-3 release pin**
+  (`caeaaccc`): `release.yml` and `ci.yml` generate an ephemeral independent
+  `NIXON_RELEASE_PIN` for the release-policy build, verify the embedded
+  `sha256(pin)` commitment and that the pin value is not embedded, run the
+  refusal matrix with the release pin as the runtime secret, and reject the
+  publisher public key as a pin. Isolated replays of both workflow blocks
+  passed all pin checks; focused suites passed (132 tests).
+
 ### Security — provenance pin remediation and redaction (2026-12-19)
 
 - **F-1 stage 3 — the release pin is now a payload key-derivation factor**
