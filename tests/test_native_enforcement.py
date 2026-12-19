@@ -92,7 +92,13 @@ def test_native_only_loader_enforcement_precedes_blob_operations():
         "native-only enforcement must be present in full Python form "
         "(operator decision 2026-11-30: the window is not optional)")
     enforce_at = loader.index("_nx_mem_harden()")
-    first_decode = loader.index("zipfile")
+    # Measure the first plaintext-materialising INVOCATION, not the first
+    # occurrence of the string "zipfile": the capture-gate comments mention
+    # the module long before any decode executes, and the comment position
+    # is not a materialisation boundary (same repair class as
+    # tests/test_memguard.py::_first_plaintext_invocation).
+    from tests.test_memguard import _first_plaintext_invocation
+    first_decode = _first_plaintext_invocation(loader)
     assert enforce_at < first_decode, (
         "enforcement at %d must precede the first blob-materialising "
         "operation at %d -- the suffix position was the measured leak"

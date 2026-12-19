@@ -443,7 +443,7 @@ def main():
         print(f"Error: file not found: {args.source}", file=sys.stderr)
         sys.exit(1)
 
-    with open(args.source, "r") as f:
+    with open(args.source, "r", encoding="utf-8") as f:
         source = f.read()
 
     config = {
@@ -468,7 +468,7 @@ def main():
     report = generate_classification_report(classifications, source)
 
     if args.output:
-        with open(args.output, "w") as f:
+        with open(args.output, "w", encoding="utf-8") as f:
             f.write(report)
         print(f"Report written to {args.output}")
     else:

@@ -47,21 +47,21 @@ def control_polarity(cli_flag):
 
 ALL_FEATURES = {
     "obfuscation": {
-        "cli_flag": "--skip obfuscate",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_obfuscate",
         "impl_module": "obfuscator.core.pipeline",
         "runtime_file": None,
         "test_file": "test_obfuscator.py",
     },
     "ir_compilation": {
-        "cli_flag": "--skip irgen",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_ir_compile",
         "impl_module": "irgen.compile",
         "runtime_file": None,
         "test_file": "test_core.py",
     },
     "llvm_codegen": {
-        "cli_flag": "--skip llvmgen",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_llvm_codegen",
         "impl_module": "llvmgen.lower",
         "runtime_file": None,
@@ -70,14 +70,14 @@ ALL_FEATURES = {
         "test_file": "test_llvmgen_float_emission.py",
     },
     "encryption": {
-        "cli_flag": "--skip encrypt",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_encrypt_binary",
         "impl_module": "scripts.stages.stage04_encrypt",
         "runtime_file": "decrypt.rs",
         "test_file": "test_encrypt.py",
     },
     "rust_relay": {
-        "cli_flag": "--skip relay",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_compile_relay",
         "impl_module": "scripts.stages.stage03_compile",
         "runtime_file": None,
@@ -91,7 +91,7 @@ ALL_FEATURES = {
         "test_file": None,
     },
     "payload_header": {
-        "cli_flag": "--skip generate-payload-h",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_generate_payload_h",
         "impl_module": "scripts.stages.stage05_payload_h",
         "runtime_file": None,
@@ -154,7 +154,7 @@ ALL_FEATURES = {
         "test_file": "test_rename_not_invertible.py",
     },
     "adversarial_injection": {
-        "cli_flag": "--exclude rea.adversarial",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_adversarial_injection",
         "impl_module": "obfuscator.adversarial",
         "runtime_file": None,
@@ -168,14 +168,14 @@ ALL_FEATURES = {
         "test_file": "test_adversarial_loop_regression.py",
     },
     "provenance_poisoning": {
-        "cli_flag": "--exclude rea.poison",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_provenance_poison",
         "impl_module": "scripts.provenance.poisoner",
         "runtime_file": None,
         "test_file": "test_provenance.py",
     },
     "provenance_removal": {
-        "cli_flag": "--exclude rea.poison",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_provenance_removal",
         "impl_module": "obfuscator.provenance",
         "runtime_file": None,
@@ -643,21 +643,21 @@ ALL_FEATURES = {
         "test_file": "test_distributed.py",
     },
     "attention_poison": {
-        "cli_flag": "--exclude rea.attention",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": 'obfuscator.attention_poison',
         "runtime_file": None,
         "test_file": "test_attention_poison.py",
     },
     "decoy_apis": {
-        "cli_flag": "--exclude rea.decoy",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": 'obfuscator.decoy_apis',
         "runtime_file": None,
         "test_file": "test_decoy_apis.py",
     },
     "multi_agent_deception": {
-        "cli_flag": "--exclude rea.multi-agent",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": 'scripts.provenance.poisoner',
         "runtime_file": None,
@@ -671,7 +671,7 @@ ALL_FEATURES = {
         "test_file": "test_llm_fingerprint.py",
     },
     "reasoning_traps": {
-        "cli_flag": "--exclude rea.traps",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "obfuscator.reasoning_traps",
         "runtime_file": None,
@@ -692,7 +692,7 @@ ALL_FEATURES = {
         "test_file": "test_context_saturation.py",
     },
     "prompt_resistance": {
-        "cli_flag": "--exclude rea.prompt",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": None,
         "impl_module": "scripts.metrics.prompt_resistance",
         "runtime_file": None,
@@ -811,7 +811,7 @@ ALL_FEATURES = {
         "test_file": "test_preservation.py",
     },
     "redteam": {
-        "cli_flag": "--exclude rea.red-team",
+        "cli_flag": None,  # unconditional since 2026-12-08 (control surface deleted)
         "stage_name": "stage_redteam",
         "impl_module": "scripts.stages.stage_redteam",
         "runtime_file": None,

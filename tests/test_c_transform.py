@@ -110,6 +110,29 @@ def test_unescape_c_round_trips_octal_and_hex():
         assert _unescape_c(literal[1:-1]) == data
 
 
+def test_c_escape_cannot_emit_a_trigraph(tmp_path):
+    """Random sealed wire bytes can contain ``??/`` etc.; under -std=c99 gcc
+    substitutes trigraphs before string parsing, so the compiled literal no
+    longer matched the sealed wire and the AEAD tag check failed at module
+    init ("string KEK unavailable" on a flaky 3.14 lane, 2026-12-12)."""
+    data = bytes(range(256)) + b"??/ ??( ??' ??= ??) ??! ??< ??> ??- ???"
+    literal = _c_escape(data)
+    assert "??" not in literal, "a trigraph lead pair survived _c_escape"
+    assert _unescape_c(literal[1:-1]) == data
+    expect = "{" + ",".join(str(b) for b in data) + "}"
+    source = (
+        "#include <string.h>\n"
+        "static const unsigned char expect[] = %s;\n"
+        "static const char wire[] = %s;\n"
+        "int main(void){return (sizeof(wire)-1==sizeof(expect)"
+        " && memcmp(wire,expect,sizeof(expect))==0) ? 0 : 1;}\n"
+    ) % (expect, literal)
+    proc = _compile_and_run_executable_c(
+        source, tmp_path, "nx_trigraph", "-O0")
+    assert proc.returncode == 0, (
+        "compiled literal diverged from emitted bytes under -std=c99")
+
+
 def test_string_encryption_hides_all_literals():
     """After encryption, no plaintext string literal survives."""
     new, count = encrypt_strings(CYX_C, SEED, __import__("random").Random(42))

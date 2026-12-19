@@ -23,17 +23,20 @@ BUILDS=ROOT/'re-bench/builds'
 # form of ABSOLUTE.  Cloud profiles fail loudly without a GitHub farm token;
 # they are never silently converted into local artifacts.
 PROFILE_CONFIG={
- 'absolute':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':True},
- 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True},
+ # Section splitting, semantic lowering and the transform ladder are fixed at
+ # maximum by the loader itself.  The retired `--section-count`, `--lowering`
+ # and `--opt-level` spellings must not be emitted here: they fail to parse.
+ 'absolute':{'pkg':['--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
+ 'absolute-native-only':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':[],'skip_cloud':True},
  # TOTP continuation lane: exactly the verified native-only maximal shape plus
  # the artifact-local authenticator access gate.  Additive profile only; the
  # prior absolute-native-only evidence lane remains byte-for-byte reproducible
  # under its original token list.
- 'absolute-native-only-totp':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':['--lowering','all'],'skip_cloud':True,'access_extra':['totp']},
- 'maximum-local':{'pkg':['--section-count','8','--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
- 'maximum-packed':{'pkg':['--section-count','6','--package','layers=25'],'extra':[],'skip_cloud':True},
- 'maximum-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
- 'absolute-cloud':{'pkg':['--section-count','8','--package','native','platform=github','layers=25','zips=3'],'extra':['--lowering','all'],'skip_cloud':False},
+ 'absolute-native-only-totp':{'pkg':['--package','native-only','layers=0','zips=0'],'extra':[],'skip_cloud':True,'access_extra':['totp']},
+ 'maximum-local':{'pkg':['--package','native','layers=25','zips=3'],'extra':[],'skip_cloud':True},
+ 'maximum-packed':{'pkg':['--package','layers=25'],'extra':[],'skip_cloud':True},
+ 'maximum-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
+ 'absolute-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
 }
 
 
@@ -98,6 +101,51 @@ def _redact_build_output(text, env):
     for v in secret_values:
         text = text.replace(v, '<redacted-build-secret>')
     return text
+
+def write_secrets_snapshot(sec, outdir, variant, target):
+    """Write hash-only per-build secret provenance evidence.
+
+    Only the provenance PUBLIC key is copied.  Every secret-bearing file is
+    represented by basename, sha256, size, and mode -- never by content.
+    """
+    provenance_public = sec/'provenance.public.hex'
+    provenance_copied = False
+    if provenance_public.exists():
+        shutil.copy2(provenance_public, outdir/'provenance.public.hex')
+        provenance_copied = True
+    snapshot = {
+        'schema': 1,
+        'variant': variant,
+        'target': target,
+        'hash_algorithm': 'sha256',
+        'secret_values_included': False,
+        'files': [],
+    }
+    for secret_file in sorted(sec.iterdir()):
+        if not secret_file.is_file():
+            continue
+        try:
+            st = secret_file.stat()
+            snapshot['files'].append({
+                'name': secret_file.name,
+                'sha256': sha256_file(secret_file),
+                'size': st.st_size,
+                'mode': oct(st.st_mode & 0o777),
+            })
+        except Exception:
+            snapshot['files'].append({
+                'name': secret_file.name,
+                'sha256': None,
+                'size': None,
+                'mode': None,
+            })
+    snapshot['provenance_public_copied'] = provenance_copied
+    snapshot['provenance_public_sha256'] = (
+        sha256_file(outdir/'provenance.public.hex') if provenance_copied else None)
+    (outdir/'secrets.manifest.json').write_text(
+        json.dumps(snapshot, indent=2, sort_keys=True))
+    return snapshot
+
 
 def build_one(variant, target, chain, overwrite=False, source_file=None, remote_split=False):
     try:
@@ -195,7 +243,6 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
                    'vm-threshold=65']+access_extra
     common=[
         '--watermark','NX-ABS-MAX-CIPHER-001',
-        '--opt-level','5',
         '--transforms']+transforms+[
         '--access']+access_tokens+[
         '--licence','token='+str(token_path),'env-only','bootstrap-encrypted','chain',
@@ -213,6 +260,17 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'NIXON_ARTEFACT_SIGN_KEY':prov_key,
         'NIXON_BUILD_MANIFEST_KEY':manifest_key,
         'NIXON_REQUIRE_PROVENANCE':'1',
+        # The release policy makes the artefact require the out-of-band
+        # provenance pin at RUNTIME (attestation.py: missing pin is fatal
+        # under the policy).  The pipeline's internal verification harness
+        # inherits os.environ, so the pin must be present in the build
+        # environment itself -- otherwise every release-policy artefact dies
+        # rc=137 inside verification ("provenance: run-time pin missing")
+        # and the build refuses to ship correct bytes.  Measured on the
+        # first maximum-packed continuation build 2026-12-10.  The pin is
+        # public key material; the private signing key never enters the
+        # runtime environment.
+        'NIXON_PROVENANCE_PUBKEY':_pubh(_pkfh(prov_key)),
         'NIXON_VM_DISPATCH':'alternate',
         'NX_SEAL_SHARD':seal_shard,
         'NX_HONEY_SECRET':honey_secret,
@@ -311,6 +369,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             smoke={'ran':False,'reason':'smoke timeout 60s'}
         except Exception as exc:
             smoke={'ran':False,'reason':'smoke executor error: '+type(exc).__name__}
+    secrets_snapshot = write_secrets_snapshot(sec, outdir, variant, target)
     manifest={
         'variant':variant,'target':target,'returncode':p.returncode,'elapsed_seconds':elapsed,
         'artifact_source_path':artifact,'artifact_selection_ambiguity':selection_ambiguity,'artifact_copy':str(outdir/'artifact.py') if artifact else None,'artifact_selected_form':('recursive-packed-sidecar' if artifact==str(packed_sidecar) else 'dist-universal'),
@@ -329,6 +388,8 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             'enrollment_sha256':sha256_file(totp_enrollment_path) if (totp_enabled and totp_enrollment_path.exists()) else None,
         },
         'public_keys':{'licence_verify_pub_sha256':hashlib.sha256(bytes.fromhex(issuer_pub)).hexdigest()},
+        'provenance_public_sha256':secrets_snapshot.get('provenance_public_sha256'),
+        'secrets_manifest_sha256':sha256_file(outdir/'secrets.manifest.json'),
         'build_stdout_sha256':sha256_file(outdir/'build.stdout.txt'),
         'build_stderr_sha256':sha256_file(outdir/'build.stderr.txt'),
     }

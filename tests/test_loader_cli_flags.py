@@ -2,8 +2,8 @@
 
 Three things this round changed on the loader CLI:
 
-* ``--opt-level`` now applies to the loader build, so both CLIs
-  resolve a protection level the same way.
+* ``--opt-level`` is gone: both CLIs emit the maximum transform ladder
+  unconditionally rather than offering a weaker tier.
 * section splitting is ON unconditionally -- the dedicated flags were
   removed per the operator's no-new-flags hard rule (2026-12-06).
 * ``--watermark`` is the loader's watermark message; ``--lock-hwid`` is
@@ -45,9 +45,14 @@ def test_no_section_split_flags_exist():
             pass
 
 
-def test_opt_level_is_accepted_by_the_loader_build():
-    assert _parse(["build", "p.py"]).opt_level is None
-    assert _parse(["build", "p.py", "--opt-level", "2"]).opt_level == 2
+def test_opt_level_is_not_a_loader_choice():
+    """The transform ladder is fixed at maximum; level selection is gone."""
+    assert _parse(["build", "p.py"]).opt_level == 5
+    try:
+        _parse(["build", "p.py", "--opt-level", "2"])
+        raise AssertionError("--opt-level must not parse")
+    except SystemExit:
+        pass
 
 
 def test_the_watermark_flag_is_the_loader_watermark():
@@ -78,8 +83,7 @@ def test_the_watermark_flag_arms_the_loader_watermark_gate(tmp_path):
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     proc = subprocess.run(
         [sys.executable, "-m", "obfuscator.core.pipeline", "build",
-         str(source), "--watermark", "W", "--skip-cloud",
-         "--exclude", "rea"],  # hermetic: no network for shield reports
+         str(source), "--watermark", "W", "--skip-cloud"],
         capture_output=True, text=True, timeout=2400, env=env, cwd=str(tmp_path))
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
     # The gate is armed: the shipped loader itself carries the message. The

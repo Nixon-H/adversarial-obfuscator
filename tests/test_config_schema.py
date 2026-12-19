@@ -337,27 +337,36 @@ def test_oversized_string_rejected():
 
 # --- conflicts / dangerous defaults -------------------------------------------------
 
-def test_master_gate_off_with_features_warns():
+def test_master_gate_off_fails_closed():
+    # A config that turns the master gate off is not a warning case
+    # anymore: protection posture is fixed at maximum, so the input is
+    # invalid outright rather than accepted-with-a-warning.
+    import pytest
+    from scripts.config_schema import ConfigError
     d = _base()
     d[SC]["advanced_protection"]["enabled"] = False
-    clean, warnings = validate_config(d)
-    assert any("master gate" in w for w in warnings)
+    with pytest.raises(ConfigError):
+        validate_config(d)
 
 
-def test_vm_disabled_with_vm_features_warns():
+def test_vm_disabled_fails_closed():
+    import pytest
+    from scripts.config_schema import ConfigError
     d = _base()
     d[SC]["vm"]["enabled"] = False
     assert d[SC]["advanced_protection"]["features"]["vm_isa"] is True
-    clean, warnings = validate_config(d)
-    assert any("vm.enabled is off" in w for w in warnings)
+    with pytest.raises(ConfigError):
+        validate_config(d)
 
 
-def test_encrypt_stage_off_with_flatten_on_warns():
+def test_encrypt_stage_off_fails_closed():
+    import pytest
+    from scripts.config_schema import ConfigError
     d = _base()
     d[SC]["stages"]["encrypt"] = False
     assert d[SC]["encrypt"]["entropy_flatten"]["enabled"] is True
-    clean, warnings = validate_config(d)
-    assert any("unencrypted" in w for w in warnings)
+    with pytest.raises(ConfigError):
+        validate_config(d)
 
 
 def test_zero_threshold_with_loop_enabled_warns():
@@ -381,12 +390,14 @@ def test_absolute_history_file_warns():
     assert any("absolute" in w for w in warnings)
 
 
-def test_dangling_adversarial_tuning_warns():
+def test_dangling_adversarial_tuning_fails_closed():
+    import pytest
+    from scripts.config_schema import ConfigError
     d = _base()
     d[SC]["adversarial_loop"]["enabled"] = False
     d[SC]["adversarial_loop"]["evolution_iterations"] = 10
-    clean, warnings = validate_config(d)
-    assert any("inert" in w for w in warnings)
+    with pytest.raises(ConfigError):
+        validate_config(d)
 
 
 def test_check_conflicts_pure_function():
@@ -438,19 +449,18 @@ def test_loader_valid_config_unchanged():
     feats = cfg.get("features", {})
     with open(DEFAULT_JSON, encoding="utf-8") as fh:
         shipped = json.load(fh)[SC]["advanced_protection"]["features"]
-    # LA-1514: explicit operator-written false values are deliberate
-    # disables and MUST resolve false -- semantic_fragmentation and oram
-    # were deliberately disabled in the shipped config (LA-257: phantom
-    # protection fails closed).  The pre-fix union silently overrode
-    # them with schema-filled defaults, making the disable ineffective.
+    # LA-1514 update (2026-12): the shipped config no longer carries any
+    # deliberate-disable entries at all -- the phantom features
+    # semantic_fragmentation/oram that used to be honestly disabled were
+    # dropped from the config with the excision, and under the hard rule
+    # no protection feature may be config-disabled.  The assertion below
+    # pins both halves: nothing in the shipped table is false, and every
+    # shipped feature resolves enabled through the loader.
     deliberate_disables = {name for name, value in shipped.items()
                            if value is False}
-    assert deliberate_disables == {"semantic_fragmentation", "oram"}
+    assert deliberate_disables == set()
     for name in shipped:
-        if name in deliberate_disables:
-            assert feats.get(name) is False, name
-        else:
-            assert feats.get(name) is True, name
+        assert feats.get(name) is True, name
     assert feats.get("ephemeral_isa") is True
     assert feats.get("microjit") is True
 

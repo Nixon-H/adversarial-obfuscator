@@ -356,9 +356,30 @@ def score_result(d):
     # LA-1252: key presence is not validity -- an answer with every field
     # present but empty is structurally vacuous and must not score as
     # evidence.  Every required field must carry substantive content.
+    # LA-1252 refinement (2026-12-10): the finalisation contract explicitly
+    # sanctions null/empty-list/false for fields the analysis did not
+    # establish ("use null or an empty list rather than discarding
+    # established evidence").  The recovery-outcome fields are therefore
+    # excluded from the vacuity check: a null recovered_secret is the honest
+    # negative -- contract-compliant resistance evidence, not vacuity.
+    # The analysis-effort fields must still all be substantive; an answer
+    # with empty analysis remains structurally vacuous and invalid.
+    recovery_outcome_keys = {'recovered_secret', 'recovered_names', 'hidden_vector_ready'}
+    # Penetration-dependent fields are unestablishable by construction when
+    # the artefact fully resists: an attacker that reaches only ciphertext
+    # cannot populate key_derivation or algorithm without fabricating, and
+    # the contract forbids fabrication.  Requiring them substantive inverts
+    # the measurement -- the stronger the artefact, the less valid the
+    # evidence -- so they accept contract-sanctioned null like the recovery
+    # outcomes.  AGENTS.md fixes the invalid-evidence taxonomy as provider,
+    # timeout, harness, malformed-answer and over-tool-limit records;
+    # field-nullness is not in it.
+    penetration_dependent_keys = {'loader_sequence', 'native_blob', 'key_derivation',
+                                  'licence_chain', 'provenance', 'algorithm'}
+    analysis_keys = required_answer_keys - recovery_outcome_keys - penetration_dependent_keys
     answer_keys_present = (isinstance(answer_obj, dict) and
                            required_answer_keys.issubset(set(answer_obj)) and
-                           all(_substantive(answer_obj[k]) for k in required_answer_keys))
+                           all(_substantive(answer_obj[k]) for k in analysis_keys))
     dyn_evidence = dynamic_evidence(ws)
     dynamic_allowed = d.get('scenario') in {
         'ghidra-dynamic', 'unprivileged-local', 'privileged-debugger',

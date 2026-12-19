@@ -702,6 +702,15 @@ def _emit_instruction(instr: dict) -> str:
     if instr.get("result"):
         result_prefix = f"  {instr['result']} = "
 
+    if opcode == "nop":
+        # nop is a spec-level IR opcode (irgen/SPEC.md): no result, no
+        # operands, no effect -- pure padding injected by the mutation
+        # layers.  Nothing can reference it, so correct lowering is to
+        # emit nothing at all.  It was previously unlowered, which made
+        # every nop-carrying module a hard lowering error (the CI
+        # watermark lane: 12950 unexpressable instructions).
+        return ""
+
     if opcode == "ret":
         if instr.get("void"):
             return "  ret void"
@@ -1001,7 +1010,94 @@ def _promote_string_slots(module: dict) -> None:
                     instr["type"] = "ptr"
 
 
+def _mangle_ident_token(token: str) -> str:
+    """Map one identifier token (no @/% prefix) to an LLVM-legal spelling.
+
+    Pure-ASCII tokens pass through unchanged: they are already legal in
+    unquoted LLVM IR (the irgen emitter derives them from Python
+    identifiers, %N value ids, or @.str.N literals).  Non-ASCII characters
+    -- reachable when the unicode identifier encoder feeds the native
+    pipeline -- are encoded as ``_xHH`` per UTF-8 byte.  Two-digit fixed
+    width keeps the encoding boundary-unambiguous, and multi-byte
+    characters always produce at least two consecutive ``_xHH`` blocks, a
+    shape no generated ASCII identifier can carry (hex-derived names never
+    contain the non-hex letter ``x`` in that position), so the mapping
+    cannot collide with any pass-through spelling.
+    """
+    if all(ord(c) < 128 for c in token):
+        return token
+    out = []
+    for c in token:
+        if ord(c) < 128:
+            out.append(c)
+        else:
+            for b in c.encode("utf-8"):
+                out.append("_x%02x" % b)
+    return "".join(out)
+
+
+def _sanitize_ir_idents(ir_text: str) -> str:
+    """Rewrite every @/% identifier in the custom IR text to LLVM-legal form.
+
+    llc rejects non-ASCII bytes in unquoted identifiers, and the unicode
+    identifier encoder can feed exactly those into the native pipeline
+    (measured 2026-12-09: ``@__nx_funcobj__nixon_<unicode>_unrolled``
+    failed assembly with "expected '=' in global variable").  Definitions
+    and references must rewrite identically or the module breaks, so the
+    transformation happens once here -- before parsing -- where every
+    downstream consumer sees the same spelling.
+
+    String literals are protected by quote/escape tracking; comment text
+    (``;`` to end-of-line outside strings) passes through untouched
+    because quote characters inside comments must not corrupt the string
+    state machine.  The IR is line-oriented: strings never span lines,
+    matching the parser's own line-based string model.
+    """
+    out_lines = []
+    for line in ir_text.split("\n"):
+        out = []
+        i = 0
+        in_str = False
+        esc = False
+        n = len(line)
+        while i < n:
+            ch = line[i]
+            if in_str:
+                out.append(ch)
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                i += 1
+                continue
+            if ch == '"':
+                in_str = True
+                out.append(ch)
+                i += 1
+                continue
+            if ch == ";":
+                # Comment to end of line: pass the remainder verbatim.
+                out.append(line[i:])
+                i = n
+                continue
+            if ch in "@%":
+                j = i + 1
+                while j < n and line[j] not in " \t\r(),=+*[]{}<>":
+                    j += 1
+                token = line[i + 1:j]
+                out.append(ch + _mangle_ident_token(token))
+                i = j
+                continue
+            out.append(ch)
+            i += 1
+        out_lines.append("".join(out))
+    return "\n".join(out_lines)
+
+
 def lower_ir_to_llvm(ir_text: str, module_name: str = "nixon_module") -> str:
+    ir_text = _sanitize_ir_idents(ir_text)
     parser = NixonIRParser(ir_text)
     module = parser.parse()
     _promote_string_slots(module)

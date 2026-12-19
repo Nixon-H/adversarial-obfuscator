@@ -29,17 +29,39 @@ The encoding scheme for NIXON_WORD_ARRAY / NIXON_DICT:
 
 import argparse
 import os
-import secrets
+import random
 import string
 import sys
 import zlib
 
+# All key material and dictionary entropy in this script is compiled into
+# the shipped native binary -- build-time entropy.  Every draw routes
+# through one module-local Random seeded from the build-entropy authority:
+# seeded builds (NX_BUILD_SEED) reproduce the same key schedule bit-for-bit;
+# unseeded builds keep full per-build diversity because the authority
+# delegates to secrets when no seed is configured.
+_RNG = None
+
+
+def _init_rng():
+    global _RNG
+    if _RNG is None:
+        import os as _os
+        import sys as _sys
+        _repo = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+        if _repo not in _sys.path:
+            _sys.path.insert(0, _repo)
+        from obfuscator.build_entropy import build_bytes as _be_bytes
+        _RNG = random.Random(_be_bytes("generate-payload-h.rng", 32))
+    return _RNG
+
 
 def _random_str(min_len=4, max_len=12) -> str:
     """Generate a random identifier-safe string."""
+    rng = _init_rng()
     chars = string.ascii_letters + string.digits + '_'
-    n = secrets.randbelow(max_len - min_len + 1) + min_len
-    return ''.join(secrets.choice(chars) for _ in range(n))
+    n = rng.randrange(max_len - min_len + 1) + min_len
+    return ''.join(rng.choice(chars) for _ in range(n))
 
 
 def generate_dictionary() -> list[str]:
@@ -303,8 +325,9 @@ def generate_payload_h(
         sys.exit(1)
 
     # ── 2. Generate key material ────────────────────────────────────
-    obf_key = secrets.randbits(8)
-    key_salt = [secrets.randbits(8) for _ in range(16)]
+    _rng = _init_rng()
+    obf_key = _rng.getrandbits(8)
+    key_salt = [_rng.getrandbits(8) for _ in range(16)]
     salt_hex = ", ".join(f"0x{b:02X}" for b in key_salt)
 
     # ── 3. Compress, encrypt, then build dictionary & encode ────────

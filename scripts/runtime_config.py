@@ -136,6 +136,24 @@ def executable_segment(path: str) -> bytes:
     raise ValueError(f"{path} has no executable PT_LOAD segment")
 
 
+# Binary format magics the baseline accepts.  The guard exists to catch
+# caller mistakes (a script, a text file) where a CRC baseline would be
+# meaningless -- but it must reject *non-binaries*, not non-ELF binaries:
+# the relay is host-native, so on Windows it is a PE and on macOS a Mach-O,
+# and rejecting those meant `make relay` could never complete off Linux
+# (the windows --seed lanes of 2026-12-14, third latent defect in that
+# chain).  The whole-file CRC definition is format-independent.
+_BINARY_MAGICS = (
+    b"\x7fELF",          # ELF (linux)
+    b"MZ",                # PE/COFF (windows)
+    b"\xfe\xed\xfa\xce",  # Mach-O 32-bit big-endian
+    b"\xce\xfa\xed\xfe",  # Mach-O 32-bit little-endian
+    b"\xfe\xed\xfa\xcf",  # Mach-O 64-bit big-endian
+    b"\xcf\xfa\xed\xfe",  # Mach-O 64-bit little-endian
+    b"\xca\xfe\xba\xbe",  # Mach-O fat/universal
+)
+
+
 def expected_crc(path: str) -> int:
     """CRC of the whole binary file.
 
@@ -146,10 +164,10 @@ def expected_crc(path: str) -> int:
     """
     with open(path, "rb") as f:
         data = f.read()
-    if data[:4] != b"\x7fELF":
+    if not any(data.startswith(magic) for magic in _BINARY_MAGICS):
         # Keep the guard: a baseline for something that is not a binary is a
         # mistake the caller should hear about, not a CRC that never matches.
-        raise ValueError(f"{path} is not an ELF binary")
+        raise ValueError(f"{path} is not a binary (no ELF/PE/Mach-O magic)")
     return crc32(data)
 
 

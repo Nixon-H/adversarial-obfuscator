@@ -449,13 +449,20 @@ def test_la932_timeout_kills_entire_process_group(tmp_path):
     assert pid_file.exists()
     grandchild = int(pid_file.read_text())
     # SIGKILL delivery is synchronous enough for process existence to be
-    # gone by the time wait4 reaps the direct child; if a kernel delay or
-    # implementation regression leaves it alive, clean it up before failing.
+    # gone by the time wait4 reaps the direct child, but an orphaned
+    # grandchild is reaped by init asynchronously -- under load it can
+    # linger as a zombie that still answers kill(pid, 0).  Poll briefly:
+    # a genuinely detached survivor lives for its 300s sleep, while an
+    # unreaped zombie disappears within scheduling delay (observed
+    # 2026-12-12 on a loaded CI runner: single-shot probe raced the reap).
     alive = True
-    try:
-        os.kill(grandchild, 0)
-    except ProcessLookupError:
-        alive = False
+    for _ in range(50):
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            alive = False
+            break
+        time.sleep(0.1)
     if alive:
         try:
             os.kill(grandchild, 9)

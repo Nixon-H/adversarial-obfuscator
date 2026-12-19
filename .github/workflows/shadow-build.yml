@@ -45,22 +45,22 @@ jobs:
         # canonical entry point is scripts/build.py (shadow-compiler 2.0.0).
         # Payload is the checked-in examples/hello.py fixture (there is no
         # repo-root payload.py; a missing payload would fail the stage).
-        # irgen/llvmgen/encrypt MUST be skipped here: the lane re-runs them
-        # manually in later steps, and a second encrypt hits the key sidecar's
-        # O_EXCL write (FileExistsError: build/encrypted.o.key) -- measured.
+        # The integrated build runs every stage unconditionally. Later steps
+        # re-run component CLIs against distinct output names as granular
+        # diagnostics; they no longer weaken or truncate the primary build.
         # LA-1062: the workflow `seed` input now actually controls the build.
         # scripts/build.py reads NX_BUILD_SEED at import time (before any
         # entropy consumption); without a seed the build is honestly
         # nondeterministic and the manifest says so below.
         env:
           NX_BUILD_SEED: ${{ github.event.inputs.seed || '' }}
-        run: python3 scripts/build.py --payload examples/hello.py --skip irgen llvmgen encrypt relay extras
+        run: python3 scripts/build.py --payload examples/hello.py
 
       - name: Stage 2 - IR Compile
         # scripts/build.py stages .build_tmp_<stem>_obfuscated.py and the
         # package step renames it to <stem>_obfuscated.py, so the payload
         # stem (hello) is part of the path the later stages read.
-        run: python3 -m irgen build/hello_obfuscated.py -o build/program.ir
+        run: python3 -m irgen build/hello_obfuscated.py -o build/program_manual.ir
 
       - name: Capture failing irgen input
         if: failure()
@@ -86,12 +86,12 @@ jobs:
         # treating this job as a guarantee.
         env:
           NIXON_LLVM_SEED: "0xDEADBEEF"
-        run: python3 -m llvmgen build/program.ir -o build/program.o -O bcf fla sub
+        run: python3 -m llvmgen build/program_manual.ir -o build/program_manual.o -O bcf fla sub
 
       - name: Stage 4 - Block Encryption
         # NOTE: encrypt is a subcommand CLI (encrypt/pack/unpack/info/
         # gen-seed); --seed belongs to `gen-seed`, not `encrypt`.
-        run: python3 -m encrypt encrypt build/program.o -o build/encrypted.o
+        run: python3 -m encrypt encrypt build/program_manual.o -o build/encrypted_manual.o
       
       - name: Stage 5 - Link Relay
         run: make relay

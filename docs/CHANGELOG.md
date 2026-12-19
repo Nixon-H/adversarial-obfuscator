@@ -11,6 +11,110 @@ checks they agree).
 > compared.
 
 ## Unreleased
+### Fixed (2026-12-11)
+- **AEAD decryptor stub compiles through clang/ld.lld cross-compilation off
+  Linux; the host-native gcc/objcopy pair is Linux-only.**  Same defect class
+  as the llvmgen two-step: the stub ELF is a machine-code *container* (objcopy
+  extracts raw x86-64 bytes; the ELF never executes on the build host), so a
+  host-native toolchain on Windows (MinGW targets PE) or macOS (`gcc` is a
+  clang shim targeting Mach-O) cannot consume the ELF linker-script invocation
+  -- the windows `--seed` lane failed exactly there once direct llc emission
+  unblocked the stage.  Selection is platform-gated: GNU on Linux (unchanged,
+  proven), clang compile-only + **direct `ld.lld` link** + `llvm-objcopy`
+  everywhere else (the LLVM toolchain is already a hard dependency for llc);
+  neither present fails closed with a named diagnosis.  The link must not go
+  through `clang -fuse-ld=lld`: on Windows the driver resolves the flag through
+  a bare `ld.lld` executable lookup that never tries the `.exe` suffix (the
+  LLVM D43621 defect class), so the link dies with "invalid linker name in
+  argument" even when `ld.lld.exe` is present on PATH — the exact failure the
+  windows `--seed` lane then showed.  Every stub toolchain step also surfaces
+  captured stderr through a named `SystemExit`; `capture_output=True` had been
+  swallowing the compiler/linker diagnostics that make CI failures diagnosable.
+  Machine-code bytes verified layout-compatible (decryptor entry prologue
+  identical across compilers; remaining divergence is self-consistent internal
+  layout).  (`encrypt/stub.py`, pinned by
+  `tests/test_aead_stub_cross_compile.py`)
+- **`test_timing_test_loop_different_seeds` hardened against TSC quantisation
+  flake.**  The result mixes a real rdtsc delta with the seed-derived register
+  states; on shared/virtualised runners the TSC quantises coarsely enough that
+  one pair of draws can collide even though the seed demonstrably enters the
+  arithmetic (the 2026-12-12 CI flake).  The test now requires at least one
+  differing pair across eight independent seed pairs — full strength against
+  genuine seed-feeding defects, immune to quantisation noise.
+
+- **Runtime-key publish no longer opens the containing directory for fsync on
+  Windows.** `_write_key_file` fsynced the directory after the atomic
+  `os.link` publish; `os.open` on a directory raises `PermissionError`
+  (Errno 13) on Windows where Unix gives `EISDIR` — the exact `PermissionError`
+  the windows `--seed` lane's new stderr surfacing exposed inside
+  `python -m encrypt`. The file itself is already fsynced and the link publish
+  is atomic, so the directory fsync is now skipped on `win32` (POSIX semantics
+  unchanged). (`encrypt/encrypt.py`, pinned by
+  `tests/test_crypto_encrypt_hardening.py
+  ::test_key_file_survives_windows_directory_open_refusal`)
+
+- **llvmgen objects now emit directly with `llc -filetype=obj`; the host
+  assembler is out of the chain.** The IR deliberately targets
+  x86_64-pc-linux-gnu on every platform (the pipeline extracts `.text`
+  machine code, so the ELF container is load-bearing), but the two-step
+  llc-then-as chain asked the HOST assembler to consume ELF-flavoured
+  assembly — and the assemblers on Windows/macOS target COFF/Mach-O, so
+  the seed lanes there died with "junk at end of line" inside the `.s`.
+  `llc` is a cross-compiler: the x86 ELF object writer is registered in
+  every stock LLVM build regardless of host, so direct emission produces
+  the identical object format on every platform and removes the assembler
+  round-trip (write + full re-parse of hundreds of MB) from the compile.
+  (`llvmgen/assemble.py`, pinned by `tests/test_llvmgen_direct_object_emission.py`)
+- **JIT-wrapped functions could not resolve renamed module globals.** The
+  JIT transform encrypts a function's source into a template replayed in a
+  fresh exec namespace seeded with `dict(globals())` — a snapshot keyed by
+  the FINAL (post-rename) spellings, while the ciphertext freezes the
+  original ones. Any module-global read inside a wrapped function — payload
+  or machinery — was a latent NameError; the `--vm-dispatch` matrix lane
+  surfaced it as `_nx_vm_module_globals` renamed to a `v_<hex>` shape in
+  plaintext while the decrypted template still loaded the original. The
+  transform now injects every non-local, non-builtin load into the exec
+  namespace under its original key (the plaintext value side renames
+  consistently; the string key is data and cannot), tolerantly so a name
+  absent at runtime costs nothing. The vm module-globals capture family
+  also joins the renamer reserved set as defence in depth.
+
+- **JIT-wrapper ciphertext literals could corrupt or silently drop the
+  transform.** XOR-encrypted function source was embedded in a
+  double-quoted literal after `unicode_escape`, which does not escape
+  raw double-quote bytes; for keys whose ciphertext contained one, the
+  literal terminated early and remaining ciphertext spilled into
+  executable code — usually a syntax error that silently disabled the
+  transform for that function, rarely valid-but-wrong code that broke
+  the artefact at runtime (`TypeError: not all arguments converted`
+  in `test_decoy_api_options_forwarded`). Quote bytes are now escaped;
+  regression pins include an exhaustive 255-key round-trip.
+- **llvmgen compile-time timeout now scales with input size.** Pass
+  inflation plus the integrity blob inflate full-size builds to
+  hundreds of MB of assembly input (measured 206MB `.ll` for a 42MB
+  IR); the flat 120s was enough on fast hosts but structurally timed
+  out correct builds on shared CI runners. Timeout is now
+  `max(300, 120 + 10s/MB)` (a hang bound well above the measured
+  3s/MB cost curve, so only a true hang can trip it), and llvmgen's
+  intermediates are written beside the
+  output rather than into the (often small tmpfs) system temp dir.
+- **Seeded builds are reproducible through the LLVM codegen stage.**
+  llvmgen's pass-selection entropy was never pinned in production, so
+  every build was an unseeded fuzz draw and a CI failure could not be
+  rebuilt locally to the same defect. The pipeline seed now derives a
+  per-stage deterministic stream for llvmgen.
+- **Build verification retries once on transient artefact refusal.** A
+  hardened artefact exits 137 by design under memory pressure or
+  tracing; on saturated shared runners the verification harness then
+  recorded INCONCLUSIVE and refused to ship correct bytes. The harness
+  retries exactly once after a short backoff, strictly for
+  crash/timeout outcomes with no output evidence — completed runs
+  never enter the path, so retrying cannot mask real divergence.
+- **Unicode-bearing pipeline files are read and written as UTF-8
+  everywhere.** irgen, llvmgen and the pipeline compile paths used
+  locale-default encoding in places; on cp1252 Windows the unicode
+  mimic identifiers either failed decoding or silently mojibake'd.
+
 ### Changed (2026-12-05)
 - **Retired ordinal/umbrella vocabulary purged from code and docs.** The
   2026-12 structural rename consolidated the protection configuration into

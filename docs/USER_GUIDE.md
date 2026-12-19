@@ -1,10 +1,34 @@
 # User Guide
 
 Practical walkthrough for `scripts/build.py` (`shadow-compiler 2.0.0`).
-Every command below was run on 2026-09-23 (CPython 3.13.5); outputs are
-pasted verbatim. For the complete flag reference see
+Revised 2026-12-09 for the fixed-maximum CLI: the stage-skipping and
+family-selecting spellings earlier revisions of this guide used no longer
+exist, so every build below is the full pipeline. Illustrative output
+lines were captured on CPython 3.13.x; stage ordering and timings vary
+with the payload. For the complete flag reference see
 [`CLI.md`](CLI.md); for the current quick start and research overview see
 [`../README.md`](../README.md).
+
+## 0. Onboarding — one entry point
+
+Credentials and external-service configuration are not per-build flags.
+Run the wizard once:
+
+```bash
+python3 -m obfuscator.core.pipeline init
+```
+
+It walks nine independent steps in dependency order: pinned
+digest-verified `gh`/`glab` install, GitHub auth, GitLab auth (browser
+sign-in or a personal access token — the wizard never implements OAuth
+itself), validated Cloudflare worker credentials, TOTP posture, licence
+issuer identity, artefact-signing identity, optional web3/onchain chain
+defaults (contract, RPC endpoint), and docker detection. Secrets are read
+with `getpass` (never echoed, never logged) and land in
+`~/.config/obfuscator/` written atomically with owner-only permissions;
+builds read the store, so subsequent invocations need no credential flags
+at all. Every step is skippable and re-runnable — re-run `init` any time
+to rotate or repair one piece.
 
 ## Two CLIs
 
@@ -23,13 +47,13 @@ accept them, in two different ways:
   --access configures the packed loader; run: python3 -m obfuscator.core.pipeline build --access ...
   ```
 
-- the retired per-knob spellings (`--hwid`, `--trial`, `--rename-internal`,
-  (removed: the Shamir split bootstrap is unconditional), ...) are not in its parser at all, so argparse
-  fails with `error: unrecognized arguments`.
+- the retired per-knob spellings — `--hwid`, `--trial`, `--rename-internal`, `--no-split-bootstrap`, ... —
+  are not in its parser at all, so argparse fails with
+  `error: unrecognized arguments`.
 
 Sections 3, 4 and 8 below therefore use the loader CLI.
 
-## 1. Minimal build (verified)
+## 1. Basic build
 
 Every packed loader also carries automatic runtime memory protection
 with no flag: memory hardening at startup plus, on Linux, the fork-guard
@@ -46,60 +70,50 @@ but library import paths without that `setdefault` still redirect).
 
 ```bash
 echo 'print("hello-nixon")' > /tmp/hello.py
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
-  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output \
-  --skip irgen llvmgen encrypt relay extras
-# [   OBFUSCATE] Done: 1.1KB (was 0.0KB)
-# [     PACKAGE]   Payload: /home/nixon/Projects/adversarial-obfuscator/build/hello_obfuscated.py
-#   Build artifacts: /home/nixon/Projects/adversarial-obfuscator/build/
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
+  --payload /tmp/hello.py -o /tmp/qs_hello.py --force-output
 
 NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
-`--skip` takes its stage names as space-separated tokens in ONE flag. This
-matters: repeating `--skip` overwrites the earlier tokens instead of adding
-to them, so `--skip irgen --skip llvmgen` skips only `llvmgen` and the IR
-stage still runs (the same is true of the other multi-token flags —
-`--package`, `--transforms`, `--research`, `--verify`, `--exclude`). Drop the
-skips to run the full IR/LLVM/encrypt/relay stages (needs `cargo`, `gcc`,
-`llc`).
+There is no faster weaker tier: the retired `--skip`/`--exclude` spellings
+are gone entirely (2026-12-09), because a build that emits less than the
+maximum artefact is itself a weakening surface. Every build runs the full
+obfuscate → IR → LLVM → encrypt → relay pipeline, so a small-payload build
+is minutes, not seconds, and the toolchain (`cargo`, `gcc`, `llc`) is
+mandatory, not optional. The multi-token namespace flags that survive
+(`--package`, `--verify`, `--research` here; `--access` and `--transforms`
+on the loader CLI) take their tokens space-separated in ONE flag, and
+repeating the flag accumulates instead of overwriting.
 
-## 2. Semantic lowering (`--lowering`)
+## 2. Semantic lowering (unconditional)
 
-Default `''` = disabled. Value is a CSV with three forms
-(`obfuscator/lowering.py: resolve_families`):
-
-- bare names ADD to the 15 defaults; `-fam` removes; `none` = empty:
-  `--lowering io,scalar` == defaults (io,scalar already default-ON)
-- `+fam` / `-fam` = add/remove vs the 15 default-ON families
-- `all` = all 20 families, `none` = empty
-
-```bash
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
-  --payload /tmp/hello.py -o /tmp/out3.py --force-output \
-  --skip irgen llvmgen encrypt relay extras \
-  --lowering io,scalar
-# [         OPT] Semantic lowering families: io,scalar
-# [    LOWERING] Semantic lowering: 15 families, 11 call sites
-# [   OBFUSCATE] Done: 3.4KB (was 0.0KB)
-```
+Semantic lowering is not selectable: the retired `--lowering` family
+selector was removed on 2026-12-09 with the rest of the weakening surface
+(it accepted `none` = no lowering at all), and every `scripts/build.py`
+build now lowers with `all` — the full 20 families. There is no way to
+reduce or disable the family set; the cost tradeoff is not selectable
+because protection is not optional.
 
 The 20 families (`tests/test_lowering.py`, `obfuscator/lowering.py:
 FAMILIES`): `io scalar string container service protocol range function
-import fusion list dict set tuple bytes` (default-ON once lowering is
-enabled) plus opt-in `arithmetic truth slice format augassign`
-(node-kind rewrites, Phase-2, no runtime functions yet — excluded from the
-benchmark per `scripts/benchmark/lowering_perf.py` header).
+import fusion list dict set tuple bytes` (the original default-ON fifteen)
+plus `arithmetic truth slice format augassign` (node-kind rewrites,
+Phase-2, no runtime functions yet — excluded from the benchmark per
+`scripts/benchmark/lowering_perf.py` header). All twenty are active in
+every build.
 
-Caveat (verified): a lowered artifact imports `lowering_shim`
-(`from lowering_shim import _nxk_...`, emitted by `emit_shim_import`), so
-it only runs with `obfuscator/` on the path:
+The lowered artifact is self-contained: `lower_source_self_contained`
+inlines the kernel shim into the artifact before the other transforms run,
+so the shim is renamed and obfuscated together with the payload and no
+`lowering_shim` module needs to be on the path at run time
+(`tests/test_lowering.py` pins that pipeline artifacts ship no top-level
+`from lowering_shim import` line). Running the artifact needs nothing
+beyond a plain interpreter:
 
 ```bash
-timeout 60 python3 build/hello_obfuscated.py
-# ModuleNotFoundError: No module named 'lowering_shim'
-NIXON_LOG_REDIRECT=0 timeout 60 env PYTHONPATH=$PWD/obfuscator python3 build/hello_obfuscated.py
+NIXON_LOG_REDIRECT=0 timeout 60 python3 build/hello_obfuscated.py
 # hello-nixon
 ```
 
@@ -180,29 +194,25 @@ Malformed `HWID:`-prefixed values raise `ValueError`
 > kills the artifact.
 
 ```bash
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/stage_hw.py --force-output \
-  --skip irgen llvmgen encrypt relay extras \
   --watermark testmark-123
-#  1. skip_irgen <-> watermark (requires)
-#     Semantic watermarking operates on IR; --skip irgen disables IR
-#     Fix: Remove --skip irgen to use --watermark, or accept watermark on AST only
 # [   WATERMARK] Embedding semantic watermark: 'testmark-123'
 # [   WATERMARK] Watermarked IR written to .../build/program_wm.ir
 ```
 
-The conflict hint is informational: the build still completes and the AST
-path proceeds. With IR stages enabled the semantic watermark plus the
+Semantic watermarking operates on IR, and the IR stage is unconditional —
+there is no way to skip it — so the semantic watermark plus the
 refuse-to-run gate (`obfuscator/watermark_gate.py`,
-`tests/test_watermark_gate.py`) are baked in. `--verify verify-watermark`
-verifies after embedding (`tests/test_watermark.py`).
+`tests/test_watermark_gate.py`) are baked into every watermarked build.
+`--verify verify-watermark` verifies after embedding
+(`tests/test_watermark.py`).
 
 ## 6. Diagnostic build (`--diagnostic`)
 
 ```bash
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/out2.py --force-output \
-  --skip irgen llvmgen encrypt relay extras \
   --diagnostic
 # [         OPT] DIAGNOSTIC BUILD (not for release)
 # [  PROVENANCE] Provenance removal loaded for 20 bytes (diagnostic only)
@@ -218,9 +228,8 @@ Both are best-effort and never fail the build
 `tests/test_pyinstaller_spec.py`):
 
 ```bash
-NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
+NIXON_LOG_REDIRECT=0 timeout 900 python3 scripts/build.py \
   --payload /tmp/hello.py -o /tmp/stage_hw.py --force-output \
-  --skip irgen llvmgen encrypt relay extras \
   --package pyinstaller
 # [         OPT] PyInstaller .spec generation requested (best-effort)
 # build/hello_obfuscated.spec   (alongside the packaged payload)
@@ -229,24 +238,24 @@ NIXON_LOG_REDIRECT=0 timeout 300 python3 scripts/build.py \
 `--package pytoc [pytoc-out=PATH]` compiles the obfuscated output to a native
 extension via Cython (default output: alongside `-o` as
 `<out>_pytoc.<so/pyd>`); missing toolchain = skipped, build continues.
-`--package` takes its options as space-separated tokens in ONE flag —
-repeating `--package` overwrites the earlier tokens instead of adding to
-them.
+`--package` takes its options as space-separated tokens in ONE flag, and
+repeating the flag accumulates instead of overwriting.
 
 `--package all` (alias `everything`) is the one-flag maximum: it packages
 with everything else — `pytoc pyinstaller cross=win,linux,macos,linux-arm`
-plus every opt-in `--transforms` pass and `--validate fail` (see
+plus fail-strict validation (`--validate fail`). Every protection pass is
+already unconditional, so there is nothing left for it to opt into (see
 `docs/MAXIMUM_SECURITY.md`).
 
-## 8. Opt-in hardening: `--access name-gate`, `--access rename-internal`, `--access driver-check`, (removed: the Shamir split bootstrap is unconditional)
+## 8. Opt-in hardening: `--access name-gate`, `--access rename-internal`, `--access driver-check`
 
-All four are LOADER-build features: they take effect only in
+All three are LOADER-build features: they take effect only in
 `python3 -m obfuscator.core.pipeline build`. None of them works on
-`scripts/build.py` — `--access` is refused there (see section 3) and the
-bare `--rename-internal`/(removed: the Shamir split bootstrap is unconditional) spellings are unrecognized
-arguments. (A bare `--rename-internal` does exist, but only on the
-lightweight single-file subcommand `python3 -m obfuscator.core.pipeline
-obfuscate` — not on either build path.)
+`scripts/build.py` — `--access` is refused there (see section 3), and the
+retired bare `--rename-internal`/`--no-split-bootstrap` spellings are
+unrecognized arguments everywhere: no subcommand carries them, including
+the lightweight single-file `python3 -m obfuscator.core.pipeline
+obfuscate` (which accepts only `-o/--output`).
 
 ```bash
 # Per-build token map for privileged call sites (default off; tests/test_name_gate.py)
@@ -257,25 +266,21 @@ obfuscate` — not on either build path.)
 --access driver-check
 ```
 
-(removed: the Shamir split bootstrap is unconditional) is the odd one out: it is an opt-OUT, not an
-opt-in. The Shamir (n=3,k=2) split bootstrap key + fragmented decoder ship
-by default in the packed loader (tests/test_split_bootstrap.py); pass
-(removed: the Shamir split bootstrap is unconditional) only to ship the bootstrap key as one string
-instead. `scripts/build.py` has no such flag at all.
+The Shamir (n=3,k=2) split bootstrap key + fragmented decoder are
+unconditional in the packed loader (`tests/test_split_bootstrap.py`):
+there is no opt-out spelling — the retired `--no-split-bootstrap` flag
+shipped the bootstrap key as one string, a strictly weaker artefact, so
+it was removed with the rest of the weakening surface.
 
 Fail-closed since 2026-12-01: if split-bootstrap material cannot be
-emitted, the build now exits with an error naming (removed: the Shamir split bootstrap is unconditional)
-as the explicit opt-out rather than shipping a silently single-key
-artefact; and if Shamir activation fails at runtime (corrupted or missing
-shares below the k=2 threshold) the artefact dies on the kill ladder with
-exit 137 instead of falling back to the single-key path — both derivation
-paths yield the same key, so the old fallback "worked", which was exactly
-the problem: corrupting the shares silently downgraded the protection.
-
-```bash
-# Opt out of the default Shamir (n=3,k=2) split key + fragmented decoder
-python3 -m obfuscator.core.pipeline build /tmp/hello.py (removed: split bootstrap unconditional)
-```
+emitted, the build exits with an error — the split path is unconditional,
+so a broken split means a broken build rather than a silently degraded
+single-key artefact; and if Shamir activation fails at runtime (corrupted
+or missing shares below the k=2 threshold) the artefact dies on the kill
+ladder with exit 137 instead of falling back to the single-key path —
+both derivation paths yield the same key, so the old fallback "worked",
+which was exactly the problem: corrupting the shares silently downgraded
+the protection.
 
 `--access driver-check` on the loader build logs:
 
@@ -293,12 +298,17 @@ Each var verified by grep against the tree (sources + tests):
 | `NIXON_KOD` | Anything but `"0"` arms kill-on-detect for the VM verdict (`os._exit`); unset or `"0"` = report-only, while even `""` (empty string) arms. It does NOT arm the audit-hook timing gate -- that one is `NIXON_AUDIT_TIMING` | report-only | `obfuscator/vm_score.py`; `tests/test_vm_score.py`, `tests/test_vm_subset.py` |
 | `NIXON_DRIVER_CHECK` | Arms the BYOVD driver gate at runtime (fail-closed `_nx_kill("driver-blocked")`, exit 137, + 60 s daemon re-check); disarmed = enumerate-only, never exits (Python loader snippet; the native `CheckBYOVDDrivers` gate returns immediately without enumerating when disarmed) | disarmed | `obfuscator/driver_blocklist.py`, `obfuscator/core/pipeline.py`; `tests/test_driver_blocklist.py` |
 | `NIXON_AUDIT_TIMING` | Arms timing-kill in the audit hook; unset or `"0"` = disarmed, any other value (including `""`) arms | disarmed | `obfuscator/hook_detector.py`; `tests/test_hook_timing.py` |
-| `NIXON_SNAPSHOT_OFF` | Truthy (`1/true/True/TRUE`, see `frozen_snapshot.py`) disables the frozen-stdlib snapshot gate at runtime | gate ON | `obfuscator/frozen_snapshot.py`, `obfuscator/core/pipeline.py`; `tests/test_frozen_snapshot.py` |
-| `NIXON_STDLIB_AUDIT_OFF` | Same truthy set; disables the stdlib function-audit gate at runtime | gate ON | `obfuscator/stdlib_verify.py`, `obfuscator/core/pipeline.py`; `tests/test_stdlib_verify.py` |
-| `NIXON_AUDITHOOK_PLANT_OFF` | Disables the site-packages plant detector at runtime | detector ON | `obfuscator/hook_detector.py`, `obfuscator/core/pipeline.py`; `tests/test_sitepackages_hook.py` |
 | `NIXON_LADDER_DEBUG` | `1` prints kill reasons to stderr (kills are silent otherwise) | silent | `obfuscator/kill_ladder.py`; `tests/test_kill_ladder.py` |
 | `NIXON_FARM_ID` | The farm identity bound into the signed artifact sidecar. The download path pins it, so a sidecar minted by a different farm is a mismatch, not a pass | unset (no pin) | `scripts/artifact_sign.py`, `obfuscator/core/utils.py`; `tests/test_artifact_sidecar_binding.py` |
 | `NIXON_ARTIFACT_TTL` | How long a signed sidecar stays valid, in seconds. The MAC covers `expires_at`, so it cannot be edited forward; `0` means no expiry | 30 days | `scripts/artifact_sign.py`; `tests/test_artifact_sidecar_binding.py` |
+
+Three integrity-gate opt-out variables are deliberately absent from this
+table because they no longer exist: `NIXON_SNAPSHOT_OFF`,
+`NIXON_STDLIB_AUDIT_OFF` and `NIXON_AUDITHOOK_PLANT_OFF` were removed on
+2026-12-09 with the rest of the weakening surface. The frozen-stdlib
+snapshot gate, the stdlib function-audit gate and the audit-hook plant
+detector are unconditional — nothing in the runtime environment can
+disable them, and setting the old names has no effect at all.
 
 Runtime examples:
 
@@ -309,8 +319,6 @@ NIXON_KOD=1 python3 build/hello_obfuscated.py
 NIXON_DRIVER_CHECK=1 python3 build/hello_obfuscated.py
 # See why a gate killed the process
 NIXON_LADDER_DEBUG=1 python3 build/hello_obfuscated.py
-# Disarm integrity gates at runtime (not recommended for release)
-NIXON_SNAPSHOT_OFF=1 NIXON_STDLIB_AUDIT_OFF=1 python3 build/hello_obfuscated.py
 ```
 
 ## Capability map: what this guide does not walk through

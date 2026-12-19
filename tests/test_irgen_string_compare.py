@@ -12,6 +12,7 @@ Two defects lived here:
 
 Both are pinned here at the IR-text level, which is where they surfaced.
 """
+import ast
 import sys
 import os
 
@@ -72,3 +73,110 @@ def test_module_guard_lowers_without_a_string_operand():
     for line in ir.splitlines():
         if "icmp" in line:
             assert '"' not in line, f"string literal in icmp: {line.strip()}"
+
+
+def test_ifexp_string_branches_materialize_handles_before_the_phi():
+    """The decoy/licence shape that killed the full small-payload build.
+
+    ``"enterprise" if valid else "none"`` compiled both literals directly
+    into the phi.  LLVM has no bare string value; in this IR strings are
+    runtime objects represented by i32 handles, so each literal must be
+    materialized through ``__str_const`` in its own branch and the phi must
+    carry only handles.
+    """
+    ir = _ir(
+        'def encode_signature_table(valid):\n'
+        '    return {"tier": "enterprise" if valid else "none"}\n'
+    )
+    assert ir.count("__str_const") >= 2
+    for line in ir.splitlines():
+        if " phi " in line or "= phi " in line:
+            assert '"' not in line, f"string literal in phi: {line.strip()}"
+
+
+def test_ifexp_string_phi_lowers_to_llvm():
+    ir = _ir(
+        'def encode_signature_table(valid):\n'
+        '    return {"tier": "enterprise" if valid else "none"}\n'
+    )
+    from llvmgen.lower import lower_ir_to_llvm
+    llvm = lower_ir_to_llvm(ir)
+    assert "@__str_const" in llvm
+    assert 'phi i32' in llvm
+
+
+def test_string_assignment_stores_runtime_handle_not_pointer_bytes():
+    """The fake-API trap shape from the full payload build.
+
+    ``url = "https://..."; victim(url, headers)`` used to emit
+    ``store i32 "https://..."`` into the ordinary object slot.  llvmgen
+    compensated by widening the slot to ptr, so the later load was ptr while
+    ``victim`` remained an i32-handle callee -- the llc failure
+    ``defined with type 'ptr' but expected 'i32'``.  The slot must receive
+    the runtime-object handle instead.
+    """
+    ir = _ir(
+        'def victim(url, headers):\n'
+        '    body = "{\\"status\\":\\"ok\\"}"\n'
+        '    return 1\n'
+        'def attest(challenge):\n'
+        '    url = "https://attest.nx/verify"\n'
+        '    headers = {"X-Nonce": "abc"}\n'
+        '    return victim(url, headers)\n'
+    )
+    assert "__str_const" in ir
+    for line in ir.splitlines():
+        assert not line.strip().startswith('store i32 "'), (
+            f"bare string literal stored in an i32 object slot: {line.strip()}"
+        )
+
+    from llvmgen.lower import lower_ir_to_llvm
+    llvm = lower_ir_to_llvm(ir)
+    assert "load ptr, ptr" not in llvm
+    assert "call i32 @victim(ptr" not in llvm
+
+
+def test_module_global_annotation_binding_is_visible_inside_functions():
+    """A module-level annotated dict is a real global binding, not an
+    unresolved name merely because functions are hoisted before module-entry
+    assignments."""
+    compile_py_to_ir(
+        'G: dict = {"a": 1}\n'
+        'def f(i):\n'
+        '    G["x"] = i\n'
+        '    return G["a"]\n'
+    )
+
+
+def test_function_local_lexical_binding_can_appear_after_a_state_machine_load():
+    """Python locals are function-scoped.  Flattened state machines can textually
+    read a variable in an earlier block while the state machine executes the
+    assigning block first; the compiler must prebind the lexical local."""
+    compile_py_to_ir(
+        'def f(sw):\n'
+        '    if sw == 1:\n'
+        '        return x\n'
+        '    else:\n'
+        '        x = 3\n'
+        '        return x\n'
+    )
+
+
+def test_anti_rea_obligation_template_uses_positional_ir_compatible_dict_copy():
+    from obfuscator.anti_rea import obligation_flood
+    import random
+    _names, source = obligation_flood(random.Random(1), 2)
+    assert "index=index" not in source
+    compile_py_to_ir(source)
+
+
+def test_reasoning_trap_reentry_matches_multiarg_victim_arity():
+    """The circular trap's final edge must not call a two-argument victim
+    with the one-argument trap-chain shape; that emitted invalid LLVM."""
+    from obfuscator.reasoning_traps import ReasoningLoopInjector
+    source = "def victim(url, headers):\n    return 0\n"
+    tree = ast.parse(source)
+    tree = ReasoningLoopInjector(seed=1).inject_loop(tree, depth=3)
+    module = compile_py_to_ir(ast.unparse(tree))
+    text = str(module)
+    assert "call i32 @victim(2, 3)" in text

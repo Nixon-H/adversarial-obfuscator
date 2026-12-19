@@ -108,12 +108,19 @@ actually produced; anything else that decrypts is the bypass being hunted.
 | older toolchains (gcc < 14, cl < 14.5, clang < 19) | **not measured**; no claim made |
 | ARM64 Windows / ARM64 Linux | **not measured**; the farm matrix builds x86-64 for Windows and Linux and both slices for macOS |
 
-## Reproducibility — measured in two layers, and they differ
+## Reproducibility — measured, and the shipped artefact is now byte-reproducible under a pinned seed
 
-This section used to say "not demonstrated". It has now been measured, and
-the answer is not one answer: the build has two layers that behave
-differently, and collapsing them into a single verdict would be false in
-both directions.
+This section was rewritten on 2026-12-10 because the measurement it carried
+before is no longer the truth. The old text reported "shipped artefact NOT
+byte-identical, by design" and attributed the delta to two runtime draws.
+That attribution was wrong in mechanism — draws that execute inside the
+running artefact cannot affect its build-time bytes — and the verdict is now
+false. The real defect was a population of build-time keys, nonces and
+packaging metadata minted from raw `secrets`/`os.urandom` and frozen into
+the artefact bytes. Those draws are now routed through a seed-aware
+build-entropy authority (`obfuscator/build_entropy.py`): seeded builds
+derive them in SHA-512 counter mode with mandatory per-purpose domain
+separation; unseeded builds delegate to real `secrets` entropy unchanged.
 
 ### Layer 1 — the AST/transform layer IS reproducible (**measured**)
 
@@ -133,46 +140,53 @@ rather than a constant that happens to match. Both facts are pinned in
 seeded transform leaves `secrets.token_bytes` unpatched afterwards (a
 leaked patch would make every later nonce in the process predictable).
 
-### Layer 2 — the shipped artefact is NOT byte-identical (**measured, by design**)
+### Layer 2 — the shipped artefact IS byte-identical under `NX_BUILD_SEED` (**measured, pinned**)
 
-Two full `build` runs at `NX_BUILD_SEED=424242` on this host:
+Two full `python -m obfuscator.core.pipeline build --in-place --package
+layers=2` runs at `NX_BUILD_SEED=424242` on this host — same payload, same
+tree, same directory layout:
 
 ```
-run 1  sha256 f58d0e2bf0b03277...  267,811 B
-run 2  sha256 de68859c31144560...  267,818 B
-identical: NO   (7 bytes apart, same size class)
+run 1  895,077 B   payload_protected.py
+run 2  895,077 B   payload_protected.py
+cmp: byte-identical; the artefact executes and prints the payload marker
 ```
 
-Attribution, not speculation: the emitted loader contains
+The contract is pinned end-to-end in
+`tests/test_section_split_cli.py::test_seeded_builds_are_byte_reproducible`,
+which builds twice under the seed, compares the packed artefacts byte for
+byte, and executes the artefact twice. Per-build variation is preserved
+where it belongs: with no seed configured the authority delegates to
+`secrets`, so unseeded builds keep full per-build variation (pinned in
+`tests/test_section_split_cli.py::test_unseeded_build_entropy_still_varies`).
 
-```python
-_nx_name = "%s%s%s" % (prefix, _nx_secrets.token_hex(8), suffix)
-_nx_now  = _nx_time.time()
-_tb_now  = float(_tb_time.time())
-```
+What the seed does and does not cover:
 
-— a per-build helper identifier minted with `secrets.token_hex(8)` and a
-clock read for the trial gate, both drawn at **runtime**, after the seeded
-transform has already finished and restored the global patch. `NX_BUILD_SEED`
-does not and should not cover them: a loader whose identifiers were
-predictable from a build seed would defeat the purpose of minting them.
-`NIXON_REPRODUCIBLE=1` seeds the **farm driver's** C-transform seed only and
-has no effect on these draws.
+* **covered** — every build-time draw frozen into artefact bytes: payload
+  keys, pack nonces, section-pack material, the build id, split-bootstrap
+  mask, self-check HMAC secrets, string-seal session key and per-string AEAD
+  nonces, native helper/C-transform seeds, Shamir coefficients, zip entry
+  metadata, and the structural identifier tables constructed at import time
+  (which is why the seed is applied before the heavy imports run).
+* **not covered, deliberately** — entropy drawn at artefact *runtime*:
+  TOTP challenges, secure temp names, remote-execution nonces, licence
+  handshake material. Those execute inside the running artefact, were never
+  part of its bytes, and remain OS-random.
+
+**The seed is keying material.** A reproducible build's keys are seed-derived
+by construction, so anyone who knows the seed can reproduce the same key
+schedule. Never publish the seed of a release build; handle it with the same
+care as the signing keys it ships beside.
 
 ### What this means for the register's P2 row
 
-The row asked for "reproducibility experiments", not for a specific verdict.
-What has been established:
-
 * same tree + same seed ⇒ **identical transformed source** (proven, twice);
-* same tree + same seed ⇒ **non-identical shipped blob**, with the delta
-  attributed to two named runtime draws rather than left as "differs";
+* same tree + same seed ⇒ **byte-identical shipped artefact** for the loader
+  pipeline (proven, pinned, executing);
+* unseeded builds keep full per-build variation — reproducibility is an
+  explicit operator choice, not a weakening of the default posture;
 * "source identity" (the same commit builds) and "reproducible builds" (the
   same commit builds *the same bytes*) remain two distinct claims, as the
-  sixth-round review required.
+  sixth-round review required; both halves are now measured rather than
+  asserted.
 
-What would close the remaining half is a build mode that also pins the
-loader's runtime draws (a build-time nonce substituted into the template
-instead of `secrets.token_hex(8)` at load). That is a feature change with a
-security cost — predictable loader identifiers — and is therefore recorded
-as an open design decision rather than implemented silently here.

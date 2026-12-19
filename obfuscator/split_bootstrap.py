@@ -148,6 +148,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from scripts.dispersal.payload_dispersal import ShamirSharing
+from obfuscator.build_entropy import build_randbelow as _build_randbelow
 
 DEFAULT_N = 3
 DEFAULT_K = 2
@@ -263,7 +264,10 @@ def split_bootstrap_key(key: bytes, n: int = DEFAULT_N,
     if k > n:
         raise ValueError("threshold k cannot exceed n")
     splittable = _to_splittable(key)
-    shares = ShamirSharing.split_secret(splittable, n, k)
+    shares = ShamirSharing.split_secret(
+        splittable, n, k,
+        randbelow=lambda upper: _build_randbelow(
+            "split-bootstrap.shamir-coefficients", upper))
     if len(shares) != n:
         raise ValueError("ShamirSharing returned %d shares, expected %d"
                          % (len(shares), n))

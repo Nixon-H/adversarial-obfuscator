@@ -73,8 +73,9 @@ Out of scope by construction. No detector can run above its attacker.
 
 `--research temporal-keys` is inert: it produces metadata nothing reads.
 `--research crypto-binding`
-is build-time validation only: nothing decrypts at run time. `--transforms seed=N`
-seeds part of the pipeline but does not make builds byte-reproducible. These are
+is build-time validation only: nothing decrypts at run time. Seeding is
+`--seed N`/`NX_BUILD_SEED` (the `--transforms seed=N` spelling no longer
+exists), which does make builds byte-reproducible end to end. These are
 documented in [`TRANSFORMS.md`](TRANSFORMS.md) §8 so a reader does not trust
 them by name.
 
@@ -233,19 +234,19 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 |---|---|---|
 | **Open defect: cross-module exports** | A module with public functions and no `__all__` can be obfuscated into something its own package cannot import, silently | A caller-side scan (`obfuscator/cross_module.py`) fixes it for callers that supply it; the default path does not |
 | **`urllib3` and `requests` un-gated** | The two largest external sources cannot be gated until the export question is settled | Blocked by design, not packaging |
-| **Packed-loader builds are not byte-reproducible** | Source emitter with `--seed` is now byte-identical for the same payload/tool/flags; the loader still draws blob/string/section keys and packaging choices from `secrets`, and `--pin-structure` pins structure only | ~3,650 `secrets` draws per loader build. [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) §3.1, §5 |
+| **Packed-loader builds are byte-reproducible only under an opt-in seed** | Resolved 2026-12-10: under `NX_BUILD_SEED` the packed loader is byte-identical end to end (pinned in `tests/test_section_split_cli.py`); unseeded builds keep full per-build variation by design. The reproducibility seed is keying material and must never be published or reused across customers | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) 2026-12-10 amendment; [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) §6.2 |
 | **Trial/HWID gates did not reach the standard packed-loader artefact** | `--access trial=1s` and `--access hwid=... hwid-lock` builds still ran past expiry / on the wrong identity; gate symbols absent from the artefact | Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9; gates are wired into the hybrid-loader path, not the `--skip-cloud` packed-loader path |
 | **Six research names are metadata-only** | `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` (and the advanced-protection variant pool) write JSON that no runtime component reads | Rust modules archived; consumer trace in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | **Artefact size is not stable** | Same config, 25 layers: 1.46–8.25 MB across runs; size cannot rank configurations | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §2.2 |
 | **Maximum flags can time out** | The maximum-flags build with 100 layers did not finish in 600 s | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6 |
-| **Lowered artefacts need the shim** | `--lowering` output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
+| **Lowered artefacts need the shim** | lowering output requires `obfuscator/lowering_shim.py` on `PYTHONPATH` | Documented; the default build does not |
 | **`--package pytoc` / `--package pyinstaller` are best-effort** | They never fail the build; a missing toolchain silently produces a pure-Python artefact | Documented |
 | **Native backends need toolchains** | `cargo`, `gcc`, `llc`; a full build is minutes, not seconds | Documented |
 | **Platform coverage** | Linux x86_64 is primary; ARM64, Windows, and macOS are partial | [`PLATFORMS.md`](PLATFORMS.md) |
 | **Python 3.10–3.14** | Older and newer versions unsupported | `obfuscator/nyser.py`, `py_matrix.py` |
 | **Kill primitives can destroy work** | A false positive can delete the operator's artefact | Mitigated by default posture; opt-in strict mode restores destructive behaviour |
 | **Temporal-redundancy self-destruct never ran** | `execute_redundant` has no call sites; the "hardware fault" response is dead code in both modes | Recorded in `research/evidence-archive.md#transform-defects-2026-11`; either wire it soundly or delete it |
-| **Many flags are accepted but not isolated** | 253 of 273 ladder flags were not isolated in the flag sweep | Ongoing; the sweep runner separates PASS/FAIL/CONFLICT/etc. |
+| **Many flags are accepted but not isolated** | historical pre-excision framing: the 273-flag surface no longer exists; the live catalogue is 17 entries with exactly 7 non-excluded isolatable flags, all green on ubuntu ladder lanes at the validation head | Resolved by the 2026-12 excision; ladder lanes carry the isolation evidence |
 
 ---
 

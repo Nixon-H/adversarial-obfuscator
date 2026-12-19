@@ -27,25 +27,23 @@ ID_TO_BACKEND: dict[int, str] = {v: k for k, v in BACKEND_IDS.items()}
 
 
 def _candidates(data: bytes) -> list[tuple[str, bytes]]:
-    out: list[tuple[str, bytes]] = []
-    try:
-        out.append(("zlib", zlib.compress(data, 9)))
-    except Exception:
-        pass
-    try:
-        out.append(("bz2", bz2.compress(data, 9)))
-    except Exception:
-        pass
-    try:
-        out.append(("lzma", lzma.compress(data)))
-    except Exception:
-        pass
+    # Core-backend errors must propagate: swallowing them silently would make
+    # the contest winner depend on transient failures (e.g. MemoryError on a
+    # saturated host), so two builds of identical input could embed different
+    # blobs.  Propagating lets the pipeline's retry loop replay the attempt
+    # with restored state, preserving byte reproducibility.  Only the optional
+    # pyzstd import is tolerated — its absence is environment-deterministic.
+    out: list[tuple[str, bytes]] = [
+        ("zlib", zlib.compress(data, 9)),
+        ("bz2", bz2.compress(data, 9)),
+        ("lzma", lzma.compress(data)),
+    ]
     try:
         import pyzstd  # type: ignore
-
+    except ImportError:
+        pass  # pyzstd not installed — deterministic per environment
+    else:
         out.append(("zstd", pyzstd.compress(data)))
-    except Exception:
-        pass  # pyzstd not installed — skip silently
     return out
 
 

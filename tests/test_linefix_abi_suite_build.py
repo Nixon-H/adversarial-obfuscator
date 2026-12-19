@@ -19,3 +19,18 @@ def test_build_script_tracks_simd_header():
     src = open(os.path.join(REPO, "runtime", "build.rs")).read()
     assert 'with_extension("h")' in src
     assert "simd_hdr" in src
+
+
+def test_build_script_strips_windows_verbatim_prefix():
+    """`canonicalize()` on Windows yields `\\\\?\\D:\\...` verbatim paths.
+    MinGW's gcc re-serializes argv for cc1 through a POSIX-flavoured quoting
+    layer the verbatim prefix does not survive, so the compile dies with
+    `cc1.exe: fatal error: \\simd_vm.c: No such file or directory` — the
+    windows `make relay` failures of 2026-12-11/14.  The canonicalized path
+    must pass through the dunce-style strip before feeding the toolchain."""
+    src = open(os.path.join(REPO, "runtime", "build.rs")).read()
+    assert "strip_verbatim_prefix" in src
+    assert 'strip_prefix(r"\\\\?\\")' in src
+    # The strip must guard the overlong/trailing-dot cases where verbatim
+    # semantics are load-bearing, not strip blindly.
+    assert "needs_verbatim" in src

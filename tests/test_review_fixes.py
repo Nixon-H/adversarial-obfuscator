@@ -163,9 +163,12 @@ def test_save_token_writes_0600(tmp_path):
 
 
 def test_stealth_level_disables_the_whole_poison_family():
+    # anti_rea_level is fixed at maximum post-excision: a caller passing the
+    # retired weakening level "stealth" must NOT disable the poison family.
+    # The hardening invariant is that the requested submaximal level has no
+    # effect -- every poison switch stays in its maximum-protecting state.
     n = _gate_ns(anti_rea_level="stealth")
-    assert n.poison_level == 0
-    assert n.provenance_poison is False
-    assert n.poison_apis is False and n.poison_call_graph is False
-    assert n.poison_paths is False and n.poison_protocols is False
-    assert n.poison_imports is False and n.provenance_replace is False
+    assert n.poison_level != 0
+    assert n.poison_apis is True and n.poison_call_graph is True
+    assert n.poison_paths is True and n.poison_protocols is True
+    assert n.poison_imports is True

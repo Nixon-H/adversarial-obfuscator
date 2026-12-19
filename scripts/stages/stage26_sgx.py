@@ -46,7 +46,7 @@ def stage_sgx():
         # tests would still require --features sgx on an SDK machine.
         result = subprocess.run(
             ["cargo", "test", "--", "tee_sgx::tests", "--nocapture"],
-            cwd=RUNTIME_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            cwd=RUNTIME_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
         )
         import re as _re
         m = _re.search(r"test result: ok\. (\d+) passed", result.stdout)

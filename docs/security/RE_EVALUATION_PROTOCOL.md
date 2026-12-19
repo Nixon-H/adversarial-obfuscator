@@ -34,8 +34,14 @@ The subject is built twice:
 
 | arm | build | given to analyst |
 |---|---|---|
-| **obfuscated** | `--package native --section-count 4` | yes |
-| **control** | `--opt-level 0` (protection ladder disabled) | yes, as the baseline |
+| **obfuscated** | `--package native` (fixed-maximum protection) | yes |
+| **control** | none -- the raw `subject.py` itself | yes, as the baseline |
+
+(2026-12 revision: the control arm used to be a level-zero build.  That
+spelling no longer exists -- nothing that reduces protection may exist as an
+option -- and it was never necessary: the honest cost floor is the analyst's
+time on the unprotected subject source, not on a deliberately weakened
+artefact.)
 
 The analyst receives BOTH artefacts and is told which is which. The control
 establishes their personal cost floor: if they take 20 hours on the control
@@ -66,13 +72,14 @@ Correct procedure, which keeps the repository clean:
 mkdir -p /tmp/re-eval && cd /tmp/re-eval
 cp <checkout>/tests/fixtures/re_subject.py ./subject.py
 
-# 2. control arm: protection ladder off
-PYTHONPATH=<checkout> python3 -m obfuscator.core.pipeline build subject.py \
-    --opt-level 0 --skip-cloud
+# 2. control arm: nothing to build -- subject.py is the baseline.  Run it
+#    once to confirm the reference output:
+python3 subject.py
 
-# 3. obfuscated arm: full stack, native package, section split
+# 3. obfuscated arm: full maximal stack, native package (splitting is
+#    unconditional; there is no count control)
 PYTHONPATH=<checkout> python3 -m obfuscator.core.pipeline build subject.py \
-    --skip-cloud --package native --section-count 4 --watermark NX-RE-EVAL
+    --skip-cloud --package native --watermark NX-RE-EVAL
 ```
 
 Both arms land in `/tmp/re-eval`; the checkout is untouched. Verify with
@@ -85,13 +92,14 @@ into its own checkout is a finding in its own right.
 equivalence gate. If they differ, it is a build-correctness defect and it
 outranks every score.
 
-**Measured 2026-11-22** while preparing this package, following the procedure
-above exactly: the control arm (`--opt-level 0`) and the obfuscated arm
-(`--package native --section-count 4 --watermark NX-RE-EVAL`) both built
-(`signed=False`), both ran to exit 0, and both printed the identical two lines.
-The checkout stayed clean across both builds. So the equivalence gate is known
-to pass on this tree rather than assumed to — the reviewer starts from a
-working pair, not from a build to debug.
+**Measured 2026-11-22** while preparing this package, following the
+procedure above exactly (with the pre-excision spellings of the time): the
+control and obfuscated arms both built, both ran to exit 0, and both printed
+the identical two lines.  The checkout stayed clean across both builds.  The
+equivalence gate is therefore known to pass on this tree rather than assumed
+to — the reviewer starts from a working pair, not from a build to debug.
+The 2026-12 control-arm simplification (no build at all) cannot regress that
+gate: the raw subject IS the reference output by construction.
 
 **The signing keys must be EPHEMERAL.** The obfuscated arm above builds
 unsigned (`signed=False`), which is correct for an evaluation artefact: there

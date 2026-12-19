@@ -192,17 +192,11 @@ def test_coverage_is_nonzero_and_reported_honestly(tmp_path):
     assert report["bytes_changed"] <= report["decoded_bytes"]
 
 
-@requires_gcc
-def test_disable_microjit_seals_original_plaintext(tmp_path, monkeypatch):
-    binary = _compile(tmp_path)
-    captured = _seal_capture(monkeypatch)
-    result = encrypt_binary(str(binary), str(tmp_path / "plain"),
-                            block_size=64, enable_microjit=False)
-    elf = ELFParser(binary.read_bytes())
-    _idx, text_sec = elf.get_text_section()
-    original = elf.section_data(text_sec)
-    assert result["microjit"]["applied"] is False
-    assert _text_plaintext(captured)[:len(original)] == original
+def test_disable_microjit_is_rejected_as_weakening_input(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="microjit protection is unconditional"):
+        encrypt_binary(str(tmp_path / "in"), str(tmp_path / "plain"),
+                       block_size=64, enable_microjit=False)
 
 
 @requires_native

@@ -197,7 +197,9 @@ def test_pipeline_core_construction_is_compress_then_aead():
     core_slice = pipeline_src[compress_at:seal_at]
     assert "encrypt_payload" not in core_slice
     assert "use_aes_ctr=False" not in core_slice
-    assert "os.urandom(CORE_NONCE_SIZE)" in pipeline_src
+    # the core nonce is drawn per-build through the seeded build-bytes
+    # construction (os.urandom-seeded, reproducible within a seeded build)
+    assert '_build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)' in pipeline_src
 
     pass_through = sources_src.index('ctx["raw"] = ctx["raw_enc"]')
     decrypt_at = sources_src.index('cip.decrypt(ctx["raw"], {VAR_NONCE})', pass_through)
@@ -408,10 +410,12 @@ def _build_x7_artifact(work):
     no_cc_bin = os.path.join(str(work), "no-cc-bin")
     os.makedirs(no_cc_bin, exist_ok=True)
     env["PATH"] = no_cc_bin
+    # No opt-level spelling exists: the build is fixed at maximum.  (The
+    # old level-0 pin here predates the excision; the compiler-free PATH
+    # above is what shapes this artifact, not a protection reduction.)
     command = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build", source,
         "--in-place", "--package", "portable",
-        "--opt-level", "0",
         "--access", "net-url=https://127.0.0.1:9443/",
     ]
     proc = subprocess.run(

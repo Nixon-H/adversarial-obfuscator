@@ -2,27 +2,29 @@ name: CI
 
 on:
   workflow_call:
-  # PR + merge-queue coverage (review register, fourth pass, item 2): a
-  # required check must run for pull_request AND merge_group events, or
-  # GitHub's merge queue cannot use it as a gate.
-  pull_request:
-  merge_group:
-  # Weekly run: the full matrix (the `test` job has no schedule guard any
-  # more) plus the ruff-pin review. A green cron now means the suite is
-  # green, not merely that lint-pin ran.
+  # NO pull_request/merge_group triggers here -- All-checks is the single
+  # entry point and invokes this workflow as a reusable child.  With both
+  # paths live, every push spawned two instances of this workflow in the
+  # shared ci-<ref> concurrency group and they cancelled each other before
+  # a single test step ran (measured: the 2026-12-10 pushes each produced
+  # a direct instance and an umbrella instance, both dead, zero verdicts).
+  # The umbrella carries pull_request/merge_group/push coverage, so the
+  # checks still gate exactly those events -- through one run that can
+  # actually finish.
   workflow_dispatch:
 # Least privilege: the default GITHUB_TOKEN for this workflow is read-only.
 # Jobs that need more must declare it explicitly per-job.
 permissions:
   contents: read
 
-# Superseded runs are cancelled. Without this, every push queued a fresh
-# five-version matrix and the queue grew to 24 runs on one branch -- so the
-# newest commit waited behind stale ones and the red/green verdict for HEAD
-# was effectively unavailable. A queue is not feedback.
+# Superseded interactive runs are cancelled, but master/mainline runs are
+# not.  The umbrella All-checks workflow already allows master pushes to
+# finish; if this reusable child still cancelled itself on the next push,
+# the umbrella fix would be defeated one layer down.  Refs other than
+# master/main keep cancellation for fast interactive feedback.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') }}
 
 jobs:
   test:
@@ -59,24 +61,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30  # pinned immutable; original actions-rust-lang/setup-rust-toolchain@v2
-      - name: Install LLVM (llc for the lowering tests)
-        # tests/test_native_lowering.py carries ~21 regression tests for
-        # the IR -> LLVM defects (shr dropped, gep losing indices, phi
-        # repair, the string-operand guard, ...). They skip when llc is
-        # absent, which it is on the runner image -- so the whole set was
-        # green by never running. A skipped test is a test CI is not
-        # running.
-        run: |
-          if ! command -v llc >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq llvm
-          fi
-          if ! command -v llc >/dev/null 2>&1; then
-            LLC="$(ls /usr/lib/llvm-*/bin/llc 2>/dev/null | head -1)"
-            if [ -n "$LLC" ]; then sudo ln -sf "$LLC" /usr/local/bin/llc; fi
-          fi
-          command -v llc
-          llc --version | head -1
+        with:
+          cache: false  # the integrated rust-cache post-job runs cargo metadata at repo root; crates live in runtime/ + relay/ with no top-level Cargo.toml, so cleanup fails and kills lanes after green tests
+      - name: Install LLVM (llc for the mandatory lowering stage)
+        uses: ./.github/actions/install-llvm
       - name: Install dependencies
         # requirements.lock is hash-pinned and carries the runtime + test
         # closure.  requirements-dev.txt adds the pinned linter: six
@@ -126,7 +114,7 @@ jobs:
           # on the suite, and the gate meant the deepest end-to-end
           # coverage never ran anywhere in CI.
           NIXON_E2E_NATIVE: "1"
-        run: python3 -u -m pytest tests/ -v -rs
+        run: python3 scripts/run_sharded_tests.py --shards 4 -- -v -rs
       - name: End-to-end artifact check
         # Build a payload on THIS Python version, run the artifact, and
         # assert the output.  The unit suite proves the modules import
@@ -218,8 +206,8 @@ jobs:
           os.environ["NIXON_REQUIRE_PROVENANCE"] = "1"
           b = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline",
                               "build", "tests/fixtures/payload_probe.py",
-                              "--skip-cloud", "--section-count", "4",
-                              "--watermark", "NX-CI-001", "--transforms", "data",
+                              "--skip-cloud",
+                              "--watermark", "NX-CI-001",
                               "--access", "trial=7d", "--package", "native"],
                              capture_output=True, text=True, timeout=1500)
           assert b.returncode == 0, "build failed: " + (b.stderr or "")[-500:]

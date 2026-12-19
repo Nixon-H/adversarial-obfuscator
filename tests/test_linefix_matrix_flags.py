@@ -35,6 +35,18 @@ def test_no_placeholder_values():
 
 def test_positive_control_exercising_values():
     flags = _flags()
-    assert any("anti-rea-level balanced" in f for f in flags), \
+    # The protection-tier spellings are gone (protection is unconditional),
+    # so the honest positive controls are the surviving value-bearing
+    # operational flags exercised with non-placeholder values.
+    assert any(f == "--seed 2" for f in flags), \
         "curated exercising values must survive"
-    assert len(flags) >= 10, "matrix still exercises a real feature surface"
+    assert any(f == "--vm-dispatch alternate" for f in flags), \
+        "choice flags must exercise a real non-default choice"
+    # Coverage honesty is derived, never hard-coded: every flag the live
+    # catalogue marks exercisable must appear in the matrix.
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "ci"))
+    from flag_catalogue import catalogue
+    exercisable = [" ".join(e["argv"]) for e in catalogue() if e["kind"] != "excluded"]
+    missing = [e for e in exercisable if e not in flags]
+    assert not missing, "matrix drops exercisable flags: %r" % (missing,)
+    assert len(flags) >= 5, "matrix still exercises a real feature surface"

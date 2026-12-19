@@ -458,6 +458,19 @@ def _problems_for_source(path):
                       for s in node.body)
             guard_spans.append((start, end))
     top_level_optional_reads = set()
+    # dis.Instruction.positions exists only on 3.11+; on the 3.10 floor
+    # every read would otherwise lose its line attribution and the
+    # domination refinement could never apply, false-flagging every
+    # guarded try-body read.  Interpolate the line table instead.
+    _offset_lines = {}
+    _current_line = None
+    for _off, _ln in dis.findlinestarts(top_code):
+        _offset_lines[_off] = _ln
+    _instr_lines = {}
+    for _ins in dis.get_instructions(top_code):
+        if _ins.offset in _offset_lines:
+            _current_line = _offset_lines[_ins.offset]
+        _instr_lines[_ins.offset] = _current_line
     for instr in dis.get_instructions(top_code):
         # instructions of the module object itself that belong to nested
         # code are not in this stream.  LA-666 correction: module-level
@@ -471,6 +484,8 @@ def _problems_for_source(path):
             # handler is a STORE, not a read -- only LOADs reach here
             lineno = getattr(getattr(instr, "positions", None),
                              "lineno", None)
+            if lineno is None:
+                lineno = _instr_lines.get(instr.offset)
             if lineno is not None and any(
                     start <= lineno <= end for start, end in guard_spans):
                 continue  # dominated by the guarding import itself

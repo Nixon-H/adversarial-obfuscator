@@ -36,13 +36,10 @@ builtin modules lack ``.py`` paths; ``find_spec().origin`` may be
 at build time and verify NOTHING at runtime; this is documented, not
 hidden). Only entries with a real on-disk file participate.
 
-Opt-out (mirrors ``obfuscator/hook_detector.py`` conventions):
-
-- Runtime env ``NIXON_SNAPSHOT_OFF`` in ``("1","true","True","TRUE",
-  "yes","Yes","YES")`` -> snippet returns ``"disabled"`` (never kills).
-- Build flag ``--no-snapshot`` (``snapshot_off=True`` in
-  ``generate_hybrid_loader_script``) -> pipeline emits the DISABLED
-  literal, no snippet, no hashes baked.
+No opt-out (hard rule, 2026-12-09): there is no runtime env var and no
+build flag that disables this gate. The only non-enforcing paths are the
+version-binding ones documented above (tag mismatch / vacuous file set),
+which are report-only properties of the target, not operator options.
 
 Python 3.10 compatible: no ``match``, no ``X | Y`` annotations.
 """
@@ -51,11 +48,6 @@ import hashlib
 import importlib.util
 import os
 import sys
-
-#: Runtime opt-out env var (truthy disables; mirrors hook_detector OPT_OUT_VAR).
-OPT_OUT_VAR = "NIXON_SNAPSHOT_OFF"
-
-_OPT_OUT_TRUE = ("1", "true", "True", "TRUE", "yes", "Yes", "YES")
 
 #: Curated stdlib module list. File-backed on every supported CPython
 #: (pure-python stdlib .py files); builtin/frozen entries are skipped at
@@ -112,18 +104,6 @@ def build_tag():
         return "%d.%d.%d-%s|%s" % (vi[0], vi[1], vi[2], vi[3], sys.version)
     except Exception:
         return "unknown"
-
-
-def is_opted_out(env=None):
-    # type: (object) -> bool
-    """Return True when the snapshot gate is disabled via env."""
-    if env is None:
-        env = os.environ
-    try:
-        val = env.get(OPT_OUT_VAR, "")
-    except Exception:
-        return False
-    return str(val) in _OPT_OUT_TRUE
 
 
 def _origin_of(name):
@@ -313,12 +293,6 @@ def emit_snapshot_snippet(files, expected_tag, func_name="_nx_snapshot_gate"):
         + "    import sys as _ss_sys\n"
         + "    _ss_tag = %r\n" % (tag,)
         + "    _ss_files = %r\n" % ([(n, p, w) for (n, p, w) in clean],)
-        + "    try:\n"
-        + "        _ss_off = str(_ss_os.environ.get(%r, '')) in %r\n" % (OPT_OUT_VAR, tuple(_OPT_OUT_TRUE))
-        + "    except Exception:\n"
-        + "        _ss_off = False\n"
-        + "    if _ss_off:\n"
-        + "        return \"disabled\"\n"
         + "    try:\n"
         + "        _ss_vi = _ss_sys.version_info\n"
         + "        _ss_rt = \"%d.%d.%d-%s|%s\" % (_ss_vi[0], _ss_vi[1], _ss_vi[2], str(_ss_vi[3]), _ss_sys.version)\n"

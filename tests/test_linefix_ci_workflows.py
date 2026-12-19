@@ -76,9 +76,27 @@ def test_la1067_scorecard_no_oidc():
 
 
 def test_la1068_gitleaks_narrowed():
-    import tomllib
-    cfg = tomllib.load(open(ROOT + "/.gitleaks.toml", "rb"))
-    paths = cfg["allowlist"]["paths"]
+    # tomllib is 3.11+ and the project floor is 3.10; the allowlist
+    # structure pinned here is simple enough to extract textually when
+    # the stdlib parser is unavailable.
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        tomllib = None
+    if tomllib is not None:
+        cfg = tomllib.load(open(ROOT + "/.gitleaks.toml", "rb"))
+        paths = cfg["allowlist"]["paths"]
+    else:
+        import re as _re
+        text = open(ROOT + "/.gitleaks.toml", encoding="utf-8").read()
+        # anchor on the line-start section header -- the leading comment
+        # block mentions [allowlist] in prose.
+        section = _re.search(r"(?m)^\[allowlist\]\n(.*?)(?=^\[|\Z)",
+                             text, _re.S)
+        paths_block = section.group(1)
+        paths = [m.split("#")[0].strip().rstrip(",")
+                 for m in _re.findall("'''(.*?)'''", paths_block, _re.S)]
+        paths = [p for p in paths if p]
     assert not any(p.strip("'") == "^build/.*" for p in paths), paths
     assert any("temporal_key_config" in p for p in paths)
 

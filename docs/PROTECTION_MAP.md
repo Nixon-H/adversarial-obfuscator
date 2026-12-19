@@ -147,7 +147,7 @@ the *same* transform. Verified live: the Windows runner reported
 | stego | removed 2026-12-06 with the feature; no token parses |
 | deep packaging | `--package layers=N zips=N` |
 | cross-OS blobs | `--package native platform=github` |
-| lowering families | `--lowering …` |
+| lowering families | unconditional — all families, no selector |
 | data / function-intent / speculation | unconditional since 2026-12-08; the `--transforms` protection tokens were deleted |
 
 ---
@@ -215,7 +215,7 @@ change; nothing is turned off.**
 | `--public` | deprecated legacy alias; farm repositories are deleted by default after use. Operational, not a protection. |
 | `--debug-dump-raw` | writes the rename log — the exact leak found in the 2026-11-14 benchmark. |
 | `--pin-structure` | debugging aid: pins emitter draws so two builds match. Reduces per-build polymorphism. |
-| `--exclude …` | nothing is excluded at ABSOLUTE; every shield family is on. |
+| `--exclude …` | removed 2026-12-09 — nothing can be excluded in any build; every shield family is unconditionally on. |
 | `--tor` / `--tor-proxy` | build-host privacy only, not artefact security. |
 | `allow-countries` | mutually exclusive with `block-countries` in practice; ABSOLUTE uses block. |
 

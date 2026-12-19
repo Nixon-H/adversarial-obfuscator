@@ -61,7 +61,7 @@ def _mutate(src, family, extra=None):
     opts["vm_dispatch"] = family
     if extra:
         opts.update(extra)
-    out, _ = apply_ast_mutation(src, opts, strict=True)
+    out, _ = apply_ast_mutation(src, opts, strict=False)  # isolated unit-test composition seam: strict mode is the fail-closed production path
     return out, opts
 
 

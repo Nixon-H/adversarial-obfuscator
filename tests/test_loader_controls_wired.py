@@ -345,8 +345,8 @@ def test_the_anti_rea_flags_reach_the_build_options():
     parsed but never reached apply_ast_mutation would have looked fine while doing
     nothing -- the same class of failure as the inert-placeholder bug.
 
-    The bait layers are ON by default and turned off with --exclude rea*, so the
-    flags that matter are the exclusions.
+    The bait layers are unconditional at maximum. The regression surface is
+    therefore absence of the old weakening spellings, not a mapping from them.
     """
     from obfuscator.core.pipeline import build_parser
 
@@ -367,15 +367,18 @@ def test_the_anti_rea_flags_reach_the_build_options():
         raise AssertionError("--no-anti-rea must not parse")
     except SystemExit:
         pass
-    on = apply_unified_specs(
-        sub.parse_args(["p.py", "--anti-rea-level", "maximum"]))
-    assert on.anti_rea is True
-    assert on.anti_rea_level == "maximum"
-
-    one = apply_unified_specs(sub.parse_args(["p.py", "--exclude", "rea.cognitive"]))
-    assert one.anti_rea_exclude_cognitive is True
-    assert one.anti_rea_exclude_compliance is False, (
-        "excluding one layer must not disable the others")
+    # Intensity selection and per-layer exclusions are gone too: they were
+    # not additive controls, only permission to emit a weaker artifact.
+    for dead_argv in (["p.py", "--anti-rea-level", "maximum"],
+                      ["p.py", "--exclude", "rea.cognitive"],
+                      ["p.py", "--exclude", "rea"]):
+        try:
+            sub.parse_args(dead_argv)
+            raise AssertionError("%r must not parse" % (dead_argv[1:],))
+        except SystemExit:
+            pass
+    assert default.anti_rea_exclude_compliance is False
+    assert default.anti_rea_exclude_bio is False
 
 
 def test_no_flag_combination_yields_reduced_enforcement():
@@ -430,30 +433,19 @@ def test_anti_rea_toggles_change_the_transformed_output_behaviorally():
         assert defcount(on) - defcount(off) >= 2, (
             "cognitive armor toggle is inert -- no additional armor "
             "functions appear (def delta %d)" % (defcount(on) - defcount(off),))
-    # the CLI exclusion spelling must reach the same switch THROUGH the
-    # production translation layer: _anti_rea_ast_config maps
-    # anti_rea_exclude_cognitive -> anti_rea_cognitive_armor False, and
-    # the transform only ever reads the positive key. Feeding the raw
-    # CLI key into apply_ast_mutation bypasses production wiring and
-    # proves nothing (measured: it is inert there, correctly).
+    compile(on, "<on>", "exec")
+    compile(off, "<off>", "exec")
+    # The exclusion-translation proof this test used to carry is gone with
+    # the machinery it pinned: there is no --exclude surface for
+    # _anti_rea_ast_config to translate anymore, and its output is the
+    # fixed-maximum unconditionally-True family config.
     from obfuscator.core.pipeline import _anti_rea_ast_config
 
     class _Args:
         anti_rea = True
         anti_rea_level = "maximum"
-        anti_rea_exclude_cognitive = True
-        anti_rea_exclude_compliance = False
-        anti_rea_exclude_bait = False
-        anti_rea_exclude_bio = False
 
     translated = _anti_rea_ast_config(_Args())
-    assert translated["anti_rea_cognitive_armor"] is False, (
-        "the exclusion does not translate to the transform-layer key")
-    cfg_excl = {**base, **translated}
-    on = render(dict(base))
-    excl = render(cfg_excl)
-    assert defcount(on) - defcount(excl) >= 2, (
-        "the --exclude rea.cognitive path does not reach the transform "
-        "(def delta %d)" % (defcount(on) - defcount(excl),))
-    compile(on, "<on>", "exec")
-    compile(excl, "<excl>", "exec")
+    assert translated["anti_rea_cognitive_armor"] is True
+    assert translated["anti_rea_compliance_bait"] is True
+    assert translated["anti_rea_classifier_bait"] is True

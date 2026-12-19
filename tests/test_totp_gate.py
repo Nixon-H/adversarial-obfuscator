@@ -107,8 +107,6 @@ def _emit_executable_loader(tmp_path, *, totp_enabled=True):
     blob = zlib.compress(marshal.dumps(compile(payload, "<p>", "exec")))
     enc = fast_xor_bytes(blob, _RAW_KEY)
     kwargs = {
-        "snapshot_off": True,
-        "stdlib_verify_off": True,
     }
     if totp_enabled:
         kwargs.update({"totp": True, "totp_seed": SEED})

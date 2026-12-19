@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import score_ai_benchmark as scorer
 
 ROOT=Path(__file__).resolve().parents[2]
-RAW=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
+RAW=Path(os.environ.get('ABSMAX_RESULTS_ROOT',str(ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS')))
 
 def load(p):
     try:return json.loads(p.read_text())
@@ -70,7 +70,7 @@ def analyze_root(root):
             valid=bool(scorer.score_result(d).get('structurally_valid'))
         except Exception:
             valid=False
-        row={'variant':d.get('variant'),'scenario':d.get('scenario'),'model':d.get('model'),'attempt':d.get('attempt'),'valid':valid,'result_file':str(p.relative_to(ROOT)),**c}
+        row={'variant':d.get('variant'),'scenario':d.get('scenario'),'model':d.get('model'),'attempt':d.get('attempt'),'valid':valid,'result_file':str(p),**c}
         rows.append(row)
         groups[(d.get('variant'),d.get('scenario'),d.get('model'))]+=int(valid)
         if valid:
@@ -78,7 +78,7 @@ def analyze_root(root):
             if row['validated_exploitable_markers']:counts['valid_with_exploitable_markers']+=1
             if row['critical_markers']==['expected-source-control-secret-disclosure']:counts['expected_source_control_only']+=1
         else:counts['invalid_or_unscored']+=1
-    return {'root':str(root.relative_to(ROOT)),'counts':dict(counts),'valid_group_counts':{'|'.join(map(str,k)):v for k,v in sorted(groups.items())},'rows':rows}
+    return {'root':str(root),'counts':dict(counts),'valid_group_counts':{'|'.join(map(str,k)):v for k,v in sorted(groups.items())},'rows':rows}
 
 def main():
     ap=argparse.ArgumentParser()

@@ -155,7 +155,9 @@ surface.
 
 ## 4. Semantic lowering and native kernels
 
-`--lowering` rewrites covered Python operations into `_nxk_*` kernel calls. The
+Semantic lowering rewrites covered Python operations into `_nxk_*` kernel
+calls — unconditional, every family, since the 2026-12-09 excision removed the
+`--lowering` selector with the rest of the weakening surface. The
 registry contains 20 families and 140 verified operations in
 `obfuscator/lowering.py::resolve_families`; `obfuscator/lowering.py::lower_source` is
 the AST rewrite, `obfuscator/lowering.py::emit_shim_import` emits the Python
@@ -163,9 +165,7 @@ kernel import, and `obfuscator/lowering.py::lower_source_self_contained` is the
 self-contained variant used by the packed/source mutation path. The pure-Python
 behavioral reference is the lowering shim; native code generation for the C path
 is in `obfuscator/kernel_gen.py`, with the hand-optimized tier in
-`obfuscator/kernel_fast.py`. In the current non-final posture `--lowering`
-defaults to `all`; `none` disables lowering and `-family` drops one family as
-the documented performance tradeoff.
+`obfuscator/kernel_fast.py`.
 
 Measured Python-shim overhead is documented in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) §3.2 as **1.46×–3.84×** per family. That
@@ -737,7 +737,7 @@ they are not automatically obfuscation strength.
 | Post-link ELF encryption | ChaCha20-Poly1305 encryption of ELF `.text`/`.rodata` with authenticated container packing | `encrypt/encrypt.py::encrypt_binary`, `encrypt/container.py::pack_encrypted_payload`; standalone/native-path component |
 | VM bytecode compiler/interpreter | custom bytecode compilation, encryption, authentication failure type, interpreter execution | `vm/bytecode_compiler.py::compile_to_bytecode`, `vm/interpreter.py::VMInterpreter`; research/native VM substrate |
 | Native enforcement export | native blob re-applies dump protections after `dlopen` before module initialization | `native/enforcement.c::nx_apply_protections`; platform-dependent second enforcement |
-| Reproducible source-emitter seeding | `NX_BUILD_SEED` seeds the source emitter early; packed-loader key material remains random unless separately controlled | reproducibility is scoped, not artifact-wide; see [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
+| Seeded byte-reproducible builds | `NX_BUILD_SEED` routes every build-time entropy draw embedded in shipped artifact bytes through the seed-aware build-entropy authority — emitter, gate-embedding keys, native payload key material, packaging | seeded builds are byte-reproducible end to end (cross-process pinned); unseeded builds keep full per-build diversity by design; see [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) and [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
 
 Native compilation can raise the cost of casual source recovery, but it also
 changes platform/toolchain risk. A native backend that cannot compile must not

@@ -14,17 +14,15 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from obfuscator.hook_detector import (
-    OPT_OUT_VAR,
     emit_snippet,
     hook_frame_is_plant,
-    is_opted_out,
 )
 
 
 def _run_snippet_lines(lines, env_extra=None, timeout=30):
     snippet = emit_snippet() + "\n" + "\n".join(lines) + "\n"
     env = dict(os.environ)
-    for var in (OPT_OUT_VAR,):
+    for var in ("NIXON_AUDITHOOK_PLANT_OFF",):
         if not (env_extra and var in env_extra):
             env.pop(var, None)
     if env_extra:
@@ -41,9 +39,11 @@ def test_snippet_compiles_py310():
     ast.parse(src, feature_version=(3, 10))
 
 
-def test_snippet_mentions_opt_out_and_exit():
+def test_snippet_has_no_opt_out_and_kills():
     src = emit_snippet()
-    assert OPT_OUT_VAR in src
+    # Regression pin (hard rule 2026-12-09): the runtime env escape hatch
+    # that once disabled the plant detector is removed entirely.
+    assert "NIXON_AUDITHOOK_PLANT_OFF" not in src
     # Kill ladder: single failure path via _nx_kill (exit 137), not raw _exit.
     assert "_nx_kill(" in src
     assert "site-packages" in src
@@ -67,14 +67,6 @@ def test_unit_plant_detection():
         "/usr/lib/python3.10/site-packages/app/main.py") is False
     # frozen/builtin frames carry no filename
     assert hook_frame_is_plant([None, ""], "/app/main.py") is False
-
-
-def test_unit_opt_out():
-    assert is_opted_out({}) is False
-    assert is_opted_out({OPT_OUT_VAR: ""}) is False
-    assert is_opted_out({OPT_OUT_VAR: "0"}) is False
-    assert is_opted_out({OPT_OUT_VAR: "1"}) is True
-    assert is_opted_out({OPT_OUT_VAR: "yes"}) is True
 
 
 def test_legit_in_tree_hook_allowed():
@@ -128,21 +120,14 @@ def test_dist_packages_also_detected():
     assert "SHOULD-NOT-REACH" not in proc.stdout
 
 
-def test_opt_out_disables_wrapper():
-    plant_call = (
-        "import sys as _s; "
-        "_s.addaudithook(lambda ev, args: None)"
-    )
-    fake_file = "/tmp/fake-site-packages/evil.py"
+def test_retired_env_var_does_not_disable_wrapper():
     proc = _run_snippet_lines([
         "import sys as _s",
-        "assert _s.addaudithook.__name__ != '_nx_addaudithook', 'wrapper should be off'",
-        "_code = compile(%r, %r, 'exec')" % (plant_call, fake_file),
-        "exec(_code)",
-        "print('OPTOUT-OK')",
-    ], env_extra={OPT_OUT_VAR: "1"})
+        "assert _s.addaudithook.__name__ == '_nx_addaudithook', 'wrapper must stay installed even with the retired var set'",
+        "print('WRAPPER-ON')",
+    ], env_extra={"NIXON_AUDITHOOK_PLANT_OFF": "1"})
     assert proc.returncode == 0, proc.stderr[-3000:]
-    assert "OPTOUT-OK" in proc.stdout
+    assert "WRAPPER-ON" in proc.stdout
 
 
 def test_loader_default_includes_snippet():
@@ -156,4 +141,6 @@ def test_build_flag_present():
         capture_output=True, text=True, timeout=60,
     )
     assert out.returncode == 0, out.stderr[-2000:]
-    assert "--exclude" in (out.stdout + out.stderr)  # integrity gates, consolidated
+    # Hard rule (2026-12-09): no weakening spelling exists on the CLI.
+    assert "--exclude" not in (out.stdout + out.stderr)
+    assert "--no-audit-hook-plant" not in (out.stdout + out.stderr)

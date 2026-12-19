@@ -80,9 +80,13 @@ def _graph():
 
 
 def test_la369_requires_without_prerequisite_incompatible():
+    # Post-excision inversion: the REQUIRES rule existed only to police
+    # inconsistent weakening combinations.  Retired skip flags are inert
+    # inputs -- no combination of them is incompatible because the flags
+    # and their rules do not exist.
     g = _graph()
-    assert g.is_compatible(["skip_irgen"]) is False, (
-        "skip_irgen without skip_llvmgen must be incompatible (REQUIRES)")
+    assert g.is_compatible(["skip_irgen"]) is True, (
+        "retired skip flags must be inert: no residual REQUIRES rule may fire")
 
 
 def test_la369_requires_satisfied_compatible():
