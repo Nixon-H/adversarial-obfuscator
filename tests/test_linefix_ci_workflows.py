@@ -133,3 +133,22 @@ def test_la1073_matrix_flags_real_values():
 def test_la1070_dependency_review_paths():
     src = open(ROOT + "/.github/workflows/dependency-review.yml", encoding="utf-8").read()
     assert "push:" in src and "merge_group:" in src
+
+
+def test_release_gates_supply_decoupled_release_pin():
+    """F-1 stage 3: release-policy builds require an independent
+    NIXON_RELEASE_PIN (never the publisher pubkey). The acceptance gates
+    must generate it, pass it to the build, verify its commitment is bound,
+    and run the refusal matrix with the release pin as the runtime secret."""
+    for name in ("release.yml", "ci.yml"):
+        src = open(ROOT + "/.github/workflows/" + name, encoding="utf-8").read()
+        assert "release_pin = secrets.token_hex(32)" in src, name
+        assert "NIXON_RELEASE_PIN" in src, name
+        assert ("NIXON_RELEASE_PIN=release_pin" in src or
+                'os.environ["NIXON_RELEASE_PIN"] = release_pin' in src), name
+        assert "artefact binds sha256(release pin) commitment" in src, name
+        assert "release pin value is not embedded in the artefact" in src, name
+        assert "accept: correct release pin" in src, name
+        assert "reject: signing pubkey is not the release pin" in src, name
+        assert ("run_pin=release_pin" in src or
+                'e["NIXON_PROVENANCE_PUBKEY"] = release_pin' in src), name

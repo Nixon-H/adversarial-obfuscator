@@ -166,7 +166,7 @@ jobs:
       - name: Build and run the acceptance matrix
         run: |
           python3 - <<'PY'
-          import base64, hashlib, json, os, secrets, subprocess, sys
+          import binascii, base64, hashlib, json, os, secrets, subprocess, sys
           # `re` is REQUIRED: this block calls re.search (provenance-key pin
           # check at ~line 229) and re.sub (~line 258). It was missing from
           # the import list, so the step raised NameError and the
@@ -198,12 +198,16 @@ jobs:
           # 1. SIGNED BUILD from the clean checkout.
           key = secrets.token_hex(32)
           pin = public_key_hex(private_key_from_hex(key))
+          # F-1 stage 3: independent operator-distributed release pin,
+          # distinct from the extractable publisher public key.
+          release_pin = secrets.token_hex(32)
           os.environ["NIXON_ARTEFACT_SIGN_KEY"] = key
           os.environ["NIXON_BUILD_MANIFEST_KEY"] = key
           os.environ["NIXON_BUILD_MANIFEST_PUBKEY"] = private_key_from_hex(key).public_key().public_bytes(
               encoding=serialization.Encoding.Raw,
               format=serialization.PublicFormat.Raw).hex()
           os.environ["NIXON_REQUIRE_PROVENANCE"] = "1"
+          os.environ["NIXON_RELEASE_PIN"] = release_pin
           b = subprocess.run([sys.executable, "-m", "obfuscator.core.pipeline",
                               "build", "tests/fixtures/payload_probe.py",
                               "--skip-cloud",
@@ -259,41 +263,47 @@ jobs:
               m.group(1) == hashlib.sha256(pin_bytes).hexdigest()[:16])
           rec("embedded pin matches independently generated publisher key",
               pin_bytes.hex() == os.environ["NIXON_BUILD_MANIFEST_PUBKEY"])
+          pin_commitment = hashlib.sha256(
+              binascii.unhexlify(release_pin)).hexdigest()
+          rec("artefact binds sha256(release pin) commitment",
+              pin_commitment in text and '_NX_PIN_BOUND = "1" == "1"' in text)
+          rec("release pin value is not embedded in the artefact",
+              release_pin not in text)
 
           # 3. REFUSAL MATRIX (each row RUNS the artefact).
           def pinned_run(env_overrides=None):
               e = dict(os.environ)
               if env_overrides is None:
-                  e["NIXON_PROVENANCE_PUBKEY"] = pin_bytes.hex()
+                  e["NIXON_PROVENANCE_PUBKEY"] = release_pin
               else:
                   e.update(env_overrides)
               return subprocess.run([sys.executable, art], capture_output=True,
                                     text=True, timeout=120, env=e, cwd=os.getcwd())
 
           ctrl = pinned_run()
-          rec("accept: correct key + correct pin", ctrl.returncode == 0)
+          rec("accept: correct release pin", ctrl.returncode == 0)
           nopin = pinned_run({"NIXON_PROVENANCE_PUBKEY": ""})
           os.environ.pop("NIXON_PROVENANCE_PUBKEY", None)
           nopin2 = subprocess.run([sys.executable, art], capture_output=True,
                                   text=True, timeout=120, cwd=os.getcwd())
-          os.environ["NIXON_PROVENANCE_PUBKEY"] = pin_bytes.hex()
+          os.environ["NIXON_PROVENANCE_PUBKEY"] = release_pin
           rec("reject: missing pin", nopin2.returncode != 0)
-          wrong = pinned_run({"NIXON_PROVENANCE_PUBKEY": private_key_from_hex(
-              secrets.token_hex(32)).public_key().public_bytes(
-              encoding=serialization.Encoding.Raw,
-              format=serialization.PublicFormat.Raw).hex()})
+          wrong = pinned_run({"NIXON_PROVENANCE_PUBKEY": secrets.token_hex(32)})
           rec("reject: incorrect pin", wrong.returncode != 0)
+          pub_as_pin = pinned_run({"NIXON_PROVENANCE_PUBKEY": pin_bytes.hex()})
+          rec("reject: signing pubkey is not the release pin",
+              pub_as_pin.returncode != 0)
           nosig_path = art.replace(".py", "_nosig.py")
           open(nosig_path, "w", encoding="utf-8").write(re.sub(
               r'_NX_PROV_SIG = "[^"]*"', '_NX_PROV_SIG = ""', text, count=1))
           rec("reject: missing provenance signature",
-              run(nosig_path, pin_bytes.hex()).returncode != 0)
+              run(nosig_path, release_pin).returncode != 0)
           tam = bytearray(published)
           tam[len(tam) // 2] ^= 0x01
           tam_path = art.replace(".py", "_modified.py")
           open(tam_path, "wb").write(bytes(tam))
           rec("reject: modified artefact",
-              run(tam_path, pin_bytes.hex()).returncode != 0)
+              run(tam_path, release_pin).returncode != 0)
 
           # Manifest re-signed by an untrusted key: the verifier, holding the
           # publisher public key, must reject it.

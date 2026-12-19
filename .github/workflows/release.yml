@@ -60,7 +60,7 @@ jobs:
       - name: Build, sign and run the acceptance matrix
         run: |
           python3 - <<'PY'
-          import base64, hashlib, json, os, secrets, subprocess, sys
+          import binascii, base64, hashlib, json, os, secrets, subprocess, sys
           # `re` is REQUIRED: this block calls re.search (the provenance-key
           # pin check at ~line 109) and re.sub (stripping the pin from the
           # no-signature copy at ~line 145). It was missing from the import
@@ -89,6 +89,13 @@ jobs:
           pin_hex = private_key_from_hex(sign_key).public_key().public_bytes(
               encoding=serialization.Encoding.Raw,
               format=serialization.PublicFormat.Raw).hex()
+          # F-1 stage 3: the release pin is a separate, independent
+          # operator-distributed secret -- never the signing pubkey (which
+          # is extractable from the artefact, token, or manifest) and never
+          # printed. The loader reads it from NIXON_PROVENANCE_PUBKEY at
+          # run time, checks its sha256 commitment, and mixes it into the
+          # payload key derivation. Release-policy builds refuse without it.
+          release_pin = secrets.token_hex(32)
 
           build = subprocess.run(
               [sys.executable, "-m", "obfuscator.core.pipeline", "build",
@@ -101,6 +108,7 @@ jobs:
                        NIXON_BUILD_MANIFEST_KEY=sign_key,
                        NIXON_REQUIRE_PROVENANCE="1",
                        NIXON_REQUIRE_DEP_LOCK="1",
+                       NIXON_RELEASE_PIN=release_pin,
                        NIXON_PROVENANCE_PUBKEY=pin_hex))
           assert build.returncode == 0, "build failed: " + (build.stderr or "")[-500:]
 
@@ -138,6 +146,12 @@ jobs:
               m.group(1) == hashlib.sha256(pin_raw).hexdigest()[:16])
           rec("embedded pin matches independently generated publisher key",
               pin_raw.hex() == pin_hex)
+          pin_commitment = hashlib.sha256(
+              binascii.unhexlify(release_pin)).hexdigest()
+          rec("artefact binds sha256(release pin) commitment",
+              pin_commitment in text and '_NX_PIN_BOUND = "1" == "1"' in text)
+          rec("release pin value is not embedded in the artefact",
+              release_pin not in text)
           pin = pin_raw.hex()
           manifest = json.load(open(art + ".build-manifest.json",
                                     encoding="utf-8"))
@@ -160,21 +174,23 @@ jobs:
           rec("manifest records no dependency-lock drift",
               ((manifest.get("extra") or {}).get("dependency_lock") or {}).get("ok") is True)
 
-          def run(path, pin_hex=pin):
+          def run(path, run_pin=release_pin):
+              env = dict(os.environ)
+              if run_pin:
+                  env["NIXON_PROVENANCE_PUBKEY"] = run_pin
+              else:
+                  env.pop("NIXON_PROVENANCE_PUBKEY", None)
               return subprocess.run([sys.executable, path],
                                     capture_output=True, text=True,
-                                    timeout=120,
-                                    env=dict(os.environ,
-                                             NIXON_PROVENANCE_PUBKEY=pin_hex))
-          rec("accept: correct key + correct pin",
+                                    timeout=120, env=env)
+          rec("accept: correct release pin",
               run(art).returncode == 0)
           rec("reject: missing pin",
-              run(art, pin_hex="").returncode != 0)
+              run(art, run_pin="").returncode != 0)
           rec("reject: incorrect pin",
-              run(art, pin_hex=private_key_from_hex(
-                  secrets.token_hex(32)).public_key().public_bytes(
-                  encoding=serialization.Encoding.Raw,
-                  format=serialization.PublicFormat.Raw).hex()).returncode != 0)
+              run(art, run_pin=secrets.token_hex(32)).returncode != 0)
+          rec("reject: signing pubkey is not the release pin",
+              run(art, run_pin=pin_hex).returncode != 0)
           nosig = art.replace(".py", "_nosig.py")
           open(nosig, "w", encoding="utf-8").write(re.sub(
               r'_NX_PROV_SIG = "[^"]*"', '_NX_PROV_SIG = ""', text, count=1))
