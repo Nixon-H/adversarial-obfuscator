@@ -174,11 +174,14 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     key_material=secrets.token_hex(32)
     write_secret(sec/'issuer.seed.hex',issuer_seed+'\n',overwrite=overwrite)
     write_secret(sec/'provenance.sign.hex',prov_key+'\n',overwrite=overwrite)
-    try:
-        from obfuscator.licensing import private_key_from_hex as _pkfh, public_key_hex as _pubh
-        write_secret(sec/'provenance.public.hex',_pubh(_pkfh(prov_key))+'\n',overwrite=overwrite)
-    except Exception:
-        pass
+    # DECOUPLED RELEASE PIN (F-1 remediation). provenance.public.hex carries
+    # an INDEPENDENT random secret — NOT the signing pubkey, which is public
+    # material embedded in the artefact anyway. Only sha256(pin) is embedded
+    # in the artefact, so the pin survives even artefact+token disclosure.
+    # The filename is retained for the operator distribution contract
+    # (run_valid.sh export mechanics unchanged); content is now secret.
+    release_pin=secrets.token_hex(32)
+    write_secret(sec/'provenance.public.hex',release_pin+'\n',overwrite=overwrite)
     write_secret(sec/'manifest.sign.hex',manifest_key+'\n',overwrite=overwrite)
     # LA-1209: the operator-mask redaction derivation must use the shard the
     # artifact was BUILT with, not whatever the redactor process happens to
@@ -258,6 +261,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'TMPDIR':str(ws),
         'NIXON_LICENCE_PUBLIC_KEY':issuer_pub,
         'NIXON_ARTEFACT_SIGN_KEY':prov_key,
+        'NIXON_RELEASE_PIN':release_pin,
         'NIXON_BUILD_MANIFEST_KEY':manifest_key,
         'NIXON_REQUIRE_PROVENANCE':'1',
         # The release policy makes the artefact require the out-of-band
@@ -270,7 +274,7 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         # first maximum-packed continuation build 2026-12-10.  The pin is
         # public key material; the private signing key never enters the
         # runtime environment.
-        'NIXON_PROVENANCE_PUBKEY':_pubh(_pkfh(prov_key)),
+        'NIXON_PROVENANCE_PUBKEY':release_pin,
         'NIXON_VM_DISPATCH':'alternate',
         'NX_SEAL_SHARD':seal_shard,
         'NX_HONEY_SECRET':honey_secret,

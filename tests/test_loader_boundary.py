@@ -418,8 +418,11 @@ def test_plain_provenance_trusts_the_embedded_key():
     assert "NIXON_PROVENANCE_PUBKEY" in snippet, (
         "the plain variant no longer consults the out-of-band pin — the "
         "fail-open regression the acceptance run caught is back")
-    assert "_nx_prov_pin_b != _nx_prov_pk_b" in snippet, (
-        "a present pin must be compared against the artefact's key")
+    assert "sha256(_nx_prov_pin_b).hexdigest()" in snippet, (
+        "a present pin must be commitment-checked (F-1 final form)")
+    assert "_nx_prov_pin_b != _nx_prov_pk_b" not in snippet, (
+        "equality-comparing the pin against the embedded key is the measured "
+        "F-1 self-satisfiable-anchor weakness and must not come back")
 
 
 def test_token_derived_provenance_does_not_trust_the_embedded_key():
@@ -433,7 +436,10 @@ def test_token_derived_provenance_does_not_trust_the_embedded_key():
     snippet = A.emit_snippet(token_derived=True)
     assert "NIXON_PROVENANCE_PUBKEY" in snippet, (
         "no out-of-band pin: the artefact would still verify itself")
-    assert "does not match" in snippet, "no mismatch check emitted"
+    assert "_nx_prov_expected = None" in snippet, (
+        "F-1 stage-2: the token path performs no key comparison — the pin is "
+        "an independent secret gated by the commitment check, and the token "
+        "schema carries no signing key to compare against")
     assert "_nx_licence_key" in snippet, (
         "no token-derived key path: the customer's token is what makes the "
         "signature meaningful")

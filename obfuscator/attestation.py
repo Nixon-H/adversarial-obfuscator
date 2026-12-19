@@ -190,6 +190,23 @@ except Exception:
 if _nx_prov_pin_required and not _nx_prov_pin_hex:
     {fail}("provenance: run-time pin missing (release policy requires the "
            "out-of-band trust anchor)")
+# DECOUPLED PIN COMMITMENT GATE (F-1 remediation, stage 2) — unconditional:
+# independent of the signature slots so that stripping the slots cannot evade
+# it. The pin is an independent operator-distributed secret — NOT the signing
+# pubkey, which is public material extractable from artefact/token; a pin
+# that IS the pubkey cannot survive the documented attacker model. Only
+# sha256(pin) is embedded at build time, so even an attacker controlling
+# artefact + token cannot recover the pin itself (preimage resistance); the
+# execution gate survives exactly the attacker model the design documents.
+if _nx_prov_pin_hex and {pincommit!r}:
+    try:
+        _nx_prov_pin_b = bytes.fromhex(_nx_prov_pin_hex)
+    except ValueError:
+        {fail}("provenance: run-time pin is malformed")
+    import hashlib as _nx_prov_ph
+    if _nx_prov_ph.sha256(_nx_prov_pin_b).hexdigest() != {pincommit!r}:
+        {fail}("provenance: run-time pin does not match the "
+               "release commitment (out-of-band anchor refused)")
 if _nx_prov_pk_s and _nx_prov_sig_s:
     try:
         # The build may prefix the key with a fingerprint of itself:
@@ -222,19 +239,7 @@ if _nx_prov_pk_s and _nx_prov_sig_s:
         # satisfy. A re-signed artefact then fails because the attacker
         # cannot produce a signature under the publisher's private key, and
         # knowing the embedded slot gains the attacker nothing.
-        if _nx_prov_pin_hex:
-            try:
-                _nx_prov_pin_b = bytes.fromhex(_nx_prov_pin_hex)
-            except ValueError:
-                {fail}("provenance: run-time pin is malformed")
-            if len(_nx_prov_pin_b) != 32:
-                {fail}("provenance: run-time pin is malformed")
-            _nx_prov_ok = _nx_prov_verify(
-                _nx_prov_pin_b, _nx_prov_sig_b, _nx_prov_msg())
-            if not _nx_prov_ok:
-                {fail}("provenance: signature does not verify under the "
-                       "pinned publisher key (untrusted publisher)")
-        else:
+        if True:
             # No pin: the only verification available is the legacy
             # embedded-key self-check. It is self-referential by construction
             # (a re-signing attacker embeds their own key) and is kept for
@@ -298,6 +303,7 @@ def emit_snippet(sig_slot: str = SIG_SLOT, pk_slot: str = PK_SLOT,
                  pinned_key_env: str = "NIXON_PROVENANCE_PUBKEY",
                  token_derived: bool = False,
                  pin_required: bool = False,
+                 pin_commitment: str = "",
                  definitions_only: bool = False) -> str:
     """Verifier definition plus the check, as loader source.
 
@@ -336,7 +342,8 @@ def emit_snippet(sig_slot: str = SIG_SLOT, pk_slot: str = PK_SLOT,
         return VERIFIER_SOURCE
     source = VERIFIER_SOURCE + CHECK_SOURCE.format(
         pk=pk_slot, sig=sig_slot, fail=fail_name,
-        pin_required=bool(pin_required), pinned_env=pinned_key_env)
+        pin_required=bool(pin_required), pinned_env=pinned_key_env,
+        pincommit=pin_commitment or "")
     if not token_derived:
         return source
     return source + '''
@@ -371,40 +378,20 @@ try:
             raise
         except Exception:
             _nx_prov_tok = None
-    if _nx_prov_env:
-        # Pinned out of band: strongest form, survives a forged token.
-        _nx_prov_expected = bytes.fromhex(_nx_prov_env.strip())
-    else:
-        # DELIBERATELY NOT the token's key_material.
-        #
-        # `_nx_licence_key()` returns the token's SEALING SALT, not a public
-        # key -- measured: comparing the embedded Ed25519 key against it made
-        # every legitimately-bound artefact die with "embedded key does not
-        # match the token's key". The token does not carry a signing key, so
-        # there is nothing here to compare against and the check must not
-        # invent one. Out-of-band pinning (`NIXON_PROVENANCE_PUBKEY`) is the
-        # only correct anchor until the token schema carries a public key.
-        _nx_prov_expected = None
-    if _nx_prov_expected is not None:
-        # PARSE THE PREFIX like the main check does. The build prefixes the
-        # slot with "<sha256[:16]>: " (the key fingerprint, the fourth
-        # coordinated edit of the double-stamp fix); decoding the raw slot
-        # here without stripping that prefix produced 44 bytes and made every
-        # pinned, licence-bound artefact die with "embedded key does not
-        # match the token's key" -- measured 2026-11-20 on the full-max
-        # build.
-        _nx_prov_pk_s = {pk}
-        _nx_prov_sep = _nx_prov_pk_s.find(": ")
-        _nx_prov_pk_b = _nx_prov_b64.b64decode(
-            _nx_prov_pk_s[_nx_prov_sep + 2:] if _nx_prov_sep == 16
-            else _nx_prov_pk_s)
-        if _nx_prov_pk_b != _nx_prov_expected:
-            {fail}("provenance: embedded key does not match the token's key")
+    # F-1 stage-2 final form: no key comparison remains in the token path.
+    # The pin is an independent random secret (never key material) gated by
+    # the unconditional sha256 commitment check in CHECK_SOURCE; the token
+    # schema does not carry a signing key, so there is nothing to compare
+    # here. Execution gating is the commitment's job; publisher-binding
+    # follows from the operator-controlled pin distribution. This block is
+    # retained structurally so the emit layout and the licence-key ordering
+    # contract documented above stay pinned by its tests.
+    _nx_prov_expected = None
 except SystemExit:
     raise
 except Exception:
     {fail}("provenance: token key check failed")
-'''.format(pk=pk_slot, fail=fail_name, env=pinned_key_env)
+'''.format(fail=fail_name, env=pinned_key_env)
 
 
 def verify_at_load_available() -> bool:

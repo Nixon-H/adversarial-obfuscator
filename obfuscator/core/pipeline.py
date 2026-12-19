@@ -5552,9 +5552,34 @@ def _nx_self_check():
         # AND a wrong pin were both accepted (rc 0) on an RC build.
         _prov_pin_required = (
             os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1")
+        # DECOUPLED RELEASE PIN (F-1 remediation, stage 2). The runtime pin is
+        # an independent operator-distributed secret, NOT the signing pubkey —
+        # the pubkey is public material extractable from artefact/token, so a
+        # pin that IS the pubkey can never survive the documented attacker
+        # model. Only sha256(pin) is embedded; preimage resistance is the gate.
+        # Under the release policy the pin is mandatory at build time: an
+        # artefact that requires a pin nobody can know is a build error, not a
+        # release. Non-release builds may omit it (pin gate inactive).
+        _prov_release_pin = os.environ.get("NIXON_RELEASE_PIN", "").strip()
+        _prov_pin_commitment = ""
+        if _prov_release_pin:
+            import hashlib as _prov_pin_h
+            try:
+                _prov_pin_commitment = _prov_pin_h.sha256(
+                    bytes.fromhex(_prov_release_pin)).hexdigest()
+            except ValueError:
+                raise RuntimeError(
+                    "NIXON_RELEASE_PIN must be hex-encoded bytes")
+        elif _prov_pin_required:
+            raise RuntimeError(
+                "release-policy build requires NIXON_RELEASE_PIN: the "
+                "decoupled out-of-band pin secret the operator distributes "
+                "beside the release notes (hex). Without it the artefact's "
+                "pin gate could never be satisfied by anyone.")
         _prov_defs = _emit_prov(definitions_only=True)
         _prov_check = _emit_prov(token_derived=_prov_token_bound,
-                                 pin_required=_prov_pin_required).replace(
+                                 pin_required=_prov_pin_required,
+                                 pin_commitment=_prov_pin_commitment).replace(
             _prov_defs, "", 1)
         _prov_code = ('%s = ""\n%s = ""\n' % (_prov_sig, _prov_pk)
                       + _prov_defs)

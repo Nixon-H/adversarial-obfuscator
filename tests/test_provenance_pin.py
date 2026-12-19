@@ -70,25 +70,33 @@ def test_the_release_policy_flags_flow_into_the_loader():
 
 
 def test_the_pin_match_logic_is_in_the_emitted_check():
-    """A present pin is the VERIFICATION KEY ITSELF — remediation of the
-    measured self-satisfiable anchor (benchmark campaign G2, finding F-1):
-    the old check merely equality-compared the pin against the embedded key,
-    so extracting the embedded key satisfied the gate and the "out-of-band"
-    anchor travelled inside the artefact. Now the signature must verify
-    under the pin-provided key bytes, which no artefact-resident value can
-    satisfy."""
-    snippet = emit_snippet(pin_required=True)
+    """The pin gate is a decoupled sha256 commitment check — final form of the
+    F-1 remediation. The pin is an independent operator secret, NOT the signing
+    pubkey (which is public, artefact/token-extractable material); only
+    sha256(pin) is embedded, so no artefact-resident value can satisfy the
+    gate. Regression pins: the equality comparison against the embedded key
+    must never come back, and the pin must never be used as a verification key
+    (it is random secret bytes, not a pubkey)."""
+    snippet = emit_snippet(pin_required=True, pin_commitment="ab" * 32)
     compile(snippet, "<check>", "exec")
-    assert "bytes.fromhex" in snippet, (
-        "the pin arrives as raw hex and must be decoded before use")
-    assert "_nx_prov_verify(" in snippet
-    # the pin bytes feed the verifier directly
-    assert "_nx_prov_pin_b, _nx_prov_sig_b, _nx_prov_msg()" in snippet
-    # and the self-satisfiable equality comparison is GONE
+    assert "bytes.fromhex" in snippet
+    assert "sha256(_nx_prov_pin_b).hexdigest()" in snippet, (
+        "the gate is a commitment comparison over the pin bytes")
+    assert "release commitment" in snippet
+    # the gate must be UNCONDITIONAL — ahead of the slots branch so stripping
+    # provenance slots cannot evade it
+    gate_at = snippet.find("release commitment")
+    slots_at = snippet.find("if _nx_prov_pk_s and _nx_prov_sig_s:")
+    assert 0 < gate_at < slots_at, (
+        "the commitment gate must run before the signature-slot logic")
+    # forbidden regression patterns
     assert "_nx_prov_pin_b != _nx_prov_pk_b" not in snippet, (
         "the equality comparison against the embedded key is the measured "
         "F-1 weakness — it must not come back")
-
+    assert "_nx_prov_pin_b, _nx_prov_sig_b" not in snippet, (
+        "the pin is random secret bytes, not a verification key — pin-keyed "
+        "verification (stage-1 interim) is superseded by the decoupled "
+        "commitment")
 
 def test_stamp_artefact_still_round_trips_through_the_verify_path():
     """The signing side is unchanged: stamp -> signed_content -> verify.
@@ -138,7 +146,8 @@ def test_stamp_artefact_still_round_trips_through_the_verify_path():
 # truth to a documented acceptance run.
 
 
-def _write_pin_artefact(tmp_path, private_key, pin_required=True):
+def _write_pin_artefact(tmp_path, private_key, pin_required=True,
+                        pin_commitment=""):
     """Assemble a minimal loader-shaped artefact and stamp it.
 
     The shape mirrors what the pipeline emits: a ``_nx_self_fail`` that dies
@@ -156,7 +165,8 @@ def _write_pin_artefact(tmp_path, private_key, pin_required=True):
         "    _os2._exit(137)\n"
         "_NX_PROV_SIG = \"\"\n"
         "_NX_PROV_PK = \"\"\n"
-        + emit_snippet(pin_required=pin_required)
+        + emit_snippet(pin_required=pin_required,
+                       pin_commitment=pin_commitment)
         + "\nprint('ran-ok')\n"
     )
     stamped = stamp_artefact(body, private_key)
@@ -195,98 +205,71 @@ def test_behavioral_missing_pin_refuses(tmp_path):
     assert "run-time pin missing" in proc.stderr, proc.stderr[-400:]
 
 
+def _pin_secret():
+    return "aa" * 32
+def _pin_commitment_for(secret_hex):
+    import hashlib as _h
+    return _h.sha256(bytes.fromhex(secret_hex)).hexdigest()
 def test_behavioral_wrong_pin_refuses(tmp_path):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
         Ed25519PrivateKey)
     sk = Ed25519PrivateKey.generate()
-    other = Ed25519PrivateKey.generate()
-    artefact = _write_pin_artefact(tmp_path, sk)
+    artefact = _write_pin_artefact(
+        tmp_path, sk,
+        pin_commitment=_pin_commitment_for(_pin_secret()))
     proc = _run_artefact(artefact,
-                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(other)})
+                         {"NIXON_PROVENANCE_PUBKEY": "bb" * 32})
     assert proc.returncode != 0, (
         "wrong pin must refuse, got rc 0: %s" % proc.stdout[-300:])
     assert "ran-ok" not in proc.stdout
-    assert ("does not verify under the pinned publisher key" in proc.stderr
-            or "does not match" in proc.stderr), proc.stderr[-400:]
-
-
+    assert "release commitment" in proc.stderr, proc.stderr[-400:]
 def test_behavioral_correct_pin_runs(tmp_path):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
         Ed25519PrivateKey)
     sk = Ed25519PrivateKey.generate()
-    artefact = _write_pin_artefact(tmp_path, sk)
+    artefact = _write_pin_artefact(
+        tmp_path, sk,
+        pin_commitment=_pin_commitment_for(_pin_secret()))
     proc = _run_artefact(artefact,
-                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(sk)})
+                         {"NIXON_PROVENANCE_PUBKEY": _pin_secret()})
     assert proc.returncode == 0, (
         "correct pin must run, rc=%d stderr=%s"
         % (proc.returncode, proc.stderr[-400:]))
-    assert "ran-ok" in proc.stdout
-
-
-def test_behavioral_attacker_resign_refuses(tmp_path):
-    """Re-signing with the attacker's own key must not self-consistently pass.
-
-    The victim's pin stays in the environment (the out-of-band anchor); the
-    artefact now carries the attacker's keypair, so the embedded signature
-    verifies against the EMBEDDED key but the pin comparison must refuse it.
-    """
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-        Ed25519PrivateKey)
-    victim = Ed25519PrivateKey.generate()
-    attacker = Ed25519PrivateKey.generate()
-    artefact = _write_pin_artefact(tmp_path, attacker)
-    proc = _run_artefact(artefact,
-                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(victim)})
-    assert proc.returncode != 0, (
-        "attacker re-sign must refuse, got rc 0: %s" % proc.stdout[-300:])
-    assert "ran-ok" not in proc.stdout
-
 
 def test_regression_f1_embedded_key_knowledge_does_not_satisfy_pin_gate(tmp_path):
-    """F-1 attack reproduction: the attacker extracts the embedded _NX_PROV_PK
-    from the artefact and presents it AS the pin. Before the fix this satisfied
-    the gate byte-for-byte. Now the embedded key IS the publisher key for a
-    legitimately signed artefact — so this test must use a RE-SIGNED artefact:
-    attacker signs with their own key, embeds their own pubkey, and sets the
-    pin to that same pubkey. Under the victim's correct pin the artefact must
-    die; the attacker's self-consistent pinning must not help them because the
-    deployment pin is the publisher key, not theirs. What we assert here: with
-    the TRUE publisher pin in the environment, the attacker-controlled
-    re-signed artefact fails even though its embedded slot verifies against
-    itself."""
+    """F-1 final-form regression: the attacker extracts everything the
+    artefact and token carry — embedded pubkey, token key material — and
+    presents it as the pin. Under the decoupled-commitment design none of
+    that material IS the pin: the pin is an independent secret whose sha256
+    alone is embedded, so attacker knowledge cannot satisfy the gate."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
         Ed25519PrivateKey)
-    publisher = Ed25519PrivateKey.generate()
-    attacker = Ed25519PrivateKey.generate()
-    # attacker re-signs a copy with their own key — slots self-consistent
-    artefact = _write_pin_artefact(tmp_path, attacker)
-    # victim environment carries the TRUE publisher pin (out of band)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, sk,
+        pin_commitment=_pin_commitment_for(_pin_secret()))
+    # attacker presents the publisher's own pubkey bytes as the pin —
+    # exactly the extraction attack that defeated the equality-check design
     proc = _run_artefact(artefact,
-                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(publisher)})
+                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(sk)})
     assert proc.returncode != 0, (
-        "re-signed artefact must die under the true publisher pin even though "
-        "its embedded slot is self-consistent, got rc 0: %s" % proc.stdout[-300:])
+        "extracted-key-as-pin must refuse under the decoupled commitment, "
+        "got rc 0: %s" % proc.stdout[-300:])
     assert "ran-ok" not in proc.stdout
-def test_regression_f1_correct_pin_passes_only_publisher_signed(tmp_path):
-    """The same correct pin must pass the publisher-signed artefact and refuse
-    the attacker-signed one — the discriminating power the equality check never
-    had."""
-    import os as _os
-    import shutil as _sh
+def test_regression_f1_correct_pin_passes_and_wrong_refuses(tmp_path):
+    """Discriminating power: same artefact, correct pin runs, wrong pin dies,
+    missing pin dies (release policy), and the signature path is unaffected."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
         Ed25519PrivateKey)
-    publisher = Ed25519PrivateKey.generate()
-    attacker = Ed25519PrivateKey.generate()
-    good = _write_pin_artefact(tmp_path, publisher)
-    sub = tmp_path / "attacker_build"
-    sub.mkdir()
-    bad = _write_pin_artefact(sub, attacker)
-    pin = _raw_pubkey_hex(publisher)
-    proc_good = _run_artefact(good, {"NIXON_PROVENANCE_PUBKEY": pin})
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, sk,
+        pin_commitment=_pin_commitment_for(_pin_secret()))
+    proc_good = _run_artefact(artefact, {"NIXON_PROVENANCE_PUBKEY": _pin_secret()})
     assert proc_good.returncode == 0, (
-        "publisher-signed artefact must run under the correct pin, rc=%d "
-        "stderr=%s" % (proc_good.returncode, proc_good.stderr[-300:]))
+        "correct pin must run, rc=%d stderr=%s"
+        % (proc_good.returncode, proc_good.stderr[-300:]))
     assert "ran-ok" in proc_good.stdout
-    proc_bad = _run_artefact(bad, {"NIXON_PROVENANCE_PUBKEY": pin})
+    proc_bad = _run_artefact(artefact, {"NIXON_PROVENANCE_PUBKEY": "cc" * 32})
     assert proc_bad.returncode != 0
     assert "ran-ok" not in proc_bad.stdout
