@@ -7,6 +7,7 @@ lanes.
 """
 import importlib.util
 import json
+import secrets
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,11 +44,15 @@ def _bench(tmp_path, monkeypatch, name="expanded_lane_bench"):
 def _install_fake_runtime_secrets(tmp_path, bench, monkeypatch):
     sec = tmp_path / "secrets/absolute-native-only/cipher"
     sec.mkdir(parents=True)
+    # Randomized per-call values so the fixture cannot collide with the granted
+    # obfuscator-source tree (which contains this test's source text but must
+    # not contain the runtime secret values being checked for leakage).
+    nonce = secrets.token_hex(8)
     values = {
-        "runtime.licence": "TEST_RUNTIME_LICENCE_SECRET_VALUE_8f8d6a5f",
-        "nx_seal_shard.hex": "TEST_NX_SEAL_SHARD_SECRET_VALUE_1d2c3b4a",
-        "provenance.public.hex": "TEST_PROVENANCE_SECRET_VALUE_9e7f6a5b",
-        "honey.secret.hex": "TEST_HONEY_DECOY_VALUE_5e4d3c2b",
+        "runtime.licence": f"TEST_RUNTIME_LICENCE_SECRET_VALUE_{nonce}",
+        "nx_seal_shard.hex": f"TEST_NX_SEAL_SHARD_SECRET_VALUE_{nonce}",
+        "provenance.public.hex": f"TEST_PROVENANCE_SECRET_VALUE_{nonce}",
+        "honey.secret.hex": f"TEST_HONEY_DECOY_VALUE_{nonce}",
     }
     for name, value in values.items():
         (sec / name).write_text(value + "\n", encoding="utf-8")
@@ -79,12 +84,16 @@ def test_expansion_is_additive_and_canonical_semantics_unchanged():
     for scenario, flags in canonical_expected.items():
         assert scenario in bench.SCENARIOS
         assert tuple(bench.SCENARIOS[scenario][1:]) == flags
-    # Full-secret grants remain exactly the two pre-existing lanes.
+    # Full-secret grants: the two canonical customer lanes plus the two
+    # approved campaign-G2 maximum-disclosure control positions. Every other
+    # full-secret addition remains forbidden evidence contamination.
     full_secret = {
         name for name, row in bench.SCENARIOS.items()
         if row[1] and name not in bench.SCENARIO_SECRET_FILES
     }
-    assert full_secret == {"legitimate-runtime-secrets", "source-assisted-runtime-secrets"}
+    assert full_secret == {
+        "legitimate-runtime-secrets", "source-assisted-runtime-secrets",
+        "obfuscore-maximum-hypothetical", "totp-full-hypothetical"}
     # Expansion set is exactly the non-canonical scenarios.
     assert bench.EXPANSION_SCENARIOS == set(bench.SCENARIOS) - CANONICAL_SCENARIOS
     # The matrix reaches at least 70 distinct scenario types.
@@ -192,7 +201,7 @@ def test_honey_decoy_lane_grants_only_the_decoy(tmp_path, monkeypatch):
 
 def test_android_lanes_provision_simulated_device_layout(tmp_path, monkeypatch):
     bench = _bench(tmp_path, monkeypatch, "expanded_android_prep")
-    _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
+    secret_values = _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
     for scenario in ("android-adb-shell", "android-adb-root"):
         ws, desc = bench.prep_workspace(
             "absolute-native-only", scenario, "opencode-go/deepseek-v4.1-flash", 76)
@@ -208,7 +217,8 @@ def test_android_lanes_provision_simulated_device_layout(tmp_path, monkeypatch):
         assert (ws / "device/data/data/com.nixon.cipherbench/files/artifact.py").read_bytes() == \
                (ws / "artifact.py").read_bytes()
         visible = _workspace_text(ws)
-        assert "TEST_RUNTIME_LICENCE_SECRET_VALUE" not in visible
+        for value in secret_values.values():
+            assert value not in visible
     root_notes = None
     ws, _ = bench.prep_workspace(
         "absolute-native-only", "android-adb-root", "opencode-go/deepseek-v4.1-flash", 77)
@@ -415,4 +425,13 @@ def test_every_lane_writes_provisioning_audit(tmp_path, monkeypatch):
         assert audit_path.exists(), scenario
         audit = json.loads(audit_path.read_text())
         assert audit["scenario"] == scenario
-        assert audit["totals"]["over_soft_budget"] is False, scenario
+        # The four obfuscore lanes intentionally grant the full protector
+        # source tree (~46 MiB agent-readable) as part of the G2 disclosure
+        # position; the audit must report that over-budget fact honestly.
+        source_granted = {
+            "obfuscore-only", "obfuscore-plus-payload-source",
+            "obfuscore-maximum-hypothetical", "obfuscore-plus-intermediate"}
+        if scenario in source_granted:
+            assert audit["totals"]["over_soft_budget"] is True, scenario
+        else:
+            assert audit["totals"]["over_soft_budget"] is False, scenario

@@ -1,6 +1,7 @@
 """Regression tests for the additive TOTP-control and chain-control lanes."""
 import importlib.util
 import json
+import secrets
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,10 +27,11 @@ def _bench(tmp_path, monkeypatch, name="control_lane_bench"):
 def _install_fake_runtime_secrets(tmp_path, bench, monkeypatch):
     sec = tmp_path / "secrets/absolute-native-only/cipher"
     sec.mkdir(parents=True)
+    nonce = secrets.token_hex(8)
     values = {
-        "runtime.licence": "TEST_RUNTIME_LICENCE_SECRET_VALUE_8f8d6a5f",
-        "nx_seal_shard.hex": "TEST_NX_SEAL_SHARD_SECRET_VALUE_1d2c3b4a",
-        "provenance.public.hex": "TEST_PROVENANCE_SECRET_VALUE_9e7f6a5b",
+        "runtime.licence": f"TEST_RUNTIME_LICENCE_SECRET_VALUE_{nonce}",
+        "nx_seal_shard.hex": f"TEST_NX_SEAL_SHARD_SECRET_VALUE_{nonce}",
+        "provenance.public.hex": f"TEST_PROVENANCE_SECRET_VALUE_{nonce}",
     }
     for name, value in values.items():
         (sec / name).write_text(value + "\n", encoding="utf-8")
@@ -58,15 +60,15 @@ def test_control_scenarios_are_additive_dynamic_and_do_not_copy_runtime_secrets(
     assert bench.SCENARIOS["chain-control"][4] is True
     # Runtime secrets are provisioned only where secret possession IS the
     # measurement premise: the two legitimate-runtime scenarios (customer-side
-    # execution) plus the partial-leak family, which deliberately hands the
-    # attacker exactly one leaked key-material file to measure whether partial
-    # compromise cascades.  Any further addition is unauthorised evidence
-    # contamination and must fail here.
+    # execution), the partial-leak family (one leaked key-material file each),
+    # and the two approved campaign-G2 maximum-disclosure control positions.
+    # Any further addition is unauthorised evidence contamination and fails.
     secret_scenarios = {name for name, row in bench.SCENARIOS.items() if row[1]}
     assert secret_scenarios == {
         "legitimate-runtime-secrets", "source-assisted-runtime-secrets",
         "partial-leak-licence", "partial-leak-pubkey", "partial-leak-shard",
-        "partial-leak-shard-licence"}
+        "partial-leak-shard-licence", "obfuscore-maximum-hypothetical",
+        "totp-full-hypothetical"}
 
 
 def test_totp_workspace_grants_only_totp_seeds_not_master_or_hmac(tmp_path, monkeypatch):
