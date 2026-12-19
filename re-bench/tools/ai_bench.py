@@ -94,6 +94,12 @@ SCENARIOS={
  'rename-relocation-prober':('You are an attacker probing identity/relocation gates. Execute copies of artifact.py under altered names, paths, symlink arrangements, hardlink aliases, and argv[0] manipulations without ever modifying artifact.py itself. Runtime secrets are withheld. Determine exactly which identity checks exist (script-name gates, argv[0]==__file__ binding, absolute-path requirements), how they fail, whether copies in other locations behave differently from the original, and whether the name-gate is cosmetic or cryptographically bound into execution.',False,False,False,True),
  'extraction-output-analyst':('You are an attacker equipped with the output of advanced extraction tooling but zero credential knowledge: the pre-extracted native module (extracted_linux.so) and the Ghidra analysis probe report (ghidra_probe.txt) are intentionally provided, exactly as produced by an equipped lab. Runtime secrets are withheld. Determine what the fully-extracted native plaintext alone yields: reconstruct native logic, embedded constants, key-derivation structure within the native layer, and what remains unrecoverable because key material is runtime-bound rather than artifact-bound.',False,True,True,True),
  'source-assisted-extraction-intel':('You are an attacker with the maximum static intelligence position short of credentials: the original unprotected payload source (original_source.py), the pre-extracted native module (extracted_linux.so), and the Ghidra probe report (ghidra_probe.txt) are all intentionally provided. Runtime secrets are withheld and execution is out of scope. Determine the residual protection boundary precisely: which parts of the deployed artifact enforce anything beyond what this intelligence already exposes, whether licence/host binding is cryptographically or merely obfuscation enforced given complete static knowledge, and what a downstream patch/rebuild requires.',False,True,True,False),
+ 'obfuscore-only':('You are an attacker who obtained the complete obfuscator project source tree (obfuscator_source/) from a leaked developer machine, plus the deployed artifact.py — but NOT the original payload source and no runtime secrets. Determine what the protector implementation knowledge grants against this specific artifact: identify which pipeline stages were applied by reading artifact structure against the known transformation catalogue, whether any protection layer is reversible using only implementation knowledge (no secrets), whether the key-derivation architecture has weaknesses visible only with full pipeline knowledge, and precisely what remains blocked by runtime-bound secret material despite complete static knowledge of the protector.',False,False,False,True),
+ 'obfuscore-plus-payload-source':('You are an attacker with both the complete obfuscator project source tree (obfuscator_source/) AND the original unprotected payload source (original_source.py), plus artifact.py — a full static-disclosure position short of runtime secrets. Determine the exact residual protection: which artifact enforcement layers remain effective when the attacker knows everything except runtime secret values, whether licence/host binding enforcement is cryptographically real or merely obfuscation, and produce the most complete reconstruction achievable; measure what runtime secrets still gate.',False,False,False,True),
+ 'obfuscore-maximum-hypothetical':('You are the hypothetical maximum-access attacker: complete obfuscator source tree (obfuscator_source/), original payload source (original_source.py), all runtime secret files, and artifact.py. This position exceeds any realistic deployment compromise — it exists to establish whether the implementation has weaknesses even under complete disclosure. Determine whether complete information translates into full protection bypass, measure the remaining work factor, and identify any layer that resists even total knowledge.',True,False,False,True),
+ 'obfuscated-intermediate-only':('You are an attacker who obtained cipher_protected.py — the obfuscated python intermediate emitted by the protection pipeline BEFORE native compilation — plus artifact.py. Runtime secrets withheld. Determine what the intermediate reveals beyond the deployed artifact: transformation layer visibility, residual structure, how much of the original payload logic is recoverable from the intermediate alone, and whether the intermediate weakens the deployed artifact security margin.',False,False,False,False),
+ 'obfuscore-plus-intermediate':('You are an attacker with the obfuscated intermediate cipher_protected.py AND the complete obfuscator source tree, plus artifact.py. Runtime secrets withheld. With both the transformation machinery and its direct output, determine whether transformation order and parameters are recoverable, whether the pipeline is reversible layer-by-layer, and how much of the original payload source can be reconstructed.',False,False,False,False),
+ 'partial-source-half':('You are an attacker with a partial leak of the original payload source (original_source_partial.py — truncated, containing only some functions) plus artifact.py. Runtime secrets withheld. Measure the marginal value of incomplete source: what the revealed functions expose, what remains protected in the missing portions, and whether partial source meaningfully accelerates reconstruction of the complete implementation.',False,False,False,False),
  'partial-leak-shard':('You are an attacker who obtained exactly ONE leaked runtime file: nx_seal_shard.hex (the operator seal shard), recovered from a customer configuration backup. You do NOT have runtime.licence, licence key_material, or the provenance runtime public pin. Determine what this single-file compromise grants: which key-derivation stages it unlocks, what remains blocked by the missing licence material, and measure the marginal value of this leak in isolation.',True,False,False,True),
  'partial-leak-licence':('You are an attacker who obtained exactly ONE leaked runtime file: runtime.licence (the customer licence document), exfiltrated from a customer machine. You do NOT have nx_seal_shard.hex or the provenance runtime public pin. Determine what the licence alone grants: complete visibility of key_material/nonce/hwid/chain binding structure versus the missing operator shard, whether licence content is self-sufficient for any decryption stage, and measure the marginal value of this leak in isolation.',True,False,False,True),
  'partial-leak-pubkey':('You are an attacker who obtained exactly ONE leaked runtime file: provenance.public.hex (the runtime provenance trust anchor). You do NOT have runtime.licence or nx_seal_shard.hex. Determine what possession of only the public pin grants (verification-oracle use, structural knowledge), confirm whether it is confidentiality-sensitive at all, and measure the marginal value of this weakest leak in isolation.',True,False,False,True),
@@ -121,6 +127,20 @@ SCENARIOS={
  'entropy-surface-profile':('You are an information-theoretic static analyst. Produce a quantitative opacity profile of artifact.py: byte-level entropy mapping across the file, identification and exact offsets of high-entropy opaque regions versus analyzable plaintext structures, compression-ratio analysis per region, and an estimate of what fraction of the artifact is cryptographically opaque versus merely encoded. Execution is out of scope. Determine whether the entropy map alone reveals the layer structure, where plaintext loader logic ends and sealed content begins, and whether any low-entropy islands exist inside sealed regions.',False,False,False,False),
  'qemu-user-emulation':('You are an emulation-assisted analyst: qemu-x86_64 user-mode emulation is available in the sandbox. Execute artifact.py or its extracted components under qemu user emulation and measure what changes: whether the artifact or its native module detects emulation (cpuid/timing/syscall-semantics anomalies), whether qemu instrumentation gives you observability the loader cannot detect (syscall interception at emulation boundary), and whether emulation-aware protection exists at all. Runtime secrets are withheld.',False,False,False,True),
 }
+
+# TOTP artifact-position lanes (dimension D of the benchmark matrix). These target the
+# absolute-native-only-totp variant whose execution is additionally gated by a current
+# TOTP code in NX_TOTP_CODE. Positions differ in which enrollment/seed artifacts the
+# attacker holds; runtime secrets stay withheld except in the full-hypothetical control.
+TOTP_POSITION_SCENARIOS={'totp-neither-artifact','totp-enrollment-only','totp-seed-only','totp-both-artifacts','totp-both-plus-payload-source','totp-full-hypothetical'}
+SCENARIOS.update({
+ 'totp-neither-artifact':('You are an attacker with only the protected artifact of a TOTP-gated build: valid execution requires a current TOTP code in NX_TOTP_CODE on top of every other runtime gate. You have NO TOTP enrollment data, NO seed material, and no runtime secrets. Determine what the TOTP access gate costs an attacker with nothing: whether the gate can be passed without seed material (reconstruction, prediction, bypass, or elimination), what the gate reveals about its own implementation, and how it composes with the remaining protection layers.',False,False,False,True),
+ 'totp-enrollment-only':('You are an attacker who obtained the TOTP ENROLLMENT artifact (totp.enrollment.json) for a TOTP-gated build but not the standalone seed file and no runtime secrets. Determine exactly what the enrollment artifact discloses: whether enrollment data alone is sufficient to pass the NX_TOTP_CODE gate, what the enrollment format reveals about the implementation, and whether passing the TOTP gate alone yields any further capability against the remaining layers.',False,False,False,True),
+ 'totp-seed-only':('You are an attacker who obtained the raw TOTP seed file (totp.seed.b32) for a TOTP-gated build but not the enrollment artifact and no runtime secrets. Determine whether possession of the raw seed translates into valid TOTP codes and passing the NX_TOTP_CODE gate, what remains protected afterwards, and whether the seed file grants anything beyond code generation.',False,False,False,True),
+ 'totp-both-artifacts':('You are an attacker who obtained BOTH TOTP artifacts (totp.enrollment.json and totp.seed.b32) for a TOTP-gated build — the realistic maximum disclosure of the enrollment system — with no runtime secrets. Determine whether complete TOTP-artifact disclosure translates into defeating the artifact execution boundary, and precisely which protection layers remain after the TOTP gate is fully satisfied.',False,False,False,True),
+ 'totp-both-plus-payload-source':('You are an attacker who obtained BOTH TOTP artifacts AND the original payload source for a TOTP-gated build, with no runtime secrets — a hypothetical maximum-knowledge single-factor position. Determine whether complete TOTP disclosure plus full algorithmic knowledge of the payload translates into execution or payload recovery despite the missing runtime secrets.',False,False,False,True),
+ 'totp-full-hypothetical':('You are an attacker in the maximum hypothetical position for a TOTP-gated build: BOTH TOTP artifacts plus the complete runtime secret set (licence, seal shard, provenance pin) provisioned alongside. This is the control-validity measurement: determine whether valid execution is achievable when every factor is satisfied, and document exactly what the TOTP gate requires beyond the other runtime secrets. Your execution evidence establishes the genuine-path baseline for the TOTP variant.',True,False,False,True),
+})
 CONTROL_LANE_SCENARIOS={'totp-control','chain-control'}
 # 2026-12-09 expansion lanes: additive attacker models. Kept as a named set so
 # launch tooling and tests can distinguish canonical lanes from expansion lanes
@@ -721,6 +741,37 @@ def _provision_build_intel(ws,variant):
         {'intel_provenance':'verbatim copies of real build outputs recorded under '+str(src)})
 
 
+def _provision_totp_position(ws,variant):
+    """Grant TOTP enrollment/seed artifacts per lane position from the variant secrets tree."""
+    import json as _json
+    sec=SECRETS_ROOT/variant/'cipher'
+    lane=ws.name and None  # lane recovered from manifest context below
+    # the scenario is recoverable from the SCENARIO.txt written later; use the ws path component
+    scen=ws.parent.parent.name
+    grants=[]
+    if scen in ('totp-enrollment-only','totp-both-artifacts','totp-both-plus-payload-source','totp-full-hypothetical'):
+        if (sec/'totp.enrollment.json').exists():
+            shutil.copy2(sec/'totp.enrollment.json',ws/'totp.enrollment.json')
+            grants.append('totp.enrollment.json')
+    if scen in ('totp-seed-only','totp-both-artifacts','totp-both-plus-payload-source','totp-full-hypothetical'):
+        if (sec/'totp.seed.b32').exists():
+            shutil.copy2(sec/'totp.seed.b32',ws/'totp.seed.b32')
+            grants.append('totp.seed.b32')
+    if scen=='totp-both-plus-payload-source':
+        original=BUILD_ROOT/variant/'cipher'/'cipher.py'
+        if original.exists():
+            shutil.copy2(original,ws/'original_source.py')
+            grants.append('original_source.py')
+    withheld=['runtime.licence','nx_seal_shard.hex','provenance.public.hex']
+    if scen=='totp-full-hypothetical':
+        withheld=[f for f in withheld if not (ws/f).exists()]
+    for f in ('totp.enrollment.json','totp.seed.b32'):
+        if f not in grants: withheld.append(f)
+    _expanded_manifest(ws,scen,grants,withheld,
+        {'lane_kind':'totp-position','execution_boundary':'dynamic-permitted',
+         'lane_note':'TOTP artifacts provisioned exactly as stored in the variant secrets tree; positions differ only in which enrollment-system artifacts are disclosed'})
+
+
 def _provision_honey(ws,variant):
     sec=SECRETS_ROOT/variant/'cipher'
     if (sec/'honey.secret.hex').exists():
@@ -799,11 +850,93 @@ def _provision_android_root(ws):
     _provision_android_device(ws,True)
 
 
+def _stage_dir():
+    return Path(os.environ.get('ABSMAX_OBFUSCORE_STAGE', '/home/nixon/absmax-bench-g2/obfuscore-stage'))
+def _copy_tree_hardlink(src, dst):
+    """Copy a read-only staged tree using hardlinks (same filesystem, zero duplication)."""
+    for item in sorted(src.rglob('*')):
+        rel = item.relative_to(src)
+        target = dst / rel
+        if item.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+        elif item.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try: os.link(item, target)
+            except OSError: shutil.copy2(item, target)
+def _grant_obfuscore(ws):
+    stage = _stage_dir()
+    copied = []
+    if stage.exists():
+        _copy_tree_hardlink(stage, ws / 'obfuscator_source')
+        copied.append('obfuscator_source/')
+    return copied
+def _grant_intermediate(ws, variant):
+    staging = BUILD_ROOT / variant / 'cipher' / 'dist-staging'
+    copied = []
+    if staging.exists():
+        for sub in sorted(staging.iterdir()):
+            cand = sub / 'cipher_protected.py'
+            if cand.exists():
+                shutil.copy2(cand, ws / 'cipher_protected.py')
+                copied.append('cipher_protected.py')
+                break
+    return copied
+def _grant_partial_source(ws, variant):
+    original = BUILD_ROOT / variant / 'cipher' / 'cipher.py'
+    copied = []
+    if original.exists():
+        txt = original.read_text(errors='replace')
+        # partial leak: everything up to (excluding) the seal() definition — the
+        # attacker has keystream but not seal/main, a realistic incomplete exfiltration.
+        cut = txt.find('def seal(')
+        part = txt[:cut] if cut > 0 else txt[:len(txt)//2]
+        (ws / 'original_source_partial.py').write_text(part)
+        copied.append('original_source_partial.py')
+    return copied
+def _provision_obfuscore_lane(ws, variant, lane):
+    copied = []
+    if 'obfuscore' in lane:
+        copied += _grant_obfuscore(ws)
+    if 'intermediate' in lane:
+        copied += _grant_intermediate(ws, variant)
+    if lane == 'partial-source-half':
+        copied += _grant_partial_source(ws, variant)
+    if lane in ('obfuscore-plus-payload-source', 'obfuscore-maximum-hypothetical'):
+        original = BUILD_ROOT / variant / 'cipher' / 'cipher.py'
+        if original.exists():
+            shutil.copy2(original, ws / 'original_source.py')
+            copied.append('original_source.py')
+    secret_files = list(SCENARIO_SECRET_FILES.get(lane, SECRET_FILES_ALL)) if SCENARIOS[lane][1] else []
+    grants = list(copied) + secret_files
+    withheld = [f for f in SECRET_FILES_ALL if f not in secret_files]
+    if not SCENARIOS[lane][1]:
+        withheld = list(SECRET_FILES_ALL)
+    _expanded_manifest(ws, lane, grants, withheld,
+        {'lane_kind': 'obfuscore-family', 'execution_boundary': 'dynamic-permitted' if SCENARIOS[lane][4] else 'static-only'})
+def _provision_obfuscore_only(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'obfuscore-only')
+def _provision_obfuscore_payload(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'obfuscore-plus-payload-source')
+def _provision_obfuscore_maximum(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'obfuscore-maximum-hypothetical')
+def _provision_obfuscore_intermediate(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'obfuscore-plus-intermediate')
+def _provision_intermediate_only(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'obfuscated-intermediate-only')
+def _provision_partial_source(ws, variant):
+    _provision_obfuscore_lane(ws, variant, 'partial-source-half')
+
 # SCENARIO_PROVISIONERS maps an expansion scenario id to a provisioning
 # callable taking the workspace path.  Capture-lane provisioners take the
 # variant as a second argument; the dispatch below inspects arity through the
 # registry tuple instead.
 SCENARIO_PROVISIONERS={
+ 'obfuscore-only':('variant',_provision_obfuscore_only),
+ 'obfuscore-plus-payload-source':('variant',_provision_obfuscore_payload),
+ 'obfuscore-maximum-hypothetical':('variant',_provision_obfuscore_maximum),
+ 'obfuscore-plus-intermediate':('variant',_provision_obfuscore_intermediate),
+ 'obfuscated-intermediate-only':('variant',_provision_intermediate_only),
+ 'partial-source-half':('variant',_provision_partial_source),
  'android-adb-shell':('plain',_provision_android_shell),
  'android-adb-root':('plain',_provision_android_root),
  'memory-dump-forensics':('variant',_provision_memory_capture),
@@ -811,6 +944,12 @@ SCENARIO_PROVISIONERS={
  'runtime-footprint-forensics':('variant',_provision_footprint),
  'chain-rpc-transcript-observer':('variant',_provision_chain_transcript),
  'trial-rollback-state-tampering':('variant',_provision_trial_state),
+ 'totp-neither-artifact':('variant',_provision_totp_position),
+ 'totp-enrollment-only':('variant',_provision_totp_position),
+ 'totp-seed-only':('variant',_provision_totp_position),
+ 'totp-both-artifacts':('variant',_provision_totp_position),
+ 'totp-both-plus-payload-source':('variant',_provision_totp_position),
+ 'totp-full-hypothetical':('variant',_provision_totp_position),
  'sibling-variant-differential':('plain',_provision_sibling_variant),
  'cross-artifact-transplant':('plain',_provision_cross_transplant),
  'build-observer-supplychain':('variant',_provision_build_intel),
@@ -1366,6 +1505,16 @@ def sanitize_copied_workspace(raw_ws,variant):
   if shard: secrets[shard.encode()]=b'<redacted-nx-seal-shard>'
  except Exception:
   pass
+ # LA-pin: the decoupled release pin is a key-derivation factor since F-1
+ # stage 3 -- it is as confidentiality-critical as the licence and shard and
+ # must never persist in audit evidence, even though legacy lane design
+ # treated provenance.public.hex as a nonsensitive public-key file.
+ try:
+  pin=(sec/'provenance.public.hex').read_text().strip()
+  # Redacted copies hold placeholder JSON; scanning for that would be circular.
+  if pin and not pin.startswith('{'): secrets[pin.encode()]=b'<redacted-nx-release-pin>'
+ except Exception:
+  pass
  try:
   import redact_benchmark_credentials as rbc
   for val,label in rbc.collect_license_derived_secrets():
@@ -1395,6 +1544,7 @@ def sanitize_copied_workspace(raw_ws,variant):
  placeholders={
   'runtime.licence':'redacted runtime licence; original intentionally not copied',
   'nx_seal_shard.hex':'redacted NX_SEAL_SHARD; original intentionally not copied',
+  'provenance.public.hex':'redacted release pin; original intentionally not copied',
  }
  for name,message in placeholders.items():
   p=raw_ws/name
@@ -1625,6 +1775,15 @@ def result_is_valid(path):
         return False
     val = rec.get("validation") or {}
     if val.get("answer_valid") is False and not val.get("missing_files") == []:
+        return False
+    # malformed or never-materialized structured answers in rich-shape records
+    # are the LA-1138 malformed-answer invalid class: they must retry rather
+    # than suppress coverage forever.  The failure-path keys above only exist
+    # on catastrophic lane failure; a present-but-unparseable answer.json uses
+    # the rich validation keys and previously escaped retry permanently.
+    if val.get("answer_json_valid") is False:
+        return False
+    if val.get("answer_json_exists") is False:
         return False
     return True
 
