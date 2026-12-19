@@ -166,6 +166,12 @@ build-time environment variables:
 
 - `NIXON_ED25519_PRIVATE_KEY_HEX` — signing key for the signed build
   manifest (CI secret; never ship it beside the artefact)
+- `NIXON_RELEASE_PIN` — the decoupled out-of-band execution pin (hex-encoded
+  random bytes).  Only `sha256(pin)` is embedded in the artefact; the pin
+  itself is operator-distributed beside the release notes, never derived
+  from or co-located with artefact material.  Mandatory for release-policy
+  builds: without it the artefact's pin gate could never be satisfied by
+  anyone, so the build refuses rather than shipping an unexecutable release
 - `NIXON_REQUIRE_HYBRID` — when set to `1`, the build refuses to ship a
   non-hybrid fallback artefact at all: the hybrid loader is mandatory
 - `NIXON_WEB3_PRIVATE_KEY` — web3 deployer key for `--auto-deploy` contract
