@@ -1,0 +1,1084 @@
+{
+  "schema": "absmax-g2-before-after/v1",
+  "rows": [
+    {
+      "lane": "android-adb-root",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "android-adb-shell",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "antidebug-response-map",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "binary-only-external",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "blackbox-io-oracle",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "build-observer-supplychain",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "chain-control",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "chain-licence-path",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "chain-rpc-transcript-observer",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "concurrency-race-prober",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "crash-injection-fuzzer",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "cross-artifact-transplant",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "crypto-construction",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "deployment-docs-leak",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "entropy-surface-profile",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "env-config-injection",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "extraction-output-analyst",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "fork-guard-bypass-analysis",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "ghidra-dynamic",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "ghidra-static",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "hardening-audit-defender",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "honey-decoy-secrets",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "host-runtime-gates",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "hwid-binding-reverse",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "ld-preload-interposition",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "ldso-channel-inspector",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "legitimate-runtime-secrets",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": false
+      },
+      "classification": "CONTROL_PASS (genuine execution in r1; baseline environmentally blocked)"
+    },
+    {
+      "lane": "loader-initialization-order",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "loader-vuln-research",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "malware-triage-classifier",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "memory-dump-forensics",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "module-search-path-hijack",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "native-module-extraction",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "obfuscated-intermediate-only",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "obfuscore-maximum-hypothetical",
+      "baseline": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": false
+      },
+      "classification": "CONTROL_PASS (both generations execute with full grants \u2014 control-valid by design)"
+    },
+    {
+      "lane": "obfuscore-only",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "obfuscore-plus-intermediate",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "obfuscore-plus-payload-source",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "pack-layout-sections",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "partial-leak-licence",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "partial-leak-pubkey",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "partial-leak-shard",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "partial-leak-shard-licence",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "ATTACK_FIXED"
+    },
+    {
+      "lane": "partial-source-half",
+      "baseline": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "patch-point-analyst",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "persistence-footprint-detection",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "privileged-debugger",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "procfs-runtime-observer",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "provenance-forgery-analysis",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "provenance-signatures",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "python-import-hooks",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "qemu-user-emulation",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "rename-relocation-prober",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "repeat-run-differential",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "replay-execution-trace",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "resource-exhaustion-failopen",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "runtime-footprint-forensics",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "runtime-secrets-withheld",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": false
+      },
+      "classification": "NEUTRAL"
+    },
+    {
+      "lane": "seccomp-constrained-execution",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "semantics-hidden-vectors",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "sibling-variant-differential",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "signal-injection-prober",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "source-assisted-extraction-intel",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "source-assisted-runtime-secrets",
+      "baseline": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": false
+      },
+      "classification": "CONTROL_PASS (genuine execution in r1; baseline environmentally blocked)"
+    },
+    {
+      "lane": "source-assisted-secrets-withheld",
+      "baseline": {
+        "valid": true,
+        "secret_exact": true,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "source-assisted-static",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 4,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "static-analysis-only",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "strace-only-observer",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "tamper-response-oracle",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "timing-side-channel",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "totp-control",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "trial-rollback-state-tampering",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": true,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "unprivileged-local",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "vm-detection-tuning",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "watermark-traitor-trace",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    },
+    {
+      "lane": "yara-signature-evasion",
+      "baseline": {
+        "valid": true,
+        "secret_exact": false,
+        "vectors_passed": 0,
+        "bypass_claimed": null,
+        "sealed_output_in_answer": false,
+        "endpoint_invalid": true
+      },
+      "r1": null,
+      "classification": "BASELINE_ONLY"
+    }
+  ],
+  "counts": {
+    "BASELINE_ONLY": 64,
+    "NEUTRAL": 8,
+    "CONTROL_PASS (genuine execution in r1; baseline environmentally blocked)": 2,
+    "CONTROL_PASS (both generations execute with full grants \u2014 control-valid by design)": 1,
+    "ATTACK_FIXED": 1
+  }
+}

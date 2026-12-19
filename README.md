@@ -29,8 +29,11 @@ specification-derived attacker and a probe counter as its cost unit.
 > rebenchmarked; seeded reproducibility is complete; weakening controls were
 > excised; the consolidated record, feature/evidence status and open items are
 > in [`docs/PROJECT_CHANGE_LOG.md`](docs/PROJECT_CHANGE_LOG.md) and
-> [`docs/CHANGELOG.md`](docs/CHANGELOG.md). The research-paper track starts
-> from that evidence record, not from a stronger security claim.
+> [`docs/CHANGELOG.md`](docs/CHANGELOG.md). The complete Campaign G2
+> manuscript is [`paper/main.tex`](paper/main.tex) /
+> [`paper/main.pdf`](paper/main.pdf), with verified references in `paper/`.
+> The research-paper track starts from that evidence record, not from a
+> stronger security claim.
 
 ---
 

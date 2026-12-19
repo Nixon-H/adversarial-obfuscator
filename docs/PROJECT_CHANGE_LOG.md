@@ -269,14 +269,15 @@ never stronger than its strongest evidence label.
 ### 4.3 Next milestone
 
 Documentation, tracking, and the consolidated change log are complete in this
-tree and pushed. The operator-agreed next step — the research paper — has
-started as a working draft v0.1 in
-[`docs/research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md),
-grounded in `docs/RESEARCH.md`, `docs/RESULTS.md`, the existing paper draft,
-and the G2 evidence record. No paper claims should be written before checking
-them against the evidence labels in §3 and `docs/LIMITATIONS.md`; the next
-pass should verify bibliography details and derive final submission tables
-from the recorded aggregates.
+tree and pushed. The Campaign G2 research paper is now a complete 12-page ACM
+`sigconf` manuscript at [`paper/main.tex`](../paper/main.tex) /
+[`paper/main.pdf`](../paper/main.pdf), with 36 programmatically verified
+references, reproducible data figures, `paper/REFERENCE_NOTES.md`, the review
+record in [`paper/REVIEW.md`](../paper/REVIEW.md), and full claim audit.
+See [`docs/research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md)
+for the historical draft pointer. Remaining paper work before actual
+submission is packaging/venue formatting (anonymised artifact bundle,
+camera-ready reference details), not analysis.
 
 ---
 

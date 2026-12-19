@@ -1,0 +1,389 @@
+{
+  "barak2012": {
+    "type": "article",
+    "doi": "10.1145/2160158.2160159",
+    "openalex": "https://openalex.org/W2084641398",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "On the (im)possibility of obfuscating programs",
+    "year": 2012,
+    "venue": "Journal of the ACM"
+  },
+  "schrittwieser2016": {
+    "type": "article",
+    "doi": "10.1145/2886012",
+    "openalex": "https://openalex.org/W2314464932",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Protecting Software through Obfuscation: Can It Keep Pace with Progress in Code Analysis?",
+    "year": 2016,
+    "venue": "ACM Computing Surveys"
+  },
+  "larsen2014sok": {
+    "type": "inproceedings",
+    "doi": "10.1109/SP.2014.25",
+    "openalex": "https://openalex.org/W2081105932",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "SoK: Automated Software Diversity",
+    "year": 2014,
+    "venue": "IEEE Symposium on Security and Privacy (S&P)"
+  },
+  "hosseinzadeh2018": {
+    "type": "article",
+    "doi": "10.1016/j.infsof.2018.07.007",
+    "openalex": "https://openalex.org/W2868191876",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Diversification and obfuscation techniques for software security: A systematic literature review",
+    "year": 2018,
+    "venue": "Information and Software Technology"
+  },
+  "xu2020layered": {
+    "type": "article",
+    "doi": "10.1186/s42400-020-00049-3",
+    "openalex": "https://openalex.org/W3023495226",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Layered obfuscation: a taxonomy of software obfuscation techniques for layered security",
+    "year": 2020,
+    "venue": "Cybersecurity"
+  },
+  "anckaert2007": {
+    "type": "inproceedings",
+    "doi": "10.1145/1314257.1314263",
+    "openalex": "https://openalex.org/W2167036677",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Program obfuscation: a quantitative approach",
+    "year": 2007,
+    "venue": "ACM Workshop on Quality of Protection (QoP)"
+  },
+  "wang2019codiver": {
+    "type": "article",
+    "doi": "10.1109/ACCESS.2019.2954165",
+    "openalex": "https://openalex.org/W2990496999",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Invalidating Analysis Knowledge for Code Virtualization Protection Through Partition Diversity",
+    "year": 2019,
+    "venue": "IEEE Access"
+  },
+  "xue2018dcvp": {
+    "type": "inproceedings",
+    "doi": "10.1109/PADSW.2018.8644535",
+    "openalex": "https://openalex.org/W2916366618",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Exploiting Code Diversity to Enhance Code Virtualization Protection",
+    "year": 2018,
+    "venue": "IEEE International Conference on Parallel and Distributed Systems (ICPADS)"
+  },
+  "cheng2019dynopvm": {
+    "type": "incollection",
+    "doi": "10.1007/978-3-030-21568-2_8",
+    "openalex": "https://openalex.org/W2947729775",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "DynOpVm: VM-Based Software Obfuscation with Dynamic Opcode Mapping",
+    "year": 2019,
+    "venue": "Lecture notes in computer science"
+  },
+  "pucher2022ofci": {
+    "type": "inproceedings",
+    "doi": "10.14722/bar.2022.23005",
+    "openalex": "https://openalex.org/W4321386571",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Detecting Obfuscated Function Clones in Binaries using Machine Learning",
+    "year": 2022,
+    "venue": "Workshop on Binary Analysis Research (BAR)"
+  },
+  "feng2025debra": {
+    "type": "inproceedings",
+    "doi": "10.1145/3733822.3764674",
+    "openalex": "https://openalex.org/W4415721947",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
+    "year": 2025,
+    "venue": ""
+  },
+  "chen2025jsdeobsbench": {
+    "type": "inproceedings",
+    "doi": "10.1145/3719027.3744871",
+    "openalex": "https://openalex.org/W4416549375",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "JsDeObsBench: Measuring and Benchmarking LLMs for JavaScript Deobfuscation",
+    "year": 2025,
+    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)"
+  },
+  "tan2024llm4decompile": {
+    "type": "inproceedings",
+    "doi": "10.18653/v1/2024.emnlp-main.203",
+    "openalex": "https://openalex.org/W4404783570",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "LLM4Decompile: Decompiling Binary Code with Large Language Models",
+    "year": 2024,
+    "venue": "Conference on Empirical Methods in Natural Language Processing (EMNLP)"
+  },
+  "xie2024resym": {
+    "type": "inproceedings",
+    "doi": "10.1145/3658644.3670340",
+    "openalex": "https://openalex.org/W4405183032",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "ReSym: Harnessing LLMs to Recover Variable and Data Structure Symbols from Stripped Binaries",
+    "year": 2024,
+    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)"
+  },
+  "choi2026llm4dobf": {
+    "type": "article",
+    "doi": "10.1109/ACCESS.2026.3660477",
+    "openalex": "https://openalex.org/W7127341228",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Toward Efficient Deobfuscation via Large Language Models",
+    "year": 2026,
+    "venue": "IEEE Access"
+  },
+  "regano2026empirical": {
+    "type": "article",
+    "doi": "10.1016/j.cose.2026.104881",
+    "openalex": "https://openalex.org/W7134063106",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Empirical assessment of the code comprehension effort needed to attack programs protected with obfuscation",
+    "year": 2026,
+    "venue": "Computers & Security"
+  },
+  "ren2023issta": {
+    "type": "inproceedings",
+    "doi": "10.1145/3597926.3598146",
+    "openalex": "https://openalex.org/W4384154408",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "An Empirical Study on the Effects of Obfuscation on Static Machine Learning-Based Malicious JavaScript Detectors",
+    "year": 2023,
+    "venue": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)"
+  },
+  "mohseni2025llmsobf": {
+    "type": "inproceedings",
+    "doi": "10.1609/aaai.v39i23.34672",
+    "openalex": "https://openalex.org/W4409348253",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Can LLMs Obfuscate Code? A Systematic Analysis of Large Language Models into Assembly Code Obfuscation",
+    "year": 2025,
+    "venue": "Proceedings of the AAAI Conference on Artificial Intelligence"
+  },
+  "jelodar2026llmsecurity": {
+    "type": "article",
+    "doi": "10.1016/j.jisa.2026.104390",
+    "openalex": "https://openalex.org/W7128505394",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Large language model (LLM) for software security: Code analysis, malware analysis, reverse engineering",
+    "year": 2026,
+    "venue": "Journal of Information Security and Applications"
+  },
+  "xu2018vmhunt": {
+    "type": "inproceedings",
+    "doi": "10.1145/3243734.3243827",
+    "openalex": "https://openalex.org/W2891539454",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "VMHunt: A Verifiable Approach to Partially-Virtualized Binary Code Simplification",
+    "year": 2018,
+    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)"
+  },
+  "lepoint2014twoattacks": {
+    "type": "incollection",
+    "doi": "10.1007/978-3-662-43414-7_14",
+    "openalex": "https://openalex.org/W1938099525",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Two Attacks on a White-Box AES Implementation",
+    "year": 2014,
+    "venue": "Lecture notes in computer science"
+  },
+  "michiels2009generic": {
+    "type": "incollection",
+    "doi": "10.1007/978-3-642-04159-4_27",
+    "openalex": "https://openalex.org/W1846793529",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Cryptanalysis of a Generic Class of White-Box Implementations",
+    "year": 2009,
+    "venue": "Lecture notes in computer science"
+  },
+  "demulder2010perturbated": {
+    "type": "incollection",
+    "doi": "10.1007/978-3-642-17401-8_21",
+    "openalex": "https://openalex.org/W1595979964",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "Cryptanalysis of a Perturbated White-Box AES Implementation",
+    "year": 2010,
+    "venue": "Lecture notes in computer science"
+  },
+  "garba2019saturn": {
+    "type": "inproceedings",
+    "doi": "10.1145/3338503.3357721",
+    "openalex": "https://openalex.org/W2971372952",
+    "verified_via": "OpenAlex works API + DOI record",
+    "title": "SATURN - Software Deobfuscation Framework Based On LLVM",
+    "year": 2019,
+    "venue": "ACM Workshop on Software Protection (SPRO)"
+  },
+  "schloegel2022loki": {
+    "type": "misc",
+    "arxiv": "2106.08913",
+    "verified_via": "arXiv API export",
+    "title": "Technical Report: Hardening Code Obfuscation Against Automated Attacks",
+    "year": "2021",
+    "authors": [
+      "Moritz Schloegel",
+      "Tim Blazytko",
+      "Moritz Contag",
+      "Cornelius Aschermann",
+      "Julius Basler",
+      "Thorsten Holz",
+      "Ali Abbasi"
+    ]
+  },
+  "hu2026canllms": {
+    "type": "misc",
+    "arxiv": "2604.08083",
+    "verified_via": "arXiv API export",
+    "title": "Can LLMs Deobfuscate Binary Code? A Systematic Analysis of Large Language Models into Pseudocode Deobfuscation",
+    "year": "2026",
+    "authors": [
+      "Li Hu",
+      "Xiuwei Shang",
+      "Jieke Shi",
+      "Shaoyin Cheng",
+      "Junqi Zhang",
+      "Gangyang Li",
+      "Zhou Yang",
+      "Weiming Zhang",
+      "David Lo"
+    ]
+  },
+  "queyrut2026morecontext": {
+    "type": "misc",
+    "arxiv": "2611.19043",
+    "verified_via": "arXiv API export",
+    "title": "More Context, Mixed Results: Evaluating LLMs for Identifier Recovery and Code Deobfuscation",
+    "year": "2026",
+    "authors": [
+      "Simon Queyrut",
+      "Valerio Schiavoni",
+      "Giuseppe Antonio Di Luna",
+      "Daniele Cono D'Elia",
+      "Leonardo Querzoni",
+      "Pascal Felber"
+    ]
+  },
+  "raubitzek2026predicting": {
+    "type": "misc",
+    "arxiv": "2612.19865",
+    "verified_via": "arXiv API export",
+    "title": "Predicting LLM Deobfuscation Failure from Structural Code Complexity",
+    "year": "2026",
+    "authors": [
+      "Sebastian Raubitzek",
+      "Ammara Zamir",
+      "David Schmidt",
+      "Philip K\u00f6nig",
+      "Paolo Falcarin",
+      "Claudio Lucchese",
+      "Kevin Mallinger",
+      "Sebastian Schrittwieser"
+    ]
+  },
+  "sudhir2026pushan": {
+    "type": "misc",
+    "arxiv": "2603.18355",
+    "verified_via": "arXiv API export",
+    "title": "Pushan: Trace-Free Deobfuscation of Virtualization-Obfuscated Binaries",
+    "year": "2026",
+    "authors": [
+      "Ashwin Sudhir",
+      "Zion Leonahenahe Basque",
+      "Wil Gibbs",
+      "Ati Priya Bajaj",
+      "Pulkit Singh Singaria",
+      "Mitchell Zakocs",
+      "Jie Hu",
+      "Moritz Schloegel",
+      "Tiffany Bao",
+      "Adam Doupe",
+      "Yan Shoshitaishvili",
+      "Ruoyu Wang"
+    ]
+  },
+  "pordanesh2024gpt4re": {
+    "type": "misc",
+    "arxiv": "2406.06637",
+    "verified_via": "arXiv API export",
+    "title": "Exploring the Efficacy of Large Language Models (GPT-4) in Binary Reverse Engineering",
+    "year": "2024",
+    "authors": [
+      "Saman Pordanesh",
+      "Benjamin Tan"
+    ]
+  },
+  "rong2024disassembling": {
+    "type": "misc",
+    "arxiv": "2407.08924",
+    "verified_via": "arXiv API export",
+    "title": "Disassembling Obfuscated Executables with LLM",
+    "year": "2024",
+    "authors": [
+      "Huanyao Rong",
+      "Yue Duan",
+      "Hang Zhang",
+      "XiaoFeng Wang",
+      "Hongbo Chen",
+      "Shengchen Duan",
+      "Shen Wang"
+    ]
+  },
+  "li2025systematic": {
+    "type": "misc",
+    "arxiv": "2512.16538",
+    "verified_via": "arXiv API export",
+    "title": "A Systematic Study of Code Obfuscation Against LLM-based Vulnerability Detection",
+    "year": "2025",
+    "authors": [
+      "Xiao Li",
+      "Yue Li",
+      "Hao Wu",
+      "Yue Zhang",
+      "Yechao Zhang",
+      "Fengyuan Xu",
+      "Sheng Zhong"
+    ]
+  },
+  "jin2026robustness": {
+    "type": "misc",
+    "arxiv": "2609.04220",
+    "verified_via": "arXiv API export",
+    "title": "Robustness and Trade-offs for Code LLMs on Protected Code",
+    "year": "2026",
+    "authors": [
+      "Jin Wen",
+      "Yuejun Guo",
+      "Yujie Ma",
+      "Qiang Hu",
+      "Maxime Cordy"
+    ]
+  },
+  "nguyen2026effect": {
+    "type": "misc",
+    "arxiv": "2603.07668",
+    "verified_via": "arXiv API export",
+    "title": "The Effect of Code Obfuscation on Human Program Comprehension",
+    "year": "2026",
+    "authors": [
+      "Anh H. N. Nguyen",
+      "Jack Le",
+      "Ilse Lahnstein Coronado",
+      "Tien N. Nguyen"
+    ]
+  },
+  "cox2006nvariant": {
+    "type": "inproceedings",
+    "verified_via": "downloaded USENIX PDF full text + metadata",
+    "title": "N-Variant Systems: A Secretless Framework for Security through Diversity",
+    "year": "2006",
+    "venue": "15th USENIX Security Symposium"
+  },
+  "blazytko2017syntia": {
+    "type": "inproceedings",
+    "verified_via": "downloaded USENIX PDF full text + metadata",
+    "title": "Syntia: Synthesizing the Semantics of Obfuscated Code",
+    "year": "2017",
+    "venue": "26th USENIX Security Symposium"
+  }
+}
