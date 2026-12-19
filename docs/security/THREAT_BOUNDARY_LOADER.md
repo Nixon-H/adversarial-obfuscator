@@ -188,18 +188,28 @@ not run after the reproduced amendment.
 
 ### Honest limit of the signature fix
 
-The public key travels IN the artefact, so an attacker who re-signs a modified
-file with their OWN key produces something self-consistent. Two things follow,
-and both are stated rather than implied:
+The public key travels IN the artefact, so an attacker who re-signs a
+modified file with their OWN key produces something self-consistent. Two
+things follow, and both are stated rather than implied:
 
-* pinning the public key in the CLIENT is what makes the signature meaningful.
-  Out-of-band pinning via `NIXON_PROVENANCE_PUBKEY` is implemented and
-  **measured**: a correct pin runs (rc 0), a wrong pin is refused (rc 137).
-  Pinning via the LICENCE TOKEN is **not** available: `_nx_licence_key()`
-  returns the token's sealing salt, not a public key, so comparing against it
-  made every legitimately bound artefact die. Measured and reverted; the token
-  schema would have to carry a signing key before that path can exist. — an artefact that carries its own trust anchor can
-  only prove it agrees with itself;
+* **2026-12-19 F-1 update:** the live release gate is now an independent
+  release pin (`NIXON_RELEASE_PIN` at build, `NIXON_PROVENANCE_PUBKEY` at
+  run). Only `sha256(pin)` is embedded as an unconditional commitment checked
+  ahead of the signature slots, and since stage 3 a pin-derived mask also
+  enters payload key derivation. The embedded-key signature check below is
+  retained only for no-pin backwards compatibility as accident detection;
+  a pin is not extractable from the artefact, and licence+shard without the
+  pin cannot decrypt.
+* (legacy pin-as-pubkey construction, pre-2026-12-19) pinning the public key
+  in the CLIENT is what made the signature meaningful. Out-of-band pinning
+  via `NIXON_PROVENANCE_PUBKEY` was **measured** in that construction: a
+  correct pin ran (rc 0), a wrong pin was refused (rc 137); benchmark
+  campaign G2 then showed the pin-equals-embedded-key equality check was
+  self-satisfiable, which is why stage 2 replaced it with the independent
+  commitment. Pinning via the LICENCE TOKEN is **not** available:
+  `_nx_licence_key()` returns the token's sealing salt, not a public key, so
+  comparing against it made every legitimately bound artefact die. Measured
+  and reverted; the token schema does not carry a signing key;
 * an attacker who controls the interpreter can patch the verification call out,
   exactly as they can patch any check. §1's answer to that is the point-of-use
   redundancy elsewhere (CFI, the late self-check, the kill ladder), not the

@@ -30,6 +30,9 @@ wins; if a current document and the code disagree, the code and its tests win.
 | What the seeds do, and what they do not | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) |
 | How the benchmark and attacker are constructed | [`BENCHMARK.md`](BENCHMARK.md) |
 | What was measured, and what survived review | [`RESULTS.md`](RESULTS.md) |
+| What changed across sessions/campaigns, and the current feature/evidence status | [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md) |
+| How each benchmark round progressed | [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) |
+| How to configure builds, credentials, and the wizard | [`CONFIGURATION.md`](CONFIGURATION.md) |
 | What the project does **not** claim, and what is still open | [`LIMITATIONS.md`](LIMITATIONS.md) |
 | Every CLI flag, generated from the parsers | [`CLI.md`](CLI.md) |
 | How to re-run the tests, gates, and tables | [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) |
@@ -50,7 +53,12 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`TRANSFORMS.md`](TRANSFORMS.md) | Protection layers, transformation taxonomy, flag-to-effect map, inert flags | Maintained |
 | [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) | Objective-level classification; IP protection vs licensing vs integrity; wiring | Maintained |
 | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) | Configuration matrix, interactions, measured builds, bounded attack probe, negative results | Maintained |
-| [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) | Companion inventory for post-freeze farm-repository retention flags | Current |
+| [`ABSOLUTE_MAXIMUM_TIER.md`](ABSOLUTE_MAXIMUM_TIER.md) | Profile definitions and what the maximum/absolute tiers mean today | Maintained |
+| [`CONFIGURATION.md`](CONFIGURATION.md) | Credential/API configuration, wizard storage, signing/issuing identities, Web3 defaults | Maintained |
+| [`DEFAULTS.md`](DEFAULTS.md) | Default posture and option-resolution reference | Maintained |
+| [`ENVIRONMENT_VARIABLES.md`](ENVIRONMENT_VARIABLES.md) | Environment-variable reference and security notes | Maintained |
+| [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) | Index of every measurement campaign and what each established | Maintained |
+| [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md) | Consolidated session/campaign change log, feature progress tracker, evidence map, open items | Maintained |
 | [`research/ai-layer-bench-2026-11-11/RESULTS.md`](research/ai-layer-bench-2026-11-11/RESULTS.md) | Fresh per-layer AI benchmark: crack/recall and refusal rates, read-only agent replication, and full-tool packed-loader recovery | Pilot measurement |
 | [`CRYPTO_REVIEW.md`](CRYPTO_REVIEW.md) | Internal review of payload/string/section/licence crypto; **not independent** | Maintained |
 | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) | Reproducibility seeds vs randomisation vs key material; measured determinism | Maintained |
@@ -82,6 +90,12 @@ wins; if a current document and the code disagree, the code and its tests win.
 | [`../irgen/SPEC.md`](../irgen/SPEC.md) | Nixon IR specification |
 | [`../native/PAYLOAD_CONTRACT.md`](../native/PAYLOAD_CONTRACT.md) | Native payload ABI |
 | [`../obfuscator/lowering_DESIGN.md`](../obfuscator/lowering_DESIGN.md) | Semantic-lowering registry and kernel design |
+| [`NATIVE_DISTRIBUTION.md`](NATIVE_DISTRIBUTION.md), [`NATIVE_DISTRIBUTION_ARCHITECTURE.md`](NATIVE_DISTRIBUTION_ARCHITECTURE.md), [`NATIVE_DISTRIBUTION_REPORT.md`](NATIVE_DISTRIBUTION_REPORT.md), [`NATIVE_PARITY.md`](NATIVE_PARITY.md), [`NATIVE_SUPPLY_CHAIN.md`](NATIVE_SUPPLY_CHAIN.md) | Native distribution, parity and supply-chain records |
+| [`REGRESSION_TRACEABILITY.md`](REGRESSION_TRACEABILITY.md) | Regression coverage map and traceability record |
+| [`MIGRATION_PROGRAMME_STATUS.md`](MIGRATION_PROGRAMME_STATUS.md) | Dated migration-programme handoff/status (2026-12-02 snapshot) |
+| [`ROUND5_PROGRAMME_DELIVERABLES.md`](ROUND5_PROGRAMME_DELIVERABLES.md) | Round-5 programme deliverables record |
+| [`security/`](security/) | Security review packages, incident-response runbook, threat-boundary and compatibility matrices |
+| [`archive/AUDIT-HISTORY.md`](archive/AUDIT-HISTORY.md) | Consolidated historical audit record |
 
 ## Historical records
 
@@ -174,3 +188,11 @@ Recorded here rather than hidden:
    classification.** A flag may serve more than one objective (for example,
    `--licence-token` is both access control and key binding, and
    `--licence-env-only` removes the local token-file search).
+11. **Campaign G2 raw evidence and the full G2 report live outside this
+   repository** under `/home/nixon/absmax-bench-g2/` (report, FINDINGS,
+   CONTINUITY, `r1/`, `s3/`, `fv/`). This repository records the summary,
+   verdicts and closure in [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md)
+   and [`CHANGELOG.md`](CHANGELOG.md); raw evidence trees are not committed
+   because they contain sandbox workspaces and large evidence captures. The
+   redaction scan must stay `credential_hits=0` before any evidence is
+   published.

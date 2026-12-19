@@ -1,7 +1,7 @@
 # Environment variables
 
 Complete operator-facing catalog of `NIXON_*` environment variables, generated
-from usage-site evidence (2026-12-02). Every entry is either verified against
+from usage-site evidence (2026-12-02, extended 2026-12-20). Every entry is either verified against
 its read site or explicitly marked — nothing here is guessed.
 
 **client** = set in the operator's shell/environment where the obfuscator runs.
@@ -10,20 +10,31 @@ its read site or explicitly marked — nothing here is guessed.
 
 | variable | class | purpose |
 |---|---|---|
+| `NIXON_AI_TOOL_COST` | internal | AI-tool cost per benchmark run used by `scripts/benchmark/hybrid_bench.py` (research/benchmark accounting only; not a product control) |
 | `NIXON_ALLOW_DEP_DRIFT` | client | escape hatch permitting builds despite dependency-version drift from the lockfile — weakenings are loud; prefer fixing the environment |
 | `NIXON_ALLOW_SKIP` | client | CI/test-only escape hatch: emitted runtime gates open only when BOTH this AND NIXON_CI (or NIXON_ALLOW_SKIP pair) are set — prod artifacts hold the gate with SKIP alone. Never set on production machines |
+| `NIXON_ANALYST_COST` | internal | Analyst-hour cost used by `scripts/benchmark/hybrid_bench.py` (research/benchmark accounting only; not a product control) |
 | `NIXON_ARTEFACT_SIGN_KEY` | client | hex key for signing the protected artifact's provenance block at build time |
 | `NIXON_ARTIFACT_KEY_HEX` | client | hex form of the artifact encryption/signing key where the pipeline accepts direct key material |
+| `NIXON_ARTIFACT_TTL` | client | Artefact sidecar TTL in seconds (default 30 days; 0 means no expiry) |
 | `NIXON_ASCII_IDS` | client | forces ASCII-only identifiers in generated code — read at build time, deliberately scoped rather than process-global because env leakage measured 2026-11-20 |
 | `NIXON_AUDIT_TIMING` | client | arms timing measurement inside the audit-hook detector payload (embedded in artifact; set at build time) |
 | `NIXON_AUTHENTICODE_CERT` | client | path to the Authenticode signing certificate for Windows artifact signing |
 | `NIXON_AUTHENTICODE_KEY` | client | path to the Authenticode signing private key |
 | `NIXON_AUTHENTICODE_PASS` | client | password for the Authenticode key when encrypted |
+| `NIXON_BUILD_ID` | client | Build identity recorded in the build manifest and used in derivation domains |
+| `NIXON_BUILD_LOG_DIR` | client | Directory for untruncated failed-command logs (`failed-cmd-<pid>-<stream>.log`) written when a build stage subprocess fails; default is the stage working directory |
 | `NIXON_BUILD_MANIFEST_KEY` | client | key seed for signing build manifests at build time |
 | `NIXON_BUILD_MANIFEST_PUBKEY` | client | public key used to verify signed build manifests at retrieval |
 | `NIXON_CI` | client | marks the CI environment; paired with NIXON_ALLOW_SKIP it permits runtime-gate bypasses that production artifacts refuse |
+| `NIXON_DEPLOY_ALLOW_CHAIN_MISMATCH` | client | Opt-in `1` to proceed with licence-contract deployment when the RPC chain id does not match the expected deployment chain |
+| `NIXON_DEPLOY_CHAIN` | client | Target chain name/identity for on-chain licence deployment (e.g. polygon, base, arbitrum, ethereum); never embedded in the artefact |
+| `NIXON_DEPLOY_KEY` | client | Deployment wallet private key for on-chain licence deployment; environment-only, unset after deployment, never embedded |
+| `NIXON_DEPLOY_OWNER` | client | Deployment wallet/customer owner address receiving the deployed licence token |
+| `NIXON_DEPLOY_RPC` | client | RPC URL used for on-chain licence deployment (optional; preset RPC default) |
 | `NIXON_DRIVER_CHECK` | client | arms the driver blocklist check in emitted artifacts |
 | `NIXON_DUMP_RAW` | client | diagnostic: dump raw intermediate build artifacts (plaintext-adjacent — never enable outside analysis) |
+| `NIXON_ED25519_PRIVATE_KEY_HEX` | client | Signing key for the signed build manifest (CI secret; never ship beside the artefact) |
 | `NIXON_FARM_ID` | client | farm/builder identity tag recorded in the build manifest — identifies which farm member produced a binary |
 | `NIXON_FARM_REPO_PUBLIC` | client | makes farm-created repositories public when 1 — default private |
 | `NIXON_FARM_WAIT_DEADLINE` | client | seconds to wait for farm builds before giving up (default 5400) |
@@ -33,12 +44,16 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_LICENCE` | client | path/name of the licence file the artifact or build consults |
 | `NIXON_LICENCE_PRIVATE_KEY` | client | licence signing private key — operator-side licence issuance |
 | `NIXON_LICENCE_PUBLIC_KEY` | client | licence verification public key embedded in artifacts |
+| `NIXON_LLVM_SEED` | client | Pins the llvmgen pass-selection RNG for replaying a CI failure; normally set automatically from the build seed |
 | `NIXON_LOG_REDIRECT` | client | build-log redirection control (default 1=redirect to build.log; 0 keeps console output — used by the CI harness) |
+| `NIXON_MANIFEST_VALID_DAYS` | client | Build-manifest validity bound in days (default 180, hard-capped at 366); `valid_until` is inside the signed body |
 | `NIXON_MEM_REPORT` | client | sensitive-memory diagnostic report control — which mlock/wipe operations the kernel accepted |
 | `NIXON_MSVC_LOAD_CONFIG` | client | use MSVC load-config hardening path when building Windows native components |
 | `NIXON_NATIVE_CC` | client | compiler selection override for native builds (gcc/clang preference) |
 | `NIXON_PATH_MARKER` | client | runtime path-canary marker consulted by the artifact integrity layer |
-| `NIXON_PROVENANCE_PUBKEY` | client | public key for verifying artifact provenance signatures at retrieval |
+| `NIXON_PROOF_HMAC_KEY` | client | HMAC key for the artefact proof channel |
+| `NIXON_PROVENANCE_PUBKEY` | client | Run-time release pin value: must satisfy the artefact's embedded SHA-256 commitment and (F-1 stage 3) enters payload key derivation; legacy embedded-key signature check is accident detection only |
+| `NIXON_RELEASE_PIN` | client | Independent operator release pin (hex) supplied at build time; only `sha256(pin)` and the stage-3 pin mask binding ship in the artefact, never the pin value |
 | `NIXON_REMOTE_ALLOW_SHARED` | worker | explicit opt-in to legacy shared-secret mode — NOT recommended; customer-bound mode is the supported deployment |
 | `NIXON_REMOTE_ANOMALY` | worker | approval-time anomaly detection master switch (1=on default, 0=off); emits warning signals (novel-function, high-velocity) on the approval page — never blocks execution |
 | `NIXON_REMOTE_ANOMALY_MAX_APPROVALS` | worker | high-velocity anomaly threshold: approvals within the sliding window that trigger the warning (default 5) |
@@ -62,10 +77,13 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_REMOTE_TOTP_SECONDARY` | client | secondary TOTP code when dual-seed verification is configured |
 | `NIXON_REMOTE_TOTP_SECRET` | worker | shared primary TOTP seed — legacy shared-secret compatibility mode only; customer-bound mode (NIXON_REMOTE_MASTER_SECRET) does not use it |
 | `NIXON_REMOTE_TOTP_WITH_APPROVAL` | worker | defense-in-depth: require BOTH typed TOTP and passkey approval instead of either (set 1) |
+| `NIXON_REMOTE_UNLOCK_ENROLL` | client | Remote-unlock enrolment artifact/value consumed by the remote-unlock path |
+| `NIXON_REMOTE_UNLOCK_TRANSPORT` | client | Remote-unlock transport selection/value consumed together with `NIXON_REMOTE_UNLOCK_ENROLL` |
 | `NIXON_REMOTE_URL` | client | the remote-execution worker endpoint URL |
 | `NIXON_REPRODUCIBLE` | client | reproducible-build mode: deterministic timestamps/paths in output artifacts |
 | `NIXON_REQUIRE_CFG` | client | require control-flow-guard checks on PE artifacts — verification hardening |
 | `NIXON_REQUIRE_DEP_LOCK` | client | makes dependency-lock drift fatal instead of a warning — recommended for reproducible release builds |
+| `NIXON_REQUIRE_HYBRID` | client | When `1`, the build refuses to ship a non-hybrid fallback artefact |
 | `NIXON_REQUIRE_PACK_V2` | client | refuses artifacts not using the v2 sectioned pack format |
 | `NIXON_REQUIRE_PROVENANCE` | client | refuses unsigned/unprovenanced binaries at retrieval — enforces the attestation requirement |
 | `NIXON_SIGN_KEY` | client | alternate signing-key variable consulted alongside NIXON_ARTEFACT_SIGN_KEY |
@@ -79,7 +97,8 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_VAPID_SUBJECT` | worker | VAPID subject contact (mailto: or https: URI) required by push services |
 | `NIXON_VERIFY_SKIP_VERSION_CHECK` | client | skips the artifact interpreter-version verification gate — CI/test lane control; production runs verify |
 | `NIXON_VM_DISPATCH` | client | VM-dispatch compilation opt-in selector |
-
+| `NIXON_WATERMARK_SECRET_HEX` | client | Distribution-watermark embedding secret (hex); without it the secret is HKDF-derived from `NIXON_ED25519_PRIVATE_KEY_HEX`, and with neither the watermark is labelled build-validation-only |
+| `NIXON_WEB3_PRIVATE_KEY` | client | Web3 deployer key for on-chain licence contract deployment; build-time only |
 ## Not yet documented
 
 These vars exist and are read, but their behavior has not yet been written up

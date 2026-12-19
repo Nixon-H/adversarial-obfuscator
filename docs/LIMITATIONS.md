@@ -79,18 +79,26 @@ exists), which does make builds byte-reproducible end to end. These are
 documented in [`TRANSFORMS.md`](TRANSFORMS.md) §8 so a reader does not trust
 them by name.
 
-### 1.6 Only a bounded attack measurement exists
+### 1.6 Only bounded attack measurements exist
 
-The repository now has a **bounded** probe of the maximum-loader surface
-(deterministic string/identifier probes, one no-tool LLM pass, and one
-full-tool Kern Qwen agent run) in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md)
-§7 and [`research/ai-layer-bench-2026-11-11/RESULTS.md`](research/ai-layer-bench-2026-11-11/RESULTS.md).
-It is not a frontier study: one model, one payload, one full-tool run. That run
-recovered the complete payload and verified its HMAC, but not the 12 original
-pre-obfuscation names. The research programme measures identification cost for
-a specification-derived attacker on small programs. Extrapolating either to
-"the product resists LLM-assisted reversing" is unsupported; the full-tool
-result points the other way for payload confidentiality.
+The repository carries two bounded adversarial records: the November
+maximum-loader probe (deterministic string/identifier probes, one no-tool LLM
+pass, one full-tool Kern Qwen run) in
+[`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §7 and the layer benchmark, and
+the December **Campaign G2** adversarial benchmark (baseline 63 lanes,
+remediation rebenchmark, TOTP-variant and stage-3 waves; model lane
+`opencode-go/deepseek-v4.1-flash`, tool-budgeted). G2 found one confirmed
+construction weakness (F-1 provenance pin), remediated in three stages and
+rebenchmarked to dead; no genuine payload-key recovery occurred in any
+source-free/no-secret lane without the full runtime secrets. Neither record
+is a frontier study or a universal resistance proof: they are single-model,
+budget-bounded, and the G2 reopening covers decisive lanes rather than a full
+70+ matrix rerun. The honest boundary remains — a legitimate holder of all
+runtime secrets can reverse engineer a locally executed payload (key holder
+plus executable code); obfuscation/gates do not prevent that. See
+[`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8 and
+[`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md). Extrapolating any of this to
+"the product resists LLM-assisted reversing" is unsupported.
 
 ---
 
@@ -235,7 +243,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 | **Open defect: cross-module exports** | A module with public functions and no `__all__` can be obfuscated into something its own package cannot import, silently | A caller-side scan (`obfuscator/cross_module.py`) fixes it for callers that supply it; the default path does not |
 | **`urllib3` and `requests` un-gated** | The two largest external sources cannot be gated until the export question is settled | Blocked by design, not packaging |
 | **Packed-loader builds are byte-reproducible only under an opt-in seed** | Resolved 2026-12-10: under `NX_BUILD_SEED` the packed loader is byte-identical end to end (pinned in `tests/test_section_split_cli.py`); unseeded builds keep full per-build variation by design. The reproducibility seed is keying material and must never be published or reused across customers | [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md) 2026-12-10 amendment; [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) §6.2 |
-| **Trial/HWID gates did not reach the standard packed-loader artefact** | `--access trial=1s` and `--access hwid=... hwid-lock` builds still ran past expiry / on the wrong identity; gate symbols absent from the artefact | Measured in [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6.9; gates are wired into the hybrid-loader path, not the `--skip-cloud` packed-loader path |
+| **Trial/HWID gates did not reach the standard packed-loader artefact** | **Closed at the validation head:** the enforcement matrix proves the expired-trial twin refuses (exit 137, no output) and the wrong-geofence twin likewise in the standard packed-loader artefact; HWID-lock integration tests pass on the real artefact path (`tests/test_hwid_lock_integration.py`). Historic `--trial`/`--hwid` spellings were retired; the live input is `--access`. | Closure artifact §3.1; `docs/README.md` gap 8 |
 | **Six research names are metadata-only** | `--research cfg-mutation`, `--research class-dispatch`, `--research ssa-mutation`, `--research state-isa`, `--research per-exec-recompile`, `--research self-healing` (and the advanced-protection variant pool) write JSON that no runtime component reads | Rust modules archived; consumer trace in [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md) |
 | **Artefact size is not stable** | Same config, 25 layers: 1.46–8.25 MB across runs; size cannot rank configurations | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §2.2 |
 | **Maximum flags can time out** | The maximum-flags build with 100 layers did not finish in 600 s | [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §6 |
@@ -256,6 +264,7 @@ OFCI is close on the outcome; CoDiver is close on the framing.
 |---|---|
 | Per-round research documents are snapshots | Counts in `HANDOFF.md` and old round reports reflect their round, not `master` |
 | Sealed reports are outside the repository | They exist in the author's workspace; not committed |
+| Campaign G2 raw evidence and full report are outside the repository | Live under `/home/nixon/absmax-bench-g2/`; the repository records the summary, verdicts, feature status and closure in `PROJECT_CHANGE_LOG.md`, `BENCHMARK-HISTORY.md` and `CHANGELOG.md` |
 | The paper's build-spread measurement lacks a command | See §2.11 |
 | No independent reproduction of the full suite on another machine | The suite is large and host-specific in places; CI covers 3.10–3.14 on Linux |
 

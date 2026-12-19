@@ -18,8 +18,15 @@ Two independent signing keys exist and a release MUST set both:
 
 | variable | signs | verified by |
 |---|---|---|
-| `NIXON_ARTEFACT_SIGN_KEY` | the loader's provenance slots (`_NX_PROV_SIG` / `_NX_PROV_PK`) | the loader, against `NIXON_PROVENANCE_PUBKEY` |
+| `NIXON_ARTEFACT_SIGN_KEY` | the loader's provenance slots (`_NX_PROV_SIG` / `_NX_PROV_PK`) | legacy embedded-key signature check (accident detection); release policy adds the independent release-pin commitment gate below |
 | `NIXON_BUILD_MANIFEST_KEY` | `<artefact>.build-manifest.json` | `verify_manifest`, against `NIXON_BUILD_MANIFEST_PUBKEY` |
+
+A third trust channel is the **loader release pin** (F-1 remediation, stages
+2–3): `NIXON_RELEASE_PIN` at build time, supplied again at run time as
+`NIXON_PROVENANCE_PUBKEY`. It is an independent operator-distributed random
+secret, not the signing key; only `sha256(pin)` is embedded as an
+unconditional commitment gate, and since stage 3 the pin also enters payload
+key derivation. Missing/wrong/commitment-as-pin values fail closed.
 
 They are separate on purpose: compromising one does not forge the other, and
 the acceptance check detects a half-signed artefact (signed manifest, empty
@@ -56,14 +63,17 @@ compromised key, is in scope. **Verified by**
 Order matters: revocation is **pin replacement**, because verification is
 local and offline (§5.6 item 5 of `MAXIMUM_SECURITY.md`).
 
-1. Generate the replacement key out of band:
+1. Generate the replacement signing key out of band:
    `python3 -m obfuscator.licensing` (§5.2). **[operator]**
-2. Publish the new pin as `NIXON_PROVENANCE_PUBKEY` in the release channel,
-   and record BOTH fingerprints in the release notes: the retired one and
-   the new one. **[operator]**
+2. Generate a new independent release pin (`NIXON_RELEASE_PIN` value) and
+   publish it as the run-time `NIXON_PROVENANCE_PUBKEY` value in the release
+   channel; record BOTH commitment fingerprints in the release notes: the
+   retired one and the new one. **[operator]**
 3. Rebuild and re-sign affected artefacts with the new
-   `NIXON_ARTEFACT_SIGN_KEY`. Every rebuilt artefact must be signed; a build
-   with the variable unset produces `signed: false`, which must not ship.
+   `NIXON_ARTEFACT_SIGN_KEY` and the new `NIXON_RELEASE_PIN`. Every rebuilt
+   artefact must be signed; a build with the variable unset produces
+   `signed: false`, which must not ship. Under release policy the pin is
+   mandatory for the build.
 4. Announce the retirement. **The offline limit is real but bounded**: a
    disconnected client keeps verifying the compromised key's signature until
    it receives the new pin *or* the artifact's signed validity window
@@ -79,10 +89,25 @@ limitation, asserted as a measurement rather than claimed away.
 
 ## 2. Emergency pin replacement
 
-The pin is read from the environment at verification time, so replacement is
-distribution, not re-issuance:
+Two independent pin channels exist and must not be conflated.
 
-1. Ship the new `NIXON_PROVENANCE_PUBKEY` value to holders. **[operator]**
+**Loader release pin (F-1 stages 2–3).** Build-time `NIXON_RELEASE_PIN`,
+run-time `NIXON_PROVENANCE_PUBKEY`:
+
+1. Generate a new independent random pin, rebuild every release with it
+   (`NIXON_RELEASE_PIN`), and store the pin beside the release notes.
+2. Ship the new run-time value under `NIXON_PROVENANCE_PUBKEY` to holders.
+   **[operator]** The old commitment no longer matches; missing pin, wrong
+   pin, malformed pin and commitment-supplied-as-pin are all refusals under
+   the unconditional gate.
+3. Because stage 3 also mixes the pin into payload key derivation, a client
+   without the new pin cannot decrypt the new artefacts.
+
+**Build-manifest trust pin (`NIXON_BUILD_MANIFEST_PUBKEY`).** The pin is read
+from the environment at verification time, so replacement is distribution,
+not re-issuance:
+
+1. Ship the new `NIXON_BUILD_MANIFEST_PUBKEY` value to holders. **[operator]**
 2. Under release policy (`NIXON_REQUIRE_PROVENANCE=1`) a missing pin is a
    REFUSAL, never a fallback — so a client that loses the variable fails
    closed instead of silently trusting the embedded key.

@@ -31,6 +31,16 @@ validation campaign whose evidence lives in `re-bench/`:
   (§5.3 of [`ARCHITECTURE.md`](ARCHITECTURE.md)) carries validation records
   for the anomaly, approval, browser, hardening, passkey, TOTP and
   remote-split lanes as JSON evidence in `re-bench/`.
+- **Campaign G2 — adversarial rebenchmark and F-1 remediation
+  (2026-12-09 → 2026-12-19).** Baseline 63 lanes confirmed one protection
+  finding (F-1 provenance pin self-satisfiable) and no genuine payload-key
+  recovery; stages 2–3 replaced the pin with an independent committed
+  secret bound into payload key derivation (`d606a35c`); r1 rebenchmark and
+  stage-3 wave `g2s3pin` (5/5 valid) show the substitution attack refused
+  and no protection-relevant recovery without the runtime secrets. Full
+  detail: [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8 and
+  [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md); raw evidence lives under
+  `/home/nixon/absmax-bench-g2/` (redaction-verified).
 
 ---
 

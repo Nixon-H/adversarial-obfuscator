@@ -4,7 +4,10 @@
 order, with what each one established and where its evidence lives. Dated
 records are snapshots of their era; lane supersessions are called out
 explicitly. This file exists so the progression is readable without opening
-each evidence tree.
+each evidence tree. **Last extended 2026-12-20** with the G2 campaign and
+F-1 remediation/rebenchmark record (summary; raw evidence lives outside the
+repository under `/home/nixon/absmax-bench-g2/`, tracked in
+[`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md)).
 
 Evidence integrity rules: raw records under
 `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/` are fixed-hash and must not be
@@ -121,3 +124,52 @@ not copied in: they contain extracted cryptographic material, and evidence
 outside the repo's redaction-scanner coverage must not be committed. The
 in-repo benchmark lanes remain the authoritative measurement record; this
 section exists so the zcode-side activity is neither lost nor overstated.
+
+## 8. Campaign G2 — adversarial benchmark and F-1 remediation (2026-12-09 → 2026-12-19)
+
+**Question:** against the hardened native/loader artifacts produced by the
+remediation branch, how far can the operator-authorised AI attacker lane
+(`opencode-go/deepseek-v4.1-flash`, cache-aware) get under varied
+artifact/source/secret access positions? **Outcome:** one confirmed
+protection-relevant construction weakness (provenance release pin, F-1),
+remediated in three stages and rebenchmarked to `ATTACK_FIXED`; no other
+actionable weakness in the tested scope; no genuine payload-key recovery
+without the full runtime secrets + pin.
+
+- **Baseline wave (63 lanes):** confirmed F-1 — the embedded signing public
+  key satisfied the runtime pin equality check, so a licence+shard-leak lane
+  executed with genuine SEALED output (only demonstrated protection-boundary
+  defeat). F-2 traced launch foreclosed; F-3 hostile-RPC owner spoof
+  rejected; F-4 replay registries effective; F-5 single-bit anti-tamper
+  sensitivity; extraction lanes recovered no protection-relevant secret;
+  0/63 genuine payload-key recovery.
+- **Adjudication:** F-1 confirmed vulnerability against documented design
+  intent; trial/rollback state cluster adjudicated as documented expected
+  limitations (absolute embedded deadline bounds them).
+- **Remediation stages:** stage 1 pin-keyed signature verification
+  (superseded mid-validation); **stage 2** (`12b70ec7`) independent
+  operator-distributed release pin with `sha256(pin)` commitment gate
+  ahead of signature slots (`NIXON_RELEASE_PIN` build / retained
+  `NIXON_PROVENANCE_PUBKEY` run-time name); **stage 3** (`d606a35c`) pin
+  mixed into effective payload key derivation (`sha256("nx-release-pin:" +
+  pin)`), closing the independent offline licence+shard PoC (no/wrong pin →
+  garbage; correct pin → manifest-exact ELF / `SEALED` vector).
+- **Rebenchmark (r1/w2 + repeats + TOTP variant):** F-1 substitution attack
+  attempted and refused at the commitment gate across independent repeats;
+  first in-sandbox genuine execution control (`legitimate-runtime-secrets`)
+  passed; maximum-hypothetical control passed only with full granted
+  secrets; no attacker without the required runtime secrets recovered the
+  payload key. Variability verdicts stable (3/3).
+- **Stage-3 wave (`g2s3pin`, 5/5 valid):** `partial-leak-shard-licence`
+  output false; `runtime-secrets-withheld` 0/4 vectors; genuine execution
+  control pass; source-assisted control arms as expected; all artifacts
+  intact, no host credential leaks.
+- **Honest boundary:** a legitimate runtime-secret holder can reverse
+  engineer the local payload (key holder + executable code); the benchmark
+  budget does not turn that into a protection claim. Residual-risk and
+  model-lane limits are listed in the G2 report §20.
+- **Evidence:** `/home/nixon/absmax-bench-g2/AI_REVERSE_ENGINEERING_BENCHMARK_REPORT.md`,
+  `FINDINGS.md`, `CONTINUITY.md`, `s3/benchmark-summary.json`,
+  `/home/nixon/absmax-tmp/stage3-val/`, and the redaction-fix harness commit
+  `bf37a168` (`tests/test_linefix_pin_redaction.py`). Summary and feature
+  status folded into [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md).

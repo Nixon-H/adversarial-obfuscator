@@ -451,7 +451,12 @@ and cannot substitute for one another:
    and `obfuscator/build_manifest.py::verify_manifest` define the signed build
    manifest; `obfuscator/attestation.py::sign_artefact` and
    `obfuscator/attestation.py::stamp_artefact` provide artifact provenance
-   signatures/stamps. This layer answers "what artifact and inputs are we
+   signatures/stamps. The release pin (`NIXON_RELEASE_PIN` at build,
+   `NIXON_PROVENANCE_PUBKEY` at run; independent random secret, only
+   `sha256(pin)` embedded) is an unconditional commitment gate and, since
+   F-1 stage 3 (`d606a35c`), also enters payload key derivation through
+   `obfuscator/key_emit.py::apply_pin_key_mask`; licence+shard without the
+   pin cannot decrypt. This layer answers "what artifact and inputs are we
    talking about?"
 2. **Behavioral execution.** `scripts/transfer/artefact_gate.py::check_one`
    compiles/imports/exercises artifacts and records verdict vectors;
@@ -741,7 +746,8 @@ product feature would be a false claim.
 | Module | Role | Wiring |
 |---|---|---|
 | `obfuscator/provenance.py` | Provenance removal + artefact signing chain | wired |
-| `obfuscator/attestation.py` | Attestation machinery | wired |
+| `obfuscator/attestation.py` | Attestation machinery: legacy embedded-key signature check, unconditional release-pin commitment gate (`sha256(pin)`), and pin-required policy | wired |
+| `obfuscator/key_emit.py` | Payload key derivation: effective-key/build-id masks, operator shard mask, and F-1 stage-3 pin mask `apply_pin_key_mask` (`sha256("nx-release-pin:" + pin)`) | wired via pipeline and emitted loader |
 | `obfuscator/runner_attest.py` | Farm-runner integrity: verify what the runner claims it built | wired via pipeline |
 | `obfuscator/dep_guard.py` | Dependency pinning verified at build time against `requirements.lock` hashes | wired via pipeline |
 | `obfuscator/authenticode.py`, `authenticode_verify.py` | Windows Authenticode signing/verification helpers | platform-specific |

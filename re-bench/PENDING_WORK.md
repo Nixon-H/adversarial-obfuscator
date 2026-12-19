@@ -1,5 +1,93 @@
 # Pending work tracker
 
+> **2026-12-20 consolidation:** everything below the "Current consolidated
+> state" section is retained as dated history. Where an older section
+> conflicts with the current state, the current state wins. Full chronology
+> and evidence map: `docs/PROJECT_CHANGE_LOG.md`; product changes:
+> `docs/CHANGELOG.md`; benchmark history: `docs/BENCHMARK-HISTORY.md`.
+
+## Current consolidated state — 2026-12-20
+
+**Product branch / head:** `remediation-pin-anchor` at `bf37a168`
+(`d606a35c` F-1 stage-3 pin-key binding + `bf37a168` release-pin redaction),
+with this documentation-consolidation commit on top. Ancestor lineage
+includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
+`321dc00c` equivalent redaction commit) and `master` (`f0af3f38`).
+
+**Closed (verified, with evidence):**
+
+- **F-1 provenance-pin vulnerability, all three stages:** independent
+  operator release pin (`NIXON_RELEASE_PIN` build; runtime value under the
+  retained `NIXON_PROVENANCE_PUBKEY` name), unconditional `sha256(pin)`
+  commitment gate ahead of signature slots, and stage-3 pin mask mixed into
+  payload key derivation (`apply_pin_key_mask`). Adversarial verification:
+  licence+shard with no/wrong pin → garbage; correct pin → manifest-exact
+  ELF and `SEALED 8771940273853809a401795ec7699cdc`; genuine full gate path
+  rc=0 with exact vector; pin-free builds bit-exact on legacy path.
+  Evidence: `tests/test_provenance_pin.py`, `/home/nixon/absmax-tmp/stage3-val/`,
+  `/home/nixon/absmax-bench-g2/s3/benchmark-summary.json`.
+- **Harness/evidence redaction of the pin:** fixed across `ai_bench.py`,
+  `redact_benchmark_credentials.py`, `scan_secret_redaction.py`; campaign
+  evidence repaired (179 files, 726 replacements, 20 placeholders, zero pin
+  bytes); scanner `credential_hits=0` non-vacuous; 13 new pins in
+  `tests/test_linefix_pin_redaction.py`. Commit `bf37a168` / `321dc00c`.
+- **Seeded reproducibility completion (2026-12-18):** full embedded-entropy
+  authority coverage across gate embedding, native keys, TLV pads,
+  function-intent, packaging timestamps and `scripts/build.py` stages;
+  exception-path retry transparency; two independent same-seed full-premier
+  builds byte-identical. Evidence: commits `ecd6577e`…`8070de8f`,
+  `docs/SEED_ARCHITECTURE.md`, `docs/REPRODUCIBILITY.md`.
+- **Weakening-surface excision:** all weakening flags/features removed
+  (`--trust-launchers`, `--exclude-rea` family, `--stego`, section-split
+  toggles, farm-repo retention, split-bootstrap/anti-REA opt-outs);
+  protection unconditional; tests pin absence.
+- **Final regression / acceptance:** piecewise correct-tree regression
+  4769 distinct tests (4762 green, 7 skipped, zero unresolved
+  non-environmental failures); 10/10 acceptance; main partitions 31,480
+  green; closure artifact `re-bench/GOAL_CLOSURE_AUDIT_BENCHMARK_2026-12-18.md`.
+- **G2 adversarial campaign:** baseline 63 lanes, F-1 only confirmed
+  boundary defeat; r1 rebenchmark `ATTACK_FIXED`; stage-3 wave `g2s3pin`
+  5/5 valid; no protection-relevant recovery without runtime secrets.
+  Report/FINDINGS/CONTINUITY under `/home/nixon/absmax-bench-g2/` (outside
+  repo, redaction-verified).
+- **Cloudflare free-only Worker split:** local `pywrangler dev` end-to-end
+  validated (client artifact lacks payload key/impl; Worker oracle + dual
+  TOTP checks; wrong TOTP/customer/HMAC rejected; split client rc=0
+  `SEALED 8771…`). Summary:
+  `/home/nixon/absmax-scratch/cloudflare-remote-test-run/result-summary.json`.
+- **Documentation consolidation:** changelog updated through 2026-12-19;
+  `docs/PROJECT_CHANGE_LOG.md` added; index/tracker/research/benchmark
+  docs synchronised; pin-as-pubkey wording corrected in MAXIMUM_SECURITY,
+  CONFIGURATION, ENVIRONMENT_VARIABLES, INCIDENT_RESPONSE,
+  THREAT_BOUNDARY_LOADER, CRYPTO_REVIEW_PACKAGE.
+
+**Open — owner / operator actions:**
+
+1. Rotate the Cloudflare API token exposed in chat (Cloudflare dashboard;
+   replace `/home/nixon/.config/cloudflare/api_token`, mode 0600).
+2. Live Worker production rollout (not touched by local validation): rebuild
+   split client from stage-3 `d606a35c` + remote split; add Worker-side
+   on-chain RPC check + cache if required; use high-entropy random server key
+   rather than demo placeholder; keep `NIXON_REMOTE_APPROVAL_MODE=required`
+   (passkey approval) on live workers; tune polling/expiry for free quota.
+3. Physical phone/biometric smoke validation of the three live artifacts when
+   the device is available (non-biometric paths already validated locally and
+   in campaign controls).
+
+**Open — engineering/next:**
+
+- Push the remediation branch after the docs commit and confirm CI green
+  (`python3 scripts/verify/preflight.py` locally first).
+- Full 31k partition sweep after the last provenance change (focused
+  provenance/redaction batteries green; piecewise closure regression green).
+- Start the research paper from `docs/RESEARCH.md`, `docs/RESULTS.md`, the
+  paper draft, and the G2 evidence record, without exceeding the evidence
+  labels in `docs/PROJECT_CHANGE_LOG.md` §3.
+
+---
+
+## History (dated sections below are retained snapshots)
+
 ## Artifact rebuild state (v5, 2026-11-29)
 
 All three phone-validation artifacts were rebuilt from current master

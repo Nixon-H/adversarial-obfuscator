@@ -355,16 +355,11 @@ export PYTHONPATH="$PWD"
 export NIXON_ARTEFACT_SIGN_KEY=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 export NIXON_BUILD_MANIFEST_KEY="$NIXON_ARTEFACT_SIGN_KEY"
 export NIXON_REQUIRE_PROVENANCE=1
-export NIXON_PROVENANCE_PUBKEY=$(python3 - <<'PY'
-import os
-from obfuscator.licensing import private_key_from_hex
-from cryptography.hazmat.primitives import serialization
-k = private_key_from_hex(os.environ["NIXON_ARTEFACT_SIGN_KEY"])
-print(k.public_key().public_bytes(
-    encoding=serialization.Encoding.Raw,
-    format=serialization.PublicFormat.Raw).hex())
-PY
-)
+# F-1 stages 2–3: the release pin is an independent secret (NOT derived from
+# the signing key); only sha256(pin) ships as a commitment and stage 3 mixes
+# a pin-derived mask into payload key derivation. Supply the same value at
+# run time as NIXON_PROVENANCE_PUBKEY (legacy name).
+export NIXON_RELEASE_PIN=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 
 python3 -m obfuscator.core.pipeline build tests/fixtures/payload_probe.py \
     --skip-cloud --section-count 4 --package native

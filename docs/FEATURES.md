@@ -1,6 +1,7 @@
 # Feature Catalog
 
-**Status:** current implementation catalog, 2026-12-08. This document is the
+**Status:** current implementation catalog, 2026-12-08; **amended
+2026-12-19** (F-1 provenance-pin remediation stages 2–3). This document is the
 feature-domain map of the repository: what each implemented feature does, the
 mechanism visible in the implementation, how it is controlled, and what kind of
 evidence supports it. It complements rather than replaces
@@ -14,6 +15,20 @@ lowering defaults to `all`, and the source emitter defaults to O5. Further
 consolidation may follow, so default statements here are current as of this
 document date but still non-final. [`CLI.md`](CLI.md) remains the generated
 spelling reference.
+
+**2026-12-19 provenance amendment (F-1 stages 2–3).** The release pin is an
+independent operator-distributed random secret, not the signing public key.
+`NIXON_RELEASE_PIN` supplies it at build time; only `sha256(pin)` is embedded
+as an unconditional execution commitment gate ahead of the signature slots,
+and at run time the same value is supplied under the retained name
+`NIXON_PROVENANCE_PUBKEY`. Since stage 3 (`d606a35c`),
+`sha256("nx-release-pin:" + pin)` is mixed into the effective payload key at
+build and re-derived at run time, making the pin a genuine third
+cryptographic factor: licence+shard without the pin decrypts to garbage.
+Legacy embedded-key signature verification remains for no-pin backwards
+compatibility as accident detection only. See
+[`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.6 and commit range
+`9a63342f`–`d606a35c`.
 
 **Citation convention.** Code citations use stable repo-relative
 repo-relative file path plus `::` plus a symbol name and are validated with
@@ -475,6 +490,8 @@ cryptographic confidentiality or proof of semantic preservation.
 | Remote challenge-response attestation | artifact digest challenge/response over a channel; explicitly not TPM or hardware attestation | `obfuscator/remote_attest.py::make_challenge`; implemented but unwired on normal path |
 | Secure update | monotonic anti-downgrade sequence plus publisher-signed minimum sequence | `obfuscator/secure_update.py::verify_update`; implemented but unwired on normal path |
 | Provenance verification | scans artifact/source for provenance leaks | `obfuscator/provenance.py::verify_provenance` |
+| Release-pin commitment gate | unconditional SHA-256 commitment check over the independent out-of-band release pin, ahead of signature slots; missing/wrong/commitment-as-pin refused; `NIXON_RELEASE_PIN` build input | `obfuscator/attestation.py::emit_snippet`; wired; regression-pinned by `tests/test_provenance_pin.py` |
+| Pin-bound payload key derivation | mixes `sha256("nx-release-pin:" + pin)` into the effective payload key at build and re-derives the same mask at run time; pin-free builds keep the legacy identity | `obfuscator/key_emit.py::apply_pin_key_mask`; wired via `obfuscator/core/pipeline.py` and emitted `_nx_customer_mask`; verified on a fresh pinned build (no/wrong pin garbage; correct pin byte-exact ELF); regression-pinned |
 
 Attestation here is software provenance/evidence. It is not a hardware root of
 trust and must not be described as one.

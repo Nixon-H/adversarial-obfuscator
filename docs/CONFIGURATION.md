@@ -163,17 +163,28 @@ export NIXON_LICENCE_PUBLIC_KEY=$(cat ~/.config/obfuscator/licence-issuer-seed.p
 
 Then build: `--licence token=licence.json bootstrap-encrypted`
 
-### Artefact provenance-signing identity
+### Artefact provenance-signing identity and release pin
 
 `obfuscator init` can provision a separate Ed25519 identity for artefact
-provenance as `~/.config/obfuscator/artefact-signing-seed.hex` plus `.pub`.
-Use it in the release shell and distribute the public pin out-of-band to
-artefact recipients:
+provenance as `~/.config/obfuscator/artefact-signing-seed.hex` plus `.pub`,
+and use it in the release shell:
 
 ```bash
 export NIXON_ARTEFACT_SIGN_KEY=$(cat ~/.config/obfuscator/artefact-signing-seed.hex)
-# on the recipient/verification side:
-export NIXON_PROVENANCE_PUBKEY=$(cat ~/.config/obfuscator/artefact-signing-seed.pub)
+```
+
+The release pin is a **separate, independent operator secret** (F-1
+remediation, stages 2–3): it is not derived from the signing key. Generate a
+random hex pin, supply it at build time as `NIXON_RELEASE_PIN`, and store it
+beside the release notes — never inside the artefact. Only `sha256(pin)` is
+embedded as the execution commitment, and since stage 3 a mask over the pin
+is also mixed into payload key derivation. At run time supply the same pin
+under the retained variable name `NIXON_PROVENANCE_PUBKEY`:
+
+```bash
+# build time: export NIXON_RELEASE_PIN=<stored release pin>
+# recipient/verification side:
+export NIXON_PROVENANCE_PUBKEY=<stored release pin>
 ```
 
 ## Web3 chain binding (`--web3`)

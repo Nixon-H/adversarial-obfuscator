@@ -21,6 +21,15 @@ delegates to `secrets` and builds keep full per-build variation. Sections
 marked [*amended*] below carry the corrected contract; measurements in §5
 remain accurate for the layer they measured.
 
+**2026-12-19 amendment (F-1 stage 3).**  The release pin
+(`NIXON_RELEASE_PIN`, supplied at run time as `NIXON_PROVENANCE_PUBKEY`) is
+not a seed and not derivable from one: it is an independent operator secret
+mixed into payload key derivation as `sha256("nx-release-pin:" + pin)`. It
+is key material in exactly the sense the authority governs: same-seed builds
+with the same pin are byte-identical, while licence+shard without the pin
+derives a wrong key. The pin value never ships in the artefact; only
+`sha256(pin)` is embedded as the execution commitment.
+
 **2026-12-18 amendment.** The control surface this audit enumerated no longer
 exists as described: `--transforms seed=N` and `--pin-structure` were removed
 in the 2026-12-09 weakening excision (protection is never optional; nothing

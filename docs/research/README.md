@@ -3,7 +3,12 @@
 **Last updated:** round 201 (2026-10-31). **Editorial pass 2026-11-10:**
 links to the current synthesis added, the artefact count reconciled to the
 gate record (38), and the defect total reconciled to thirteen. No research
-claim or measurement was changed.
+claim or measurement was changed. **Product/security track note
+(2026-12-20):** the separate protection-engineering remediation and Campaign
+G2 adversarial benchmark are recorded in
+[`../PROJECT_CHANGE_LOG.md`](../PROJECT_CHANGE_LOG.md) and
+[`../BENCHMARK-HISTORY.md`](../BENCHMARK-HISTORY.md); they do not change the
+diversification result below.
 
 This directory holds a research programme that produced **thirteen product defects
 and one negative result**. This file is the entry point: what exists, what it

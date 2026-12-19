@@ -11,6 +11,167 @@ checks they agree).
 > compared.
 
 ## Unreleased
+
+### Security — provenance pin remediation and redaction (2026-12-19)
+
+- **F-1 stage 3 — the release pin is now a payload key-derivation factor**
+  (`d606a35c`). An independent offline PoC demonstrated that licence +
+  seal-shard material alone reconstructed the payload key without the pin
+  (the decoupled pin was an execution gate only). `key_emit.apply_pin_key_mask`
+  now mixes `sha256("nx-release-pin:" + pin)` into the effective key at
+  build time, and the emitted `_nx_customer_mask` derives the same mask at
+  run time from the runtime pin channel (`NIXON_PROVENANCE_PUBKEY`). On a
+  fresh pinned build: licence+shard with no pin or a wrong pin decrypts to
+  garbage; licence+shard+correct pin produces the manifest-exact ELF and
+  `SEALED 8771940273853809a401795ec7699cdc`; the genuine full gate path
+  (TOTP+pin+licence+shard+chain) exits 0 with the exact vector; missing and
+  wrong runtime pins exit 137 with provenance diagnostics. Pin-free builds
+  follow the legacy identity path bit-exactly. Regression tests pin the
+  composition binding, the emitted binding marker, and pin-value
+  non-embeddability.
+- **F-1 stage 2 — decoupled independent release pin** (`12b70ec7`). The
+  runtime pin is now an independent operator-distributed random secret:
+  only `sha256(pin)` is embedded at build time as a commitment, checked
+  unconditionally ahead of the signature slots so slot stripping cannot
+  evade it. `NIXON_RELEASE_PIN` supplies the secret at build time; under
+  release policy a missing pin is a build error. The token-derived path no
+  longer conflates the pin with key material (the token carries no signing
+  key); legacy embedded-key verification remains only for no-pin
+  backwards compatibility, with its self-referential limitation documented
+  in the emitted check. Validation: correct pin executes (`SEALED`), missing
+  pin is fatal, wrong pin and commitment-as-pin are fatal, pin bytes absent
+  from the artefact while the commitment is present.
+- **F-1 stage 1 — signature verification against the pin-provided key**
+  (`9a63342f`). This intermediate design replaced the self-referential
+  embedded-key equality check that allowed an extracted embedded key to
+  satisfy the pin gate. It was superseded during validation by the
+  decoupled commitment design (stage 2), which is why the final emitted
+  check carries the commitment gate and legacy embedded-key verification
+  only as an accident-detection fallback.
+- **Restore attacker-resign behavioral refusal coverage** (`76f0a139`). The
+  decoupled-pin rewrite dropped `test_behavioral_attacker_resign_refuses`;
+  restored adapted to the commitment design: an attacker re-stamps the
+  artefact with their own keypair and ships a chosen pin, and the embedded
+  SHA-256 commitment must refuse the self-consistent package.
+- **Document `NIXON_RELEASE_PIN` in the maximum-security inventory**
+  (`7090c803`); the environment-variable completeness test now covers the
+  build-time release-pin input.
+- **Harness, inventory, proxies and scanner redact the release pin**
+  (`bf37a168`). Since the pin is now key-derivation material, the harness
+  workspace sanitizer placeholders `provenance.public.hex` and
+  content-redacts pin bytes in all representations; the canonical secret
+  inventory collects the pin and derives the stage-3 pin-masked effective
+  key; the three provider proxies inherit the inventory coverage; the
+  scanner inventories and detects the pin with provisioning-lane,
+  canonical-storage and frozen-artifact exemptions; `NX_PROXY_SECRETS_ROOT`
+  / `NX_PROXY_BUILDS_ROOT` extend coverage to campaign roots outside the
+  repo tree. 13 regression tests pin the coverage. Campaign evidence repair:
+  179 files, 726 pin-byte replacements, 20 placeholders, zero remaining pin
+  bytes; scanner `credential_hits=0`, verified non-vacuously with a positive
+  control. Known disclosed campaign-side loss: the superseded
+  `cloud-final4` canonical pin copies were overwritten in place without
+  prior value preservation; they protect nothing live and remain
+  artifact-extractable by F-1 design (details in campaign FINDINGS).
+
+### Fixed (2026-12-18) — reproducibility and hidden-entropy closure
+
+- **Exception-path-dependent nondeterminism in seeded builds**
+  (`484935dc`, `ae5aa190`). Six instances of the same defect family
+  eliminated: the bytecode-compile retry arm now snapshots and restores the
+  global RNG state and authority counters at every attempt (retries replay
+  byte-for-byte); `compress_contest._candidates` and the macro-expansion
+  path propagate transient core errors to the retry loop instead of silently
+  changing the shipped blob; the native-blob key core-mix skip now fails
+  closed; two dead `uuid4` build-id fallbacks removed; the retry loop catches
+  `SystemExit` as well as `Exception`. Fault-injection proof: a build forced
+  through one retry is byte-identical to the no-retry control; the stable
+  reproducibility baseline hash is unchanged. Test diagnostics now report
+  raw-artifact divergence sparsity and compare native blobs instead of dead
+  plaintext-level assertions.
+- **Complete embedded build-entropy authority coverage**
+  (`ecd6577e`, `f918cc37`, `f2ac3a03`, `78f2c8d4`, `8070de8f`). Gate
+  embedding (watermark, TOTP, trial/Ed25519), hwid-lock salts/nonces,
+  entropy-TLV pads, function-intent identifiers, `DataProtector` seeds,
+  `generate_payload_h` key material/dictionaries, C++ stub junk-block RNG,
+  build timestamps, and the `scripts/build.py` stage transforms (adversarial
+  injection, provenance poisoning, `state_isa`, LLM fingerprint, stage-07
+  JIT) all draw through `obfuscator/build_entropy.py`; `_provenance_seed`
+  no longer returns literal zero for unseeded builds; residue randomization
+  is enforced rather than silently skipped when no explicit seed is
+  threaded. `generate_payload_h` uses `randrange` instead of the Python
+  3.13-only `randbelow` (fixing the 3.10–3.12 shadow-build crash). Fresh-eyes
+  audit findings fixed; subprocess regression pins verified non-vacuous; two
+  independent same-seed builds of the full premier gated shape are
+  byte-identical.
+- **Pin ZIP-entry timestamps in every seeded packaging path** (`eb8f9955`,
+  2026-12-14). All remaining bare `writestr`/`write` sites route through a
+  seeded `_zip_writestr`/`_zip_write_file` pair; unseeded builds keep
+  wall-clock behaviour. The reproducibility test reports a divergence map
+  on mismatch.
+- **LLVM IR generation collision-free and direct-object** (`7fc67b5b`,
+  2026-12-14; earlier direct-`llc`/timeout work in the 2026-12-11 section).
+  Replaced 32-bit random SSA suffixes with a process-wide monotone counter
+  (collision-free, order-deterministic; 400k-name uniqueness pins).
+- **Windows/macOS native-chain portability** (`0a611c4f`, `05a7160d`,
+  `f09633e6`, `be65e076`, `b88fd6e3`, 2026-12-14/15). Guarded remaining
+  bare `os.fchmod` calls with path-based fallbacks for Windows; installed
+  split Homebrew `lld` on macOS and surfaced missing `ld.lld`/
+  `llvm-objcopy` early; stripped the Windows `\\?\` verbatim prefix before
+  feeding MinGW; copied the actual `orbital-relay.exe` cargo emits; accepted
+  ELF/PE/Mach-O in the relay whole-file CRC baseline while narrowing the
+  `fchmod` fallback to `AttributeError` only. Logging now records the tail
+  of failing subprocess output and persists full streams for CI artifacts
+  (`fbf76399`, `f50d09b4`).
+- **Security-debt LA-863 and test/CI calibration** (`6b26cd11`, `cf2f2a1f`,
+  `d9d4e763`, `b30f2336`, `79925584`, `38800005`, `332b7c75`). `to_dict`
+  now computes a single lock-held snapshot (torn count/items/aggregations
+  closed on the production JSON-export path); the stress pin checks a
+  sound ordering invariant plus a deterministic fault-injection pin; fragile
+  monkeypatch doubles repaired; native-chain stage timeouts, adaptive-
+  classifier budgets, macOS matrix build caps and matrix job budgets
+  calibrated to measured cost classes; challenge-response tamper mutation
+  made deterministic; memguard fork-guard probe polls until content parses.
+- **Wizard/credential audit fixes and flaky string-KEK trigraph**
+  (`727e197a`, `2a344b4f`, `92364c4b`, 2026-12-12). `remove_stored_credential`
+  deletes from every credential store file (the merged-view delete left
+  wizard tokens live and copied wizard keys into `cibuild.json`);
+  `save_config` hardened to `O_EXCL` temp + fsync parity; `init` falls back
+  to the token entry when the sign-in CLI is absent. The string-KEK `?` byte
+  is emitted as a C trigraph-safe escape (a `??X` trigraph in the C99
+  payload translation unit had rewritten the sealed table literal, producing
+  an AEAD-tag mismatch at module init). Geo fallback uses the live
+  `ipinfo.io` endpoint (`ip-api.com` was dead on the free tier).
+- **CI-only failure and flag-inventory repairs** (`f9e72c35`, `c18b139a`,
+  `6d69222b`, `71da47a1`, 2026-12-12). Pinned vm-dispatch family/seed in
+  the attention-poison comparison; poll for grandchild reap in the la932
+  process-group test; LA-1060 crash-artifact check enumerates globs into an
+  array instead of running bare `ls`; regenerated flag inventory after
+  retired-flag removals; refreshed redaction scan over the bench-fresh root:
+  `credential_hits=0` across 104,945 files.
+
+### Documented (2026-12-18 … 2026-12-19)
+
+- **Execution-verified documentation corrections** (`e6927c56`,
+  `4b18c993`, `f43493c1`): corrected quickstarts to the real
+  `dist-staging/<name>-<epoch>/` ship layout (`--in-place` selects the
+  documented `dist/` layout); removed the nonexistent certificate emission
+  claim; corrected removed-flag commands and the reproducibility inversion
+  (seeded builds are reproducible; unseeded builds keep per-build
+  variation); annotated the trial/HWID reachability gap closed with the
+  enforcement-matrix evidence; updated `FEATURES.md` seeded-reproducibility
+  row. Citation check passes on all edited documents.
+- **Closure artifacts** (`8e770048`, `df8f5736`, `7cf1c8b1`): added the
+  consolidated audit/benchmark closure record
+  `re-bench/GOAL_CLOSURE_AUDIT_BENCHMARK_2026-12-18.md` covering the
+  entropy-authority campaign, weakening-surface excision, configuration
+  wizard, 17-flag/7-lane CLI surface, premier enforcement matrix, final CI
+  lane accounting, performance measurements, benchmark-model identification,
+  scope-exclusions and final verdicts; defect-family record and final-round
+  CI evidence appended, citation repaired.
+- **Environment-variable inventory additions** (`4d1d9607`, `76467316`,
+  `7090c803`): `NIXON_BUILD_LOG_DIR`, `NIXON_LLVM_SEED` and
+  `NIXON_RELEASE_PIN` documented in `docs/MAXIMUM_SECURITY.md`.
+
 ### Fixed (2026-12-11)
 - **AEAD decryptor stub compiles through clang/ld.lld cross-compilation off
   Linux; the host-native gcc/objcopy pair is Linux-only.**  Same defect class

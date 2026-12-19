@@ -21,6 +21,16 @@ specification-derived attacker and a probe counter as its cost unit.
 > the obfuscator (twelve fixed). It has **not** produced a claim that the
 > product resists reverse engineering. Read
 > [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) before relying on anything here.
+>
+> **December 2026 product/security status:** the protection engineering track
+> completed a remediation/audit cycle and adversarial benchmark campaign
+> (Campaign G2). One confirmed protection-relevant construction defect
+> (provenance release pin, F-1) was remediated in three stages and
+> rebenchmarked; seeded reproducibility is complete; weakening controls were
+> excised; the consolidated record, feature/evidence status and open items are
+> in [`docs/PROJECT_CHANGE_LOG.md`](docs/PROJECT_CHANGE_LOG.md) and
+> [`docs/CHANGELOG.md`](docs/CHANGELOG.md). The research-paper track starts
+> from that evidence record, not from a stronger security claim.
 
 ---
 

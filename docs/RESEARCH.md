@@ -4,7 +4,10 @@ Native-vs-Python execution architecture, carrier parity, cross-platform packagin
 
 **Status:** current overview. The full evidence record lives in
 [`research/`](research/); the paper draft is
-[`research/paper-draft.md`](research/paper-draft.md). This document explains
+[`research/paper-draft.md`](research/paper-draft.md). The separate
+product-security remediation and Campaign G2 adversarial benchmark are
+recorded in [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md) and
+[`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md). This document explains
 why the programme exists, what it asks, and how it decides what counts as an
 answer.
 
