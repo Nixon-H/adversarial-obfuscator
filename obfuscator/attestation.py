@@ -209,23 +209,40 @@ if _nx_prov_pk_s and _nx_prov_sig_s:
                     != _nx_prov_pk_raw[:_nx_prov_sep]):
                 {fail}("provenance: key fingerprint does not match its own "
                        "prefix (artefact re-signed with a different key)")
-        _nx_prov_ok = _nx_prov_verify(
-            _nx_prov_pk_b,
-            _nx_prov_b64.b64decode({sig}),
-            _nx_prov_msg())
-        # THE PIN IS THE TRUST ANCHOR (2026-11-21). The signature verified
-        # against the EMBEDDED key proves self-consistency only; the pin is
-        # the out-of-band anchor, so when it is present it must MATCH the
-        # embedded key — an untrusted publisher is refused even though the
-        # embedded signature "verifies" against itself.
-        if _nx_prov_ok and _nx_prov_pin_hex:
+        _nx_prov_sig_b = _nx_prov_b64.b64decode({sig})
+        # PIN-KEYED VERIFICATION (remediation of the measured self-satisfiable
+        # anchor, benchmark campaign G2 finding F-1). The old check verified
+        # the signature against the EMBEDDED key and merely equality-compared
+        # the run-time pin with that same embedded key, so extracting the
+        # embedded key satisfied the pin gate — the "out-of-band" anchor
+        # travelled inside the artefact it was meant to anchor. When the pin
+        # is present it is now the verification key ITSELF: the signature
+        # must verify against key material the operator distributes out of
+        # band, which no artefact-resident or token-resident value can
+        # satisfy. A re-signed artefact then fails because the attacker
+        # cannot produce a signature under the publisher's private key, and
+        # knowing the embedded slot gains the attacker nothing.
+        if _nx_prov_pin_hex:
             try:
                 _nx_prov_pin_b = bytes.fromhex(_nx_prov_pin_hex)
             except ValueError:
                 {fail}("provenance: run-time pin is malformed")
-            if _nx_prov_pin_b != _nx_prov_pk_b:
-                {fail}("provenance: run-time pin does not match the "
-                       "artefact's signing key (untrusted publisher)")
+            if len(_nx_prov_pin_b) != 32:
+                {fail}("provenance: run-time pin is malformed")
+            _nx_prov_ok = _nx_prov_verify(
+                _nx_prov_pin_b, _nx_prov_sig_b, _nx_prov_msg())
+            if not _nx_prov_ok:
+                {fail}("provenance: signature does not verify under the "
+                       "pinned publisher key (untrusted publisher)")
+        else:
+            # No pin: the only verification available is the legacy
+            # embedded-key self-check. It is self-referential by construction
+            # (a re-signing attacker embeds their own key) and is kept for
+            # backwards compatibility as accident detection only; the
+            # meaningful anchors are the pin above and the token-derived
+            # check below. Documented limitation, unchanged behaviour.
+            _nx_prov_ok = _nx_prov_verify(
+                _nx_prov_pk_b, _nx_prov_sig_b, _nx_prov_msg())
     except Exception:
         _nx_prov_ok = False
     if not _nx_prov_ok:

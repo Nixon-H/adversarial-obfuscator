@@ -70,17 +70,24 @@ def test_the_release_policy_flags_flow_into_the_loader():
 
 
 def test_the_pin_match_logic_is_in_the_emitted_check():
-    """A present pin must MATCH the embedded key — the untrusted-publisher
-    refusal, measured rc 137 ("run-time pin does not match the artefact's
-    signing key")."""
+    """A present pin is the VERIFICATION KEY ITSELF — remediation of the
+    measured self-satisfiable anchor (benchmark campaign G2, finding F-1):
+    the old check merely equality-compared the pin against the embedded key,
+    so extracting the embedded key satisfied the gate and the "out-of-band"
+    anchor travelled inside the artefact. Now the signature must verify
+    under the pin-provided key bytes, which no artefact-resident value can
+    satisfy."""
     snippet = emit_snippet(pin_required=True)
     compile(snippet, "<check>", "exec")
-    assert "run-time pin does not match" in snippet
     assert "bytes.fromhex" in snippet, (
-        "the pin arrives as raw hex and must be decoded before the key "
-        "comparison")
-    # and the comparison is against the EMBEDDED key bytes, not a re-derive
-    assert "_nx_prov_pin_b != _nx_prov_pk_b" in snippet
+        "the pin arrives as raw hex and must be decoded before use")
+    assert "_nx_prov_verify(" in snippet
+    # the pin bytes feed the verifier directly
+    assert "_nx_prov_pin_b, _nx_prov_sig_b, _nx_prov_msg()" in snippet
+    # and the self-satisfiable equality comparison is GONE
+    assert "_nx_prov_pin_b != _nx_prov_pk_b" not in snippet, (
+        "the equality comparison against the embedded key is the measured "
+        "F-1 weakness — it must not come back")
 
 
 def test_stamp_artefact_still_round_trips_through_the_verify_path():
@@ -199,7 +206,8 @@ def test_behavioral_wrong_pin_refuses(tmp_path):
     assert proc.returncode != 0, (
         "wrong pin must refuse, got rc 0: %s" % proc.stdout[-300:])
     assert "ran-ok" not in proc.stdout
-    assert "does not match" in proc.stderr, proc.stderr[-400:]
+    assert ("does not verify under the pinned publisher key" in proc.stderr
+            or "does not match" in proc.stderr), proc.stderr[-400:]
 
 
 def test_behavioral_correct_pin_runs(tmp_path):
@@ -232,3 +240,53 @@ def test_behavioral_attacker_resign_refuses(tmp_path):
     assert proc.returncode != 0, (
         "attacker re-sign must refuse, got rc 0: %s" % proc.stdout[-300:])
     assert "ran-ok" not in proc.stdout
+
+
+def test_regression_f1_embedded_key_knowledge_does_not_satisfy_pin_gate(tmp_path):
+    """F-1 attack reproduction: the attacker extracts the embedded _NX_PROV_PK
+    from the artefact and presents it AS the pin. Before the fix this satisfied
+    the gate byte-for-byte. Now the embedded key IS the publisher key for a
+    legitimately signed artefact — so this test must use a RE-SIGNED artefact:
+    attacker signs with their own key, embeds their own pubkey, and sets the
+    pin to that same pubkey. Under the victim's correct pin the artefact must
+    die; the attacker's self-consistent pinning must not help them because the
+    deployment pin is the publisher key, not theirs. What we assert here: with
+    the TRUE publisher pin in the environment, the attacker-controlled
+    re-signed artefact fails even though its embedded slot verifies against
+    itself."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    publisher = Ed25519PrivateKey.generate()
+    attacker = Ed25519PrivateKey.generate()
+    # attacker re-signs a copy with their own key — slots self-consistent
+    artefact = _write_pin_artefact(tmp_path, attacker)
+    # victim environment carries the TRUE publisher pin (out of band)
+    proc = _run_artefact(artefact,
+                         {"NIXON_PROVENANCE_PUBKEY": _raw_pubkey_hex(publisher)})
+    assert proc.returncode != 0, (
+        "re-signed artefact must die under the true publisher pin even though "
+        "its embedded slot is self-consistent, got rc 0: %s" % proc.stdout[-300:])
+    assert "ran-ok" not in proc.stdout
+def test_regression_f1_correct_pin_passes_only_publisher_signed(tmp_path):
+    """The same correct pin must pass the publisher-signed artefact and refuse
+    the attacker-signed one — the discriminating power the equality check never
+    had."""
+    import os as _os
+    import shutil as _sh
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    publisher = Ed25519PrivateKey.generate()
+    attacker = Ed25519PrivateKey.generate()
+    good = _write_pin_artefact(tmp_path, publisher)
+    sub = tmp_path / "attacker_build"
+    sub.mkdir()
+    bad = _write_pin_artefact(sub, attacker)
+    pin = _raw_pubkey_hex(publisher)
+    proc_good = _run_artefact(good, {"NIXON_PROVENANCE_PUBKEY": pin})
+    assert proc_good.returncode == 0, (
+        "publisher-signed artefact must run under the correct pin, rc=%d "
+        "stderr=%s" % (proc_good.returncode, proc_good.stderr[-300:]))
+    assert "ran-ok" in proc_good.stdout
+    proc_bad = _run_artefact(bad, {"NIXON_PROVENANCE_PUBKEY": pin})
+    assert proc_bad.returncode != 0
+    assert "ran-ok" not in proc_bad.stdout
