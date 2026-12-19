@@ -269,12 +269,14 @@ never stronger than its strongest evidence label.
 ### 4.3 Next milestone
 
 Documentation, tracking, and the consolidated change log are complete in this
-tree. The next step is the operator-agreed **push** of the remediation branch
-and then **starting the research paper** on the measured protection and
-benchmark record (using `docs/RESEARCH.md`, `docs/RESULTS.md`, the paper draft,
-and the G2 evidence record as starting material). No paper claims should be
-written before checking them against the evidence labels in §3 and
-`docs/LIMITATIONS.md`.
+tree and pushed. The operator-agreed next step — the research paper — has
+started as a working draft v0.1 in
+[`docs/research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md),
+grounded in `docs/RESEARCH.md`, `docs/RESULTS.md`, the existing paper draft,
+and the G2 evidence record. No paper claims should be written before checking
+them against the evidence labels in §3 and `docs/LIMITATIONS.md`; the next
+pass should verify bibliography details and derive final submission tables
+from the recorded aggregates.
 
 ---
 

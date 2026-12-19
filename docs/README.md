@@ -39,6 +39,7 @@ wins; if a current document and the code disagree, the code and its tests win.
 | How to build, test, and extend the code | [`DEVELOPER.md`](DEVELOPER.md) |
 | Task-oriented walkthroughs with pasted output | [`USER_GUIDE.md`](USER_GUIDE.md) |
 | The complete research record, round by round | [`research/README.md`](research/README.md) |
+| The Campaign G2 product-security adversarial benchmark paper draft | [`research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md) |
 
 ---
 
