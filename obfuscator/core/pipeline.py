@@ -3691,6 +3691,7 @@ _NX_CHAIN_ENABLED = "{licence_chain}" == "1"
 # True only when this build itself was sealed with operator shards; shards
 # exported for another artefact must not re-key an unbound legacy build.
 _NX_OPERATOR_BOUND = "{operator_bound}" == "1"
+_NX_PIN_BOUND = "{pin_bound}" == "1"
 
 
 __NX_CHAIN_OWNER_DEF__
@@ -3918,6 +3919,23 @@ def _nx_customer_mask(_key):
             _omask = _nx_hk.sha256(_material).digest()
             for _oi in range(len(_key)):
                 _key[_oi] ^= _omask[_oi % len(_omask)]
+        if _NX_PIN_BOUND:
+            # F-1 stage 3: the decoupled release pin is a key-derivation
+            # factor, not only an execution gate.  The pin bytes come from
+            # the runtime environment (hex); a missing or malformed pin
+            # derives a wrong key here even if the execution gate were
+            # somehow bypassed -- offline licence+shard analysis cannot
+            # reconstruct the payload key without the pin (2026-12-19 PoC
+            # class closed).  The artefact embeds only the binding fact.
+            _pin_hex = str(_nx_os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "").strip()
+            try:
+                _pin_bytes = bytes.fromhex(_pin_hex)
+            except Exception:
+                _pin_bytes = b""
+            _pin_material = b"nx-release-pin:" + _pin_bytes
+            _pmask = _nx_hk.sha256(_pin_material).digest()
+            for _pi in range(len(_key)):
+                _key[_pi] ^= _pmask[_pi % len(_pmask)]
         return _key
     except Exception:
         pass
@@ -4908,6 +4926,7 @@ if __name__ in ("__main__", "__mp_main__"):
         split_seed_for_build as _ke_seed,
         combine_shares as _ke_combine,
         apply_operator_key_mask as _ke_operator_mask,
+        apply_pin_key_mask as _ke_pin_mask,
     )
     from obfuscator.core.utils import fast_xor_bytes as _ke_xor, stream_xor_envelope as _ke_stream_envelope
     try:
@@ -4932,9 +4951,19 @@ if __name__ in ("__main__", "__mp_main__"):
     _seal_shard_env = str(os.environ.get("NX_SEAL_SHARD", "") or "")
     _table_shard_env = str(os.environ.get("NX_TABLE_SHARD", "") or "")
     _operator_bound = bool(_seal_shard_env or _table_shard_env)
-    _eff_key = _ke_operator_mask(
-        _ke_derive(_raw_key, build_id, _seal_salt_local),
-        _seal_shard_env, _table_shard_env)
+    # F-1 stage 3: the decoupled release pin enters payload key derivation.
+    # Before this binding the pin was execution-gate-only, so licence+shard
+    # alone reconstructed the payload key OFFLINE (benchmark handoff PoC,
+    # 2026-12-19).  With the pin mixed in, that disclosure class derives a
+    # wrong key: the pin becomes a true cryptographic factor, not a
+    # pre-execution check that offline analysis walks around.
+    _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "").strip()
+    _pin_bound = bool(_release_pin_env)
+    _eff_key = _ke_pin_mask(
+        _ke_operator_mask(
+            _ke_derive(_raw_key, build_id, _seal_salt_local),
+            _seal_shard_env, _table_shard_env),
+        _release_pin_env)
     # LA-1577: when split-bootstrap is armed the shares embed
     # xor(raw_key, R) -- extraction of the shares alone yields key material
     # masked by a random R that exists ONLY inside the Shamir fragments.
@@ -4955,10 +4984,12 @@ if __name__ in ("__main__", "__mp_main__"):
         _reconstructed_raw = _ke_combine(_s0, _s1)
     if not (_reconstructed_raw == _raw_key):
         raise RuntimeError("masked share reconstruction failed")
-    if not (_ke_operator_mask(
-            _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
-            _seal_shard_env, _table_shard_env) == _eff_key):
-        raise RuntimeError("operator mask must reproduce the effective key")
+    if not (_ke_pin_mask(
+            _ke_operator_mask(
+                _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
+                _seal_shard_env, _table_shard_env),
+            _release_pin_env) == _eff_key):
+        raise RuntimeError("operator/pin masks must reproduce the effective key")
     # Re-encrypt the caller-supplied fallback blob under the effective key
     # so the loader's derived key actually decrypts it. byte-for-byte, the
     # transform is: decrypt(raw_key) -> plaintext -> encrypt(eff_key).
@@ -5729,6 +5760,7 @@ def _nx_self_check():
         "{licence_bound}": "1" if licence_bound else "0",
         "{licence_chain}": "1" if licence_chain else "0",
         "{operator_bound}": "1" if _operator_bound else "0",
+        "{pin_bound}": "1" if _pin_bound else "0",
         "{share0}": _nx_dq_escape(_s0),
         "{share1}": _nx_dq_escape(_s1),
         "__NX_SB_COMBINE_HOOK__": _nx_sb_hook_text,
@@ -5747,6 +5779,8 @@ def _nx_self_check():
         raise RuntimeError("stale licence_chain placeholder")
     if not ("{operator_bound}" not in loader_src):
         raise RuntimeError("stale operator_bound placeholder")
+    if not ("{pin_bound}" not in loader_src):
+        raise RuntimeError("stale pin_bound placeholder")
     if not ("__NX_CHAIN_OWNER_DEF__" not in loader_src):
         raise RuntimeError("stale chain owner placeholder")
     if not ("{share0}" not in loader_src and "{share1}" not in loader_src):

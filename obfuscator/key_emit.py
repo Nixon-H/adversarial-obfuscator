@@ -118,6 +118,41 @@ def apply_operator_key_mask(key: bytes, seal_shard: str | None = None,
     return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(bytes(key)))
 
 
+def apply_pin_key_mask(key: bytes, pin_hex: str | None = None) -> bytes:
+    """Bind a payload/blob key to the decoupled release pin (F-1 stage 3).
+
+    The decoupled pin is an independent operator-distributed secret — only
+    sha256(pin) is embedded as the execution-gate commitment.  Until this
+    binding existed the pin was an execution gate ONLY: the payload key
+    derivation consumed artefact shares, the build id, the licence key
+    material and the operator shard, so an attacker holding licence+shard
+    reimplemented the derivation offline and recovered the payload without
+    ever needing the pin (demonstrated against the benchmark handoff
+    artefacts 2026-12-19).  Mixing the pin into the key makes it a genuine
+    cryptographic factor: licence+shard without the pin derives a wrong key
+    and the blob decrypts to garbage, online or offline.
+
+    The mask input is the hex-decoded pin bytes, domain-separated — never
+    the commitment and never the pin text itself — so the artefact continues
+    to embed nothing about the pin beyond the existing commitment.  Empty
+    pin means unbound and is the identity, preserving non-release builds;
+    the emitted artefact records only the binding FACT, not the pin.
+    """
+    if not isinstance(key, (bytes, bytearray)) or len(key) == 0:
+        raise ValueError("key must be non-empty bytes")
+    pin = str(os.environ.get("NIXON_RELEASE_PIN", "") if pin_hex is None else pin_hex or "").strip()
+    if not pin:
+        return bytes(key)
+    try:
+        pin_bytes = bytes.fromhex(pin)
+    except ValueError:
+        raise ValueError("release pin must be hex-encoded bytes")
+    if not pin_bytes:
+        raise ValueError("release pin must be non-empty")
+    mask = hashlib.sha256(b"nx-release-pin:" + pin_bytes).digest()
+    return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(bytes(key)))
+
+
 def split_seed_for_build(build_id: str) -> bytes:
     """Deterministic split seed bound to ``build_id`` (domain-separated)."""
     return hashlib.sha256(("nx-key-split:" + str(build_id)).encode()).digest()

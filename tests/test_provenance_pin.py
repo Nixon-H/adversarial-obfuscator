@@ -248,7 +248,6 @@ def test_behavioral_attacker_resign_refuses(tmp_path):
     """
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
         Ed25519PrivateKey)
-    victim = Ed25519PrivateKey.generate()
     attacker = Ed25519PrivateKey.generate()
     artefact = _write_pin_artefact(
         tmp_path, attacker,
@@ -261,6 +260,67 @@ def test_behavioral_attacker_resign_refuses(tmp_path):
         "attacker re-sign must refuse, got rc 0: %s" % proc.stdout[-300:])
     assert "ran-ok" not in proc.stdout
     assert "release commitment" in proc.stderr, proc.stderr[-400:]
+
+
+def test_release_pin_binds_payload_key_derivation():
+    """F-1 stage 3: the pin is a key-derivation factor, not only a gate.
+
+    Before this binding, licence+shard alone reconstructed the payload key
+    offline (demonstrated against the benchmark handoff artefacts, PoC in
+    FINDINGS.md 2026-12-19): the attacker never needed the pin because the
+    derivation consumed only artefact shares, build id, licence key
+    material and seal shard.  The composition must therefore differ exactly
+    when the pin differs — licence+shard with no/wrong pin derives a wrong
+    key, while the shipped pin derives the sealing key.
+    """
+    from obfuscator.key_emit import (
+        derive_effective_key, apply_operator_key_mask, apply_pin_key_mask)
+    raw = bytes(range(32))
+    salt = "licence-key-material-hex"
+    shard = "seal-shard-hex"
+    pin = "ab" * 32
+
+    def compose(use_pin):
+        return apply_pin_key_mask(
+            apply_operator_key_mask(
+                derive_effective_key(raw, "build-1", salt), shard, ""),
+            use_pin)
+
+    sealed = compose(pin)
+    attacker_no_pin = compose("")           # licence+shard only
+    attacker_wrong_pin = compose("cd" * 32)  # guessed pin
+    attacker_commitment = compose(
+        __import__('hashlib').sha256(bytes.fromhex(pin)).hexdigest())
+    assert sealed != raw
+    assert attacker_no_pin != sealed
+    assert attacker_wrong_pin != sealed
+    # supplying the COMMITMENT as pin must not derive the sealing key either
+    assert attacker_commitment != sealed
+    # unbound builds keep the legacy composition exactly (identity)
+    assert compose("") == apply_operator_key_mask(
+        derive_effective_key(raw, "build-1", salt), shard, "")
+
+
+def test_emitted_loader_carries_pin_binding_marker():
+    """The emitted loader must record and consume the pin binding."""
+    import os
+    from obfuscator.core.pipeline import generate_hybrid_loader_script
+    from obfuscator.core.utils import fast_xor_bytes
+    import hashlib
+    os.environ["NIXON_RELEASE_PIN"] = "ef" * 32
+    try:
+        key = hashlib.sha256(b"k").hexdigest()
+        blob = fast_xor_bytes(b'x = 1\n' * 4, bytes.fromhex(key))
+        src = generate_hybrid_loader_script(
+            native_blobs=None, bytecode_fallback=blob, key_hex=key,
+            build_id="pinbound-test-1")[0]
+    finally:
+        os.environ.pop("NIXON_RELEASE_PIN", None)
+    assert '_NX_PIN_BOUND = "1" == "1"' in src
+    assert "nx-release-pin:" in src
+    assert "NIXON_PROVENANCE_PUBKEY" in src
+    # the pin value itself must never appear in emitted source
+    assert ("ef" * 32) not in src
 
 
 def test_regression_f1_embedded_key_knowledge_does_not_satisfy_pin_gate(tmp_path):
