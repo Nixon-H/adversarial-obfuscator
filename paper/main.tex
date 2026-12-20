@@ -428,7 +428,8 @@ reused across releases. We inspected the local G2 and stage-3 build metadata:
 13 \path{build_command.json} records (five baseline variants, five r1
 variants, a validation rebuild, the stage-3 build, and the copy granted to
 the build-observer lane) all set \texttt{NX\_BUILD\_SEED} to the same 8-digit
-decimal value. We do not publish the value. One lane,
+decimal value. We do not publish the value in this manuscript or the
+artifact bundle. One lane,
 \texttt{build-observer-}\allowbreak\texttt{supplychain}, was deliberately granted a build-intel
 directory containing that command record and the build result; it also
 received the artifact for static analysis but not the obfuscator source tree.

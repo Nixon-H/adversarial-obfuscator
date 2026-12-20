@@ -85,7 +85,7 @@ bundle.
   the committed derived summary.
 - **Build seed disclosure.** Operator build records show `NX_BUILD_SEED` was
   configured in the local G2/stage-3 builds (a reused 8-digit value, not
-  published here) and appeared in the `build-observer-supplychain` lane's
+  published in this manuscript or bundle) and appeared in the `build-observer-supplychain` lane's
   granted build metadata. Per `docs/SEED_ARCHITECTURE.md` the configured seed
   is keying material; the new benchmark tooling no longer hard-codes it and
   records it as redacted. The manuscript discloses this configuration and
