@@ -92,7 +92,7 @@ def _nx_assert_kek_present():
 _nx_assert_kek_present()
 
 _nixon_ЌΈϭҫϨӌӹ = 'builtins'
-_nixon_るӚӈӸϞΌɨɥ = '6369706865722d6d61737465722d4b5f3737'
+_nixon_るӚӈӸϞΌɨɥ = '<retired-target-secret-hex>'
 _nixon_ΓӹҐϚϫѓȎӹ = 'big'
 _nixon_瓎ϜΒӹӞα = '4c41594a4b524c59'
 _nixon_ϭΆϜϠӰЃΌȊϚǝ = 'SIG_4_OK'

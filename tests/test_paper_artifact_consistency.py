@@ -356,7 +356,17 @@ def test_public_source_has_no_historical_target_secret_oracle():
     """
     import subprocess
 
+    import base64
+
     needle = ("cipher-" + "master-K_77").encode()
+    needles = {
+        "raw": needle,
+        "hex": needle.hex().encode(),
+        "hex-upper": needle.hex().upper().encode(),
+        "base64": base64.b64encode(needle),
+        "base64url": base64.urlsafe_b64encode(needle),
+        "reversed": needle[::-1],
+    }
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z"], cwd=ROOT).split(b"\0")
     hits = []
@@ -371,9 +381,10 @@ def test_public_source_has_no_historical_target_secret_oracle():
             data = p.read_bytes()
         except Exception:
             continue
-        if needle in data:
-            hits.append(rel)
-    assert hits == [], "historical target-secret literal remains in tracked files: %r" % hits
+        for form, encoded in needles.items():
+            if encoded in data:
+                hits.append((rel, form))
+    assert hits == [], "historical target-secret representation remains in tracked files: %r" % hits
     oracle_src = (ROOT / "re-bench" / "tools" / "private_oracle.py").read_text()
     assert "ABSMAX_PRIVATE_ORACLE" in oracle_src
     assert "not found" not in (ROOT / "re-bench" / "tools" / "ai_bench.py").read_text()
