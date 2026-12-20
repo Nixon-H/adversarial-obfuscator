@@ -410,7 +410,13 @@ def stream_xor_envelope(data, key, *, context=b""):
 
 
 def stream_xor_open(data, key):
-    """Open a stream envelope; raise ValueError for malformed input."""
+    """Open a stream envelope; raise ValueError for malformed input.
+
+    NXS1 is an unauthenticated packing transform: this function checks only
+    the magic and minimum length, reconstructs the keystream, and XORs. It
+    makes no ciphertext-integrity or authenticity claim; modified ciphertext
+    yields correspondingly modified plaintext.
+    """
     data = bytes(data)
     if not data.startswith(STREAM_XOR_MAGIC):
         raise ValueError("not an NXS1 stream envelope")

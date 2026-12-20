@@ -8,6 +8,7 @@ sets are allowed in make_validity_matrix.py.
 import hashlib
 import importlib.util
 import json
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +87,21 @@ def test_scenario_adjudication_matches_canonical_counts_and_sources():
         if m["source_granted"]
     }
     assert adj["source_granted_scenarios"] == expected_sources
+    # Adjudication independence protocol and per-scenario static-sufficiency reasons.
+    proto = adj.get("adjudication_protocol") or {}
+    assert proto.get("adjudicator_count") == 1
+    assert proto.get("independent_adjudicators") == 0
+    assert proto.get("classifications_frozen_before_outcomes") is False
+    assert proto.get("protocol") and proto.get("outcome_awareness") and proto.get("mitigation")
+    assert "second_review_status" in proto
+    static_ids = adj["static_sufficient_dynamic_scenarios"]
+    assert len(static_ids) == 17
+    assert set(adj["static_sufficient_reasons"]) == set(static_ids)
+    assert all(adj["static_sufficient_reasons"][sid].strip() for sid in static_ids)
+    assert set(static_ids) == {
+        name for name, m in canonical.items()
+        if m["dynamic_allowed"] and not m["dynamic_required"]
+    }
 
 
 def test_scenarios_catalog_flags_match_canonical_metadata():
@@ -228,13 +244,14 @@ def test_claim_source_matrix_and_reference_metadata():
         block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
         assert "arXiv preprint" in block
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
-    assert "17 full-text PDFs selectively reviewed" in notes
+    assert "18 full-text PDFs selectively reviewed" in notes
     assert "19 metadata/abstract-only references" in notes
-    assert "all 44 entries" in notes.lower() or "All 44 entries" in notes
-    assert matrix["reading_depth_summary"]["total_references"] == 44
+    assert "all 47 entries" in notes.lower() or "All 47 entries" in notes
+    assert matrix["reading_depth_summary"]["total_references"] == 47
     standards = next(c for c in matrix["claims"] if c["claim_id"] == "S11")
-    for key in ("rfc8439", "rfc5869", "rfc6238", "rfc4226",
-                "nistsp80057", "nistsp800218", "slsa2023", "intoto"):
+    for key in ("rfc8439", "rfc5869", "rfc6238", "rfc4226", "rfc4086",
+                "nistsp80057", "nistsp800218", "nistsp80090a", "slsa2023",
+                "intoto", "intoto2019"):
         assert key in standards["sources"], key
     assert "full-text read?" not in notes.lower()
 
@@ -443,3 +460,131 @@ def test_jcs_single_anonymous_wording_is_correct():
     text = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text()
     assert "author identities are visible to reviewers" in text
     assert "reviewers do not know author identities" not in text
+
+
+
+def test_public_f1_poc_runs_and_is_synthetic_only():
+    import importlib.util
+    import subprocess
+    import sys
+
+    script = ARTIFACT / "f1_public_poc.py"
+    proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr[-1000:]
+    result = json.loads(proc.stdout)
+    assert result["schema"] == "absmax-g2-f1-public-poc/v1"
+    assert result["synthetic_values_only"] is True
+    assert result["target_secret_used"] is False
+    assert result["historical_artifact_modified"] is False
+    assert result["all_expected"] is True
+    assert result["legacy_check"]["extracted_embedded_material_accepted"] is True
+    assert result["current_commitment_check"]["extracted_embedded_material_accepted"] is False
+    assert result["current_commitment_check"]["correct_independent_pin_accepted"] is True
+    assert result["stage3_pin_mask"]["correct_pin_key_differs_from_unbound"] is True
+    # Mask formula must match the repository implementation for a synthetic pin.
+    spec = importlib.util.spec_from_file_location("f1_poc_mod", script)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    sys.path.insert(0, str(ROOT))
+    from obfuscator.key_emit import apply_pin_key_mask
+    key = bytes(range(32))
+    pin = "11" * 32
+    assert mod.apply_pin_mask(key, pin) == apply_pin_key_mask(key, pin)
+
+
+def _copy_verifier_inputs(tmp_path):
+    import shutil
+
+    for name in ("final_aggregate.json", "depth_final.json", "validity_matrix.json",
+                 "scenario_metadata.json", "endpoint_sensitivity.json",
+                 "wave_resource_summary.json", "answer_schema.json"):
+        shutil.copy2(ARTIFACT / name, tmp_path / name)
+    return tmp_path
+
+
+def _run_verifier_here(here):
+    spec = importlib.util.spec_from_file_location(
+        "scoring_verifier_here_%s" % abs(hash(str(here))),
+        ARTIFACT / "scoring_verifier.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.HERE = here
+    return mod.main()
+
+
+def test_validity_matrix_and_metadata_policy_docs_use_dynamic_required():
+    vm = json.loads((ARTIFACT / "validity_matrix.json").read_text())
+    sm = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
+    assert vm["endpoint_policy"]["primary_policy"] == "B_dynamic_required_primary"
+    for where, rule in (("validity_matrix", vm["classification_rules"]["endpoint_required"]),
+                        ("scenario_metadata", sm["classification_rules"]["endpoint_required"])):
+        assert "dynamic_required" in rule, (where, rule)
+        assert "dynamic_allowed=True" not in rule, (where, rule)
+        assert "dynamic_allowed is true" not in rule, (where, rule)
+    src = (ARTIFACT / "make_validity_matrix.py").read_text()
+    assert "dynamic_required=True" in src and "Policy B" in src
+
+
+def test_scoring_verifier_rejects_stale_policy_description(tmp_path):
+    _copy_verifier_inputs(tmp_path)
+    vm = json.loads((tmp_path / "validity_matrix.json").read_text())
+    vm["classification_rules"]["endpoint_required"] = (
+        "scenario metadata endpoint_required: dynamic_allowed=True in canonical SCENARIOS catalog")
+    (tmp_path / "validity_matrix.json").write_text(json.dumps(vm, indent=2))
+    assert _run_verifier_here(tmp_path) == 1
+
+
+def test_scoring_verifier_rejects_old_scenario_metadata_policy_rule(tmp_path):
+    _copy_verifier_inputs(tmp_path)
+    sm = json.loads((tmp_path / "scenario_metadata.json").read_text())
+    sm["classification_rules"]["endpoint_required"] = (
+        "dynamic_allowed is true and self_backed_control is false")
+    (tmp_path / "scenario_metadata.json").write_text(json.dumps(sm, indent=2))
+    assert _run_verifier_here(tmp_path) == 1
+
+
+def _mutate_sensitivity(field):
+    def mutate(sens):
+        if field == "excluded_by_primary_reason":
+            sens["policies"]["A_dynamic_allowed_conservative"]["excluded_by_primary_reason"][
+                "endpoint-required-missing"] -= 1
+        elif field == "scorable_source_granted_or_control_lanes":
+            sens["policies"]["B_dynamic_required_primary"][
+                "scorable_source_granted_or_control_lanes"] += 1
+        elif field == "scorable_control_lanes":
+            sens["policies"]["C_observed_execution_attempt"]["scorable_control_lanes"] += 1
+        elif field == "definition":
+            sens["policies"]["B_dynamic_required_primary"]["definition"] += " (wrong)"
+        elif field == "canonical_metadata_sha256":
+            sens["canonical_metadata_sha256"] = "0" * 64
+        elif field == "scorable_depth_distribution":
+            sens["policies"]["B_dynamic_required_primary"]["scorable_depth_distribution"]["3"] -= 1
+        elif field == "scorable_source_free_attack_depth_distribution":
+            sens["policies"]["A_dynamic_allowed_conservative"][
+                "scorable_source_free_attack_depth_distribution"]["3"] -= 1
+        elif field == "scorable_source_free_attack_exact_secret":
+            sens["policies"]["C_observed_execution_attempt"][
+                "scorable_source_free_attack_exact_secret"] = 1
+        elif field == "schema":
+            sens["schema"] = "wrong-schema/v0"
+        else:
+            raise AssertionError(field)
+    return mutate
+
+
+@pytest.mark.parametrize("field", [
+    "excluded_by_primary_reason",
+    "scorable_source_granted_or_control_lanes",
+    "scorable_control_lanes",
+    "definition",
+    "canonical_metadata_sha256",
+    "scorable_depth_distribution",
+    "scorable_source_free_attack_depth_distribution",
+    "scorable_source_free_attack_exact_secret",
+    "schema",
+])
+def test_scoring_verifier_rejects_corrupted_sensitivity_fields(tmp_path, field):
+    _copy_verifier_inputs(tmp_path)
+    sens = json.loads((tmp_path / "endpoint_sensitivity.json").read_text())
+    _mutate_sensitivity(field)(sens)
+    (tmp_path / "endpoint_sensitivity.json").write_text(json.dumps(sens, indent=2))
+    assert _run_verifier_here(tmp_path) == 1, field

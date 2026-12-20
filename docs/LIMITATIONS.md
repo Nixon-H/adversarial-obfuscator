@@ -106,7 +106,17 @@ value withheld) and the `build-observer-supplychain` grant are disclosed as
 benchmark limitations; no obfuscator-source-plus-seed lane was measured.
 Neither record is a frontier study or a universal resistance proof: they are
 single-model, budget-bounded, operator-reproduced (not independent), and the
-G2 reopening covers decisive lanes rather than a full 82-scenario rerun. The honest boundary remains — a legitimate holder of all
+G2 reopening covers decisive lanes rather than a full 82-scenario rerun. The
+measured `absolute-native-only` profile uses the custom NXS1 keyed stream
+envelope (SHA-256 counter-mode XOR with a digest-derived nonce), which has no
+authentication tag/MAC and is malleable; it is a packing/confidentiality
+transform, not an AEAD, and the artifact-core ChaCha20-Poly1305 path is
+inactive in this profile. Independent cryptographic review of NXS1, the key
+derivation, and the inactive AEAD has not been performed. Scenario endpoint
+classifications were single-operator and not blinded/frozen before outcomes;
+a matched unprotected-artifact control was not run; and 2 of 12 historical
+build-seed audit records lack recorded artifact hashes (marked
+recomputation-only). The honest boundary remains — a legitimate holder of all
 runtime secrets can reverse engineer a locally executed payload (key holder
 plus executable code); obfuscation/gates do not prevent that. See
 [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8 and

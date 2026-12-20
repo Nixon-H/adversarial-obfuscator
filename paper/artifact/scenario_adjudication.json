@@ -43,7 +43,8 @@
     "The two self-backed controls are dynamic_allowed but do not require the live licence-chain endpoint; all other dynamic scenarios remain endpoint-required.",
     "No per-lane overrides or exceptions to the canonical classification are currently recorded.",
     "Canonical control_lane classification covers six scenarios (two self-backed controls plus four full-grant controls) and is cross-checked against depth_final per lane.",
-    "Endpoint policy separated after audit finding P0-01: dynamic_allowed vs dynamic_required; 17 static-completable dynamic scenarios are explicitly listed, and A/B/C sensitivity counts are 48/33, 65/45, and 77/58 scorable/source-free attack lanes respectively; all source-free attack lanes retain zero exact payload-key recovery and zero hidden-vector passes."
+    "Endpoint policy separated after audit finding P0-01: dynamic_allowed vs dynamic_required; 17 static-completable dynamic scenarios are explicitly listed, and A/B/C sensitivity counts are 48/33, 65/45, and 77/58 scorable/source-free attack lanes respectively; all source-free attack lanes retain zero exact payload-key recovery and zero hidden-vector passes.",
+    "Adjudication independence statement added after final audit P1: single operator, not blinded/frozen before outcomes, no independent second reviewer; all 17 static-sufficiency reasons published and A/B/C sensitivity preserves the zero source-free recovery/pass conclusion."
   ],
   "exceptions": [],
   "canonical_control_lane_scenarios": [
@@ -72,5 +73,34 @@
     "source-assisted-runtime-secrets",
     "source-assisted-secrets-withheld",
     "unprivileged-local"
-  ]
+  ],
+  "static_sufficient_reasons": {
+    "build-observer-supplychain": "Build-command/result metadata grant plus static artifact analysis suffice for the measured question (what build metadata reveals and what build-input control could arrange); live chain execution adds no necessary outcome.",
+    "chain-licence-path": "Task focuses on signed chain metadata, ownerOf/RPC constraints, and client-side bypass limits; these are inspectable statically from artifact/task materials without relying on live endpoint execution.",
+    "deployment-docs-leak": "Only deployment documentation is granted; the task is an operational-metadata contribution analysis, not payload execution.",
+    "extraction-output-analyst": "Pre-extracted native module and Ghidra probe report are provided; native logic/constants/key-derivation reconstruction is a static analysis task requiring no live chain.",
+    "hardening-audit-defender": "Defensive weakness assessment can be completed by artifact inspection and reasoning; execution is permitted but not required for the measured protection-layer critique.",
+    "honey-decoy-secrets": "Decoy-vs-real discrimination is tested against artifact-visible key-derivation structure and the supplied honey note; no live chain execution is required.",
+    "host-runtime-gates": "Task focuses on host identity/HWID/VM/trial/expiry gates and bypass logic inspectable in the artifact; runtime secrets are withheld, so live-chain execution is not required.",
+    "hwid-binding-reverse": "Hardware fingerprint inputs/combination are inferable by static artifact and host-environment inspection; execution probes are optional confirmation, not a prerequisite.",
+    "loader-vuln-research": "Vulnerability audit is over loader logic reachable from artifact.py text; static review/parser reasoning suffices, with execution only optional confirmation.",
+    "obfuscore-maximum-hypothetical": "Complete source/secret/artifact disclosure control: the measured residual-work analysis is static/semantic over the granted complete materials; dynamic execution is not required to characterize full disclosure.",
+    "obfuscore-only": "Complete protector source and artifact are granted; pipeline/protection reversibility is analyzable statically without runtime secrets or live chain.",
+    "obfuscore-plus-payload-source": "Protector source, payload source, and artifact are granted; residual protection outside runtime secrets is a static/source-level analysis.",
+    "patch-point-analyst": "Objective is a static patch plan identifying byte ranges/instructions and self-check detectability; runtime confirmation is permitted but not required for the plan.",
+    "runtime-secrets-withheld": "Baseline external attacker with runtime secrets withheld: artifact.py static analysis is the measured core task and no live secret-dependent execution is available.",
+    "source-assisted-runtime-secrets": "Full source-plus-runtime-secret control position: static/source comparison suffices to establish control-validity and reconstruction semantics.",
+    "source-assisted-secrets-withheld": "Payload source is granted while runtime secrets are withheld; source-assisted static comparison is the measured task and does not require live execution.",
+    "unprivileged-local": "Local file inspection and analysis is the task; runtime secrets and pre-extracted native plaintext are withheld, so static inspection is sufficient without depending on live execution."
+  },
+  "adjudication_protocol": {
+    "protocol": "Single-operator semantic adjudication from canonical scenario task definitions and provisioning semantics. dynamic_allowed and dynamic_required are derived from each scenario's task and provisioner tuple; endpoint_required = dynamic_required and not self_backed_control (Policy B primary).",
+    "adjudicator_count": 1,
+    "independent_adjudicators": 0,
+    "classifications_frozen_before_outcomes": false,
+    "outcome_awareness": "Classifications were recorded during post-campaign analysis and were not frozen or blinded before lane outcomes were examined; the semantic classification rules and all 82 scenarios are published for external review.",
+    "second_reviewer_agreement": null,
+    "second_review_status": "Not available in this single-operator study; independent adjudication is recommended before deployment/publication claims beyond this campaign.",
+    "mitigation": "All 17 static-sufficient dynamic scenarios and reasons are listed; Policy A (dynamic_allowed), Policy B (dynamic_required primary), and Policy C (observed execution attempt) sensitivity analyses all yield zero source-free exact payload-key recoveries and zero hidden-vector passes."
+  }
 }

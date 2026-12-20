@@ -78,6 +78,31 @@ an independent cryptographic review.
 
 ---
 
+## 0b. Addendum: active G2 native-only NXS1 envelope — NOT REVIEWED
+
+The Campaign G2 `absolute-native-only` artifact does **not** use the
+artifact-core ChaCha20-Poly1305 AEAD above. It uses the custom NXS1 stream
+envelope in `obfuscator/core/utils.py` (`stream_xor_envelope`/
+`stream_xor_open`): `magic(4) || nonce(16) || ciphertext`, where the nonce is
+`SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]` and
+the keystream is `SHA256(key || nonce || counter_be64(i))`. `stream_xor_open`
+checks only the magic and length, reconstructs the stream, and XORs; it has
+**no authentication tag or MAC**. Ciphertext is malleable: modified ciphertext
+yields correspondingly modified plaintext without an authentication failure.
+
+A reviewer should independently check: the NXS1 block/nonce construction and
+domain separation; deterministic-nonce/key-reuse risks under configured seeds;
+malleability and the absence of ciphertext authentication; whether the outer
+provenance/integrity/loader path provides any exact NXS1-ciphertext integrity
+beyond a self-referential embedded-key signature and patchable host checks;
+the effective-key derivation feeding NXS1; runtime key/nonce/plaintext wiping;
+and build/runtime parity. Tests: `tests/test_stream_xor_nxs1.py`,
+`tests/test_operator_blob_key.py`, `tests/test_native_path_live.py`.
+**Status: NOT PERFORMED.** The manuscript must scope the G2 claim to the
+secret-dependent key boundary and must not describe NXS1 as AEAD-protected.
+
+---
+
 ## 1. What the construction is for, and its threat model
 
 The obfuscator ships a Python payload to a customer as a native-loader

@@ -4,19 +4,24 @@
 code and this document are the same party. It is recorded because "no review"
 was worse than a scoped one; an external review remains open.
 
-> **Superseded in part (2026-11-29).** The payload-blob row below describes the
-> AES-256-CTR/fast-XOR streams as they existed at the review date. Those
-> streams (`encrypt_payload`, `Nixon_Enc_AES_CTR`, `Nixon_Enc_blob`,
-> `_check_aes_ctr`) — and the AES-256-GCM envelope cluster — were deleted on
-> 2026-11-29 after an audit showed zero production consumers. The current
-> artifact core is sealed with the ChaCha20-Poly1305 construction in
-> `obfuscator/core/artifact_aead.py`: RFC 8439 AEAD over the LZMA-compressed
-> payload, `ciphertext ‖ 16-byte tag`, a 12-byte nonce stored in the loader
-> beside the key, AAD `nixon-artifact-core-v1`, a stdlib-only pure-Python
-> decryptor embedded in the loader that verifies the tag before releasing
-> plaintext, and **no fallback** — a build host without `cryptography` fails
-> the build rather than downgrading. The inventory row is corrected inline;
-> the surrounding analysis of *key placement* (§2) is unaffected, because the
+> **Superseded in part (2026-11-29; profile clarification 2026-12-21).** The
+> payload-blob row below describes the AES-256-CTR/fast-XOR streams as they
+> existed at the review date. Those streams (`encrypt_payload`,
+> `Nixon_Enc_AES_CTR`, `Nixon_Enc_blob`, `_check_aes_ctr`) — and the
+> AES-256-GCM envelope cluster — were deleted on 2026-11-29 after an audit
+> showed zero production consumers. The ChaCha20-Poly1305 construction in
+> `obfuscator/core/artifact_aead.py` is the artifact-core path for other /
+> non-hybrid packaging paths: RFC 8439 AEAD over the LZMA-compressed payload,
+> `ciphertext ‖ 16-byte tag`, a 12-byte nonce stored in the loader beside the
+> key, AAD `nixon-artifact-core-v1`, a stdlib-only pure-Python decryptor
+> embedded in the loader that verifies the tag before releasing plaintext, and
+> **no fallback**. It is **not active** in the Campaign G2
+> `absolute-native-only` profile measured in the paper. That profile uses the
+> custom NXS1 SHA-256 counter-mode stream envelope in
+> `obfuscator/core/utils.py` (`stream_xor_envelope` / `stream_xor_open`),
+> which has **no authentication tag or MAC**; see §2.11 for its scope and
+> independent-review checklist. The inventory row is corrected inline; the
+> surrounding analysis of *key placement* (§2) is unaffected, because the
 > key-beside-ciphertext ceiling is independent of the cipher.
 
 Scope: the hybrid loader's payload encryption, the string cipher, section
@@ -28,7 +33,8 @@ sealing, licence binding, and the key-material paths that touch them.
 
 | Layer | Primitive | Key source | Authentication |
 |---|---|---|---|
-| Payload blob | **Superseded 2026-11-29** — was AES-256-CTR/fast-XOR; now ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag verified (constant-time) before any plaintext is released; loader integrity check on `nixon_core.so` |
+| Active G2 native-only payload envelope | **NXS1** custom SHA-256 counter-mode keyed XOR stream (`obfuscator/core/utils.py`: `stream_xor_envelope`/`stream_xor_open`), `magic ‖ 16-byte nonce ‖ ciphertext`; nonce derived from key + context + plaintext digest; **no authentication tag/MAC**; not ChaCha20-Poly1305 | Per-build effective blob key (split/XOR shares, build id, optional customer salt, operator shard and release-pin masks) | **None from NXS1**; ciphertext is malleable and modified ciphertext opens as modified plaintext. Separate outer artifact checks / provenance do not turn NXS1 into an AEAD. |
+| Artifact-core payload blob (other/non-hybrid packaging; inactive in G2 native-only) | ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag verified (constant-time) before any plaintext is released; loader integrity check on `nixon_core.so` |
 | String literals | ChaCha20 + HMAC-SHA256 (truncated 16-byte tag) | Per-string key from `secrets`, embedded in the artefact | HMAC tag verified before decrypt |
 | Section split | AES/CTR-equivalent seal with per-section nonce | Same effective loader key | `HMAC(key||nonce, part)` per section; `compare_digest` both sides |
 | Licence binding | Ed25519 signature at issue/verify; `key_material` masks payload key | Token `key_material` (issuer-derived, shipped in signed token) | Signature verified outside the artefact; loader uses material as capability |
@@ -205,9 +211,80 @@ substitute for independent cryptanalysis. A reviewer should verify at least:
 
 ---
 
+### 2.11 Active NXS1 stream envelope (`obfuscator/core/utils.py`): independent-review checklist
+
+**Status: NOT independently reviewed.** The Campaign G2 measured
+`absolute-native-only` profile wraps its native payload with NXS1, not with the
+artifact-core ChaCha20-Poly1305 implementation in §2.10. NXS1 is:
+
+```
+nonce   = SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]
+envelope = b"NXS1" || nonce || (plaintext XOR KS(key, nonce))
+block_i = SHA256(key || nonce || counter_be64(i))
+```
+
+**Security scope.** This is a custom keyed packing/confidentiality transform
+for artifact packing, **not an AEAD construction**. `stream_xor_open` checks
+only the `NXS1` magic and envelope length, recovers the nonce, and XORs the
+ciphertext with the reconstructed stream. It has no authentication tag or MAC
+and makes no ciphertext-integrity or authenticity guarantee; flipping ciphertext
+bits flips the corresponding plaintext bits under `stream_xor_open`. The
+confidentiality claim for the measured native-only profile therefore rests on
+the secret-dependent effective key, not on ciphertext authentication. The
+out-of-band provenance signature covers the artifact file text including the
+embedded NXS1 envelope bytes (excluding only the two provenance slot lines),
+but its verification uses the embedded public key and is self-referential in
+the baseline F-1 model; the stage-2/3 release-pin commitment gate and pin-bound
+key mask are execution/key anchors, not an NXS1 authentication tag, and a
+host controller can patch checks. The repository's ChaCha20-Poly1305 AEAD
+(§2.10) is **inactive** in this profile and must not be cited as evidence that
+the G2 native artifact is AEAD-protected.
+
+**Independent-review checklist (status NOT PERFORMED):**
+
+1. **Construction and domain separation.** Verify `stream_xor_bytes` block
+   derivation `SHA256(key || nonce || counter_be64)`, nonce length 16 bytes,
+   magic/length checks, and the nonce derivation
+   `SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]`.
+   Assess whether the digest-derived deterministic nonce risks keystream reuse
+   for equal plaintexts/contexts under the same key, and whether domain
+   separation between roles/contexts is adequate.
+2. **Missing authentication.** Confirm the construction provides no tag/MAC,
+   ciphertext modification is accepted (malleability), and no separate outer
+   check authenticates the exact NXS1 ciphertext beyond the self-referential
+   artifact provenance/loader integrity path. Recommend either a vetted AEAD
+   in the active profile (with correct nonce management and
+   authentication-before-release) or an explicitly bounded confidentiality-only
+   claim in the manuscript.
+3. **Key derivation binding.** Review the effective-key composition that feeds
+   NXS1 (build raw key, legacy build-id mask, customer salt, operator shard
+   mask, stage-3 release-pin mask) against the separate key-mask checklist,
+   including domain prefixes and the unprefixed legacy build-id term.
+4. **Nonce/key reuse and seeds.** Unseeded builds draw fresh key material;
+   configured `NX_BUILD_SEED` builds derive draws deterministically. Verify
+   whether reusing a seed repeats NXS1 keys/nonces for identical
+   plaintext/context and assess the documented seed-as-key policy.
+5. **Runtime handling.** Check key/nonce/plaintext buffers and wipe coverage in
+   the emitted loader, CPython immutable-byte copies, and side-channel
+   exposure (SHA-256/hashlib calls and Python XOR loops; no constant-time claim).
+6. **Parity and tests.** Verify build-time `stream_xor_envelope` and loader-side
+   `stream_xor_open` match, and that tests cover round-trip, magic/truncation
+   refusal, deterministic nonce derivation, and ciphertext-modification
+   malleability (`tests/test_stream_xor_nxs1.py`,
+   `tests/test_operator_blob_key.py`, `tests/test_native_path_live.py`).
+7. **Independence decision.** Record whether NXS1 is acceptable only as a
+   packing transform under a bounded confidentiality claim, or whether the
+   active profile must move to a vetted AEAD before deployment/publication.
+   Until reviewed, the manuscript must state that independent cryptographic
+   review has not been performed.
+
+---
+
 ## 3. What this review does not claim
 
 - No claim that any scheme resists a client-side attacker.
-- No claim of cryptographic strength beyond "the primitives are standard and
-  the tagged paths authenticate what they decrypt".
+- No claim of cryptographic strength beyond the scoped primitive descriptions;
+  the active NXS1 envelope is explicitly unauthenticated and malleable, while
+  only a separate inactive artifact-core path (and other tagged paths) authenticate
+  what they decrypt.
 - No claim that this substitutes for an external review.

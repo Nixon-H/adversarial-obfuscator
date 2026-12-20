@@ -13,7 +13,7 @@
     "human_adjudication": "scenario_adjudication.json"
   },
   "classification_rules": {
-    "endpoint_required": "scenario metadata endpoint_required: dynamic_allowed=True in canonical SCENARIOS catalog and not a self-backed control (chain-control, totp-control)",
+    "endpoint_required": "scenario metadata endpoint_required: dynamic_required=True in canonical SCENARIOS catalog (Policy B primary) and not a self-backed control (chain-control, totp-control); Policy A dynamic_allowed and Policy C observed-execution are sensitivity analyses",
     "endpoint_available": "lane not marked endpoint_invalid in aggregate, or canonical self-backed control",
     "scorable": "schema_valid and harness_valid and not timeout and (not endpoint_required or endpoint_available)",
     "source_granted": "scenario metadata source_granted: grants original/partial payload source, obfuscated intermediate, or protector source tree",

@@ -436,7 +436,7 @@
     "title": "ChaCha20 and Poly1305 for IETF Protocols",
     "year": 2018,
     "venue": "RFC 8439",
-    "publication_status": "standard"
+    "publication_status": "informational"
   },
   "rfc5869": {
     "type": "misc",
@@ -445,16 +445,18 @@
     "title": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
     "year": 2010,
     "venue": "RFC 5869",
-    "publication_status": "standard"
+    "publication_status": "informational",
+    "note": "Informational RFC (well-specified KDF, not Internet Standards Track)"
   },
   "rfc6238": {
     "type": "misc",
     "doi": "10.17487/RFC6238",
-    "verified_via": "RFC Editor official page/RFC metadata",
+    "verified_via": "RFC Editor official page/RFC metadata; author order corrected 2026-12-21",
     "title": "TOTP: Time-Based One-Time Password Algorithm",
     "year": 2011,
     "venue": "RFC 6238",
-    "publication_status": "standard"
+    "publication_status": "informational",
+    "author_order": "D. M'Raihi, S. Machani, M. Pei, J. Rydell"
   },
   "rfc4226": {
     "type": "misc",
@@ -463,7 +465,7 @@
     "title": "HOTP: An HMAC-Based One-Time Password Algorithm",
     "year": 2005,
     "venue": "RFC 4226",
-    "publication_status": "standard"
+    "publication_status": "informational"
   },
   "nistsp80057": {
     "type": "techreport",
@@ -472,7 +474,7 @@
     "title": "Recommendation for Key Management: Part 1 -- General",
     "year": 2020,
     "venue": "NIST SP 800-57 Part 1 Rev. 5",
-    "publication_status": "standard"
+    "publication_status": "special-publication"
   },
   "nistsp800218": {
     "type": "techreport",
@@ -481,7 +483,7 @@
     "title": "Secure Software Development Framework (SSDF) Version 1.1",
     "year": 2022,
     "venue": "NIST SP 800-218",
-    "publication_status": "standard"
+    "publication_status": "special-publication"
   },
   "slsa2023": {
     "type": "misc",
@@ -499,6 +501,34 @@
     "title": "in-toto: A framework to secure the integrity of the software supply chain",
     "year": 2023,
     "venue": "in-toto project",
-    "publication_status": "specification"
+    "publication_status": "project-documentation"
+  },
+  "rfc4086": {
+    "type": "misc",
+    "doi": "10.17487/RFC4086",
+    "verified_via": "RFC Editor official page/RFC metadata",
+    "title": "Randomness Requirements for Security",
+    "year": 2005,
+    "venue": "RFC 4086 (BCP 106)",
+    "publication_status": "best-current-practice"
+  },
+  "nistsp80090a": {
+    "type": "techreport",
+    "doi": "10.6028/NIST.SP.800-90Ar1",
+    "verified_via": "NIST CSRC publication metadata",
+    "title": "Recommendation for Random Number Generation Using Deterministic Random Bit Generators",
+    "year": 2015,
+    "venue": "NIST SP 800-90A Rev. 1",
+    "publication_status": "special-publication"
+  },
+  "intoto2019": {
+    "type": "inproceedings",
+    "verified_via": "USENIX official conference page + PDF first pages",
+    "title": "in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes",
+    "year": 2019,
+    "venue": "28th USENIX Security Symposium (USENIX Security 19)",
+    "pages": "1393--1410",
+    "url": "https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias",
+    "publication_status": "peer-reviewed conference"
   }
 }

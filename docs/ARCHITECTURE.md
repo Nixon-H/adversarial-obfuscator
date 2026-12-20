@@ -96,8 +96,8 @@ random, VM dispatch, semantic lowering). For the `absolute-native-only`
 profile it explicitly sets `unicode_ids=False`, omits counter-REA bait keys on
 the native path (bait remains in bytecode paths), disables the bytecode
 fallback, and `_wants_sections` excludes `native_only` so section splitting
-and moving decryption are inactive. The native blob is sealed with the NXS1
-effective-key stream envelope; the artifact-core ChaCha20-Poly1305 AEAD path
+and moving decryption are inactive. The native blob is wrapped with the NXS1
+effective-key stream envelope (custom SHA-256 counter-mode XOR; no authentication tag/MAC, malleable, not AEAD); the artifact-core ChaCha20-Poly1305 AEAD path
 is used by other/non-hybrid packaging paths, not the measured native-only
 profile. See the Campaign G2 profile activation table in `paper/main.tex`.
 

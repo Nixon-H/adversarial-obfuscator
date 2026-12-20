@@ -14,6 +14,22 @@ checks they agree).
 
 ### Post-audit paper, pin-contract, seed and evidence fixes (2026-12-20)
 
+- **Second final-audit remediation (NXS1 scope, policy descriptions, oracle
+  enforcement, evidence linkage):** documents the active G2 native-only NXS1
+  envelope as an unauthenticated, malleable keyed packing transform (not AEAD;
+  artifact-core ChaCha20-Poly1305 remains inactive); adds NXS1 independent-
+  review checklist and ciphertext-malleability/provenance-scope tests; fixes
+  Figure 1 AEAD wording, L3–L4 source-free wording, Figure 3 description and
+  grayscale hatching; corrects validity-matrix/scenario-metadata Policy B
+  descriptions to `dynamic_required` and makes the verifier check policy docs,
+  metadata digests, and every endpoint-sensitivity field with negative
+  fixtures; enforces private-oracle schema/outside-repo/0600/key-length
+  contract; discloses 10/12 historical build hashes with two recomputation-only
+  records; adds single-operator endpoint adjudication protocol/reasons and a
+  synthetic public F-1/F-1b check-logic PoC; corrects RFC 6238 author order,
+  RFC 5869 informational/well-specified wording, adds in-toto USENIX Security
+  2019, RFC 4086, and NIST SP 800-90A (47 references); documents unperformed
+  matched unprotected-artifact control as a limitation.
 - **Final audit remediation (endpoint policy, oracle separation, release-pin
   naming, schema verification, standards):** endpoint eligibility now separates
   `dynamic_allowed` from `dynamic_required` with Policy B primary and published
@@ -27,7 +43,7 @@ checks they agree).
   the common release boundary enforce the documented seed format heuristic and
   cross-artifact reuse ledger; L5 is renamed full benchmark-vector validation
   (four independent hidden vectors, not general semantic reconstruction); added
-  RFC/NIST/SLSA/in-toto references (44 total), Python big-integer Poly1305
+  RFC/NIST/SLSA/in-toto references (47 total including in-toto USENIX Security 2019 and RFC 4086/NIST SP 800-90A), Python big-integer Poly1305
   side-channel caveat, and corrected JCS single-anonymous wording.
 - **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is the preferred
   build and run interface (legacy `NIXON_PROVENANCE_PUBKEY` accepted only when
@@ -54,7 +70,7 @@ checks they agree).
   live generated secrets are gitignored under `re-bench/secrets/`. Tools,
   scanner, tests, and docs updated.
 - **Campaign G2 paper post-audit revision (second pass):** bounded abstract
-  (currently 187 words, within the JCS 150–200 range) and bounded title; formal L3--L6 criteria table; controlled
+  (currently 185 words, within the JCS 150–200 range) and bounded title; formal L3--L6 criteria table; controlled
   vocabulary/evidence classification; canonical scenario metadata derivation
   and adjudication record; expanded Figure/Table/Table-to-evidence traceability
   (including historical vs fresh stage-3 rows and split source/runtime-secret
@@ -77,7 +93,7 @@ checks they agree).
   source-assisted and post-remediation claims, disclosed build seed and
   key-derivation/nonce limitations, corrected references (Loki USENIX 2022
   pages 3055--3073; Cox 105--120; Syntia 643--659; DEBRA SURE '25 76--88;
-  counts 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references), and added claim-to-evidence and
+  counts 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references / 10 standards metadata entries), and added claim-to-evidence and
   transparency appendices.
 - **Artifact bundle expanded:** added `validity_matrix.json` (now derived from
   canonical `scenario_metadata.json` + `scenario_adjudication.json`),
@@ -94,7 +110,7 @@ checks they agree).
 - **Campaign G2 research paper** (`899439f1`, audited and illustrated in the
   paper update; post-audit revision converted to generic article preprint): complete manuscript with security
   properties P1--P4, trust-boundary diagram, benchmark/remediation flowchart,
-  44 programmatically verified references, exact evidence tables, reproducible
+  47 programmatically verified references, exact evidence tables, reproducible
   data figures, anonymised aggregate artifact bundle, reference notes and
   self-review/claim-audit record. Bounded to measured G2 evidence and
   disclosed validity limits.

@@ -86,7 +86,7 @@ def main():
                   'build_seed_relationship_audit.json',
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
-                  'synthetic_payload.py', 'synthetic_vectors.json'):
+                  'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
@@ -95,8 +95,13 @@ def main():
                 and vm.get('scenario_catalog', {}).get('metadata_sha256') == sm['metadata_sha256'],
                 'scenario metadata snapshot and validity-matrix digest match')
     adj = load('scenario_adjudication.json')
-    ok &= check(adj['exceptions'] == [] and adj['counts']['scenarios_total'] == 82,
-                'scenario adjudication record present with no exceptions')
+    ok &= check(adj['exceptions'] == [] and adj['counts']['scenarios_total'] == 82
+                and adj['counts']['static_sufficient_dynamic'] == 17
+                and set(adj.get('static_sufficient_reasons', {})) == set(adj['static_sufficient_dynamic_scenarios'])
+                and (adj.get('adjudication_protocol') or {}).get('protocol')
+                and (adj.get('adjudication_protocol') or {}).get('adjudicator_count') == 1
+                and (adj.get('adjudication_protocol') or {}).get('independent_adjudicators') == 0,
+                'scenario adjudication record present with no exceptions, 17 reasons and independence protocol')
     sens = load('endpoint_sensitivity.json')
     ok &= check(sens['policies']['A_dynamic_allowed_conservative']['scorable'] == 48
                 and sens['policies']['A_dynamic_allowed_conservative']['scorable_source_free_attack_lanes'] == 33
@@ -116,10 +121,19 @@ def main():
                 and len(listed_groups) >= 10,
                 'position matrix maps all 82 scenarios to canonical groups')
     bsa = load('build_seed_relationship_audit.json')
+    missing_hash_ids = sorted(bsa.get('missing_artifact_hash_ids', []))
     ok &= check(bsa['records'] == 12 and bsa['distinct_effective_key_fingerprints'] == 12
                 and bsa['seed_value_published'] is False
-                and bsa['final_key_reuse_detected'] is False,
-                'build-seed relationship audit: 12 distinct effective keys, no secret/seed published')
+                and bsa['final_key_reuse_detected'] is False
+                and bsa.get('records_with_artifact_sha256') == 10
+                and bsa.get('records_without_artifact_sha256') == 2
+                and missing_hash_ids == ['baseline/absolute', 'baseline/maximum-packed']
+                and bsa.get('all_records_binary_artifact_verified') is False
+                and all(r.get('key_derivation_recomputed') is True for r in bsa['builds'])
+                and all(r.get('binary_artifact_verified') == bool(r.get('artifact_sha256'))
+                        for r in bsa['builds'])
+                and bsa.get('artifact_verification_note'),
+                'build-seed relationship audit: 12 distinct effective keys; 10 artifact hashes, 2 recomputation-only ids disclosed; no secret/seed published')
     ce = load('claim_evidence_matrix.json')
     ok &= check(len(ce['claims']) >= 10
                 and all(c.get('evidence_paths') and c.get('evidence_class') for c in ce['claims']),

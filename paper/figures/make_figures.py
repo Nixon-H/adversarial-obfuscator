@@ -32,8 +32,8 @@ tot = [depth["distribution"].get(str(i), 0) for i in range(3, 7)]
 att = [depth["distribution_attack_lanes_only"].get(str(i), 0) for i in range(3, 7)]
 x = range(len(levels)); w = 0.26
 fig, ax = plt.subplots(figsize=(5.4, 3.0))
-b1 = ax.bar([i - w for i in x], tot, w, label="All records (n=102)", color="#4C72B0")
-b2 = ax.bar(list(x), att, w, label="Attack positions (n=%d)" % sum(att), color="#DD8452")
+b1 = ax.bar([i - w for i in x], tot, w, label="All records (n=102)", color="#4C72B0", hatch="//", edgecolor="black", linewidth=0.35)
+b2 = ax.bar(list(x), att, w, label="Attack positions (n=%d)" % sum(att), color="#DD8452", hatch="..", edgecolor="black", linewidth=0.35)
 if vm:
     sc = vm.get("summary", {})
     sd = sc.get("scorable_depth_distribution", {})
@@ -43,7 +43,7 @@ if vm:
                     sc.get("scorable", sum(sc_vals)),
                     sc.get("scorable_source_free_attack_lanes", 0),
                     sc.get("scorable_source_granted_or_control_lanes", 0)),
-                color="#55A868")
+                color="#55A868", hatch="xx", edgecolor="black", linewidth=0.35)
 else:
     b3 = None
 for bars in [b for b in (b1, b2, b3) if b is not None]:

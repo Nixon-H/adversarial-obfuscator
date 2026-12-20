@@ -35,12 +35,25 @@ def build_dir():
 
 @pytest.fixture(autouse=True)
 def _synthetic_private_oracle(monkeypatch):
-    """Use a synthetic public oracle fixture unless a test overrides/removes it."""
+    """Use a synthetic oracle copied outside the repo with mode 0600.
+
+    The production loader enforces an outside-repo, owner-only oracle file;
+    the committed tests/fixtures file is only a synthetic source template and
+    must never be loaded in place.
+    """
     if "ABSMAX_PRIVATE_ORACLE" not in os.environ:
-        monkeypatch.setenv(
-            "ABSMAX_PRIVATE_ORACLE",
-            os.path.join(os.path.dirname(__file__), "fixtures",
-                         "private_oracle_synthetic.json"))
+        import shutil
+        src = os.path.join(os.path.dirname(__file__), "fixtures",
+                           "private_oracle_synthetic.json")
+        tmpdir = tempfile.mkdtemp(prefix="absmax-oracle-fixture-")
+        dst = os.path.join(tmpdir, "private_oracle_synthetic.json")
+        shutil.copyfile(src, dst)
+        os.chmod(dst, 0o600)
+        monkeypatch.setenv("ABSMAX_PRIVATE_ORACLE", dst)
+        yield
+        shutil.rmtree(tmpdir, ignore_errors=True)
+    else:
+        yield
 
 
 @pytest.fixture(autouse=True)

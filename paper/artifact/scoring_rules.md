@@ -110,6 +110,12 @@ L4=3, L5=11). All three policies yield zero source-free exact payload-key
 recoveries and zero hidden-vector passes; all hidden-vector passes remain in
 source-granted or control lanes.
 
+Scenario endpoint classifications are single-operator semantic adjudications
+(`scenario_adjudication.json` records the protocol, non-blinded/single-
+adjudicator status, and reasons for all 17 static-sufficient dynamic
+scenarios); Policy A/B/C sensitivity preserves the zero source-free
+recovery/pass result but is not a substitute for independent adjudication.
+
 The published `answer_schema.json` carries a real JSON Schema draft 2020-12
 definition; `scoring_verifier.py` validates it with `jsonschema` and valid plus
 deliberately invalid fixtures. Per-lane answer JSON files are not published, so

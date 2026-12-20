@@ -5,15 +5,15 @@
   "reading_depth_summary": {
     "doi_journal_or_conference_records": 24,
     "arxiv_preprints": 9,
-    "usenix_pdf_verified": 3,
-    "rfc_standard_records": 4,
-    "nist_special_publication_records": 2,
+    "usenix_pdf_verified": 4,
+    "rfc_standard_records": 5,
+    "nist_special_publication_records": 3,
     "specification_or_project_pages": 2,
-    "total_references": 44,
-    "full_text_pdfs_selectively_reviewed": 17,
+    "total_references": 47,
+    "full_text_pdfs_selectively_reviewed": 18,
     "metadata_or_abstract_only_references": 19,
-    "standards_and_specification_metadata_entries": 8,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints, including all 2026 arXiv works. The 8 added entries are 4 RFCs, 2 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs."
+    "standards_and_specification_metadata_entries": 10,
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints, including all 2026 arXiv works. The 10 standards/framework entries are 5 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs."
   },
   "claims": [
     {
@@ -198,7 +198,7 @@
     },
     {
       "claim_id": "S11",
-      "manuscript_claim": "Standard cryptographic constructions and supply-chain/secure-development frameworks are the appropriate references for the prototype AEAD, KDF, TOTP/HOTP, key-management, and provenance controls.",
+      "manuscript_claim": "Well-specified cryptographic constructions, standards, peer-reviewed supply-chain research, and secure-development frameworks are the appropriate references for the prototype AEAD/KDF, TOTP/HOTP, key management, randomness, and provenance controls.",
       "sources": [
         "rfc8439",
         "rfc5869",
@@ -207,17 +207,20 @@
         "nistsp80057",
         "nistsp800218",
         "slsa2023",
-        "intoto"
+        "intoto",
+        "intoto2019",
+        "rfc4086",
+        "nistsp80090a"
       ],
-      "source_review": "official RFC Editor / NIST CSRC metadata and SLSA/in-toto specification or project pages; not downloaded PDFs",
-      "support_limit": "Standards/framework references only; they do not constitute independent review of this prototype implementation, and the custom pure-Python AEAD/KDF remain unreviewed.",
+      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs",
+      "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
       "manuscript_locations": [
         "System design",
         "Key-derivation, nonce, and commitment audit",
         "Limitations"
       ],
-      "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation",
-      "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226 and NIST SP 800-57/800-218; official SLSA v1.0 and in-toto pages"
+      "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation, USENIX Security 2019 proceedings",
+      "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226/4086 and NIST SP 800-57/800-218/800-90A; official SLSA v1.0 and in-toto pages; USENIX pages 1393--1410 for in-toto 2019"
     }
   ],
   "matrix_fields": {

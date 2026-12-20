@@ -16,10 +16,10 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `validity_matrix.json` | Per-lane schema/harness/timeout/endpoint requirement/availability/scorable/reason/final depth plus stage-3 wave classification and summaries |
 | `scenarios.json` | 82 scenario definitions (task descriptions, execution policy, endpoint/source/control classification) |
 | `scenario_metadata.json` | Canonical per-scenario metadata exported from `re-bench/tools/ai_bench.py::scenario_metadata()` (flags, source-grant kind, description hash) with SHA-256 digest |
-| `scenario_adjudication.json` | Human adjudication record for scenario classifications, counts, source-grant kinds, and exceptions (none) |
+| `scenario_adjudication.json` | Single-operator adjudication record for scenario classifications, counts, source-grant kinds, exceptions (none), per-scenario reasons for the 17 static-sufficient dynamic scenarios, and an explicit adjudication-independence protocol (not blinded/frozen before outcomes; no independent second adjudicator; A/B/C sensitivity mitigation) |
 | `position_matrix.json` | Machine-readable mapping of attacker-position groups (Table 2) to canonical scenario IDs, rules, and unmeasured/outside-matrix status |
 | `endpoint_sensitivity.json` | Policy A (dynamic_allowed conservative: 48/33), B (dynamic_required primary: 65/45), and C (observed execution attempt: 77/58) endpoint eligibility sensitivity; all preserve zero source-free exact payload-key recoveries and hidden-vector passes |
-| `build_seed_relationship_audit.json` | Non-reversible effective-key fingerprints for the 12 distinct historical builds sharing one build seed (12 distinct keys; no final-key reuse detected; no secrets emitted) |
+| `build_seed_relationship_audit.json` | Non-reversible effective-key fingerprints for the 12 distinct historical builds sharing one build seed (12 distinct keys; no final-key reuse detected; no secrets emitted); distinguishes derivation recomputation from build-record provenance and binary artifact linkage: 10 records have recorded `artifact_sha256`, while `baseline/absolute` and `baseline/maximum-packed` exited rc=1 before artifact selection and are marked `binary_artifact_verified=false` (recomputation-only, no binary hash linkage) |
 | `prompt_manifest.json` | Per-lane prompt version/hash/execution-policy metadata |
 | `transcript_index.json` | Derived per-lane event/tool/validation index for all 102 primary lanes |
 | `redacted_transcripts/` | Selected decisive-lane transcripts (baseline F-1, r1 ATTACK_FIXED, genuine control, obfuscore, source-assisted control, TOTP disclosure, capture, stage-3 lanes); exact secret literals and their hex/base64/encoded forms, build seed, long hex/base64 tokens and operator/tmp paths replaced; tool inputs/text truncated |
@@ -43,6 +43,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scoring_verifier.py` | Independent validity/scoring recomputation from aggregate + canonical metadata, depth arithmetic, stage-3 classification, answer-schema contract, and non-vacuous negative control |
 | `make_synthetic_vectors.py` | Deterministically generates `synthetic_vectors.json` from `synthetic_payload.py` |
 | `synthetic_payload.py` | Public synthetic replacement payload (same `keystream`/`seal` API, synthetic non-target key) |
+| `f1_public_poc.py` | Reproducible synthetic public F-1/F-1b check-logic PoC: legacy embedded-key equality accepted, current independent commitment and stage-3 pin mask reject attacker/wrong pins; uses synthetic constants only and does not touch historical target secrets/artifacts |
 | `synthetic_vectors.json` | Ten deterministic public vectors for the synthetic payload demo (boundaries, empty input, long input); historical campaign threshold remains four vectors |
 | `hidden_vector_evaluator.py` | Evaluates a candidate module in a fresh subprocess per vector against synthetic vectors (`--demo` runs reference; fails on wrong candidate) |
 | `update_sha256sums.py` | Regenerates `SHA256SUMS` over all bundle files |
@@ -147,8 +148,13 @@ are not the private campaign target key.
   and records only non-sensitive policy metadata. `build_seed_relationship_audit.json`
   recomputes non-reversible effective-key fingerprints for the 12 distinct
   historical builds sharing one seed; all 12 keys are distinct, so no final-key
-  reuse was detected even though the seed was reused. The manuscript discloses
-  this configuration and the unmeasured source-plus-seed limitation without
+  reuse was detected even though the seed was reused. Ten records carry an
+  `artifact_sha256` recorded in `build_result.json`; `baseline/absolute` and
+  `baseline/maximum-packed` exited with returncode 1 before artifact selection
+  (`artifact_sha256=null`) and are explicitly marked `binary_artifact_verified=false`
+  (recomputation-only, no binary artifact-hash linkage), so the audit does not
+  claim all 12 are artifact-verified. The manuscript discloses this
+  configuration and the unmeasured source-plus-seed limitation without
   publishing the value.
 - **Verification levels.** `reproduce.py` checks bundle integrity and
   aggregate consistency (not an experiment rerun); `scoring_verifier.py`
@@ -162,6 +168,17 @@ are not the private campaign target key.
   deterministic vectors; `model_runtime_provenance.json` records that no
   immutable remote model snapshot exists. Full new AI/provider matrix runs
   require credentials/operator authorization and are not performed here.
+- **Cryptographic scope of the measured profile.** The evaluated G2
+  `absolute-native-only` artifact uses the custom NXS1 SHA-256 counter-mode
+  keyed stream envelope (`obfuscator/core/utils.py`: `magic || nonce ||
+  ciphertext`), which has **no authentication tag or MAC** and is malleable
+  (ciphertext modification opens as modified plaintext). It is a custom
+  packing/confidentiality transform, not an AEAD; the repository's
+  ChaCha20-Poly1305 `artifact_aead.py` path is inactive in this profile and is
+  not evidence of AEAD protection in G2. The provenance signature covers the
+  artifact text including the NXS1 blob but uses an embedded public key and is
+  not an NXS1 authentication tag; independent review of NXS1, the key
+  derivation, and the inactive AEAD has **not** been performed.
 - **No secret values.** The bundle was checked for operator home/workspace
   paths and secret literals; the repository redaction scanner reports
   `credential_hits=0` on campaign evidence. Redacted transcripts are derived

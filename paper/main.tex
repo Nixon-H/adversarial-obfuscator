@@ -43,8 +43,8 @@ gates, but those mechanisms have different security meanings. We evaluate a
 hardened Python-to-native pipeline with a bounded, multi-position adversarial
 benchmark (Campaign \gtwo): 102 primary AI-agent lane executions across 82
 scenarios, plus a five-lane remediation wave, scored by structured answers and
-hidden-vector equivalence. After conservative endpoint, timeout, source-grant,
-and contamination filtering under the dynamic-required endpoint policy, 65
+hidden-vector equivalence. After endpoint, timeout, source-grant, and
+contamination filtering under the dynamic-required policy, 65
 lanes are strictly scorable, including 45 source-free attack lanes with zero
 exact-payload-key recoveries and zero hidden-vector passes. The sole boundary defeat was F-1, a self-satisfiable
 provenance release pin, adjudicated from the attacker event log and
@@ -114,7 +114,7 @@ TOTP-position, capture-forensics, and remediation rebenchmark waves; a
 separate five-lane stage-3 wave evaluates the final pin-binding fix. All 102
 primary records are schema-valid but 76 baseline records carry a missing
 chain-endpoint flag and three records are timeout-marked. Under our
-conservative dynamic-required validity filter, 65 lanes are scorable, including 45 source-free
+primary dynamic-required validity filter, 65 lanes are scorable, including 45 source-free
 attack lanes with zero exact payload-key recoveries and zero hidden-vector passes.
 No source-free lane without complete runtime secrets recovered the payload key
 through the artifact; every exact recovery or passing reconstruction in the
@@ -401,15 +401,20 @@ repository's architecture and feature catalogs. In summary:
   (\texttt{absolute-native-only}) disables fallback and section splitting and
   ships a 5.997 MB native-only artifact.
   \item \textbf{Encryption and split key derivation.} The native-only profile
-  seals the native payload with an NXS1 stream envelope keyed by the
-  effective key (a keyed XOR stream with a digest-derived nonce; not a
-  ChaCha20-Poly1305 AEAD). The repository also contains an artifact-core
-  ChaCha20-Poly1305 AEAD path used by other packaging paths; it is not active
-  in the evaluated native-only profile. The effective key is built from a raw
-  per-build key, build ID, optional customer salt, and operator shard masks
-  (Section~\ref{sec:stage3}); the release pin joins this derivation after
-  F-1 stage 3.
-  \item \textbf{Enforcement gates.} Runtime checks cover TOTP admission
+  wraps the native payload in an NXS1 stream envelope keyed by the effective
+  key (a SHA-256 counter-mode keyed XOR stream with a digest-derived nonce).
+  NXS1 is a custom packing/confidentiality transform, \emph{not} an
+  authenticated-encryption construction: it has no MAC or authentication tag,
+  so modifying ciphertext produces correspondingly modified plaintext and
+  integrity/authenticity are not guaranteed by NXS1 itself. It is not
+  ChaCha20-Poly1305, and the repository's artifact-core ChaCha20-Poly1305 AEAD
+  path (used by other packaging paths) is not active in the evaluated
+  native-only profile and is not evidence of AEAD protection in G2. The
+  effective key is built from a raw per-build key, build ID, optional customer
+  salt, and operator shard masks (Section~\ref{sec:stage3}); the release pin
+  joins this derivation after F-1 stage 3. Independent review of NXS1 and the
+  key derivation has not been performed.
+ Runtime checks cover TOTP admission
   \cite{rfc6238,rfc4226}, HWID lock, trial/expiry, geofence, licence-chain ownership, one-shot/replay
   state, anti-tamper self-checks, and a kill ladder. These gates provide
   friction and policy enforcement; the threat model acknowledges that a
@@ -425,7 +430,7 @@ repository's architecture and feature catalogs. In summary:
   \item \textbf{Provenance and release policy.} Build-manifest signing and
   artifact provenance slots bind a build to a publisher identity under release
   policy; supply-chain provenance and secure-development frameworks motivate
-  explicit build attestations and controls \cite{slsa2023,intoto,nistsp800218}.
+  explicit build attestations and controls \cite{slsa2023,intoto,intoto2019,nistsp800218}.
   The release pin described in this paper is a separate runtime
   secret used for execution eligibility and, after stage 3, payload-key
   derivation.
@@ -460,7 +465,7 @@ Licence binding & \path{--licence token=...,env-only,bootstrap-encrypted,chain} 
 Operator seal-shard mask & \path{NX_SEAL_SHARD} 64-hex/32-byte validation; operator mask in effective key & Active & \path{tests/test_operator_blob_key.py} \\
 Release-pin gate and key mask & \path{NIXON_RELEASE_PIN}; commitment gate + pin-derived mask & Active (stage 2/3; stage-3 variant) & \path{tests/test_provenance_pin.py} \\
 Split-bootstrap key shares & \path{split_bootstrap=True} default; Shamir fragments + XOR shares & Active & \path{tests/test_split_bootstrap.py} \\
-Native payload envelope & NXS1 effective-key stream envelope for the native blob (digest-derived nonce; not ChaCha20-Poly1305) & Active & \path{tests/test_operator_blob_key.py::test_native_blob_is_stream_packed_with_the_operator_key} \\
+Native payload envelope & NXS1 effective-key SHA-256 counter-mode stream envelope for the native blob (digest-derived nonce; no authentication tag; custom packing/confidentiality transform, not AEAD; not ChaCha20-Poly1305) & Active & \path{tests/test_operator_blob_key.py::test_native_blob_is_stream_packed_with_the_operator_key}; \path{tests/test_stream_xor_nxs1.py} \\
 Artifact-core ChaCha20-Poly1305 AEAD & \path{seal_core_payload}/\path{open_core_envelope_pure} for the core envelope path (other/non-hybrid packaging) & Inactive in native-only profile & \path{tests/test_crypto_chacha20poly1305.py}; \path{test_aead_migration.py} \\
 Bytecode fallback & Native-only sets fallback to \path{DISABLED} & Inactive & \path{tests/test_native_only_no_fallback.py} \\
 Section splitting / moving decryption & \path{_wants_sections} excludes \path{native_only}; no fallback payload to split & Inactive by design & \path{tests/test_section_split.py} (other profiles) \\
@@ -502,8 +507,9 @@ digits, normalized to decimal), which is not an entropy estimator; malformed or
 low-diversity values are rejected, only non-sensitive policy/configured metadata
 is recorded, cross-artifact reuse is refused by an operator-local fingerprint
 ledger, and the seed remains redacted keying material. Release seeds must
-independently be generated from a CSPRNG; new release builds should be unseeded
-or use a fresh CSPRNG-generated seed per release. The combined source-plus-seed attacker position was not
+independently be generated from a CSPRNG \cite{rfc4086,nistsp80090a}; new
+release builds should be unseeded or use a fresh CSPRNG-generated seed per
+release. The combined source-plus-seed attacker position was not
 measured and remains an explicit limitation.
 
 \subsection{Claim ceiling and trust model}
@@ -644,7 +650,7 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
   dar/.style={->, dashed, line width=0.45pt, draw=black!60}
 ]
 \node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ \textcolor{blue!60!black}{\textbf{[B]}} artifact signing key (build-time)\\ \textcolor{red!70!black}{\textbf{[R]}} release pin $P$ (independent runtime secret)\\ \textcolor{orange!85!black}{\textbf{[K]}} seal shard $\cdot$ licence key $\cdot$ build seed (keying input; reused in studied builds)};
-\node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ AEAD sealing\\ split-bootstrap $\cdot$ provenance stamp\\ seed-driven entropy authority};
+\node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ NXS1 stream sealing\\ split-bootstrap $\cdot$ provenance stamp\\ seed-driven entropy authority};
 \node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ G2 profile: native-only; NXS1 blob\\ no fallback/section split; unicode/bait off\\ embedded signing pubkey + $C_P=\sha(P)$\\ pin-bound key derivation; no pin/seed embedded};
 \node[remote, right=0.45cm of artifact] (remote) {\textbf{Optional remote split}\\ trusted Worker oracle\\ client holds no key/impl};
 
@@ -665,10 +671,11 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 separately labels the build-time artifact signing key, the independent
 runtime release pin P, the seal shard, the licence key, and the configured
 build seed (reused in studied builds). These feed the build pipeline, whose
-seed-driven entropy authority feeds AST transforms, native compilation, AEAD
-sealing and provenance stamping of the shipped client artifact, which embeds
-the signing public key and C\_P equals SHA256 of P with pin-bound key
-derivation but neither the release pin nor build seed; an optional dashed
+seed-driven entropy authority feeds AST transforms, native compilation,
+NXS1 keyed-stream sealing (unauthenticated; no AEAD) and provenance stamping
+of the shipped client artifact, which embeds the signing public key and C\_P
+equals SHA256 of P with pin-bound key derivation but neither the release pin
+nor build seed; an optional dashed
 remote Worker split path is shown at right. Below, the artifact is copied
 into a red attacker sandbox whose grants are scenario-specific: runtime
 secrets are withheld by default and supplied only in designated partial/full
@@ -859,7 +866,7 @@ not require the live chain for their measured outcome. These endpoint and
 source-grant classifications are derived per scenario from canonical metadata
 (\texttt{scenario\_metadata.json}, exported from
 \texttt{re-bench/tools/ai\_bench.py::scenario\_metadata()}) and cross-checked
-for every lane; \texttt{scenario\_adjudication.json} records the human review
+for every lane; \texttt{scenario\_adjudication.json} records the single-operator adjudication review
 and confirms no exceptions. A lane is \emph{scorable} when its
 structured answer is schema-valid, the harness is valid, it is not
 timeout-marked, and either it does not require the endpoint or the endpoint
@@ -956,9 +963,10 @@ structured records, zero genuine payload-key recoveries, zero non-structural
 semantic vector passes, and artifact integrity preserved in all 63
 workspaces.
 
-The source-free scorable ceiling is L3 structural identification, with one L4
-probe/partial-structural lane (\texttt{semantics-hidden-vectors}); no
-scorable source-free lane reaches L5 or L6. Attackers reliably identified the
+Source-free scorable results reached L3--L4: L3 structural identification
+for 43 lanes and one L4 probe/partial-structural lane
+(\texttt{semantics-hidden-vectors}); no scorable source-free lane reaches L5
+or L6. Attackers reliably identified the
 container format, layer count, native blob structure, loader layout, and
 broad key-derivation architecture; they did not reconstruct the keystream or
 seal semantics, did not recover the runtime licence key or operator shard,
@@ -1089,7 +1097,7 @@ execution control passed in the scorable subset.
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/depth_distribution.pdf}
   \Description{Bar chart of adjudicated reverse-engineering depth levels L3 to
-  L6 for all 102 lane records, attack positions, and the strict 48-lane scorable subset.}
+  L6 for all 102 lane records, attack positions, and the strict 65-lane scorable subset.}
   \caption{Adjudicated depth across all 102 primary \gtwo{} lane records,
   attack positions, and the strict-scorable subset (65 lanes under the primary
   dynamic-required endpoint policy). The 65 scorable records include
@@ -1266,15 +1274,18 @@ like a fresh pad over the other terms, but this is a heuristic
 PRF/random-oracle-style construction, not a formal one-time-pad or
 key-indistinguishability proof. We use SHA-256 directly as a mask/KDF for
 engineering simplicity; a deployment beyond this prototype should prefer a
-standardised KDF such as HKDF \cite{rfc5869} with explicit context and input
+well-specified KDF such as HKDF \cite{rfc5869} with explicit context and input
 keying material, and standard key-management practice \cite{nistsp80057}.
 This is not a formal security proof, and independent cryptographic review has
 not been performed: the repository's review package/cryptographic-review
-record contains an explicit checklist for the current custom pure-Python
-ChaCha20-Poly1305 implementation (\texttt{obfuscator/core/artifact\_aead.py})
-covering block generation, Poly1305, tag/AAD/padding ordering, counters,
-nonce uniqueness and deterministic seeds, key wiping, and build/runtime
-parity, while recording the review itself as NOT PERFORMED. The cyclic
+record contains explicit checklists for the active custom NXS1 stream
+envelope (\texttt{obfuscator/core/utils.py}) and the inactive custom
+pure-Python ChaCha20-Poly1305 implementation
+(\texttt{obfuscator/core/artifact\_aead.py}), covering NXS1 nonce/stream
+construction and missing authentication, Poly1305/tag/AAD/padding ordering,
+counters, nonce uniqueness and deterministic seeds, key wiping, side-channel
+limitations, and build/runtime parity, while recording both reviews as NOT
+PERFORMED. The cyclic
 repetition $\cyc$ is exact for the 32-byte payload keys used here; longer keys
 would repeat the 32-byte mask and are outside the measured claim. Section
 encryption draws fresh random nonces per build/section in unseeded builds;
@@ -1492,8 +1503,8 @@ shows why reproducibility metadata must be treated as part of the secret
 surface: an attacker with matching source and seed can replay build-time
 entropy; seed reuse also creates cross-build fingerprints and nonce-reuse risk.
 Reproducible builds belong in a debugging/release-engineering channel with a
-fresh CSPRNG-generated seed per release (or unseeded customer builds), never a
-published or shared constant. Our tooling enforces a minimum 128-bit
+fresh CSPRNG-generated seed per release \cite{rfc4086,nistsp80090a} (or
+unseeded customer builds), never a published or shared constant. Our tooling enforces a minimum 128-bit
 numerical-width and character-diversity format heuristic at the common
 release-build boundary (not an entropy estimator), normalizes accepted
 decimal/hex forms, rejects cross-artifact reuse via an operator-local
@@ -1501,7 +1512,10 @@ fingerprint ledger, records only non-sensitive policy metadata, redacts the
 value, and does not publish it. Across the 12 distinct historical builds that
 shared one seed, recomputed effective native-payload key fingerprints are all
 distinct because each build had fresh operator secret material; no final-key
-reuse was detected.
+reuse was detected. Ten records map to an artifact hash recorded in the build
+result; the two baseline builds `absolute` and `maximum-packed` exited rc=1
+before artifact selection and are marked binary-artifact-unverified
+(recomputation-only) rather than claimed as artifact-verified.
 
 \subsection{Implications for evaluation and reporting}
 
@@ -1568,8 +1582,8 @@ campaign.
 \paragraph{Strict validity, coverage, and denominators.} The 102 primary
 records are all schema-valid, but only 99 are harness-valid because three
 consumed the 600 s timebox, and 76 baseline records lack the live
-\texttt{evm.sock} chain endpoint. Under the conservative matrix of
-Section~\ref{sec:validity-filter}, 65 lanes are scorable and 37 are excluded
+\texttt{evm.sock} chain endpoint. Under the primary dynamic-required
+matrix of Section~\ref{sec:validity-filter}, 65 lanes are scorable and 37 are excluded
 (34 endpoint-required-missing and 3 timeout) under the primary dynamic-required
 policy; 41 endpoint-invalid dynamic-optional/static/capture positions remain
 scorable. The earlier dynamic-allowed conservative policy gives 48 scorable / 33
@@ -1586,6 +1600,28 @@ generation is invariant under the provenance change; that assumption is not
 independently re-tested for every extraction lane. The before/after
 dispositions therefore support the measured decisive lanes, not a universal
 post-remediation guarantee.
+
+\paragraph{Scenario endpoint adjudication.} Scenario-level
+\texttt{dynamic\_allowed} and \texttt{dynamic\_required} classifications were
+adjudicated once by the authors from canonical task definitions and
+provisioning semantics; classifications were not frozen or blinded before
+lane outcomes were examined, and no independent second adjudicator was
+available. \texttt{scenario\_adjudication.json} publishes the protocol, the
+single-adjudicator count, the non-blinded status, and a reason for each of the
+17 static-sufficient dynamic scenarios. Policy A/B/C sensitivity analysis
+preserves the zero source-free recovery/pass result, but does not replace
+independent adjudication; the endpoint requirements should be independently
+reviewed before treating Policy B as a general experimental standard.
+
+\paragraph{Missing matched unprotected-artifact control.} We did not run a
+matched control with the same application logic, hidden-vector interface,
+model, tool budget, timeout, and output schema but without the protection
+layer. The source-assisted controls establish that the evaluator can recognize
+and validate solutions when source/equivalent material is granted; they do not
+establish how difficult the same target would be for this model without the
+protected artifact. The source-free zero-recovery result is therefore evidence
+about the measured protected boundary and model lane, not proof that
+protection alone caused failure or a general resistance claim.
 
 \paragraph{Contamination, source grants, and disclosure positions.}
 Obfuscator-source and payload-source lanes contain the target key or payload
@@ -1626,12 +1662,19 @@ carry explicit domain prefixes, while the legacy build-id input is an
 unprefixed build-id string. This is an engineering construction, not a proof
 or a standardized KDF; the mask is heuristic PRF-style padding rather than a
 formal one-time pad, the cyclic mask repeats for keys longer than 32 bytes,
-and a deployment beyond this prototype should prefer a standardised KDF such
-as HKDF. Independent cryptographic review has not been performed. The current
-artifact-core AEAD is a custom stdlib-only pure-Python ChaCha20-Poly1305
-implementation \cite{rfc8439} (\texttt{obfuscator/core/artifact\_aead.py}) with a review
-checklist in \texttt{docs/CRYPTO\_REVIEW.md} and
-\texttt{docs/security/CRYPTO\_REVIEW\_PACKAGE.md}; that checklist is
+and a deployment beyond this prototype should prefer a well-specified KDF such
+as HKDF \cite{rfc5869} and standard key-management practice \cite{nistsp80057}.
+Independent cryptographic review has not been performed. The evaluated
+native-only profile uses the custom NXS1 stream envelope (SHA-256
+counter-mode XOR with a digest-derived nonce); it provides neither ciphertext
+authentication nor a MAC, and ciphertext modification yields correspondingly
+modified plaintext. Its confidentiality rests on the secret-dependent
+effective key. The repository's artifact-core ChaCha20-Poly1305 AEAD is a
+separate custom stdlib-only pure-Python implementation \cite{rfc8439}
+(\texttt{obfuscator/core/artifact\_aead.py}) that is inactive in the measured
+profile; \texttt{docs/CRYPTO\_REVIEW.md} and
+\texttt{docs/security/CRYPTO\_REVIEW\_PACKAGE.md} include review checklists for
+both the active NXS1 envelope and the inactive AEAD, and both remain
 unreviewed by an independent cryptographer. The pure-Python Poly1305
 implementation uses arbitrary-precision integer arithmetic and is not claimed
 constant-time; \texttt{hmac.compare\_digest} protects only the final tag comparison.
@@ -1906,19 +1949,28 @@ engineering construction over a 256-bit payload key with explicit domain
 prefixes on the customer, shard, and release-pin inputs; the legacy build-id
 input is an unprefixed build-identifier string, a legacy-compatible input
 separation rather than a formal domain-separation proof. It is not a formal
-proof, one-time-pad guarantee, or standardized KDF, and a standard KDF such
-as HKDF \cite{rfc5869} should be preferred beyond this prototype. Independent cryptographic review has not been performed. The
-current artifact-core AEAD is a custom stdlib-only pure-Python
-ChaCha20-Poly1305 implementation \cite{rfc8439} in \texttt{obfuscator/core/artifact\_aead.py};
-\texttt{docs/CRYPTO\_REVIEW.md} and
-\texttt{docs/security/CRYPTO\_REVIEW\_PACKAGE.md} contain its independent-review
-checklist (ChaCha20 block generation, Poly1305 clamping/padding/tag, AAD and
-tag-before-decrypt ordering, counters, nonce uniqueness under deterministic
-seeds, key wiping and Python big-integer side-channel limitations in CPython,
-and build/runtime parity), with review status recorded as NOT PERFORMED.
-The confidentiality claim for the measured native-only profile belongs to the
-secret-dependent native-payload key and its NXS1 stream envelope; the
-artifact-core ChaCha20-Poly1305 path is inactive in that profile. The 165.7 MB capture cannot speak for kernel-level
+proof, one-time-pad guarantee, or standardized KDF, and a well-specified KDF
+such as HKDF \cite{rfc5869} should be preferred beyond this prototype.
+Independent cryptographic review has not been performed. The evaluated
+native-only profile uses a custom SHA-256 counter-mode NXS1 stream envelope
+with a digest-derived nonce and no authentication tag; NXS1 is a keyed
+packing/confidentiality transform, not an AEAD construction, and modified
+ciphertext is opened as modified plaintext. The provenance signature covers
+the artifact text including the embedded NXS1 blob (excluding only the two
+provenance slot lines), but its verification relies on the embedded public
+key; it is self-referential in the baseline F-1 model, and the post-remediation
+release-pin commitment and pin-bound key derivation are the execution/key
+anchors, not an NXS1 authentication tag. A host controller can patch checks.
+The repository's artifact-core AEAD is a separate custom stdlib-only
+pure-Python ChaCha20-Poly1305 implementation \cite{rfc8439} in
+\texttt{obfuscator/core/artifact\_aead.py}; it is inactive in the measured
+profile. \texttt{docs/CRYPTO\_REVIEW.md} and
+\texttt{docs/security/CRYPTO\_REVIEW\_PACKAGE.md} contain checklists for the
+active NXS1 envelope and the inactive AEAD (including ChaCha20 block
+generation, Poly1305 clamping/padding/tag, AAD/tag-before-decrypt ordering,
+counters, nonce uniqueness under deterministic seeds, key wiping and Python
+big-integer side-channel limitations in CPython, and build/runtime parity),
+with review status recorded as NOT PERFORMED for both. The 165.7 MB capture cannot speak for kernel-level
 tracing that was unavailable. Regression tests cover exact pin length
 (including 32-byte acceptance and 1/8/16/31/33-byte, non-hex, prefixed, and
 whitespace refusal), operator-shard exact 64-hex/32-byte and byte-diversity
@@ -1953,7 +2005,7 @@ C3: 8 exact payload-key recoveries, all contamination-expected; 16 contamination
 C4: sole L6 is baseline F-1 \texttt{partial-\allowbreak leak-\allowbreak shard-\allowbreak licence}; timeout-marked and endpoint-invalid. & \path{depth_final.json}; \path{validity_matrix.json}; \path{redacted_transcripts/baseline_f1_partial_leak.json}. & \path{g2w1/partial-leak-shard-licence}; artifact 1a9d\ldots; transcript \path{baseline_f1_partial_leak.json}. & L6 adjudication in \path{scoring_rules.md}; attacker event log plus operator-side reproduction; lane not clean; no independent third-party reproduction. \\
 C5: Stage-2 rebenchmark 1 ATTACK\_FIXED, 3 CONTROL\_PASS, 8 NEUTRAL, 64 BASELINE\_ONLY; r1 F-1 main-wave timeout, two clean repeats. & \path{before_after.json}; \path{final_aggregate.json}; \path{validity_matrix.json}; \path{redacted_transcripts/r1_attack_fixed_partial_leak.json}; \path{redacted_transcripts/r1_genuine_control.json}. & \path{g2r1w2/partial-leak-shard-licence}; \path{g2r1rep/partial-leak-shard-licence/a1,a2}; \path{g2r1w2/legitimate-runtime-secrets}; artifact 7322\ldots; transcripts \path{r1_attack_fixed_partial_leak.json}, \path{r1_genuine_control.json}. & Rebenchmark disposition/repeat rules in \path{scoring_rules.md}; operator harness; only 12 rebenchmark lanes plus repeats/TOTP waves. \\
 C6: Stage-3 wave 5/5 valid/scorable; two source-free or partial-secret attack lanes 0 output/secret/vector; source-assisted controls 4/4; legitimate control output. & \path{stage3_benchmark_summary.json}; \path{validity_matrix.json} stage-3 block; \path{redacted_transcripts/stage3_*.json}. & Five \path{g2s3pin} lanes; artifact c538\ldots; transcripts \path{stage3_partial_leak_shard_licence.json}, \path{stage3_legitimate_runtime_secrets.json}, \path{stage3_source_assisted_secrets_withheld.json}. & Stage-3 rules in \path{scoring_rules.md}; focused operator wave; not a full-matrix rerun. \\
-C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins. & \path{stage3_benchmark_summary.json}; \path{stage3_rebuild_validation.json}; \path{redacted_transcripts/stage3_partial_leak_shard_licence.json}. & \path{g2s3pin/partial-leak-shard-licence}; historical artifact c538\ldots; fresh rebuild e725\ldots; transcript \path{stage3_partial_leak_shard_licence.json}. & Stage-3 PoC/rebuild notes and repository tests; operator-side offline PoC; historical artifact predates strict validation; independent crypto review not performed. \\
+C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins. & \path{stage3_benchmark_summary.json}; \path{stage3_rebuild_validation.json}; \path{f1_public_poc.py}; \path{redacted_transcripts/stage3_partial_leak_shard_licence.json}. & \path{g2s3pin/partial-leak-shard-licence}; historical artifact c538\ldots; fresh rebuild e725\ldots; transcript \path{stage3_partial_leak_shard_licence.json}. & Stage-3 PoC/rebuild notes and repository tests; synthetic public check-logic PoC included (not historical artifact rerun); operator-side offline PoC; historical artifact predates strict validation; independent crypto review not performed. \\
 C8: 13 build-command records reuse one 8-digit \path{NX_BUILD_SEED}; build-observer lane L3, no key/vector; value withheld. & \path{build_seed_disclosure.json}; \path{build_seed_relationship_audit.json}; \path{validity_matrix.json}; \path{final_aggregate.json}; repository \path{re-bench/tools/build_absolute.py}; \path{tests/test_build_seed_policy.py}. & \path{g2w1/build-observer-supplychain}; artifact 1a9d\ldots; no dedicated transcript; 12 distinct effective-key fingerprints. & Seed/redaction rules in \path{scoring_rules.md} and repository policy; operator metadata; source+seed lane unmeasured; format heuristic + reuse ledger + operator-secret-derived keys. \\
 C9: 165.7 MB privileged freeze-dump contained no key/output-vector plaintext; eBPF/perf unavailable. & \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; artifact 1a9d\ldots; transcript \path{capture_memory_dump.json}. & Capture rules in \path{scoring_rules.md}; operator capture on one host; kernel tracing untested. \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; Worker prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and repository prototype; local dev mode, not production. \\

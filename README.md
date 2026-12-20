@@ -91,7 +91,11 @@ reproduction. F-1b showed why an execution-only pin was insufficient.
 
 **Limits.** Results are bounded to one model lane, one artifact family, and
 operator-side checks: there is no independent third-party reproduction or
-independent cryptographic review. Historical G2/stage-3 builds reused an
+independent cryptographic review. The evaluated `absolute-native-only` profile
+uses the custom NXS1 keyed stream envelope (SHA-256 counter-mode XOR with a
+digest-derived nonce), which has no authentication tag/MAC and is malleable;
+it is a packing/confidentiality transform, not an AEAD, and the repository's
+ChaCha20-Poly1305 path is inactive in this profile. Historical G2/stage-3 builds reused an
 8-digit configured build seed (value withheld, never published); new
 benchmark tooling enforces a minimum 128-bit numerical-width/diversity format
 heuristic at the common release boundary (not an entropy estimator), refuses

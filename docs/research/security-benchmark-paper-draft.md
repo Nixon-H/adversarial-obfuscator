@@ -3,7 +3,7 @@
 **Status:** superseded by the post-audit generic single-column `article`
 preprint manuscript (arXiv-first; journal-first IEEE TDSC / JCS fallback):
 [`../../paper/main.tex`](../../paper/main.tex) (compiled:
-[`../../paper/main.pdf`](../../paper/main.pdf), 39 pages including appendices).
+[`../../paper/main.pdf`](../../paper/main.pdf), 40 pages including appendices).
 This file is kept as a pointer to the original working draft v0.1, which was
 expanded into the full paper with verified references, equations, figures,
 tables, ethics/data statements, and review record.
@@ -11,19 +11,19 @@ tables, ethics/data statements, and review record.
 **Complete paper files:**
 
 - `paper/main.tex` — generic `article` preprint manuscript (anonymous author
-  placeholder for review), 39 pages including appendices; explicit security
+  placeholder for review), 40 pages including appendices; explicit security
   properties P1--P4, trust-boundary and benchmark/remediation TikZ diagrams,
-  44 verified references, strict validity denominators, claim-to-evidence and
+  47 verified references, strict validity denominators, claim-to-evidence and
   transparency appendices.
 - `paper/references.bib` + `paper/reference-verification.json` — programmatic
-  verification provenance (30 DOI records: 24 journal/conference via OpenAlex,
-  4 RFCs and 2 NIST Special Publications; 9 arXiv records via arXiv API; 3
-  USENIX PDF-verified; 2 specification/project pages for SLSA/in-toto; 17
-  full-text PDFs selectively reviewed / 19 metadata/abstract-only references
-  plus 8 standards/specification metadata entries); live link/metadata re-audit
+  verification provenance (32 DOI records: 24 journal/conference via OpenAlex,
+  5 RFCs and 3 NIST Special Publications; 9 arXiv records via arXiv API; 4
+  USENIX PDF-verified including in-toto 2019; 2 specification/project pages for
+  SLSA/in-toto; 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only
+  references plus 10 standards/specification metadata entries); live link/metadata re-audit
   recorded in `REFERENCE_NOTES.md`.
-- `paper/REFERENCE_NOTES.md` — usage table for all 44 cited works, 17 full-text PDFs
-  selectively reviewed, 19 metadata/abstract-only references, 8 standards/specification metadata entries, live audit, and excluded candidates.
+- `paper/REFERENCE_NOTES.md` — usage table for all 47 cited works, 18 full-text PDFs
+  selectively reviewed, 19 metadata/abstract-only references, 10 standards/specification metadata entries, live audit, and excluded candidates.
 - `paper/REVIEW.md` — full self-review, claim audit, five-reviewer simulated
   peer review, editorial decision and pre-submission checklist.
 - `paper/figures/make_figures.py` — regenerates the two data figures from the

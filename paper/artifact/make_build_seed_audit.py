@@ -87,23 +87,44 @@ def main():
         try:
             build_result = json.loads((raw / "build_result.json").read_text())
             artifact_sha = build_result.get("artifact_sha256")
+            build_returncode = build_result.get("returncode")
         except Exception:
             artifact_sha = None
+            build_returncode = None
+        if artifact_sha:
+            hash_status = "recorded_in_build_result"
+        elif build_returncode not in (0, None):
+            hash_status = "not_available_build_returncode_%s_no_artifact" % build_returncode
+        else:
+            hash_status = "missing_from_build_result"
         records.append({
             "artifact_id": artifact_id,
             "artifact_sha256": artifact_sha,
             "effective_key_fingerprint": fingerprint,
             "licence_sha256": cmd.get("licence_sha256"),
+            "key_derivation_recomputed": True,
+            "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+            "build_record_provenance": "operator build_command.json and build_result.json",
+            "build_returncode": build_returncode,
+            "binary_artifact_verified": bool(artifact_sha),
+            "artifact_hash_status": hash_status,
         })
+    with_sha = sum(1 for r in records if r["artifact_sha256"])
+    missing_ids = [r["artifact_id"] for r in records if not r["artifact_sha256"]]
     out = {
         "schema": "absmax-g2-build-seed-relationship-audit/v1",
-        "method": "Recompute the native-only/hybrid effective key from each historical build seed and its operator-held licence key material, seal/table shard, and release pin; publish only a domain-prefixed SHA-256 fingerprint. No secret material is emitted.",
+        "method": "Distinguishes three evidence layers: (1) key-derivation recomputation from each historical build seed and operator-held licence key material, seal/table shard, and release pin (non-reversible domain-prefixed SHA-256 fingerprint published; no secret material emitted); (2) build-record provenance from operator build_command.json/build_result.json; (3) binary artifact linkage via artifact_sha256 when recorded. Not all records are binary-artifact-verified.",
         "records": len(records),
+        "records_with_artifact_sha256": with_sha,
+        "records_without_artifact_sha256": len(records) - with_sha,
+        "missing_artifact_hash_ids": missing_ids,
+        "all_records_binary_artifact_verified": with_sha == len(records),
+        "artifact_verification_note": "Effective-key fingerprints are recomputed for all 12 builds. Ten records map to an artifact_sha256 recorded in build_result.json; baseline/absolute and baseline/maximum-packed exited with returncode 1 before artifact selection (artifact_sha256=null), so they are marked binary_artifact_verified=false and have no immutable artifact hash linkage. The distinct-key/no-reuse finding is a derivation recomputation and does not depend on those two hashes.",
         "distinct_effective_key_fingerprints": len(fingerprints),
         "shared_historical_build_seed": True,
         "seed_value_published": False,
         "final_key_reuse_detected": len(fingerprints) != len(records),
-        "nonce_note": "The native-only NXS1 envelope nonce is derived from key + context + plaintext digest; distinct effective keys therefore yield distinct nonces (collision negligible). The artifact-core ChaCha20-Poly1305 path is inactive in the evaluated native-only profile; its review remains pending.",
+        "nonce_note": "The native-only NXS1 envelope nonce is derived from key + context + plaintext digest; distinct effective keys therefore yield distinct nonces (collision negligible). The artifact-core ChaCha20-Poly1305 path is inactive in the evaluated native-only profile and is not an authentication guarantee for NXS1; independent review remains pending.",
         "builds": records,
     }
     (HERE / "build_seed_relationship_audit.json").write_text(json.dumps(out, indent=2) + "\n")

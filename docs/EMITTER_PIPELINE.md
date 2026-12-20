@@ -26,7 +26,7 @@ the full feature catalogue: `native_ast_options()` sets `unicode_ids=False`
 and carries no counter-REA bait on the native blob, the bytecode fallback is
 disabled, and `_wants_sections` excludes `native_only` (no section splitting
 or moving decryption). The native blob is packed with the NXS1 effective-key
-stream envelope; the artifact-core ChaCha20-Poly1305 AEAD path belongs to
+stream envelope (custom SHA-256 counter-mode XOR; no authentication tag/MAC, malleable, not AEAD); the artifact-core ChaCha20-Poly1305 AEAD path belongs to
 other/non-hybrid packaging and is not active in the native-only artifact.
 
 ## Pass order (packed emitter)

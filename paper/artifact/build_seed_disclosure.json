@@ -26,7 +26,7 @@
   "remediation": {
     "build_tool_change": "re-bench/tools/build_absolute.py accepts an optional explicit ABSMAX_BUILD_SEED, enforces a 128-bit numerical-width/diversity format heuristic (not an entropy estimator) shared with the common release boundary, normalizes decimal/hex to decimal, rejects cross-artifact reuse via an operator-local fingerprint ledger, records only non-sensitive configured/policy metadata, and redacts NX_BUILD_SEED",
     "fresh_rebuild_validation": "paper/artifact/stage3_rebuild_validation.json (build_seed_configured=false; NX_BUILD_SEED absent from env_names_sorted)",
-    "relationship_audit": "paper/artifact/build_seed_relationship_audit.json (12 historical builds, 12 distinct recomputed effective-key fingerprints; no final-key reuse detected; secrets not emitted)",
+    "relationship_audit": "paper/artifact/build_seed_relationship_audit.json (12 historical builds, 12 distinct recomputed effective-key fingerprints, no final-key reuse detected; 10 records have recorded artifact_sha256, 2 baseline builds failed rc=1 before artifact selection and are marked binary_artifact_verified=false; secrets not emitted)",
     "guidance": "configured seeds are keying material under docs/SEED_ARCHITECTURE.md; the policy heuristic is not an entropy measurement; do not publish or reuse; prefer unseeded release builds or a fresh CSPRNG-generated seed per release"
   }
 }

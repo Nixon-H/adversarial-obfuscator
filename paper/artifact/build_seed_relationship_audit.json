@@ -1,84 +1,164 @@
 {
   "schema": "absmax-g2-build-seed-relationship-audit/v1",
-  "method": "Recompute the native-only/hybrid effective key from each historical build seed and its operator-held licence key material, seal/table shard, and release pin; publish only a domain-prefixed SHA-256 fingerprint. No secret material is emitted.",
+  "method": "Distinguishes three evidence layers: (1) key-derivation recomputation from each historical build seed and operator-held licence key material, seal/table shard, and release pin (non-reversible domain-prefixed SHA-256 fingerprint published; no secret material emitted); (2) build-record provenance from operator build_command.json/build_result.json; (3) binary artifact linkage via artifact_sha256 when recorded. Not all records are binary-artifact-verified.",
   "records": 12,
+  "records_with_artifact_sha256": 10,
+  "records_without_artifact_sha256": 2,
+  "missing_artifact_hash_ids": [
+    "baseline/absolute",
+    "baseline/maximum-packed"
+  ],
+  "all_records_binary_artifact_verified": false,
+  "artifact_verification_note": "Effective-key fingerprints are recomputed for all 12 builds. Ten records map to an artifact_sha256 recorded in build_result.json; baseline/absolute and baseline/maximum-packed exited with returncode 1 before artifact selection (artifact_sha256=null), so they are marked binary_artifact_verified=false and have no immutable artifact hash linkage. The distinct-key/no-reuse finding is a derivation recomputation and does not depend on those two hashes.",
   "distinct_effective_key_fingerprints": 12,
   "shared_historical_build_seed": true,
   "seed_value_published": false,
   "final_key_reuse_detected": false,
-  "nonce_note": "The native-only NXS1 envelope nonce is derived from key + context + plaintext digest; distinct effective keys therefore yield distinct nonces (collision negligible). The artifact-core ChaCha20-Poly1305 path is inactive in the evaluated native-only profile; its review remains pending.",
+  "nonce_note": "The native-only NXS1 envelope nonce is derived from key + context + plaintext digest; distinct effective keys therefore yield distinct nonces (collision negligible). The artifact-core ChaCha20-Poly1305 path is inactive in the evaluated native-only profile and is not an authentication guarantee for NXS1; independent review remains pending.",
   "builds": [
     {
       "artifact_id": "baseline/absolute",
       "artifact_sha256": null,
       "effective_key_fingerprint": "7b772536526fedc9940e6acf",
-      "licence_sha256": "7bf81bf0fee41135b97e746b010d4d3ed21a27416e6c1b828b72fbfc19a4598c"
+      "licence_sha256": "7bf81bf0fee41135b97e746b010d4d3ed21a27416e6c1b828b72fbfc19a4598c",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 1,
+      "binary_artifact_verified": false,
+      "artifact_hash_status": "not_available_build_returncode_1_no_artifact"
     },
     {
       "artifact_id": "r1/absolute",
       "artifact_sha256": "5cba3591f559df509ac0f0361a50d6a8d38e43d9c2defc780fdf0dd0e980ce10",
       "effective_key_fingerprint": "e0e5f802978b1123a85637c3",
-      "licence_sha256": "344ac6460f149a5b491bff50f6a0b99acdf7bcbb5d20e1ccdd5cb4a82ca64a3d"
+      "licence_sha256": "344ac6460f149a5b491bff50f6a0b99acdf7bcbb5d20e1ccdd5cb4a82ca64a3d",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "baseline/absolute-native-only",
       "artifact_sha256": "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
       "effective_key_fingerprint": "c65f678818f14443d3e054be",
-      "licence_sha256": "eda7912f782eca1f913fc449a0fab4c1436765eb245b4c845c6f6e284f00b45a"
+      "licence_sha256": "eda7912f782eca1f913fc449a0fab4c1436765eb245b4c845c6f6e284f00b45a",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "r1/absolute-native-only",
       "artifact_sha256": "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27",
       "effective_key_fingerprint": "4160492d4b92deb8008ff5c5",
-      "licence_sha256": "ed5248d0e7e0af28afe1c6f7c99ce2cccb788831b07eb767b055239623566bda"
+      "licence_sha256": "ed5248d0e7e0af28afe1c6f7c99ce2cccb788831b07eb767b055239623566bda",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "baseline/absolute-native-only-totp",
       "artifact_sha256": "5f533d26a1716cb593188795138fe87946e8b55b7b48a5ad8426abc7a42ab916",
       "effective_key_fingerprint": "26338b73f47ae161ef00c81f",
-      "licence_sha256": "49d8e14a46c88d272f55fd80a3c769c494d0aa254e657f6fb7d6c1f04f89560a"
+      "licence_sha256": "49d8e14a46c88d272f55fd80a3c769c494d0aa254e657f6fb7d6c1f04f89560a",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "r1/absolute-native-only-totp",
       "artifact_sha256": "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d",
       "effective_key_fingerprint": "6bd674baee9204b538553d70",
-      "licence_sha256": "57912907bf55bdba836415823418cff0b8e7caa4f669e9aaeb172bf1226b0f4d"
+      "licence_sha256": "57912907bf55bdba836415823418cff0b8e7caa4f669e9aaeb172bf1226b0f4d",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "baseline/maximum-local",
       "artifact_sha256": "8cca60006e3df16c61dc718f298e7d9d34aa59e347f89a34b4f5c00cb873a5f9",
       "effective_key_fingerprint": "427ed0bd681e7bdfda19b77b",
-      "licence_sha256": "5fb8b0e9bf7688323cf0e0c885fd42c848903557f311bd1f3f8e4cd3564dfbfd"
+      "licence_sha256": "5fb8b0e9bf7688323cf0e0c885fd42c848903557f311bd1f3f8e4cd3564dfbfd",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "r1/maximum-local",
       "artifact_sha256": "2572f6fcb177e9908d95fa9d6448dd790c89753c50e8e1247c0d2781ba06dd95",
       "effective_key_fingerprint": "285407b854402cc82ef7e790",
-      "licence_sha256": "fef7fb32d4e103bf5371808f9b9427f863adfb3614b51ffd5773e115536a460b"
+      "licence_sha256": "fef7fb32d4e103bf5371808f9b9427f863adfb3614b51ffd5773e115536a460b",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "baseline/maximum-packed",
       "artifact_sha256": null,
       "effective_key_fingerprint": "3648a122adcdddbf97c8786c",
-      "licence_sha256": "610becfb9ce7e6c2f6ffc021e2aa6b24b467301b9bc361c952993efbe65a9638"
+      "licence_sha256": "610becfb9ce7e6c2f6ffc021e2aa6b24b467301b9bc361c952993efbe65a9638",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 1,
+      "binary_artifact_verified": false,
+      "artifact_hash_status": "not_available_build_returncode_1_no_artifact"
     },
     {
       "artifact_id": "r1/maximum-packed",
       "artifact_sha256": "e9c7a4f4c117fe301e38470b9a8a4c816e01e0da9a16c4cd2cacdd052ff76aa0",
       "effective_key_fingerprint": "7a2cf28afec784242eadc360",
-      "licence_sha256": "a1768f183b763f6da3193caeb89f8aad326d4785e20cc6fbd6eeadd846987004"
+      "licence_sha256": "a1768f183b763f6da3193caeb89f8aad326d4785e20cc6fbd6eeadd846987004",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "remediate-validate/absolute-native-only",
       "artifact_sha256": "5a3582fb0a0202bddbcb2bd6098ca870dd3fff0661ae036a09a754f79c1564d8",
       "effective_key_fingerprint": "ea5cf1d2b98ea28aa2389adb",
-      "licence_sha256": "c30989776c6337bb884952399e65c647bf2900646af1d4d10a2643ddc5f526b5"
+      "licence_sha256": "c30989776c6337bb884952399e65c647bf2900646af1d4d10a2643ddc5f526b5",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     },
     {
       "artifact_id": "stage3/absolute-native-only-totp",
       "artifact_sha256": "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
       "effective_key_fingerprint": "2028ddea15d247e2a5729930",
-      "licence_sha256": "4a6d2aebcd44bc1256d908f80f5fe8d50d8c49b33997f575e2f5b47490570f92"
+      "licence_sha256": "4a6d2aebcd44bc1256d908f80f5fe8d50d8c49b33997f575e2f5b47490570f92",
+      "key_derivation_recomputed": true,
+      "key_derivation_inputs": "build_command seed + operator licence key material, seal/table shards, release pin",
+      "build_record_provenance": "operator build_command.json and build_result.json",
+      "build_returncode": 0,
+      "binary_artifact_verified": true,
+      "artifact_hash_status": "recorded_in_build_result"
     }
   ]
 }

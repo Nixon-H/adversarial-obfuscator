@@ -329,8 +329,8 @@ tree and pushed. The Campaign G2 research paper has been post-audit revised
 to a generic single-column article preprint at
 [`paper/main.tex`](../paper/main.tex) / [`paper/main.pdf`](../paper/main.pdf)
 (arXiv `cs.CR` first, journal-first IEEE TDSC / zero-fee JCS fallback; no
-conference attendance), with 44 verified references (including RFC/NIST/SLSA/
-in-toto standards), explicit security
+conference attendance), with 47 verified references (including RFC/NIST/SLSA/
+in-toto standards and the original in-toto USENIX Security 2019 paper), explicit security
 properties P1--P4, trust-boundary and benchmark/remediation diagrams,
 reproducible data figures driven by the committed artifact bundle,
 `paper/REFERENCE_NOTES.md`, the post-audit record in

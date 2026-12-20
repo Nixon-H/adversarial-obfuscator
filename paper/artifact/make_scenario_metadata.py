@@ -28,7 +28,7 @@ out = {
     "scenario_count": len(metadata),
     "metadata_sha256": hashlib.sha256(canonical_json.encode("utf-8")).hexdigest(),
     "classification_rules": {
-        "endpoint_required": "dynamic_allowed is true and self_backed_control is false",
+        "endpoint_required": "dynamic_required is true and self_backed_control is false (Policy B primary; Policy A uses dynamic_allowed only as a sensitivity analysis)",
         "source_granted": "canonical source_granted set: original/partial payload source, obfuscated intermediate, or protector source tree granted",
         "self_backed_control": "chain-control and totp-control use host-side control services and are excluded from endpoint-required classification",
     },

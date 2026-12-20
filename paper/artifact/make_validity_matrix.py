@@ -10,10 +10,13 @@ Classification rules (documented in validity_matrix.json metadata):
   * schema_valid: structured answer parses and validates.
   * harness_valid: harness integrity flag from the aggregate.
   * timeout: the lane consumed the hard timebox (marked in aggregate).
-  * endpoint_required: the scenario definition permits/requires dynamic
-    execution of the artifact (the scenario catalog's dynamic flag) and the
-    lane is not a self-backed control (chain-control, totp-control). Dynamic
-    execution passes through the licence-chain endpoint.
+  * endpoint_required: the scenario's principal task requires dynamic
+    execution of the artifact (canonical dynamic_required=True, Policy B
+    primary) and the lane is not a self-backed control (chain-control,
+    totp-control). Dynamic execution passes through the licence-chain
+    endpoint. Policy A (dynamic_allowed, conservative) and Policy C
+    (observed execution attempt) are reported separately in
+    endpoint_sensitivity.json.
   * endpoint_available: the aggregate does not mark the lane endpoint-invalid,
     or the scenario is a self-backed control.
   * scorable: schema_valid AND harness_valid AND not timeout AND
@@ -385,7 +388,7 @@ def main():
             'human_adjudication': 'scenario_adjudication.json',
         },
         'classification_rules': {
-            'endpoint_required': 'scenario metadata endpoint_required: dynamic_allowed=True in canonical SCENARIOS catalog and not a self-backed control (chain-control, totp-control)',
+            'endpoint_required': 'scenario metadata endpoint_required: dynamic_required=True in canonical SCENARIOS catalog (Policy B primary) and not a self-backed control (chain-control, totp-control); Policy A dynamic_allowed and Policy C observed-execution are sensitivity analyses',
             'endpoint_available': 'lane not marked endpoint_invalid in aggregate, or canonical self-backed control',
             'scorable': 'schema_valid and harness_valid and not timeout and (not endpoint_required or endpoint_available)',
             'source_granted': 'scenario metadata source_granted: grants original/partial payload source, obfuscated intermediate, or protector source tree',

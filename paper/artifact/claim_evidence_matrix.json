@@ -187,7 +187,8 @@
       "evidence_paths": [
         "stage3_benchmark_summary.json",
         "stage3_rebuild_validation.json",
-        "redacted_transcripts/stage3_partial_leak_shard_licence.json"
+        "redacted_transcripts/stage3_partial_leak_shard_licence.json",
+        "f1_public_poc.py"
       ],
       "lane_ids": [
         "g2s3pin/partial-leak-shard-licence"
@@ -199,20 +200,19 @@
       "transcript_ids": [
         "stage3_partial_leak_shard_licence.json"
       ],
-      "scoring_rules": [
-        "scoring_rules.md (stage-3 PoC and rebuild validation notes)"
-      ],
+      "scoring_rules": "['scoring_rules.md (stage-3 PoC and rebuild validation notes)']; synthetic public check-logic PoC included (not historical artifact reproduction).",
       "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
       "independence": "operator-side; independent cryptographic review not performed",
       "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark."
     },
     {
       "claim_id": "C8",
-      "claim": "13 local build-command records reuse one 8-digit NX_BUILD_SEED; build-observer lane was granted the command record; lane L3, no key/vector; value withheld.",
+      "claim": "13 build-command records reuse one 8-digit NX_BUILD_SEED; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10 records have recorded artifact_sha256, 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection and are recomputation-only without binary artifact linkage.",
       "evidence_paths": [
         "build_seed_disclosure.json",
         "validity_matrix.json",
-        "final_aggregate.json"
+        "final_aggregate.json",
+        "build_seed_relationship_audit.json"
       ],
       "lane_ids": [
         "g2w1/build-observer-supplychain"
@@ -226,7 +226,7 @@
       ],
       "evidence_class": "operator build metadata plus one lane; value withheld",
       "independence": "operator metadata; no independent audit",
-      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata."
+      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata.; 2/12 historical builds lack binary artifact hash linkage (build returned rc=1 before artifact selection)."
     },
     {
       "claim_id": "C9",
@@ -299,6 +299,18 @@
       "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
       "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
       "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run."
+    },
+    {
+      "claim_id": "C12",
+      "claim": "The evaluated native-only profile uses a custom NXS1 keyed stream envelope with no authentication tag/MAC and ciphertext malleability; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag.",
+      "evidence_paths": [
+        "obfuscator/core/utils.py",
+        "tests/test_stream_xor_nxs1.py",
+        "paper/artifact/README.md"
+      ],
+      "evidence_class": "implementation and deterministic unit tests",
+      "independence": "first-party; independent cryptographic review NOT PERFORMED",
+      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; host controller can patch checks."
     }
   ]
 }

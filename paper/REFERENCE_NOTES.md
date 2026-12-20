@@ -1,6 +1,6 @@
 # Reference Verification and Reading Notes
 
-**Date:** 2026-12-20
+**Date:** 2026-12-21
 **Scope:** all references used in `paper/main.tex`.
 
 ## Verification method
@@ -14,51 +14,59 @@
 - **arXiv preprints (9 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
-- **USENIX papers (3 entries):** metadata read from the downloaded official
+- **USENIX papers (4 entries):** metadata read from the downloaded official
   USENIX PDF first pages and official conference pages
   (`sec17-blazytko.pdf`, 26th USENIX Security Symposium, pages 643--659;
   `sec06-cox.pdf`, 15th USENIX Security Symposium, pages 105--120;
-  `sec22-schloegel.pdf`, 31st USENIX Security Symposium, pages 3055--3073).
-- **Standards and framework documents (8 entries):** four RFCs (RFC 8439,
-  RFC 5869, RFC 6238, RFC 4226) verified from RFC Editor metadata/DOIs; two
-  NIST Special Publications (SP 800-57 Part 1 Rev. 5; SP 800-218) verified from
-  NIST CSRC metadata/DOIs; and two specification/project pages (SLSA v1.0
-  specification; in-toto project documentation) verified from their official
-  pages. These are metadata/standard-page checks rather than downloaded PDFs.
-- **Full-text PDFs:** 17 open-access PDFs were downloaded to the
+  `sec22-schloegel.pdf`, 31st USENIX Security Symposium, pages 3055--3073;
+  `sec19-torres-arias.pdf`, 28th USENIX Security Symposium, pages 1393--1410).
+- **Standards and framework documents (10 entries):** five RFCs (RFC 8439,
+  RFC 5869, RFC 6238, RFC 4226, RFC 4086) verified from RFC Editor
+  metadata/DOIs; three NIST Special Publications (SP 800-57 Part 1 Rev. 5;
+  SP 800-218; SP 800-90A Rev. 1) verified from NIST CSRC metadata/DOIs; and
+  two specification/project pages (SLSA v1.0 specification; in-toto project
+  documentation) verified from their official pages. These are
+  metadata/standard-page checks rather than downloaded PDFs.
+- **Full-text PDFs:** 18 open-access PDFs were downloaded to the
   operator-local reference cache (`paper-refs/pdfs/`), converted with
   `pdftotext`, and selectively reviewed (abstract, introduction/approach, and
   conclusion; key claims extracted to `reading_notes.json`); these are
-  described as **17 full-text PDFs selectively reviewed**, not as complete
+  described as **18 full-text PDFs selectively reviewed**, not as complete
   line-by-line readings. The other **19 metadata/abstract-only references**
   were retained only with verified metadata/abstracts (the DEBRA abstract/
   introduction was additionally checked from its open-access SURE '25 PDF)
   and are cited with bounded positioning rather than precise unverified
-  technical claims. In addition, the **8 standards/specification entries**
+  technical claims. In addition, the **10 standards/specification entries**
   above were verified from official metadata/pages (not downloaded PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 44 entries in
+**Coverage check:** `paper/main.tex` cites all 47 entries in
 `paper/references.bib` (24 journal/conference DOI articles, 9 arXiv preprints,
-3 USENIX entries, 4 RFCs, 2 NIST Special Publications, 2 specification/project
-pages); `main.bbl` contains 44 bibliography items; no uncited entries and no
+4 USENIX entries, 5 RFCs, 3 NIST Special Publications, 2 specification/project
+pages); `main.bbl` contains 47 bibliography items; no uncited entries and no
 missing citation keys.
 
-## Live link and metadata audit (2026-12-20)
+## Live link and metadata audit (2026-12-21)
 
-- **All 44 entries rechecked live:** 30 DOI records -- 24 journal/conference
+- **All 47 entries rechecked live:** 32 DOI records -- 24 journal/conference
   via the DOI handle API (all resolve; `doi.org` returns HTTP 302 to the
   publisher) and OpenAlex works API (all HTTP 200; title similarity 1.0;
   author/year/page metadata matched, allowing hyphen/en-dash formatting
-  differences), plus 4 RFCs and 2 NIST Special Publications via DOI metadata
+  differences), plus 5 RFCs and 3 NIST Special Publications via DOI metadata
   and official RFC Editor/NIST CSRC pages; 9 arXiv records via the arXiv API
   and `arxiv.org/abs` (all HTTP 200; title similarity 1.0; first author/date
-  consistent); 3 USENIX entries via official conference pages (HTTP 200) and
+  consistent); 4 USENIX entries via official conference pages (HTTP 200) and
   downloaded PDFs; 2 specification/project pages (SLSA v1.0, in-toto) via
   their official pages.
-- **Compiled PDF links:** 39 pages; 44 `\bibitem` entries; all 44 BibTeX URLs
-  appear as external PDF link annotations (44 unique URIs, 57 annotations due
-  wrapped URLs) with no missing or unexpected URI; no unresolved
-  citation/reference markers or `??`, no overfull boxes.
+- **RFC status and author-order correction:** RFC 5869 is an Informational
+  RFC, not Internet Standards Track, and is described in the manuscript as a
+  well-specified KDF rather than a standardised one. RFC 6238's author order
+  was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
+  Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
+  Current Practice 106.
+- **Compiled PDF links:** 40 pages; 47 `\bibitem` entries; all 47 BibTeX URLs
+  appear as external PDF link annotations (47 unique URIs, 60 annotations due
+  wrapped URLs) with no missing or unexpected URI;
+  no unresolved citation/reference markers or `??`, no overfull boxes.
 - **Proceedings metadata correction:** the four Springer entries now use the
   verified proceedings titles, LNCS volumes, editors, and page ranges from the
   Springer book/chapter pages: DynOpVm ACNS 2019 (LNCS 11464, pp. 155--174);
@@ -88,7 +96,7 @@ missing citation keys.
   authoritative metadata exposes no page range. `xu2020layered` carries its
   verified article number and page count (`Article 9, 18 pages`).
 
-## References used (all 44)
+## References used (all 47)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -129,13 +137,16 @@ missing citation keys.
 | `li2025systematic` | Systematic study of code obfuscation against LLM-based vulnerability detection | arXiv 2512.16538 | metadata/abstract only | obfuscation/LLM robustness |
 | `jin2026robustness` | Robustness and trade-offs for code LLMs on protected code | arXiv 2609.04220 | metadata/abstract only | LLM/protected-code robustness |
 | `rfc8439` | Nir & Langley, ChaCha20 and Poly1305 for IETF Protocols | RFC 8439; DOI 10.17487/RFC8439 | official RFC metadata | ChaCha20-Poly1305 AEAD standard reference |
-| `rfc5869` | Krawczyk & Eronen, HMAC-based Extract-and-Expand Key Derivation Function (HKDF) | RFC 5869; DOI 10.17487/RFC5869 | official RFC metadata | standard KDF recommendation beyond prototype |
-| `rfc6238` | M'Raihi et al., TOTP: Time-Based One-Time Password Algorithm | RFC 6238; DOI 10.17487/RFC6238 | official RFC metadata | TOTP admission-gate standard |
+| `rfc5869` | Krawczyk & Eronen, HMAC-based Extract-and-Expand Key Derivation Function (HKDF) | RFC 5869 (Informational); DOI 10.17487/RFC5869 | official RFC metadata | well-specified KDF recommendation beyond prototype |
+| `rfc6238` | M'Raihi, Machani, Pei & Rydell, TOTP: Time-Based One-Time Password Algorithm | RFC 6238 (Informational); DOI 10.17487/RFC6238 | official RFC metadata; author order corrected | TOTP admission-gate reference |
 | `rfc4226` | M'Raihi et al., HOTP: An HMAC-Based One-Time Password Algorithm | RFC 4226; DOI 10.17487/RFC4226 | official RFC metadata | HOTP/TOTP base standard |
 | `nistsp80057` | Barker, Recommendation for Key Management: Part 1 -- General | NIST SP 800-57 Part 1 Rev. 5; DOI 10.6028/NIST.SP.800-57pt1r5 | official NIST CSRC metadata | key-management practice |
 | `nistsp800218` | Souppaya et al., Secure Software Development Framework (SSDF) Version 1.1 | NIST SP 800-218; DOI 10.6028/NIST.SP.800-218 | official NIST CSRC metadata | secure-development/supply-chain controls |
 | `slsa2023` | OpenSSF, Supply-chain Levels for Software Artifacts (SLSA), Version 1.0 | https://slsa.dev/spec/v1.0/ | official specification page | provenance/supply-chain framework |
 | `intoto` | in-toto Contributors, in-toto framework documentation | https://in-toto.io/ | official project page | software supply-chain integrity framework |
+| `intoto2019` | Torres-Arias et al., in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes | USENIX Security 2019, pp. 1393--1410 | full-text PDF selectively reviewed | original peer-reviewed in-toto supply-chain integrity research |
+| `rfc4086` | Eastlake, Schiller & Crocker, Randomness Requirements for Security | RFC 4086 (BCP 106); DOI 10.17487/RFC4086 | official RFC metadata | randomness/CSPRNG requirement guidance for seed policy |
+| `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG/CSPRNG guidance for seed policy |
 
 ## What the downloaded papers showed (reading notes)
 
@@ -192,7 +203,7 @@ missing citation keys.
 The cached artifacts used for verification are in the operator-local
 reference cache (not shipped with the manuscript):
 
-- `openalex_dois.json` — 24 verified journal/conference DOI records; RFC and NIST DOI metadata plus SLSA/in-toto official pages were checked separately from standard/project sites; `openalex_candidates.json`,
+- `openalex_dois.json` — 24 verified journal/conference DOI records; 5 RFC and 3 NIST DOI metadata plus SLSA/in-toto official pages were checked separately from standard/project sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
 - `arxiv_metadata.json` — 9 verified arXiv records plus historical Loki arXiv metadata;
 - `pdfs/` and `txt/` — 17 selectively reviewed full-text PDFs and extracted text;

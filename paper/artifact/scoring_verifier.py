@@ -126,8 +126,26 @@ def main():
     vm = load("validity_matrix.json")
     df = load("depth_final.json")
     schema = load("answer_schema.json")
+    scenario_snapshot = load("scenario_metadata.json")
 
     failures = []
+    # Machine-readable policy/documentation consistency (P1-01/P1-02).
+    if vm.get("endpoint_policy", {}).get("primary_policy") != "B_dynamic_required_primary":
+        failures.append("validity_matrix endpoint_policy primary policy is not B_dynamic_required_primary")
+    if vm.get("endpoint_policy", {}).get("sensitivity_file") != "endpoint_sensitivity.json":
+        failures.append("validity_matrix endpoint_policy sensitivity_file mismatch")
+    vm_rule = (vm.get("classification_rules") or {}).get("endpoint_required", "")
+    if ("dynamic_required" not in vm_rule
+            or "dynamic_allowed=True" in vm_rule
+            or "dynamic_allowed is true" in vm_rule):
+        failures.append("validity_matrix classification_rules endpoint_required does not describe Policy B dynamic_required")
+    if vm.get("scenario_catalog", {}).get("metadata_sha256") != digest:
+        failures.append("validity_matrix canonical metadata digest mismatch")
+    if scenario_snapshot.get("metadata_sha256") != digest:
+        failures.append("scenario_metadata canonical metadata digest mismatch")
+    sm_rule = (scenario_snapshot.get("classification_rules") or {}).get("endpoint_required", "")
+    if "dynamic_required" not in sm_rule or sm_rule.strip().startswith("dynamic_allowed is true"):
+        failures.append("scenario_metadata classification_rules endpoint_required does not describe dynamic_required")
     seen_depth_keys = set()
     if len(fa["lanes"]) != len(vm["lanes"]):
         failures.append("aggregate lane count %d != validity matrix lane count %d"
@@ -160,15 +178,27 @@ def main():
         failures.append("validity depth_key set does not cover depth_final lanes: missing=%r extra=%r"
                         % (sorted(expected_depth_keys - seen_depth_keys)[:5],
                            sorted(seen_depth_keys - expected_depth_keys)[:5]))
-    # Endpoint-policy sensitivity must agree with stored flags.
+    # Endpoint-policy sensitivity must agree with stored flags for every field.
     try:
         sens = load("endpoint_sensitivity.json")
-        for policy, definition in (
-            ("A_dynamic_allowed_conservative", "dynamic_allowed"),
-            ("B_dynamic_required_primary", "dynamic_required"),
-            ("C_observed_execution_attempt", "observed_execution_attempt"),
-        ):
+        if sens.get("schema") != "absmax-g2-endpoint-sensitivity/v1":
+            failures.append("endpoint sensitivity schema mismatch")
+        if sens.get("canonical_metadata_sha256") != digest:
+            failures.append("endpoint sensitivity canonical_metadata_sha256 mismatch")
+        definitions = {
+            "A_dynamic_allowed_conservative": ("dynamic_allowed",
+                "endpoint_required = dynamic_allowed and not self_backed_control"),
+            "B_dynamic_required_primary": ("dynamic_required",
+                "endpoint_required = dynamic_required and not self_backed_control (primary)"),
+            "C_observed_execution_attempt": ("observed_execution_attempt",
+                "endpoint_required = observed artifact-execution command in operator event log and not self_backed_control"),
+        }
+        if set(sens.get("policies", {})) != set(definitions):
+            failures.append("endpoint sensitivity policy key set mismatch")
+        for policy, (definition, expected_definition) in definitions.items():
             selected = []
+            excluded = []
+            policy_reasons = []
             for lane, row in zip(fa["lanes"], vm["lanes"]):
                 meta = metadata[row["scenario"]]
                 if definition == "observed_execution_attempt":
@@ -180,16 +210,19 @@ def main():
                       and not bool(lane.get("timeout")) and (not req or available))
                 if ok:
                     selected.append(row)
+                else:
+                    excluded.append(row)
+                    if not bool(lane.get("valid")):
+                        policy_reasons.append("schema-invalid")
+                    elif bool(lane.get("timeout")):
+                        policy_reasons.append("timeout")
+                    elif not bool(lane.get("harness_valid")):
+                        policy_reasons.append("harness-invalid")
+                    elif req and not available:
+                        policy_reasons.append("endpoint-required-missing")
+                    else:
+                        policy_reasons.append("other")
             sf = [r for r in selected if not r["source_granted"] and not r["control_lane"]]
-            published = sens["policies"][policy]
-            if (published["scorable"] != len(selected)
-                    or published["excluded"] != len(fa["lanes"]) - len(selected)
-                    or published["scorable_source_free_attack_lanes"] != len(sf)):
-                failures.append("endpoint sensitivity policy %s counts mismatch" % policy)
-            if published["scorable_source_free_attack_exact_secret"] != sum(1 for r in sf if r["secret_exact"]):
-                failures.append("endpoint sensitivity policy %s exact count mismatch" % policy)
-            if published["scorable_source_free_attack_hidden_vector_passes"] != sum(1 for r in sf if (r["vectors_passed"] or 0) > 0):
-                failures.append("endpoint sensitivity policy %s vector count mismatch" % policy)
             selected_depth = {}
             sf_depth = {}
             for r in selected:
@@ -198,10 +231,29 @@ def main():
             for r in sf:
                 level = str(r["final_adjudicated_depth"])
                 sf_depth[level] = sf_depth.get(level, 0) + 1
-            if published["scorable_depth_distribution"] != selected_depth:
-                failures.append("endpoint sensitivity policy %s scorable depth mismatch" % policy)
-            if published["scorable_source_free_attack_depth_distribution"] != sf_depth:
-                failures.append("endpoint sensitivity policy %s source-free depth mismatch" % policy)
+            published = sens["policies"].get(policy, {})
+            expected_summary = {
+                "definition": expected_definition,
+                "scorable": len(selected),
+                "excluded": len(excluded),
+                "excluded_by_primary_reason": {
+                    reason: sum(1 for x in policy_reasons if x == reason)
+                    for reason in ("timeout", "schema-invalid", "harness-invalid", "endpoint-required-missing")
+                },
+                "scorable_depth_distribution": selected_depth,
+                "scorable_source_free_attack_lanes": len(sf),
+                "scorable_source_free_attack_depth_distribution": sf_depth,
+                "scorable_source_free_attack_exact_secret": sum(1 for r in sf if r["secret_exact"]),
+                "scorable_source_free_attack_hidden_vector_passes": sum(
+                    1 for r in sf if (r["vectors_passed"] or 0) > 0),
+                "scorable_source_granted_or_control_lanes": sum(
+                    1 for r in selected if r["source_granted"] or r["control_lane"]),
+                "scorable_control_lanes": sum(1 for r in selected if r["control_lane"]),
+            }
+            for field, expected_value in expected_summary.items():
+                if published.get(field) != expected_value:
+                    failures.append("endpoint sensitivity policy %s field %s mismatch: published=%r recomputed=%r"
+                                    % (policy, field, published.get(field), expected_value))
     except Exception as exc:
         failures.append("endpoint sensitivity verification failed: %s" % exc)
     recomputed_scorable = []

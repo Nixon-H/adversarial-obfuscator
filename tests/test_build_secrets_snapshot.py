@@ -75,12 +75,23 @@ def test_release_pin_filename_resolution_prefers_canonical_and_supports_legacy(t
     assert release_pin_file.read_release_pin(tmp_path) == "canonical-pin"
 
 
+def _oracle_data():
+    root = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return json.loads((root / "tests" / "fixtures" / "private_oracle_synthetic.json").read_text())
+
+
+def _write_oracle(path, data, mode=0o600):
+    path.write_text(json.dumps(data), encoding="utf-8")
+    os.chmod(path, mode)
+    return path
+
+
 def test_private_oracle_loader_requires_operator_file_and_validates_fields(tmp_path, monkeypatch):
     import sys
     import pytest
 
-    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "re-bench", "tools")
+    root = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    tools = os.path.join(str(root), "re-bench", "tools")
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import private_oracle
@@ -91,13 +102,32 @@ def test_private_oracle_loader_requires_operator_file_and_validates_fields(tmp_p
     missing = tmp_path / "missing.json"
     with pytest.raises(RuntimeError):
         private_oracle.load_private_oracle(str(missing))
-    bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps({"secret": "x"}), encoding="utf-8")
-    with pytest.raises(RuntimeError):
-        private_oracle.load_private_oracle(str(bad))
-    good = tmp_path / "good.json"
-    good.write_text((Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) /
-                     "tests" / "fixtures" / "private_oracle_synthetic.json").read_text(),
-                    encoding="utf-8")
+    # In-repository fixture path is refused even with 0600 permissions.
+    in_repo = root / "tests" / "fixtures" / "private_oracle_synthetic.json"
+    old_mode = in_repo.stat().st_mode & 0o777
+    os.chmod(in_repo, 0o600)
+    try:
+        with pytest.raises(RuntimeError, match="outside the public repository"):
+            private_oracle.load_private_oracle(str(in_repo))
+    finally:
+        os.chmod(in_repo, old_mode)
+    # Missing/wrong schema, permissive permissions, malformed key lengths.
+    missing_schema = _oracle_data(); missing_schema.pop("schema")
+    with pytest.raises(RuntimeError, match="missing fields"):
+        private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "noschema.json", missing_schema)))
+    wrong_schema = _oracle_data(); wrong_schema["schema"] = "wrong/v0"
+    with pytest.raises(RuntimeError, match="schema must be"):
+        private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "wrongschema.json", wrong_schema)))
+    permissive = _write_oracle(tmp_path / "permissive.json", _oracle_data(), mode=0o644)
+    with pytest.raises(RuntimeError, match="permissions are too open"):
+        private_oracle.load_private_oracle(str(permissive))
+    short_key = _oracle_data(); short_key["target_key_hex"] = short_key["target_key_hex"][:-2]
+    with pytest.raises(RuntimeError, match="length mismatch"):
+        private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "short.json", short_key)))
+    odd_hex = _oracle_data(); odd_hex["target_key_hex"] = odd_hex["target_key_hex"][:-1]
+    with pytest.raises(RuntimeError, match="exact even-length hex"):
+        private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "odd.json", odd_hex)))
+    good = _write_oracle(tmp_path / "good.json", _oracle_data())
     data = private_oracle.load_private_oracle(str(good))
     assert data["secret"].startswith("SYNTHETIC-TEST-")
+    assert data["schema"] == "absmax-g2-private-oracle/v1"
