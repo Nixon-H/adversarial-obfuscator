@@ -371,6 +371,14 @@ def fast_xor_bytes(data, key):
 
 STREAM_XOR_MAGIC = b"NXS1"
 STREAM_XOR_NONCE_BYTES = 16
+STREAM_XOR_KEY_BYTES = 32
+
+
+def _validate_nxs1_key(key):
+    key = bytes(key)
+    if len(key) != STREAM_XOR_KEY_BYTES:
+        raise ValueError("NXS1 key must be exactly 32 bytes")
+    return key
 
 
 def stream_xor_bytes(data, key, nonce):
@@ -379,9 +387,12 @@ def stream_xor_bytes(data, key, nonce):
     This is a stdlib-only stream construction for artifact packing. Unlike a
     repeating-key XOR, a known plaintext prefix reveals only the keystream for
     this nonce and does not expose a reusable key. The nonce is not secret.
+    It is unauthenticated: no tag/MAC is produced or checked.
     """
-    key = bytes(key)
+    key = _validate_nxs1_key(key)
     nonce = bytes(nonce)
+    if len(nonce) != STREAM_XOR_NONCE_BYTES:
+        raise ValueError("NXS1 nonce must be exactly 16 bytes")
     out = bytearray()
     counter = 0
     while len(out) < len(data):
@@ -401,7 +412,7 @@ def stream_xor_envelope(data, key, *, context=b""):
     is packing protection, not a replacement for authenticated encryption.
     """
     data = bytes(data)
-    key = bytes(key)
+    key = _validate_nxs1_key(key)
     context = bytes(context)
     digest = hashlib.sha256(data).digest()
     nonce = hashlib.sha256(
@@ -418,6 +429,7 @@ def stream_xor_open(data, key):
     yields correspondingly modified plaintext.
     """
     data = bytes(data)
+    key = _validate_nxs1_key(key)
     if not data.startswith(STREAM_XOR_MAGIC):
         raise ValueError("not an NXS1 stream envelope")
     nonce_start = len(STREAM_XOR_MAGIC)

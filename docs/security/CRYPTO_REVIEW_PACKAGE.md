@@ -91,12 +91,16 @@ checks only the magic and length, reconstructs the stream, and XORs; it has
 yields correspondingly modified plaintext without an authentication failure.
 
 A reviewer should independently check: the NXS1 block/nonce construction and
-domain separation; deterministic-nonce/key-reuse risks under configured seeds;
-malleability and the absence of ciphertext authentication; whether the outer
+domain separation; fixed 32-byte key enforcement and short-envelope refusal;
+deterministic-nonce/key-reuse risks under configured seeds or repeated
+plaintext/context/key; malleability, truncation/empty ciphertext, and
+cross-context ciphertext substitution; whether the outer
 provenance/integrity/loader path provides any exact NXS1-ciphertext integrity
-beyond a self-referential embedded-key signature and patchable host checks;
-the effective-key derivation feeding NXS1; runtime key/nonce/plaintext wiping;
-and build/runtime parity. Tests: `tests/test_stream_xor_nxs1.py`,
+beyond a self-referential embedded-key signature, patchable host checks, and a
+stage-2 commitment gate that an artifact-editing attacker can replace (stage-3
+pin-bound key derivation is the confidentiality factor); the effective-key
+derivation feeding NXS1; runtime key/nonce/plaintext wiping; and build/runtime
+parity. Tests: `tests/test_stream_xor_nxs1.py`, `tests/test_memory_lifetime.py`,
 `tests/test_operator_blob_key.py`, `tests/test_native_path_live.py`.
 **Status: NOT PERFORMED.** The manuscript must scope the G2 claim to the
 secret-dependent key boundary and must not describe NXS1 as AEAD-protected.

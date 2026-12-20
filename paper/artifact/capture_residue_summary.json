@@ -1,0 +1,46 @@
+{
+  "schema": "absmax-g2-capture-residue-summary/v1",
+  "scope": "Derived operator-side summary of the g2w5 memory-dump capture bundle; not an independent third-party review.",
+  "lane": "g2w5/memory-dump-forensics",
+  "artifact_sha256": "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+  "capture_method": "SIGSTOP freeze of the artifact process tree at about 0.85 s followed by /proc/pid/mem reads inside a user namespace with CAP_SYS_PTRACE (frozen processes cannot execute detection logic).",
+  "frozen_processes": 3,
+  "memory_regions_total": 300,
+  "dumped_bytes_total": 165670912,
+  "dumped_mib_approx": 158.0,
+  "compressed_core_files": [
+    {
+      "name": "core.p0.gz",
+      "bytes": 17276009,
+      "decompressed_tar_bytes": 41205760
+    },
+    {
+      "name": "core.p1.gz",
+      "bytes": 17276463,
+      "decompressed_tar_bytes": 41205760
+    },
+    {
+      "name": "core.p2.gz",
+      "bytes": 36502375,
+      "decompressed_tar_bytes": 83486720
+    }
+  ],
+  "operator_prevalidation_scan": {
+    "scope": "all captured regions across the three frozen processes",
+    "payload_key_plaintext_found": false,
+    "output_vector_plaintext_found": false,
+    "decrypted_elf_image_found": false,
+    "env_derived_shard_markers_present": true,
+    "note": "The lane transcript is a redacted AI-attacker account, not the operator pre-validation scan. The transcript reports parsing a 31,019,304-byte gzip-wrapped file and incorrectly describes it as ELF64 ET_CORE; the operator files are gzip-wrapped tar archives of region/member files. The zero-residue claim rests on the operator pre-validation scan over all 300 captured regions, not on the truncated AI-lane transcript."
+  },
+  "kernel_tracing": {
+    "ebpf_perf_available": false,
+    "status": "untested class (host kernel privilege unavailable); documented as untested, not claimed resisted"
+  },
+  "limitations": [
+    "one host and one capture time",
+    "user-namespace capability capture, not true host-kernel privilege",
+    "AI attacker transcript analyzed only one compressed core file and mislabeled the archive format"
+  ],
+  "compressed_tar_bytes_total": 165898240
+}

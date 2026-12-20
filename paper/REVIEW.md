@@ -50,8 +50,8 @@ the limitation is stated rather than papered over.
 | M-01/M-02/M-04/M-05: unit of analysis, single-model scope, F-1 evidence class, deterministic final checks. | Added controlled terminology/experimental-unit subsection, stronger single-model/one-artifact-family limitation paragraph with provider-snapshot caveat, explicit F-1 evidence-class sentence (clean/event-log/operator-reproduced/independent), bounded title/abstract/conclusion, and deterministic check descriptions. `model_runtime_provenance.json` records non-immutable remote-model limits; full new AI matrix remains unrun. |
 | M-03: Validity matrix duplicated manually maintained endpoint/source sets. | Added canonical `scenario_metadata()`/`SOURCE_GRANTED_SCENARIOS` to `re-bench/tools/ai_bench.py`, exported `scenario_metadata.json`, and made `make_validity_matrix.py` derive classifications per lane from canonical metadata. `scenario_adjudication.json` records human review and zero exceptions; new cross-validation tests check all 107 primary/stage-3 rows. |
 | Figures/tables: Fig 1 distinctions; Fig 2 validity-gate prominence; Fig 3 denominator caption; Fig 4 historical baseline note; Table 2 missing rows; Table 3 token decomposition; Table 4 historical/fresh ambiguity; Table 5 split source/runtime-secret columns; Table 6 traceability. | Updated all figures/captions/scripts and tables; added formal depth criteria table; added build-seed/source+seed/runtime-observation/privileged-admin rows; separated new input from cache-read and added output/reasoning/tools/wall/lanes; split historical vs fresh stage-3 rows; split source/runtime-secret columns; expanded claim table (paths, lane IDs, hashes, transcripts, rules, independence) plus `claim_evidence_matrix.json`. |
-| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability. |
-| W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to within the 150–200 JCS range (currently 185 words); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
+| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability. |
+| W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to within the 150–200 JCS range (then 185 words; now 187); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
 | Reproducibility Level 2 and publication readiness. | Renamed/described `reproduce.py` as integrity/aggregate-consistency verifier; added `scoring_verifier.py` (independent recomputation + negative control), `hidden_vector_evaluator.py` + `synthetic_payload.py`/`synthetic_vectors.json` demo, `model_runtime_provenance.json`, paper-critical CI job, canonical metadata/exception tests, root README Campaign G2 section, and `paper/JOURNAL_SUBMISSION.md` (JCS 150–200 word abstract, frozen preprint, anonymity/title page, fee-check checklist). Publisher fee pages returned HTTP 403 here; fee/overlength verification remains an explicit pre-submission owner check. |
 
 ## 1c. Follow-up audit refinements (2026-12-20, post-`2d301149`)
@@ -107,6 +107,30 @@ current tree and resolved or explicitly classified as external blockers:
 | Manuscript/figure corrections (conservative wording, Figure 1 AEAD, L3–L4 contradiction, Figure 3 48-lane description). | Fixed to “primary dynamic-required”, NXS1 (not AEAD) in Figure 1, “Source-free scorable results reached L3–L4” with L3=43/L4=2, and 65-lane Figure 3 Description; figure generator adds distinct hatching/edge patterns for grayscale distinguishability; figures/PDF regenerated. |
 | References: RFC 6238 author order, RFC 5869 status, original in-toto paper, randomness references. | Corrected RFC 6238 order to M'Raihi, Machani, Pei, Rydell; RFC 5869 marked Informational and described as well-specified KDF (not standardized); added in-toto USENIX Security 2019 (pp. 1393–1410), RFC 4086 (BCP 106), NIST SP 800-90A Rev. 1; total 47 entries (32 DOI: 24 journal/conference + 5 RFC + 3 NIST; 9 arXiv; 4 USENIX; 2 spec/project; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only, 10 standards metadata). |
 | Methodology: endpoint adjudication independence and missing unprotected control. | Added `adjudication_protocol` and per-scenario reasons for all 17 static-sufficient dynamic scenarios to `scenario_adjudication.json`: single operator, not blinded/frozen before outcomes, no independent second reviewer, A/B/C sensitivity mitigation. Added manuscript limitation explicitly stating the matched unprotected-artifact control was not run and source-assisted controls do not establish baseline target difficulty without protection. |
+
+## 1f. Four internal review tracks and adjudication (2026-12-21)
+
+Four separate-context AI-assisted internal review tracks (crypto, red-team,
+reproduction, manuscript) were run after `fbe4b54d`. They are internal
+verification, not independent human cryptographic review or third-party
+reproduction. Confirmed findings were fixed; speculative/out-of-scope items
+were recorded rather than promoted.
+
+| Finding (track) | Resolution in current tree |
+|---|---|
+| Stale provenance/loader comments still described pin-as-signature-key and token-bound verification; stage-2 commitment wording could be read as artifact authentication. | Rewrote `obfuscator/attestation.py` and `pipeline.py` comments/print to describe the embedded-key signature as self-referential accident detection, the stage-2 commitment as a patchable execution check for unmodified loader code, and the stage-3 pin mask as the key/confidentiality anchor; clarified slot stripping, artifact-editing/re-signing, and check-patching limits in manuscript §5.2/§8/Appendix B and `docs/CRYPTO_REVIEW.md` §2.11, `docs/security/CRYPTO_REVIEW_PACKAGE.md`. |
+| `emit_key_loader` omitted the stage-3 pin mask; `_nx_customer_mask` swallowed malformed pins; build-time pin handling did not accept the documented legacy alias. | Added the release-pin mask (with validation) to `emit_key_loader`; malformed pins now raise `ValueError` in `_nx_customer_mask`; build-time commitment/effective-key paths and `apply_pin_key_mask` use `NIXON_RELEASE_PIN` with `NIXON_PROVENANCE_PUBKEY` fallback. Added key_emit/loader/alias/malformed-pin tests. |
+| NXS1 accepted empty/arbitrary-length keys; loader `_xor_decrypt` lacked an explicit short-envelope guard; truncation/empty/cross-context/known-plaintext scope was under-documented. | `stream_xor_bytes`/`envelope`/`open` require exactly 32-byte keys; loader `_xor_decrypt` rejects envelopes shorter than 20 bytes; tests cover key/nonce length refusal, short-envelope refusal and malleability; review docs state deterministic-nonce/reuse, truncation/empty-plaintext, known-plaintext, and cross-context limits. |
+| Non-hybrid fallback lacked pin/operator masks and `NIXON_REQUIRE_PROVENANCE=1` did not block it. | `build_project` now refuses non-hybrid downgrade when release pin/legacy alias or operator-shard binding is configured (in addition to `NIXON_REQUIRE_HYBRID`/`NIXON_REQUIRE_PROVENANCE`), because the legacy path lacks those masks/gates. Static regression pin added. |
+| Paper claimed low-diversity pins rejected; parser only enforces exact length/hex. | Corrected manuscript/Appendix B wording: exact encoding/length validation, not a pin-entropy estimator; operators must generate high-entropy pins. |
+| Stage-3 partial-leak lane reported as 0/4 though no solution was submitted (0/0); TOTP paragraph contradicted the source-granted 4/4 pass; Wave-1 zero-pass wording ignored three source-granted controls. | Corrected stage-3 prose/table/claims to 0/0 (no solution) for `partial-leak-shard-licence` and 0/4 for `runtime-secrets-withheld`; TOTP paragraph separates TOTP-artifact disclosure from payload-source-grant 4/4; Wave-1 wording scopes zero passes to source-free lanes and discloses the three source-assistance passes. |
+| Four scenario descriptions over-redacted public names (`provenance-pin`, `NX_TOTP_CODE`), breaking canonical description hashes; `make_repro_package.py` filter fixed. | Removed public non-secret tokens from redaction; regenerated `scenarios.json`; all 82 descriptions now match canonical `description_sha256`; regression test added. |
+| C1 listed stage-3 hash among primary hashes; C12 was JSON-only; C8 manuscript row omitted 10/12 hash caveat; “nine access axes” and “7 numbered tables” stale; Table 2 “release pin only” was legacy `provenance.public.hex` baseline leak; “64 baseline-only lanes”/“independent offline PoC”/plural r1 timeout wording; protector-source grant omitted; self-backed controls still carry missing-endpoint flag; 13 records = 12 builds + granted copy. | Removed `c538...` from C1 primary hashes; added C12 row to Appendix C longtable; added 10/12 artifact-hash caveat to C8 row; changed to eight access axes, eight numbered tables (7 body + Appendix C), baseline public-key-file label, 64 baseline-only scenarios, operator-side offline PoC, singular r1 timeout, protector-source grant wording, self-backed-rule clarification, and explicit 12-build-plus-granted-copy breakdown; updated counts in README/REFERENCE_NOTES/REVIEW/JOURNAL_SUBMISSION. |
+| C9/C10 evidence not supported by cited bundle files (freeze-dump/Worker transcript scope). | Added committed derived summaries `capture_residue_summary.json` (3 processes, 300 regions, 165.7 MB, operator pre-validation scan, eBPF/perf unavailable; notes AI transcript parsed one compressed core and mislabeled archive format) and `worker_prototype_summary.json` (local dev split validation only, outside 102 lanes); corrected manuscript/claims and added reproduce/tests checks. |
+| Policy C `observed_execution_attempt` not independently rederived from raw logs. | Documented explicitly in `scoring_rules.md`, artifact README, claim C2, and manuscript C2 row that the field is operator-recorded from event-log inspection and `scoring_verifier.py` recomputes C from published fields, not raw logs. |
+| Signing-pubkey-as-pin missing from committed stage-3 rebuild matrix; F-1 public PoC reimplemented logic only. | Revalidated missing/short/malformed/wrong/signing-pubkey-as-pin refusals (rc=137) against the fresh rebuild artifact and added the signing-pubkey row/note to `stage3_rebuild_validation.json`; `f1_public_poc.py` now cross-checks actual `obfuscator.key_emit` parser/mask and compiled `attestation.emit_snippet` commitment gate; test added. |
+| BibTeX plainnat lowercased acronyms; `REFERENCE_NOTES.md` still said 17 full-text PDFs. | Brace-protected `SoK`, `DynOpVm`, `DEBRA`, `JsDeObsBench`, `SATURN`, `LLM4Decompile`, `VMHunt` in `references.bib`; regenerated `main.bbl`/PDF; corrected count to 18. |
+| `docs/CRYPTO_REVIEW.md` constant-time/serialization wording inconsistent. | Corrected artifact-core row to `hmac.compare_digest` final-tag comparison with non-constant-time pure-Python limb arithmetic; fixed AEAD description to nonce-beside-key + `ciphertext || tag(16)`; added NXS1 key/short-envelope checks and caveats. |
 
 ## 2. Evidence and claim audit (updated)
 
@@ -184,7 +208,7 @@ current tree and resolved or explicitly classified as external blockers:
 
 ## 4. Verification performed for this revision
 
-- **Focused pytest:** 1,018 passed / 3 skipped across the 31-file focused suite
+- **Focused pytest:** 1,079 passed / 1 skipped across the 48-file focused suite
   (including every test in the CI `paper-artifact` job plus documentation,
   workflow, manifest, crypto, redaction, scenario, provenance, NXS1
   malleability/provenance-scope, and loader-boundary tests).
@@ -198,17 +222,19 @@ current tree and resolved or explicitly classified as external blockers:
   provenance, build harness, pin/redaction, string-key env and CI workflow
   tests. `scripts/verify/preflight.py --quick` passed all gates (collection,
   ruff, undefined globals, facade currency, CLI drift, workflow YAML, Rust).
-- **Artifact:** `reproduce.py` PASS over 49-file `SHA256SUMS` with aggregate
+- **Artifact:** `reproduce.py` PASS over 51-file `SHA256SUMS` with aggregate
   consistency; `scoring_verifier.py` independently recomputes 102 primary
   validity classifications/depth consistency/every sensitivity field/resource
   arithmetic with real `jsonschema` fixtures and passes a non-vacuous negative
   control; `hidden_vector_evaluator.py --demo` passes 10/10 synthetic vectors
   and fails a tampered candidate; `f1_public_poc.py` passes its synthetic
-  check-logic assertions. A scratch regeneration from `G2_EVIDENCE_ROOT` with all
-  bundle scripts reproduced the committed artifact files byte-for-byte
-  (including canonical `scenario_metadata.json` digest `b8b35ad3...3c5db`,
-  `endpoint_sensitivity.json`, and `position_matrix.json` covering all 82
-  scenarios). Tracked-file scan confirms the retired target-secret literal is
+  check-logic assertions and repository cross-checks. A scratch regeneration of
+  `scenarios.json`, `prompt_manifest.json`, `transcript_index.json`, and the
+  redacted transcripts from `G2_EVIDENCE_ROOT` with `make_repro_package.py`
+  reproduced the committed files byte-for-byte (including all 82 canonical
+  description hashes; canonical `scenario_metadata.json` digest
+  `b8b35ad3...3c5db`, `endpoint_sensitivity.json`, and `position_matrix.json`
+  covering all 82 scenarios were retained from the prior regeneration). Tracked-file scan confirms the retired target-secret literal is
   absent, and no secret value, build seed, or operator host path appears in
   tracked paper deliverables. `paper/main.log` is ignored build output and
   excluded from deliverable scans.
@@ -216,11 +242,12 @@ current tree and resolved or explicitly classified as external blockers:
   preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97` and pin
   acceptance/refusal matrix remain recorded in
   `artifact/stage3_rebuild_validation.json`.
-- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 40 pages, 47
-  bibliography entries, 4 figures, 7 numbered tables, no undefined
+- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 41 pages, 47
+  bibliography entries, 4 figures, 8 numbered tables (7 body tables plus
+  Appendix C claim longtable), no undefined
   references/citations, no overfull boxes; all 47 BibTeX URLs appear as
   external PDF link annotations (47 unique URIs, 60 annotations); abstract is
-  185 words (within the JCS 150–200 range).
+  187 words (within the JCS 150–200 range).
 - **Claims and limitations:** independent cryptographic review of the custom
   pure-Python ChaCha20-Poly1305 implementation and key schedule has not been
   performed; no independent third-party reproduction; no full new AI matrix

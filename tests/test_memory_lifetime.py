@@ -69,3 +69,17 @@ def test_hwid_unlock_uses_in_place_mutable_ciphertext_and_zeroizes_pbkdf_key():
     assert "_key[_zi] = 0" in src
     assert "_auth[_zi] = 0" in src
     assert "bytes(_b ^ _ks" not in src
+
+
+def test_emitted_xor_decrypt_rejects_short_nxs1_envelope():
+    """A truncated NXS1 envelope must raise, not allocate a negative buffer."""
+    src = _loader()
+    ns = {"__name__": "xor_short_probe"}
+    exec(compile(src.replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"),
+                 "<xor_short_probe>", "exec"), ns)
+    for bad in (b"NXS1", b"NXS1" + b"\x00" * 6, b"NXS1" + b"\x00" * 15):
+        try:
+            ns["_xor_decrypt"](bad, b"k" * 32)
+            raise AssertionError("short NXS1 envelope accepted: %r" % (bad,))
+        except ValueError as exc:
+            assert "truncated" in str(exc)

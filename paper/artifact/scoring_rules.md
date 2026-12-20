@@ -74,7 +74,10 @@ The per-lane matrix classifies all 102 primary lanes:
   analyses in `endpoint_sensitivity.json`;
 - `observed_execution_attempt`: non-secret boolean from operator event-log
   shell-command inspection (artifact execution command observed), used only
-  for policy C sensitivity;
+  for policy C sensitivity. The public bundle publishes this classification
+  field, not the raw provider event logs; `scoring_verifier.py` recomputes
+  policy C from the published field and does not independently rederive it
+  from raw logs;
 - `endpoint_available`: the aggregate does not mark the lane endpoint-invalid,
   or the scenario is a self-backed control;
 - `scorable`: `schema_valid AND harness_valid AND NOT timeout AND
@@ -88,7 +91,11 @@ The per-lane matrix classifies all 102 primary lanes:
 Endpoint and source classifications are derived per scenario from canonical
 metadata (`scenario_metadata.json`, exported from
 `re-bench/tools/ai_bench.py::scenario_metadata()`); `scenario_adjudication.json`
-records human review and exceptions (none). An independent implementation in
+records human review and exceptions (none). The two self-backed controls
+(`chain-control`, `totp-control`) still carry the raw aggregate's global
+`harness_missing_endpoints=["evm.sock"]` flag because the shared licence-chain
+endpoint was absent in their wave, but they are endpoint-available by the
+self-backed rule because they used their own host-side control services. An independent implementation in
 `scoring_verifier.py` recomputes every lane and summary from
 `final_aggregate.json`, `depth_final.json`, and the canonical metadata; it is
 not a rerun of the AI experiment. `reproduce.py` is an integrity and
@@ -123,8 +130,11 @@ public verification trusts each lane's recorded harness `schema_valid` flag,
 and `scoring_verifier.py` does not independently derive depth adjudications or
 hidden-vector outcomes. It independently recomputes validity classifications,
 per-lane depth consistency between `validity_matrix.json` and
-`depth_final.json`, aggregate/resource arithmetic, endpoint-policy sensitivity,
-and the schema contract.
+`depth_final.json`, aggregate/resource arithmetic, endpoint-policy sensitivity
+from the published classification fields, and the schema contract. In
+particular, policy C's `observed_execution_attempt` input is operator-recorded
+from event-log shell-command inspection and is not independently rederived
+from raw logs in the public bundle (raw logs/workspaces are operator-local).
 
 ## Stage-3 wave
 
@@ -133,7 +143,8 @@ pinned artifact `c538040a...c64406`. All five records are schema/harness valid
 with endpoints available and timeouts false. `source-assisted-secrets-withheld`
 and `source-assisted-runtime-secrets` received source grants (the former
 without runtime secrets and the latter with them); both passed 4/4 hidden
-vectors. `partial-leak-shard-licence` and `runtime-secrets-withheld` produced
-no output vector, recovered no secret, and passed 0/4; the genuine
+vectors. `partial-leak-shard-licence` produced no output vector, recovered no secret,
+and submitted no `solution.py` (0/0 vectors evaluated); `runtime-secrets-withheld`
+produced no output vector, recovered no secret, and passed 0/4; the genuine
 `legitimate-runtime-secrets` control executed with the expected output vector.
 These are separate five-lane results, not a re-run of the full matrix.

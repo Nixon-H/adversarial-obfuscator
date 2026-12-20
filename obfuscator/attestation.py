@@ -222,6 +222,8 @@ if _nx_prov_pin_hex:
         if _nx_prov_ph.sha256(_nx_prov_pin_b).hexdigest() != {pincommit!r}:
             {fail}("provenance: run-time pin does not match the "
                    "release commitment (out-of-band anchor refused)")
+if _nx_prov_pin_required and not (_nx_prov_pk_s and _nx_prov_sig_s):
+    {fail}("provenance: release policy requires signed provenance slots")
 if _nx_prov_pk_s and _nx_prov_sig_s:
     try:
         # The build may prefix the key with a fingerprint of itself:
@@ -242,27 +244,16 @@ if _nx_prov_pk_s and _nx_prov_sig_s:
                 {fail}("provenance: key fingerprint does not match its own "
                        "prefix (artefact re-signed with a different key)")
         _nx_prov_sig_b = _nx_prov_b64.b64decode({sig})
-        # PIN-KEYED VERIFICATION (remediation of the measured self-satisfiable
-        # anchor, benchmark campaign G2 finding F-1). The old check verified
-        # the signature against the EMBEDDED key and merely equality-compared
-        # the run-time pin with that same embedded key, so extracting the
-        # embedded key satisfied the pin gate — the "out-of-band" anchor
-        # travelled inside the artefact it was meant to anchor. When the pin
-        # is present it is now the verification key ITSELF: the signature
-        # must verify against key material the operator distributes out of
-        # band, which no artefact-resident or token-resident value can
-        # satisfy. A re-signed artefact then fails because the attacker
-        # cannot produce a signature under the publisher's private key, and
-        # knowing the embedded slot gains the attacker nothing.
-        if True:
-            # No pin: the only verification available is the legacy
-            # embedded-key self-check. It is self-referential by construction
-            # (a re-signing attacker embeds their own key) and is kept for
-            # backwards compatibility as accident detection only; the
-            # meaningful anchors are the pin above and the token-derived
-            # check below. Documented limitation, unchanged behaviour.
-            _nx_prov_ok = _nx_prov_verify(
-                _nx_prov_pk_b, _nx_prov_sig_b, _nx_prov_msg())
+        # EMBEDDED-KEY SIGNATURE CHECK. This verifies the artefact text
+        # (including the native/NXS1 blob) against the public key embedded in
+        # the artefact. It is self-referential by construction: an attacker
+        # who edits and re-signs with their own key, or who removes both slot
+        # lines, is not stopped by provenance alone. The release-pin
+        # commitment gate above is a separate execution gate, and F-1 stage 3
+        # binds the pin into the payload key; publisher/bin authenticity
+        # requires an external trusted anchor or out-of-band verification.
+        _nx_prov_ok = _nx_prov_verify(
+            _nx_prov_pk_b, _nx_prov_sig_b, _nx_prov_msg())
     except Exception:
         _nx_prov_ok = False
     if not _nx_prov_ok:
@@ -332,26 +323,16 @@ def emit_snippet(sig_slot: str = SIG_SLOT, pk_slot: str = PK_SLOT,
     the licence gate's own "licence token required". Definitions can go early;
     the CHECK must run after everything it depends on.
 
-    ``token_derived`` changes WHERE the public key comes from, and that change
-    is the difference between a meaningful signature and a decorative one.
+    ``token_derived=True`` retains the licence-token structural block used by
+    the emitted loader layout/ordering contract, but the F-1 stage-2 design
+    removed token-key comparison: the licence token schema carries no signing
+    key, and the emitted block sets ``_nx_prov_expected = None``. Signature
+    verification still uses the embedded public key and is therefore
+    self-referential/accident detection; the separate release-pin commitment
+    gate (and stage-3 pin-bound key derivation) is the execution/key anchor.
 
-    The double-stamp attack (measured 2026-11-19) succeeded because the public
-    key travelled INSIDE the artefact: an attacker who re-signed with their own
-    key produced a self-consistent file, and the check said "valid" because it
-    was verifying the artefact against itself. That is not provenance — it is a
-    checksum with extra steps.
-
-    With ``token_derived=True`` the emitted check does NOT trust the embedded
-    slot. It reads the key from the licence token the CUSTOMER holds and the
-    artefact does not, so re-signing requires the publisher's private key. The
-    embedded slot remains, but only as a cross-check: if it disagrees with the
-    token's key, the artefact dies. That way an attacker cannot satisfy the
-    check by editing the slot, and a legitimate build can still detect a
-    mismatched artefact/token pair.
-
-    ``pinned_key_env`` is the environment variable a client may use to pin the
-    key out of band, which is the only form that survives an attacker who
-    controls both the artefact and the token.
+    ``pinned_key_env`` is the environment variable consulted for the runtime
+    pin (preferred ``NIXON_RELEASE_PIN`` with legacy alias fallback).
     """
     if definitions_only:
         return VERIFIER_SOURCE
@@ -362,10 +343,11 @@ def emit_snippet(sig_slot: str = SIG_SLOT, pk_slot: str = PK_SLOT,
     if not token_derived:
         return source
     return source + '''
-# TOKEN-DERIVED PROVENANCE. The embedded public key is NOT the trust anchor:
-# the artefact is verified against the key the licence token carries, which the
-# customer holds and the artefact does not. Without this, an attacker re-signs
-# with their own key and the embedded slot agrees with itself.
+# LICENCE-BOUND PROVENANCE STRUCTURAL BLOCK. The historical token-key
+# comparison was removed in F-1 stage 2 (see below); the embedded-key
+# signature check remains self-referential/accident detection, and the
+# independent release-pin commitment gate is the execution gate. This block is
+# retained so the emitted layout/ordering contract remains pinned by tests.
 try:
     # IMPORT LOCALLY. `_os` is an alias used inside this generator module and
     # does not exist in the emitted artefact -- measured: the token check

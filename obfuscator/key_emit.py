@@ -227,7 +227,12 @@ def apply_pin_key_mask(key: bytes, pin_hex: str | None = None) -> bytes:
     """
     if not isinstance(key, (bytes, bytearray)) or len(key) == 0:
         raise ValueError("key must be non-empty bytes")
-    pin = os.environ.get("NIXON_RELEASE_PIN", "") if pin_hex is None else pin_hex
+    if pin_hex is None:
+        pin = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
+        if not pin:
+            pin = str(os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
+    else:
+        pin = pin_hex
     if pin is None:
         pin = ""
     if any(ch.isspace() for ch in pin):
@@ -253,13 +258,13 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
     a wrong key (decrypt fails).  Share buffers are bytearrays so the
     emitted ``_nx_wipe`` can zero them after derivation.
 
-    NOTE: this helper documents the contract exercised by
-    ``generate_hybrid_loader_script``; the canonical emitted form now lives
-    inline in the loader template (``_BLOB_S0``/``_BLOB_S1``/``_NX_BUILD_ID``
-    + ``_nx_key_reconstruct()``) so the key path and the ``_nx_wipe``/
-    build-id-salt paths share one code path. The snippet here is kept in
-    sync with that form (same share literals, same derivation) for
-    standalone tests and auditing.
+    NOTE: this helper mirrors the key-mask phases exercised by the production
+    loader template (build-id, customer/licence salt, optional operator-shard
+    transcript, optional release-pin mask) for standalone tests and auditing.
+    The production template additionally handles split-bootstrap ``R``
+    combination, memlock, file-based operator-secret channels, and its own
+    probe checks; use ``generate_hybrid_loader_script`` for a full emitted
+    loader.
     """
     if not isinstance(varname, str) or not varname.isidentifier():
         raise ValueError("varname must be a valid identifier")
@@ -331,6 +336,18 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
         "    )\n"
         "    _BLOB_OMASK = _nx_hk.sha256(_nx_op_material).digest()\n"
         "    %s = bytes(_b ^ _BLOB_OMASK[_i %% len(_BLOB_OMASK)] for _i, _b in enumerate(%s))\n"
+        % (varname, varname)
+    )
+    out += (
+        "_nx_pin_hex = str(_nx_os.environ.get(\"NIXON_RELEASE_PIN\", \"\") or \"\")\n"
+        "if not _nx_pin_hex:\n"
+        "    _nx_pin_hex = str(_nx_os.environ.get(\"NIXON_PROVENANCE_PUBKEY\", \"\") or \"\")\n"
+        "if _nx_pin_hex:\n"
+        "    if (len(_nx_pin_hex) != 64 or any(_nx_c not in \"0123456789abcdefABCDEF\" for _nx_c in _nx_pin_hex)):\n"
+        "        raise ValueError(\"release pin must be exactly 64 hexadecimal characters (32 bytes)\")\n"
+        "    _nx_pin_b = bytes.fromhex(_nx_pin_hex)\n"
+        "    _BLOB_PMASK = _nx_hk.sha256(b\"nx-release-pin:\" + _nx_pin_b).digest()\n"
+        "    %s = bytes(_b ^ _BLOB_PMASK[_i %% len(_BLOB_PMASK)] for _i, _b in enumerate(%s))\n"
         % (varname, varname)
     )
     out += (

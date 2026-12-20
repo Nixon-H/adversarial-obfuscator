@@ -63,7 +63,7 @@ missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 40 pages; 47 `\bibitem` entries; all 47 BibTeX URLs
+- **Compiled PDF links:** 41 pages; 47 `\bibitem` entries; all 47 BibTeX URLs
   appear as external PDF link annotations (47 unique URIs, 60 annotations due
   wrapped URLs) with no missing or unexpected URI;
   no unresolved citation/reference markers or `??`, no overfull boxes.
@@ -206,7 +206,7 @@ reference cache (not shipped with the manuscript):
 - `openalex_dois.json` — 24 verified journal/conference DOI records; 5 RFC and 3 NIST DOI metadata plus SLSA/in-toto official pages were checked separately from standard/project sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
 - `arxiv_metadata.json` — 9 verified arXiv records plus historical Loki arXiv metadata;
-- `pdfs/` and `txt/` — 17 selectively reviewed full-text PDFs and extracted text;
+- `pdfs/` and `txt/` — 18 selectively reviewed full-text PDFs and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked
   publisher URLs).

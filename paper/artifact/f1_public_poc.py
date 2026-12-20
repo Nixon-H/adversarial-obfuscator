@@ -20,6 +20,8 @@ lane rerun.
 """
 import hashlib
 import json
+import sys
+from pathlib import Path
 
 
 SCHEMA = "absmax-g2-f1-public-poc/v1"
@@ -58,6 +60,60 @@ def apply_pin_mask(key: bytes, pin_hex: str) -> bytes:
     return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(bytes(key)))
 
 
+def _repository_cross_check(commitment_hex: str) -> dict:
+    """Cross-check the synthetic PoC against the actual repository modules.
+
+    The script lives at paper/artifact/f1_public_poc.py in the repository.  It
+    imports the real key_emit pin parser/mask and checks that the emitted
+    attestation snippet contains the commitment gate, so the public PoC is not
+    only a local reimplementation.  When the script is copied outside a
+    repository checkout, the cross-check reports unavailable and fails
+    all_expected rather than silently claiming integration.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    if not (repo_root / "obfuscator" / "key_emit.py").is_file():
+        return {"repository_available": False, "all_cross_checks_pass": False}
+    root_str = str(repo_root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    from obfuscator.key_emit import apply_pin_key_mask as repo_apply_pin_mask
+    from obfuscator.key_emit import parse_release_pin_hex as repo_parse_pin
+    from obfuscator.attestation import emit_snippet
+    snippet = emit_snippet(pin_required=True, pin_commitment=commitment_hex)
+    try:
+        compile(snippet, "<emitted_provenance_pin_check>", "exec")
+        snippet_compiles = True
+    except Exception:
+        snippet_compiles = False
+    parse_ok = (
+        repo_parse_pin(INDEPENDENT_PIN) == parse_pin(INDEPENDENT_PIN)
+        and repo_parse_pin("", allow_empty=True) is None
+    )
+    mask_ok = True
+    for key, pin in ((BASE_KEY, INDEPENDENT_PIN),
+                     (BASE_KEY, EMBEDDED_PUBLIC_MATERIAL),
+                     (BASE_KEY, "22" * 32),
+                     (BASE_KEY, "")):
+        expected = bytes(key) if not pin else apply_pin_mask(key, pin)
+        if repo_apply_pin_mask(key, pin) != expected:
+            mask_ok = False
+            break
+    snippet_gate_ok = (
+        "sha256(_nx_prov_pin_b).hexdigest()" in snippet
+        and "release commitment" in snippet
+        and "bytes.fromhex" in snippet
+    )
+    return {
+        "repository_available": True,
+        "parse_release_pin_hex_matches": parse_ok,
+        "apply_pin_key_mask_matches": mask_ok,
+        "attestation_snippet_compiles": snippet_compiles,
+        "attestation_commitment_gate_present": snippet_gate_ok,
+        "all_cross_checks_pass": bool(parse_ok and mask_ok and snippet_compiles
+                                       and snippet_gate_ok),
+    }
+
+
 def run_poc() -> dict:
     commitment = hashlib.sha256(parse_pin(INDEPENDENT_PIN)).hexdigest()
     attacker_pin = EMBEDDED_PUBLIC_MATERIAL
@@ -84,6 +140,7 @@ def run_poc() -> dict:
             "correct_pin_key_differs_from_unbound": apply_pin_mask(BASE_KEY, INDEPENDENT_PIN) != BASE_KEY,
             "correct_pin_key_reproducible": apply_pin_mask(BASE_KEY, INDEPENDENT_PIN) == apply_pin_mask(BASE_KEY, INDEPENDENT_PIN),
         },
+        "repository_cross_check": _repository_cross_check(commitment),
     }
     result["all_expected"] = (
         result["legacy_check"]["extracted_embedded_material_accepted"] is True
@@ -96,6 +153,7 @@ def run_poc() -> dict:
         and result["stage3_pin_mask"]["wrong_pin_key_equals_correct_pin_key"] is False
         and result["stage3_pin_mask"]["correct_pin_key_differs_from_unbound"] is True
         and result["stage3_pin_mask"]["correct_pin_key_reproducible"] is True
+        and result["repository_cross_check"].get("all_cross_checks_pass") is True
     )
     return result
 

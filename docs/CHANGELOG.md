@@ -12,6 +12,39 @@ checks they agree).
 
 ## Unreleased
 
+### Four-track internal review remediation (2026-12-21)
+
+- **Provenance/loader/key hardening:** corrected stale pin-as-signature-key and
+  token-derived provenance comments/anchor wording; documented stage-2
+  commitment as a patchable execution check for unmodified loader code and
+  stage-3 pin-derived mask as the confidentiality factor; added the stage-3 pin
+  mask and validation to `emit_key_loader`; malformed pins now raise in
+  `_nx_customer_mask`; build-time pin paths (`generate_hybrid_loader_script`,
+  provenance commitment, `apply_pin_key_mask`) accept legacy
+  `NIXON_PROVENANCE_PUBKEY` only when `NIXON_RELEASE_PIN` is unset;
+  non-hybrid fallback now refuses pin/operator-bound builds (and
+  `NIXON_REQUIRE_PROVENANCE=1`) because the legacy path lacks those masks/gates.
+- **NXS1/pin-policy scope:** NXS1 requires exactly 32-byte keys and 16-byte
+  nonces; emitted loader `_xor_decrypt` rejects envelopes shorter than 20
+  bytes; tests cover key/nonce validation, short-envelope refusal and
+  malleability; removed overclaim that low-diversity pins are rejected (parser
+  enforces exact 64-hex/32-byte encoding, not entropy); fixed
+  `docs/CRYPTO_REVIEW.md` constant-time/serialization wording.
+- **Evidence/artifact corrections:** fixed four over-redacted public names in
+  `scenarios.json` so all 82 description hashes match canonical metadata;
+  corrected stage-3 partial-leak vectors to 0/0 (no solution submitted),
+  TOTP/Wave-1 wording, C1 primary hashes, C12 manuscript table row, C8 10/12
+  hash caveat, eight-axis/eight-table counts, baseline public-key file label,
+  64 baseline-only scenarios, operator-side offline PoC wording, protector
+  source grant wording, self-backed endpoint clarification, 12-build +
+  granted-copy breakdown, and Policy C raw-log limitation; added derived
+  `capture_residue_summary.json` and `worker_prototype_summary.json`; added
+  signing-pubkey-as-pin case to `stage3_rebuild_validation.json`; extended
+  `f1_public_poc.py` to cross-check actual `key_emit`/`attestation` modules;
+  brace-protected acronyms in `references.bib`; corrected full-text PDF count
+  and README/REVIEW/PDF counts (41 pages, 187-word abstract, 8 numbered
+  tables, 47 references, 51-file artifact `SHA256SUMS`).
+
 ### Post-audit paper, pin-contract, seed and evidence fixes (2026-12-20)
 
 - **Second final-audit remediation (NXS1 scope, policy descriptions, oracle
@@ -71,7 +104,7 @@ checks they agree).
   live generated secrets are gitignored under `re-bench/secrets/`. Tools,
   scanner, tests, and docs updated.
 - **Campaign G2 paper post-audit revision (second pass):** bounded abstract
-  (currently 185 words, within the JCS 150–200 range) and bounded title; formal L3--L6 criteria table; controlled
+  (currently 187 words, within the JCS 150–200 range) and bounded title; formal L3--L6 criteria table; controlled
   vocabulary/evidence classification; canonical scenario metadata derivation
   and adjudication record; expanded Figure/Table/Table-to-evidence traceability
   (including historical vs fresh stage-3 rows and split source/runtime-secret
@@ -126,7 +159,7 @@ checks they agree).
 ### Security — provenance pin remediation and redaction (2026-12-19)
 
 - **F-1 stage 3 — the release pin is now a payload key-derivation factor**
-  (`d606a35c`). An independent offline PoC demonstrated that licence +
+  (`d606a35c`). An operator-side offline PoC demonstrated that licence +
   seal-shard material alone reconstructed the payload key without the pin
   (the decoupled pin was an execution gate only). `key_emit.apply_pin_key_mask`
   now mixes `sha256("nx-release-pin:" + pin)` into the effective key at

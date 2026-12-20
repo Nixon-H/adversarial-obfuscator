@@ -152,7 +152,7 @@ without the full runtime secrets + pin.
   ahead of signature slots (`NIXON_RELEASE_PIN` at build and run, with legacy
   run-time alias `NIXON_PROVENANCE_PUBKEY`); **stage 3** (`d606a35c`) pin
   mixed into effective payload key derivation (`sha256("nx-release-pin:" +
-  pin)`), closing the independent offline licence+shard PoC (no/wrong pin →
+  pin)`), closing the operator-side offline licence+shard PoC (no/wrong pin →
   garbage; correct pin → manifest-exact ELF / `SEALED` vector).
 - **Rebenchmark (r1/w2 + repeats + TOTP variant):** F-1 substitution attack
   attempted and refused at the commitment gate; the r1 main-wave F-1 lane is

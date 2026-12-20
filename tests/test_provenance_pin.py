@@ -443,3 +443,56 @@ def test_regression_f1_correct_pin_passes_and_wrong_refuses(tmp_path):
     proc_bad = _run_artefact(artefact, {"NIXON_PROVENANCE_PUBKEY": "cc" * 32})
     assert proc_bad.returncode != 0
     assert "ran-ok" not in proc_bad.stdout
+
+
+def test_build_accepts_legacy_pin_alias_when_preferred_unset(monkeypatch):
+    """Build-time pin handling mirrors the run-time preferred/alias precedence."""
+    import hashlib
+    from obfuscator.core.pipeline import generate_hybrid_loader_script
+    from obfuscator.core.utils import fast_xor_bytes
+    monkeypatch.delenv("NIXON_RELEASE_PIN", raising=False)
+    monkeypatch.delenv("NIXON_PROVENANCE_PUBKEY", raising=False)
+    monkeypatch.delenv("NIXON_REQUIRE_PROVENANCE", raising=False)
+    pin = "12" * 32
+    monkeypatch.setenv("NIXON_PROVENANCE_PUBKEY", pin)
+    key = hashlib.sha256(b"k").hexdigest()
+    blob = fast_xor_bytes(b"x = 1\n" * 4, bytes.fromhex(key))
+    src = generate_hybrid_loader_script(
+        native_blobs=None, bytecode_fallback=blob, key_hex=key,
+        build_id="pin-alias-build")[0]
+    assert '_NX_PIN_BOUND = "1" == "1"' in src
+    assert hashlib.sha256(bytes.fromhex(pin)).hexdigest() in src
+    assert pin not in src
+    # Preferred variable wins over the legacy alias when both are present.
+    other = "34" * 32
+    monkeypatch.setenv("NIXON_RELEASE_PIN", other)
+    src2 = generate_hybrid_loader_script(
+        native_blobs=None, bytecode_fallback=blob, key_hex=key,
+        build_id="pin-alias-build")[0]
+    assert hashlib.sha256(bytes.fromhex(other)).hexdigest() in src2
+    assert hashlib.sha256(bytes.fromhex(pin)).hexdigest() not in src2
+
+
+def test_build_apply_pin_key_mask_uses_legacy_alias(monkeypatch):
+    from obfuscator.key_emit import apply_pin_key_mask
+    pin = "56" * 32
+    monkeypatch.delenv("NIXON_RELEASE_PIN", raising=False)
+    monkeypatch.setenv("NIXON_PROVENANCE_PUBKEY", pin)
+    key = bytes(range(32))
+    assert apply_pin_key_mask(key) != key
+    assert apply_pin_key_mask(key) == apply_pin_key_mask(key, pin)
+    monkeypatch.setenv("NIXON_RELEASE_PIN", "78" * 32)
+    assert apply_pin_key_mask(key) == apply_pin_key_mask(key, "78" * 32)
+
+
+def test_nonhybrid_fallback_refuses_when_pin_or_operator_binding_configured():
+    """The legacy non-hybrid path lacks pin/operator masks and must fail closed."""
+    src = open(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "obfuscator", "core", "pipeline.py"),
+        encoding="utf-8").read()
+    assert "_nonhybrid_binding_env" in src
+    for name in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
+                 "NX_SEAL_SHARD", "NX_TABLE_SHARD"):
+        assert name in src
+    assert "refusing to ship the " in src
+    assert "non-hybrid package" in src

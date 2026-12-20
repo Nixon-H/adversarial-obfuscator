@@ -167,3 +167,35 @@ def test_customer_salt_is_emitted_and_matched_by_the_loader():
     plain, _, _ = generate_hybrid_loader_script(
         blanks, b"", _KEY.hex(), build_id="bid-9")
     assert '_NX_CUSTOMER_SALT = ""' in plain
+
+
+def test_emit_key_loader_applies_release_pin_mask(monkeypatch):
+    """The standalone key-loader helper must include the stage-3 pin mask."""
+    from obfuscator.key_emit import apply_pin_key_mask
+    pin = "11" * 32
+    monkeypatch.delenv("NIXON_PROVENANCE_PUBKEY", raising=False)
+    monkeypatch.setenv("NIXON_RELEASE_PIN", pin)
+    eff = apply_pin_key_mask(derive_effective_key(_KEY, "bid-pin"), pin)
+    r0, r1 = split_key(_KEY, split_seed_for_build("bid-pin"))
+    snippet = emit_key_loader(r0, r1, "bid-pin")
+    assert pin not in snippet
+    ns = {"__name__": "key_emit_pin", "base64": base64}
+    ns["_nx_wipe"] = lambda obj: None
+    exec(compile(snippet, "<key_loader_pin>", "exec"), ns)
+    assert ns["BLOB_KEY"] == eff
+    # Legacy alias is accepted only when the preferred variable is unset.
+    monkeypatch.delenv("NIXON_RELEASE_PIN", raising=False)
+    monkeypatch.setenv("NIXON_PROVENANCE_PUBKEY", pin)
+    ns2 = {"__name__": "key_emit_pin_alias", "base64": base64}
+    ns2["_nx_wipe"] = lambda obj: None
+    exec(compile(snippet, "<key_loader_pin_alias>", "exec"), ns2)
+    assert ns2["BLOB_KEY"] == eff
+    # Malformed pin fails closed in the emitted key loader.
+    monkeypatch.setenv("NIXON_RELEASE_PIN", "zz" * 32)
+    ns3 = {"__name__": "key_emit_pin_bad", "base64": base64}
+    ns3["_nx_wipe"] = lambda obj: None
+    try:
+        exec(compile(snippet, "<key_loader_pin_bad>", "exec"), ns3)
+        raise AssertionError("malformed release pin accepted by key loader")
+    except ValueError as exc:
+        assert "release pin" in str(exc)

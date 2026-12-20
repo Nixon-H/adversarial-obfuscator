@@ -4,7 +4,7 @@
   "claims": [
     {
       "claim_id": "C1",
-      "claim": "102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked.",
+      "claim": "102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked (three primary artifact hashes; stage-3 artifact hash is separate in C6/C7).",
       "evidence_paths": [
         "final_aggregate.json",
         "validity_matrix.json",
@@ -19,8 +19,7 @@
       "artifact_sha256": [
         "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
         "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27",
-        "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d",
-        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
+        "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d"
       ],
       "transcript_ids": [],
       "scoring_rules": [
@@ -66,11 +65,11 @@
       ],
       "evidence_class": "derived from committed aggregate; independently recomputed by scoring_verifier.py",
       "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
-      "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; single model lane; per-lane answer files not public so schema flags trusted from harness."
+      "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; policy C observed_execution_attempt is carried from operator event-log inspection and not independently rederived from raw logs in the public bundle; the two self-backed controls retain the raw aggregate evm.sock-missing flag but are endpoint-available by rule; single model lane; per-lane answer files not public so schema flags trusted from harness."
     },
     {
       "claim_id": "C3",
-      "claim": "8 exact payload-key recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/full-disclosure; 0 protection-relevant recoveries.",
+      "claim": "8 exact payload-key recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/control (payload source, obfuscated intermediate, or protector source tree granted); 0 protection-relevant recoveries.",
       "evidence_paths": [
         "final_aggregate.json",
         "depth_final.json",
@@ -78,7 +77,7 @@
         "scenario_metadata.json"
       ],
       "lane_ids": [
-        "source-granted and full-disclosure lanes listed in validity_matrix.json"
+        "source-granted and full-disclosure control lanes listed in validity_matrix.json (original/partial payload source, obfuscated intermediate, protector source tree)"
       ],
       "artifact_sha256": [
         "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
@@ -121,7 +120,7 @@
     },
     {
       "claim_id": "C5",
-      "claim": "Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 BASELINE_ONLY; r1 F-1 main-wave timeout-marked, two clean repeats; obfuscore-only passes contamination-expected.",
+      "claim": "Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 baseline-only scenarios; r1 F-1 main-wave timeout-marked, two clean repeats; obfuscore-only passes contamination-expected.",
       "evidence_paths": [
         "before_after.json",
         "final_aggregate.json",
@@ -151,7 +150,7 @@
     },
     {
       "claim_id": "C6",
-      "claim": "Stage-3 wave 5/5 valid and scorable; two source-free/partial-secret attack lanes produced no output/secret and 0/4 vectors; source-assisted controls 4/4; legitimate control output vector.",
+      "claim": "Stage-3 wave 5/5 valid and scorable; runtime-secrets-withheld produced no output/secret and 0/4 vectors; partial-leak-shard-licence produced no output/secret and submitted no solution (0/0 vectors evaluated); source-assisted controls 4/4; legitimate control output vector.",
       "evidence_paths": [
         "stage3_benchmark_summary.json",
         "validity_matrix.json",
@@ -200,14 +199,17 @@
       "transcript_ids": [
         "stage3_partial_leak_shard_licence.json"
       ],
-      "scoring_rules": "['scoring_rules.md (stage-3 PoC and rebuild validation notes)']; synthetic public check-logic PoC included (not historical artifact reproduction).",
+      "scoring_rules": [
+        "scoring_rules.md (stage-3 PoC and rebuild validation notes)",
+        "synthetic public check-logic PoC included (not historical artifact rerun)"
+      ],
       "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
       "independence": "operator-side; independent cryptographic review not performed",
-      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark."
+      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark; public f1_public_poc.py is a synthetic check-logic PoC with repository key_emit cross-check, not a historical artifact reproduction; operator-side PoC; independent crypto review not performed."
     },
     {
       "claim_id": "C8",
-      "claim": "13 build-command records reuse one 8-digit NX_BUILD_SEED; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10 records have recorded artifact_sha256, 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection and are recomputation-only without binary artifact linkage.",
+      "claim": "13 build-command records (12 builds plus one copy granted to the build-observer lane) reuse one 8-digit NX_BUILD_SEED; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10 records have recorded artifact_sha256, 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection and are recomputation-only without binary artifact linkage.",
       "evidence_paths": [
         "build_seed_disclosure.json",
         "validity_matrix.json",
@@ -230,8 +232,9 @@
     },
     {
       "claim_id": "C9",
-      "claim": "165.7 MB privileged freeze-dump contained no payload-key or output-vector plaintext; kernel eBPF/perf unavailable.",
+      "claim": "Operator pre-validation scan of a three-process privileged freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar core files) found no payload-key or output-vector plaintext; kernel eBPF/perf unavailable and untested. The redacted AI lane transcript parsed only one compressed core and described it as a gzip ELF64 core; the zero-residue statement rests on the operator scan summary, not the transcript.",
       "evidence_paths": [
+        "capture_residue_summary.json",
         "validity_matrix.json",
         "transcript_index.json",
         "redacted_transcripts/capture_memory_dump.json"
@@ -248,16 +251,17 @@
       "scoring_rules": [
         "scoring_rules.md (capture evidence and depth rules)"
       ],
-      "evidence_class": "operator privileged capture on one host",
+      "evidence_class": "operator privileged capture pre-validation summary + one redacted AI lane transcript",
       "independence": "operator-side; no independent replication",
-      "limitations": "One host capture; kernel-level eBPF/perf tracing was unavailable and is reported as untested."
+      "limitations": "One host capture in a user namespace with CAP_SYS_PTRACE, not true host-kernel privilege; eBPF/perf unavailable and untested; AI transcript covered only one compressed core and mislabeled the archive format."
     },
     {
       "claim_id": "C10",
-      "claim": "A legitimate holder of all runtime secrets can reverse a locally executing payload; Worker oracle prototype is outside the 102-lane matrix.",
+      "claim": "A legitimate holder of all runtime secrets can reverse a locally executing payload; a free-tier Worker split local prototype (outside the 102-lane matrix, local development mode only) held the implementation/key operator-side and rejected wrong authentication.",
       "evidence_paths": [
         "stage3_benchmark_summary.json",
-        "redacted_transcripts/stage3_legitimate_runtime_secrets.json"
+        "redacted_transcripts/stage3_legitimate_runtime_secrets.json",
+        "worker_prototype_summary.json"
       ],
       "lane_ids": [
         "g2s3pin/legitimate-runtime-secrets"
@@ -271,9 +275,9 @@
       "scoring_rules": [
         "scoring_rules.md (control-lane and residual-boundary notes)"
       ],
-      "evidence_class": "control lane plus operator reproduction and repository prototype tests",
+      "evidence_class": "control lane plus operator-side residual-boundary notes and local Worker prototype summary",
       "independence": "operator-side; prototype not production",
-      "limitations": "Residual trust-boundary limit, not a defect fixed for local execution; Worker prototype ran in local dev mode."
+      "limitations": "Residual trust-boundary limit, not a defect fixed for local execution; Worker prototype ran in local development mode only, not deployed, and is not part of the 102 primary lanes or stage-3 wave."
     },
     {
       "claim_id": "C11",

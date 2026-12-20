@@ -34,7 +34,7 @@ sealing, licence binding, and the key-material paths that touch them.
 | Layer | Primitive | Key source | Authentication |
 |---|---|---|---|
 | Active G2 native-only payload envelope | **NXS1** custom SHA-256 counter-mode keyed XOR stream (`obfuscator/core/utils.py`: `stream_xor_envelope`/`stream_xor_open`), `magic ‖ 16-byte nonce ‖ ciphertext`; nonce derived from key + context + plaintext digest; **no authentication tag/MAC**; not ChaCha20-Poly1305 | Per-build effective blob key (split/XOR shares, build id, optional customer salt, operator shard and release-pin masks) | **None from NXS1**; ciphertext is malleable and modified ciphertext opens as modified plaintext. Separate outer artifact checks / provenance do not turn NXS1 into an AEAD. |
-| Artifact-core payload blob (other/non-hybrid packaging; inactive in G2 native-only) | ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag verified (constant-time) before any plaintext is released; loader integrity check on `nixon_core.so` |
+| Artifact-core payload blob (other/non-hybrid packaging; inactive in G2 native-only) | ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag comparison via `hmac.compare_digest` before any plaintext is released; pure-Python limb arithmetic is **not** constant-time; loader integrity check on `nixon_core.so` |
 | String literals | ChaCha20 + HMAC-SHA256 (truncated 16-byte tag) | Per-string key from `secrets`, embedded in the artefact | HMAC tag verified before decrypt |
 | Section split | AES/CTR-equivalent seal with per-section nonce | Same effective loader key | `HMAC(key||nonce, part)` per section; `compare_digest` both sides |
 | Licence binding | Ed25519 signature at issue/verify; `key_material` masks payload key | Token `key_material` (issuer-derived, shipped in signed token) | Signature verified outside the artefact; loader uses material as capability |
@@ -141,9 +141,9 @@ The field is removed; reconstruction uses the holder's own secret.
 
 **Status: NOT independently reviewed.** The production artifact core is sealed
 with `obfuscator/core/artifact_aead.py`: RFC 8439 ChaCha20-Poly1305 over the
-LZMA-compressed payload, serialized as `nonce(12) || ciphertext || tag(16)`
-with the nonce stored beside the key in the loader and AAD
-`b"nixon-artifact-core-v1"`. The build side requires the `cryptography`
+LZMA-compressed payload; the loader stores the 12-byte nonce beside the payload
+key and the sealed body is `ciphertext || tag(16)` (AAD
+`b"nixon-artifact-core-v1"`). The build side requires the `cryptography`
 package (`ChaCha20Poly1305.encrypt`) and fails closed if unavailable; the
 loader embeds the stdlib-only pure-Python decryptor verbatim
 (`PURE_PYTHON_AEAD_SOURCE`) and rejects tag mismatches before releasing any
@@ -224,19 +224,34 @@ block_i = SHA256(key || nonce || counter_be64(i))
 ```
 
 **Security scope.** This is a custom keyed packing/confidentiality transform
-for artifact packing, **not an AEAD construction**. `stream_xor_open` checks
-only the `NXS1` magic and envelope length, recovers the nonce, and XORs the
-ciphertext with the reconstructed stream. It has no authentication tag or MAC
-and makes no ciphertext-integrity or authenticity guarantee; flipping ciphertext
-bits flips the corresponding plaintext bits under `stream_xor_open`. The
-confidentiality claim for the measured native-only profile therefore rests on
-the secret-dependent effective key, not on ciphertext authentication. The
-out-of-band provenance signature covers the artifact file text including the
-embedded NXS1 envelope bytes (excluding only the two provenance slot lines),
-but its verification uses the embedded public key and is self-referential in
-the baseline F-1 model; the stage-2/3 release-pin commitment gate and pin-bound
-key mask are execution/key anchors, not an NXS1 authentication tag, and a
-host controller can patch checks. The repository's ChaCha20-Poly1305 AEAD
+for artifact packing, **not an AEAD construction**. `stream_xor_open` and the
+loader `_xor_decrypt` accept exactly a 32-byte key, require the `NXS1` magic
+and a minimum 20-byte envelope (4-byte magic + 16-byte nonce; shorter envelopes
+raise), recover the nonce, and XOR the ciphertext with the reconstructed
+stream. They have no authentication tag or MAC and make no ciphertext-integrity
+or authenticity guarantee: flipping ciphertext bits flips the corresponding
+plaintext bits, truncation/empty ciphertext (for a well-formed 20-byte envelope)
+is accepted as correspondingly shortened/empty plaintext, and ciphertext can be
+transplanted across contexts if the key/nonce assumptions are violated under an
+artifact-editing attacker. The deterministic nonce is
+`SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]`, so
+identical plaintext/context/key reuse the same nonce and keystream; seeds and
+key material must not be reused across releases. The confidentiality claim for
+the measured native-only profile therefore rests on the secret-dependent
+effective key, not on ciphertext authentication. The out-of-band provenance
+signature covers the artifact file text including the embedded NXS1 envelope
+bytes (excluding only the two provenance slot lines), but its verification uses
+the embedded public key and is self-referential in the baseline F-1 model;
+stripping both slot lines can bypass the signature branch when the release
+policy is not armed, and an artifact-editing attacker can patch checks or
+re-sign with their own key. The stage-2 release-pin commitment gate is an
+execution check over a secret-independent commitment: an attacker who can
+rewrite and re-sign the artifact can replace the gate/commitment, so stage 2
+alone does not authenticate the loader. The stage-3 pin-bound key mask is the
+confidentiality factor (wrong/missing pin derives a wrong payload key); neither
+the gate nor the mask is an NXS1 authentication tag, and a host controller can
+patch checks. `parse_release_pin_hex` enforces exact 64-hex/32-byte encoding,
+not an entropy estimator, so operators must generate high-entropy pins. The repository's ChaCha20-Poly1305 AEAD
 (§2.10) is **inactive** in this profile and must not be cited as evidence that
 the G2 native artifact is AEAD-protected.
 
@@ -259,7 +274,8 @@ the G2 native artifact is AEAD-protected.
 3. **Key derivation binding.** Review the effective-key composition that feeds
    NXS1 (build raw key, legacy build-id mask, customer salt, operator shard
    mask, stage-3 release-pin mask) against the separate key-mask checklist,
-   including domain prefixes and the unprefixed legacy build-id term.
+   including domain prefixes, the unprefixed legacy build-id term, and
+   build/runtime parity (including the standalone `emit_key_loader` helper).
 4. **Nonce/key reuse and seeds.** Unseeded builds draw fresh key material;
    configured `NX_BUILD_SEED` builds derive draws deterministically. Verify
    whether reusing a seed repeats NXS1 keys/nonces for identical
@@ -268,10 +284,12 @@ the G2 native artifact is AEAD-protected.
    the emitted loader, CPython immutable-byte copies, and side-channel
    exposure (SHA-256/hashlib calls and Python XOR loops; no constant-time claim).
 6. **Parity and tests.** Verify build-time `stream_xor_envelope` and loader-side
-   `stream_xor_open` match, and that tests cover round-trip, magic/truncation
-   refusal, deterministic nonce derivation, and ciphertext-modification
-   malleability (`tests/test_stream_xor_nxs1.py`,
-   `tests/test_operator_blob_key.py`, `tests/test_native_path_live.py`).
+   `stream_xor_open`/`_xor_decrypt` match, and that tests cover round-trip,
+   magic/truncation refusal, 32-byte key-length refusal, short-envelope refusal
+   in the emitted loader, deterministic nonce derivation, and
+   ciphertext-modification/truncation/context-substitution malleability
+   (`tests/test_stream_xor_nxs1.py`, `tests/test_operator_blob_key.py`,
+   `tests/test_memory_lifetime.py`, `tests/test_native_path_live.py`).
 7. **Independence decision.** Record whether NXS1 is acceptable only as a
    packing transform under a bounded confidentiality claim, or whether the
    active profile must move to a vetted AEAD before deployment/publication.

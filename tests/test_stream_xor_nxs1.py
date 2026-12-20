@@ -16,11 +16,12 @@ if str(ROOT) not in sys.path:
 
 from obfuscator.core.utils import (  # noqa: E402
     STREAM_XOR_MAGIC, STREAM_XOR_NONCE_BYTES,
-    stream_xor_envelope, stream_xor_open,
+    stream_xor_bytes, stream_xor_envelope, stream_xor_open,
 )
+import pytest  # noqa: E402
 
 
-KEY = b"nxs1-test-key-32-bytes-0123456789"
+KEY = b"nxs1-test-key-32-bytes-012345678"
 CTX = b"native:linux"
 
 
@@ -34,7 +35,28 @@ def test_nxs1_round_trip_and_deterministic_nonce():
     assert stream_xor_envelope(plaintext, KEY, context=CTX) == env
     # Context and key change the derived nonce/envelope.
     assert stream_xor_envelope(plaintext, KEY, context=b"other") != env
-    assert stream_xor_open(env, KEY + b"x") != plaintext
+    assert stream_xor_open(env, b"x" * 32) != plaintext
+
+
+@pytest.mark.parametrize("bad_key", [b"", b"short", b"k" * 31, b"k" * 33])
+def test_nxs1_rejects_non_32_byte_keys(bad_key):
+    """NXS1 key size is fixed at 32 bytes (the production SHA-256 key size).
+
+    Previously empty or arbitrary-length keys were silently accepted; the
+    envelope nonce and keystream both take the raw key bytes, so malformed
+    key lengths must fail closed instead of producing a non-standard envelope.
+    """
+    with pytest.raises(ValueError, match="32 bytes"):
+        stream_xor_envelope(b"data", bad_key, context=CTX)
+    with pytest.raises(ValueError, match="32 bytes"):
+        stream_xor_open(STREAM_XOR_MAGIC + b"\x00" * (STREAM_XOR_NONCE_BYTES + 4), bad_key)
+    with pytest.raises(ValueError, match="32 bytes"):
+        stream_xor_bytes(b"data", bad_key, b"\x00" * STREAM_XOR_NONCE_BYTES)
+
+
+def test_nxs1_rejects_wrong_nonce_length():
+    with pytest.raises(ValueError, match="16 bytes"):
+        stream_xor_bytes(b"data", KEY, b"short")
 
 
 def test_nxs1_rejects_magic_and_truncation_but_not_tampering():

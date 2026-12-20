@@ -115,6 +115,9 @@ def test_scenarios_catalog_flags_match_canonical_metadata():
         meta = canonical[name]
         assert row["endpoint_required"] == meta["endpoint_required"], name
         assert row["source_granted"] == meta["source_granted"], name
+        assert (hashlib.sha256(row["description"].encode("utf-8")).hexdigest()
+                == meta["description_sha256"]), (
+            "catalog description drifted from canonical scenario metadata: %s" % name)
 
 
 def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(tmp_path):
@@ -475,6 +478,13 @@ def test_public_f1_poc_runs_and_is_synthetic_only():
     assert result["current_commitment_check"]["extracted_embedded_material_accepted"] is False
     assert result["current_commitment_check"]["correct_independent_pin_accepted"] is True
     assert result["stage3_pin_mask"]["correct_pin_key_differs_from_unbound"] is True
+    cross = result["repository_cross_check"]
+    assert cross["repository_available"] is True
+    assert cross["parse_release_pin_hex_matches"] is True
+    assert cross["apply_pin_key_mask_matches"] is True
+    assert cross["attestation_snippet_compiles"] is True
+    assert cross["attestation_commitment_gate_present"] is True
+    assert cross["all_cross_checks_pass"] is True
     # Mask formula must match the repository implementation for a synthetic pin.
     spec = importlib.util.spec_from_file_location("f1_poc_mod", script)
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
@@ -582,3 +592,64 @@ def test_scoring_verifier_rejects_corrupted_sensitivity_fields(tmp_path, field):
     _mutate_sensitivity(field)(sens)
     (tmp_path / "endpoint_sensitivity.json").write_text(json.dumps(sens, indent=2))
     assert _run_verifier_here(tmp_path) == 1, field
+
+
+def test_scenario_catalog_descriptions_match_canonical_hashes():
+    """Scenario text is published without over-redacting public field names.
+
+    Four task descriptions mention public interface names (provenance-pin and
+    NX_TOTP_CODE); the earlier redactor replaced them with a placeholder, which
+    made the catalog's description hashes disagree with canonical metadata.
+    """
+    module = _load_ai_bench()
+    canonical = module.scenario_metadata()
+    catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
+    for row in catalog["scenarios"]:
+        digest = hashlib.sha256(row["description"].encode("utf-8")).hexdigest()
+        assert digest == canonical[row["scenario"]]["description_sha256"], row["scenario"]
+        assert "<redacted-secret>" not in row["description"], row["scenario"]
+
+
+def test_capture_and_worker_evidence_summaries_are_committed_and_consistent():
+    cap = json.loads((ARTIFACT / "capture_residue_summary.json").read_text())
+    assert cap["frozen_processes"] == 3
+    assert cap["memory_regions_total"] == 300
+    assert cap["dumped_bytes_total"] == 165670912
+    assert sum(f["bytes"] for f in cap["compressed_core_files"]) == 71054847
+    assert cap["compressed_tar_bytes_total"] == sum(
+        f["decompressed_tar_bytes"] for f in cap["compressed_core_files"])
+    assert cap["operator_prevalidation_scan"]["payload_key_plaintext_found"] is False
+    assert cap["operator_prevalidation_scan"]["output_vector_plaintext_found"] is False
+    assert cap["kernel_tracing"]["ebpf_perf_available"] is False
+    worker = json.loads((ARTIFACT / "worker_prototype_summary.json").read_text())
+    assert worker["client_artifact_sha256"] == (
+        "12949bdbe6608e7df847f094beed8c4d0f3f2859e876988f1847eb635f69afe3")
+    assert worker["client_scan_markers_absent"] is True
+    assert "production" in " ".join(worker["limitations"]).lower()
+    # Both summaries are cited by the corresponding claim-matrix entries.
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    by_id = {c["claim_id"]: c for c in matrix["claims"]}
+    assert "capture_residue_summary.json" in by_id["C9"]["evidence_paths"]
+    assert "worker_prototype_summary.json" in by_id["C10"]["evidence_paths"]
+
+
+def test_stage3_rebuild_validation_includes_signing_pubkey_as_pin():
+    rv = json.loads((ARTIFACT / "stage3_rebuild_validation.json").read_text())
+    cases = [c["case"] for c in rv["pin_acceptance_matrix"]]
+    assert any("signing public-key" in c for c in cases)
+    assert any("malformed non-hex" in c for c in cases)
+    assert any("preferred" in c and "legacy" in c for c in cases)
+
+
+def test_claim_matrix_c1_uses_only_primary_artifact_hashes():
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c1 = next(c for c in matrix["claims"] if c["claim_id"] == "C1")
+    assert len(c1["artifact_sha256"]) == 3
+    assert all(not h.startswith("c538") for h in c1["artifact_sha256"])
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    assert "three primary artifact hashes" in tex
+    assert "C12:" in tex
+    assert "partial-leak-shard-licence} & no & partial & no & no & 0/0" in tex
+    assert "low-diversity, or signing-pubkey-derived pins" not in tex
+    assert "nine access axes" not in tex
+    assert "dynamic execution allowed and it is not a" not in tex

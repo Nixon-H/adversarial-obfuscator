@@ -14,7 +14,7 @@ apply the target journal's template only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 40 pages, 4 figures, 7 numbered tables (including formal depth criteria table), 47 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 41 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 47 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 47 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |

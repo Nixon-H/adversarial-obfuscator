@@ -3950,7 +3950,9 @@ def _nx_customer_mask(_key):
                 if len(_pin_bytes) != 32:
                     raise ValueError("not 32 bytes")
             except Exception:
-                _pin_bytes = b""
+                raise ValueError(
+                    "release pin is malformed (must be exactly 64 hex "
+                    "characters / 32 bytes)")
             _pin_material = b"nx-release-pin:" + _pin_bytes
             _pmask = _nx_hk.sha256(_pin_material).digest()
             for _pi in range(len(_key)):
@@ -4024,6 +4026,8 @@ def _xor_decrypt(data, key):
     # payload image in un-wipeable interpreter memory more than once.
     if data[:4] == b"NXS1":
         import hashlib as _nx_sh
+        if len(data) < 20:
+            raise ValueError("truncated NXS1 stream envelope")
         _mv = memoryview(data)
         _out = bytearray(len(data) - 20)
         _pos = 0
@@ -4980,6 +4984,8 @@ if __name__ in ("__main__", "__mp_main__"):
     # wrong key: the pin becomes a true cryptographic factor, not a
     # pre-execution check that offline analysis walks around.
     _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
+    if not _release_pin_env:
+        _release_pin_env = str(os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
     _pin_bound = bool(_release_pin_env)
     if _pin_bound:
         _ke_parse_pin(_release_pin_env)
@@ -5589,8 +5595,9 @@ def _nx_self_check():
         # variant is emitted, with its limitation documented.
         _prov_token_bound = bool(licence_bound or licence_token_hash)
         if _prov_token_bound:
-            print("    [+] Provenance: token-derived (embedded key is a "
-                  "cross-check, not the trust anchor)")
+            print("    [+] Provenance: licence-bound structural token block "
+                  "(no token-key comparison; embedded-key signature remains "
+                  "accident detection; release pin is the separate gate)")
         # SPLIT THE SNIPPET (measured 2026-11-19). The token-derived check calls
         # `_nx_licence_key()`, which this generator defines thousands of lines
         # LATER (offset ~19,701 vs ~12,128). Emitting the whole block here made
@@ -5616,6 +5623,9 @@ def _nx_self_check():
         # artefact that requires a pin nobody can know is a build error, not a
         # release. Non-release builds may omit it (pin gate inactive).
         _prov_release_pin = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
+        if not _prov_release_pin:
+            _prov_release_pin = str(
+                os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
         _prov_pin_commitment = ""
         if _prov_release_pin:
             from obfuscator.key_emit import parse_release_pin_hex as _prov_parse_pin
@@ -7879,16 +7889,36 @@ def _VERIFY_INTEGRITY():
         import traceback as _hy_tb
         _hy_reason = "hybrid preparation failed: %s: %s" % (
             type(_hybrid_prep_exc).__name__, _hybrid_prep_exc)
-        if os.environ.get("NIXON_REQUIRE_HYBRID") == "1":
+        _nonhybrid_binding_env = [
+            _nm for _nm in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
+                            "NX_SEAL_SHARD", "NX_TABLE_SHARD")
+            if os.environ.get(_nm)]
+        if (os.environ.get("NIXON_REQUIRE_HYBRID") == "1"
+                or os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
+                or _nonhybrid_binding_env):
             raise SystemExit(
-                _hy_reason + "; NIXON_REQUIRE_HYBRID=1 refuses to ship the "
-                "non-hybrid package as a silent downgrade")
+                _hy_reason + "; NIXON_REQUIRE_HYBRID=1 or "
+                "NIXON_REQUIRE_PROVENANCE=1, or a configured pin/operator "
+                "binding (%s), refuses to ship the non-hybrid package as a "
+                "silent downgrade" % ", ".join(_nonhybrid_binding_env))
         UI.warn(_hy_reason + " -- falling back to the non-hybrid package "
                 "(protection downgrade; investigate before shipping)")
         UI.warn("hybrid failure detail:\n" + "".join(
             _hy_tb.format_exception_only(
                 type(_hybrid_prep_exc), _hybrid_prep_exc)))
         _hybrid_src = None
+    _nonhybrid_binding_env = [
+        _nm for _nm in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
+                        "NX_SEAL_SHARD", "NX_TABLE_SHARD")
+        if os.environ.get(_nm)]
+    if _hybrid_src is None and (
+            os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
+            or _nonhybrid_binding_env):
+        raise SystemExit(
+            "NIXON_REQUIRE_PROVENANCE=1 or a configured pin/operator binding "
+            "(%s) requires the signed hybrid loader; refusing to ship the "
+            "non-hybrid package (which lacks those masks/gates)"
+            % ", ".join(_nonhybrid_binding_env))
     for i, (suffix, is_debug) in enumerate(variants):
         prefix = "│   └─" if i == len(variants) - 1 else "│   ├─"
         out_name = os.path.splitext(base_out_path)[0] + f"_{suffix}.py"

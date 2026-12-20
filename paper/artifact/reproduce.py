@@ -86,7 +86,8 @@ def main():
                   'build_seed_relationship_audit.json',
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
-                  'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py'):
+                  'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py',
+                  'capture_residue_summary.json', 'worker_prototype_summary.json'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
@@ -153,6 +154,18 @@ def main():
                 and bs['distinct_seed_values'] == 1
                 and bs['seed_length_chars'] == 8,
                 'build seed disclosure: 13 records, one 8-digit value, value withheld')
+    cap = load('capture_residue_summary.json')
+    ok &= check(cap['frozen_processes'] == 3 and cap['memory_regions_total'] == 300
+                and cap['dumped_bytes_total'] == 165670912
+                and cap['operator_prevalidation_scan']['payload_key_plaintext_found'] is False
+                and cap['operator_prevalidation_scan']['output_vector_plaintext_found'] is False
+                and cap['kernel_tracing']['ebpf_perf_available'] is False,
+                'capture residue summary: three processes/300 regions, operator scan negative, kernel tracing untested')
+    wp = load('worker_prototype_summary.json')
+    ok &= check(wp['operator_impl_has_key'] is True
+                and wp['split_client_run']['produced_sealed_vector'] is True
+                and wp['client_scan_markers_absent'] is True,
+                'worker prototype summary: local-only split validation recorded')
     if (HERE / 'stage3_rebuild_validation.json').exists():
         rv = load('stage3_rebuild_validation.json')
         ok &= check(rv['fresh_rebuild']['build_seed_configured'] is False

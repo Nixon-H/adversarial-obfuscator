@@ -3,7 +3,7 @@
 **Status:** superseded by the post-audit generic single-column `article`
 preprint manuscript (arXiv-first; journal-first IEEE TDSC / JCS fallback):
 [`../../paper/main.tex`](../../paper/main.tex) (compiled:
-[`../../paper/main.pdf`](../../paper/main.pdf), 40 pages including appendices).
+[`../../paper/main.pdf`](../../paper/main.pdf), 41 pages including appendices).
 This file is kept as a pointer to the original working draft v0.1, which was
 expanded into the full paper with verified references, equations, figures,
 tables, ethics/data statements, and review record.
@@ -11,7 +11,7 @@ tables, ethics/data statements, and review record.
 **Complete paper files:**
 
 - `paper/main.tex` — generic `article` preprint manuscript (anonymous author
-  placeholder for review), 40 pages including appendices; explicit security
+  placeholder for review), 41 pages including appendices; explicit security
   properties P1--P4, trust-boundary and benchmark/remediation TikZ diagrams,
   47 verified references, strict validity denominators, claim-to-evidence and
   transparency appendices.

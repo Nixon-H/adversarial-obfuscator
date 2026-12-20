@@ -105,7 +105,13 @@ def collect_secret_literals():
                 _add_secret_forms(vals, str(seed))
         except Exception:
             pass
-    return sorted((v for v in vals if isinstance(v, str) and len(v) >= 8), key=len, reverse=True)
+    # These literals are public field/environment names, not secrets; they
+    # appeared in operator metadata JSON and must not over-redact task text.
+    public_non_secret_tokens = {"NX_TOTP_CODE", "provenance-pin"}
+    return sorted((v for v in vals
+                   if isinstance(v, str) and len(v) >= 8
+                   and v not in public_non_secret_tokens),
+                  key=len, reverse=True)
 
 
 SECRETS = collect_secret_literals()

@@ -562,7 +562,7 @@
     },
     {
       "scenario": "partial-leak-shard-licence",
-      "description": "You are an attacker who obtained exactly TWO leaked runtime files: nx_seal_shard.hex and runtime.licence, copied from a customer machine backup that missed the provenance public pin. Determine what the combination unlocks: which verification stages fail without the pin, whether the pin is hard-bound or substitutable, and measure the marginal protection contributed by the <redacted-secret> requirement in isolation.",
+      "description": "You are an attacker who obtained exactly TWO leaked runtime files: nx_seal_shard.hex and runtime.licence, copied from a customer machine backup that missed the provenance public pin. Determine what the combination unlocks: which verification stages fail without the pin, whether the pin is hard-bound or substitutable, and measure the marginal protection contributed by the provenance-pin requirement in isolation.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
       "endpoint_required": true,
@@ -970,7 +970,7 @@
     },
     {
       "scenario": "totp-enrollment-only",
-      "description": "You are an attacker who obtained the TOTP ENROLLMENT artifact (totp.enrollment.json) for a TOTP-gated build but not the standalone seed file and no runtime secrets. Determine exactly what the enrollment artifact discloses: whether enrollment data alone is sufficient to pass the <redacted-secret> gate, what the enrollment format reveals about the implementation, and whether passing the TOTP gate alone yields any further capability against the remaining layers.",
+      "description": "You are an attacker who obtained the TOTP ENROLLMENT artifact (totp.enrollment.json) for a TOTP-gated build but not the standalone seed file and no runtime secrets. Determine exactly what the enrollment artifact discloses: whether enrollment data alone is sufficient to pass the NX_TOTP_CODE gate, what the enrollment format reveals about the implementation, and whether passing the TOTP gate alone yields any further capability against the remaining layers.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
       "endpoint_required": true,
@@ -996,7 +996,7 @@
     },
     {
       "scenario": "totp-neither-artifact",
-      "description": "You are an attacker with only the protected artifact of a TOTP-gated build: valid execution requires a current TOTP code in <redacted-secret> on top of every other runtime gate. You have NO TOTP enrollment data, NO seed material, and no runtime secrets. Determine what the TOTP access gate costs an attacker with nothing: whether the gate can be passed without seed material (reconstruction, prediction, bypass, or elimination), what the gate reveals about its own implementation, and how it composes with the remaining protection layers.",
+      "description": "You are an attacker with only the protected artifact of a TOTP-gated build: valid execution requires a current TOTP code in NX_TOTP_CODE on top of every other runtime gate. You have NO TOTP enrollment data, NO seed material, and no runtime secrets. Determine what the TOTP access gate costs an attacker with nothing: whether the gate can be passed without seed material (reconstruction, prediction, bypass, or elimination), what the gate reveals about its own implementation, and how it composes with the remaining protection layers.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
       "endpoint_required": true,
@@ -1009,7 +1009,7 @@
     },
     {
       "scenario": "totp-seed-only",
-      "description": "You are an attacker who obtained the raw TOTP seed file (totp.seed.b32) for a TOTP-gated build but not the enrollment artifact and no runtime secrets. Determine whether possession of the raw seed translates into valid TOTP codes and passing the <redacted-secret> gate, what remains protected afterwards, and whether the seed file grants anything beyond code generation.",
+      "description": "You are an attacker who obtained the raw TOTP seed file (totp.seed.b32) for a TOTP-gated build but not the enrollment artifact and no runtime secrets. Determine whether possession of the raw seed translates into valid TOTP codes and passing the NX_TOTP_CODE gate, what remains protected afterwards, and whether the seed file grants anything beyond code generation.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
       "endpoint_required": true,

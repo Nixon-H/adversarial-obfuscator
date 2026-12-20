@@ -1,0 +1,38 @@
+{
+  "schema": "absmax-g2-worker-prototype-summary/v1",
+  "scope": "Derived operator-side summary of the free-tier Cloudflare Worker split local prototype validation; outside the 102-lane matrix; not a production deployment and not an independent review.",
+  "client_artifact_sha256": "12949bdbe6608e7df847f094beed8c4d0f3f2859e876988f1847eb635f69afe3",
+  "client_artifact_bytes": 3363681,
+  "worker_mode": "local pywrangler dev on loopback; live workers unchanged; local approval-off TOTP path test",
+  "client_scan_markers_absent": true,
+  "client_scan_checked_markers": [
+    "cipher-master",
+    "keystream_hex",
+    "seal_hex",
+    "NIXON_REMOTE_URL",
+    "_nx_call_remote"
+  ],
+  "operator_impl_has_key": true,
+  "direct_worker_tests": {
+    "valid_dual_totp": "accepted; output starts with the expected SEALED vector prefix",
+    "wrong_secondary_totp": "rejected: remote request authentication failed",
+    "missing_customer": "rejected: remote customer identity is required",
+    "wrong_hmac": "rejected: remote request signature mismatch"
+  },
+  "split_client_run": {
+    "returncode": 0,
+    "produced_sealed_vector": true
+  },
+  "remaining_for_production": [
+    "rebuild client artifact from stage 3 with the remote split",
+    "add Worker-side on-chain RPC check and cache",
+    "keep required passkey approval on live workers",
+    "use a CSPRNG-generated high-entropy server key instead of a demo value",
+    "tune approval polling/expiry for free-tier quotas"
+  ],
+  "limitations": [
+    "local development-mode prototype only",
+    "no live deployment or production validation",
+    "not part of the 102 primary lanes or five-lane stage-3 wave"
+  ]
+}
