@@ -17,8 +17,9 @@
     "schema_valid": 102,
     "harness_valid": 99,
     "timeout_marked": 3,
-    "endpoint_invalid_flagged": 52,
+    "endpoint_required_but_unavailable": 52,
     "endpoint_missing_evm_sock_total": 76,
+    "endpoint_missing_not_required_scorable": 24,
     "scorable": 48,
     "excluded": 54,
     "excluded_by_primary_reason": {

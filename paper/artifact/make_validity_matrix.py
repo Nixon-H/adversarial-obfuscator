@@ -190,8 +190,9 @@ def main():
         'schema_valid': sum(r['schema_valid'] for r in rows),
         'harness_valid': sum(r['harness_valid'] for r in rows),
         'timeout_marked': sum(r['timeout'] for r in rows),
-        'endpoint_invalid_flagged': sum(r['endpoint_required'] and not r['endpoint_available'] for r in rows),
+        'endpoint_required_but_unavailable': sum(r['endpoint_required'] and not r['endpoint_available'] for r in rows),
         'endpoint_missing_evm_sock_total': sum(bool(r['harness_missing_endpoints']) for r in rows),
+        'endpoint_missing_not_required_scorable': sum(bool(r['harness_missing_endpoints']) and not r['endpoint_required'] and r['scorable'] for r in rows),
         'scorable': len(scorable),
         'excluded': len(rows) - len(scorable),
         'excluded_by_primary_reason': {
