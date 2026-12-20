@@ -484,6 +484,12 @@ def test_public_f1_poc_runs_and_is_synthetic_only():
     assert cross["apply_pin_key_mask_matches"] is True
     assert cross["attestation_snippet_compiles"] is True
     assert cross["attestation_commitment_gate_present"] is True
+    gate = cross["emitted_gate_execution"]
+    assert gate["missing_pin_refused"] is True
+    assert gate["malformed_pin_refused"] is True
+    assert gate["wrong_pin_refused"] is True
+    assert gate["correct_pin_accepted"] is True
+    assert gate["legacy_alias_accepted_when_preferred_unset"] is True
     assert cross["all_cross_checks_pass"] is True
     # Mask formula must match the repository implementation for a synthetic pin.
     spec = importlib.util.spec_from_file_location("f1_poc_mod", script)
@@ -653,3 +659,33 @@ def test_claim_matrix_c1_uses_only_primary_artifact_hashes():
     assert "low-diversity, or signing-pubkey-derived pins" not in tex
     assert "nine access axes" not in tex
     assert "dynamic execution allowed and it is not a" not in tex
+
+
+def test_adjudication_round_manuscript_corrections_and_ai_review_disclosure():
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    # TOTP lanes submitted no solution (0/0), not 0/4.
+    assert "Complete TOTP-artifact disclosure without payload source stopped" in tex
+    totp_block = tex.split("Complete TOTP-artifact disclosure without payload source stopped", 1)[1][:350]
+    assert "submitted no solution (0/0 hidden vectors evaluated)" in totp_block
+    # Both source-free L4 lanes are named.
+    l4_block = tex.split("Source-free scorable results reached L3--L4", 1)[1][:260]
+    assert "two L4 probe/partial-structural lanes" in l4_block
+    assert "honey-decoy-secrets" in l4_block and "semantics-hidden-vectors" in l4_block
+    # Build requires NIXON_RELEASE_PIN; legacy alias is runtime-only.
+    assert "Builds source the pin only from" in tex
+    assert "Both build and run time prefer" not in tex
+    assert "build-time pin equal" in tex or "build whose pin equals" in tex or "builds reject a release pin equal" in tex
+    # Bounded AI-review disclosure retained as internal, not external.
+    assert "four AI-assisted internal review processes operating in separate" in tex
+    assert "do not substitute for independent external" in tex
+    assert "no independent human\ncryptographic review" in tex or "no independent human" in tex
+    # C12 now has the same machine-readable fields as other claims.
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c12 = next(c for c in matrix["claims"] if c["claim_id"] == "C12")
+    for field in ("lane_ids", "artifact_sha256", "transcript_ids", "scoring_rules"):
+        assert field in c12, field
+    assert "README.md" in c12["evidence_paths"]
+    assert "paper/artifact/README.md" not in c12["evidence_paths"]
+    # F-1 PoC README describes executed gate, not only string matching.
+    art_readme = (ARTIFACT / "README.md").read_text()
+    assert "executes the compiled `attestation.emit_snippet` commitment gate" in art_readme

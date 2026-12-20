@@ -20,9 +20,12 @@ spelling reference.
 independent operator-distributed random secret, not the signing public key.
 `NIXON_RELEASE_PIN` (exactly 32 bytes / 64 hex characters) supplies it at
 build time and run time; only `sha256(pin)` is embedded as an unconditional
-execution commitment gate ahead of the signature slots (the legacy alias
-`NIXON_PROVENANCE_PUBKEY` is consulted only when the preferred variable is
-unset). Since stage 3 (`d606a35c`),
+execution commitment gate ahead of the signature slots. Builds require
+`NIXON_RELEASE_PIN` (the legacy alias `NIXON_PROVENANCE_PUBKEY` is a runtime-only
+fallback consulted when the preferred variable is unset; the init wizard exports
+the artifact signing public key as `NIXON_ARTEFACT_SIGN_PUBKEY`). A build also
+rejects a pin equal to the configured artifact signing public key. Since stage
+3 (`d606a35c`),
 `sha256("nx-release-pin:" + pin)` is mixed into the effective payload key at
 build and re-derived at run time, making the pin a genuine third
 cryptographic factor: licence+shard without the pin decrypts to garbage.

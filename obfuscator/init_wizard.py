@@ -447,7 +447,7 @@ def step_artefact_signing():
         artefact_sign_seed_path(),
         artefact_sign_pub_path(),
         "NIXON_ARTEFACT_SIGN_KEY",
-        "NIXON_PROVENANCE_PUBKEY",
+        "NIXON_ARTEFACT_SIGN_PUBKEY",
         (
             "signs protected artefact provenance at build time; publish the pubkey pin out-of-band",
             "use a separate identity from the licence issuer key so rotation is independent",

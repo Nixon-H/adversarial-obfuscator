@@ -445,8 +445,14 @@ def test_regression_f1_correct_pin_passes_and_wrong_refuses(tmp_path):
     assert "ran-ok" not in proc_bad.stdout
 
 
-def test_build_accepts_legacy_pin_alias_when_preferred_unset(monkeypatch):
-    """Build-time pin handling mirrors the run-time preferred/alias precedence."""
+def test_build_does_not_use_legacy_alias_as_pin_source(monkeypatch):
+    """The legacy alias is runtime-only; builds require NIXON_RELEASE_PIN.
+
+    NIXON_PROVENANCE_PUBKEY was also exported by the init wizard as the
+    artifact signing public key, so accepting it at build time silently bound
+    the release pin to public material. Build paths must ignore the alias;
+    release-policy builds without NIXON_RELEASE_PIN are a build error.
+    """
     import hashlib
     from obfuscator.core.pipeline import generate_hybrid_loader_script
     from obfuscator.core.utils import fast_xor_bytes
@@ -460,29 +466,60 @@ def test_build_accepts_legacy_pin_alias_when_preferred_unset(monkeypatch):
     src = generate_hybrid_loader_script(
         native_blobs=None, bytecode_fallback=blob, key_hex=key,
         build_id="pin-alias-build")[0]
-    assert '_NX_PIN_BOUND = "1" == "1"' in src
-    assert hashlib.sha256(bytes.fromhex(pin)).hexdigest() in src
-    assert pin not in src
-    # Preferred variable wins over the legacy alias when both are present.
-    other = "34" * 32
-    monkeypatch.setenv("NIXON_RELEASE_PIN", other)
-    src2 = generate_hybrid_loader_script(
-        native_blobs=None, bytecode_fallback=blob, key_hex=key,
-        build_id="pin-alias-build")[0]
-    assert hashlib.sha256(bytes.fromhex(other)).hexdigest() in src2
-    assert hashlib.sha256(bytes.fromhex(pin)).hexdigest() not in src2
+    assert '_NX_PIN_BOUND = "0" == "1"' in src
+    assert hashlib.sha256(bytes.fromhex(pin)).hexdigest() not in src
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    try:
+        generate_hybrid_loader_script(
+            native_blobs=None, bytecode_fallback=blob, key_hex=key,
+            build_id="pin-alias-build")
+        raise AssertionError("release-policy build accepted legacy alias only")
+    except RuntimeError as exc:
+        assert "NIXON_RELEASE_PIN" in str(exc)
 
 
-def test_build_apply_pin_key_mask_uses_legacy_alias(monkeypatch):
+def test_build_apply_pin_key_mask_ignores_legacy_alias(monkeypatch):
     from obfuscator.key_emit import apply_pin_key_mask
     pin = "56" * 32
     monkeypatch.delenv("NIXON_RELEASE_PIN", raising=False)
     monkeypatch.setenv("NIXON_PROVENANCE_PUBKEY", pin)
     key = bytes(range(32))
-    assert apply_pin_key_mask(key) != key
-    assert apply_pin_key_mask(key) == apply_pin_key_mask(key, pin)
+    assert apply_pin_key_mask(key) == key
     monkeypatch.setenv("NIXON_RELEASE_PIN", "78" * 32)
     assert apply_pin_key_mask(key) == apply_pin_key_mask(key, "78" * 32)
+
+
+def test_build_rejects_release_pin_equal_to_signing_public_key(monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    from cryptography.hazmat.primitives import serialization
+    from obfuscator.core.pipeline import generate_hybrid_loader_script
+    from obfuscator.core.utils import fast_xor_bytes
+    from obfuscator.key_emit import apply_pin_key_mask
+    sk = Ed25519PrivateKey.generate()
+    seed = sk.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+        serialization.NoEncryption()).hex()
+    pub = sk.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    monkeypatch.setenv("NIXON_ARTEFACT_SIGN_KEY", seed)
+    monkeypatch.delenv("NIXON_SIGN_KEY", raising=False)
+    monkeypatch.setenv("NIXON_RELEASE_PIN", pub)
+    monkeypatch.setenv("NIXON_REQUIRE_PROVENANCE", "1")
+    try:
+        apply_pin_key_mask(bytes(range(32)))
+        raise AssertionError("build accepted signing public key as pin")
+    except ValueError as exc:
+        assert "independent" in str(exc)
+    key = "ab" * 32
+    blob = fast_xor_bytes(b"x = 1\n" * 4, bytes.fromhex(key))
+    try:
+        generate_hybrid_loader_script(
+            native_blobs=None, bytecode_fallback=blob, key_hex=key,
+            build_id="pin-pubkey-build")
+        raise AssertionError("build emitted signing public key as pin")
+    except (RuntimeError, ValueError) as exc:
+        assert "signing public key" in str(exc)
 
 
 def test_nonhybrid_fallback_refuses_when_pin_or_operator_binding_configured():
@@ -491,8 +528,9 @@ def test_nonhybrid_fallback_refuses_when_pin_or_operator_binding_configured():
         os.path.abspath(__file__))), "obfuscator", "core", "pipeline.py"),
         encoding="utf-8").read()
     assert "_nonhybrid_binding_env" in src
-    for name in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
-                 "NX_SEAL_SHARD", "NX_TABLE_SHARD"):
+    for name in ("NIXON_RELEASE_PIN", "NX_SEAL_SHARD", "NX_TABLE_SHARD"):
         assert name in src
+    assert "NIXON_REQUIRE_HYBRID" in src
+    assert "NIXON_REQUIRE_PROVENANCE" in src
     assert "refusing to ship the " in src
     assert "non-hybrid package" in src

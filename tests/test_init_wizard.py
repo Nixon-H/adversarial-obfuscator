@@ -178,7 +178,7 @@ def test_cloudflare_validation_detail_redacts_token():
          "NIXON_LICENCE_PUBLIC_KEY"),
         (wizard.step_artefact_signing, wizard.ARTEFACT_SIGN_SEED_NAME,
          wizard.ARTEFACT_SIGN_PUB_NAME, "NIXON_ARTEFACT_SIGN_KEY",
-         "NIXON_PROVENANCE_PUBKEY"),
+         "NIXON_ARTEFACT_SIGN_PUBKEY"),
     ])
 def test_ed25519_steps_generate_owner_only_keypair_without_printing_seed(
         tmp_path, monkeypatch, capsys, step, seed_name, pub_name,

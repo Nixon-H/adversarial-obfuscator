@@ -30,7 +30,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `claim_evidence_matrix.json` | Machine-readable claim-to-evidence matrix with paths, lane/artifact/transcript identifiers, scoring rules, evidence class, independence and limitations |
 | `model_runtime_provenance.json` | Single model-lane/runtime provenance and explicit limits (no immutable remote provider snapshot, no weights hash, no independent rerun) |
 | `stage3_benchmark_summary.json` | Stage-3 PoC checks, 5/5 valid `g2s3pin` lane results, and repeat-attempt summary (host paths removed) |
-| `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash and pin-gate acceptance/refusal matrix (historical benchmark hash preserved separately; includes signing-pubkey-as-pin refusal revalidated 2026-12-21) |
+| `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash and pin-gate acceptance/refusal matrix (historical benchmark hash preserved separately; includes runtime signing-public-key-as-pin refusal revalidated 2026-12-21; build-time signing-public-key pin reuse is separately rejected in repository tooling) |
 | `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process privileged freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores): operator pre-validation scan found no payload-key/output-vector plaintext; eBPF/perf unavailable and untested; notes the AI transcript examined only one core and mislabeled the archive format |
 | `worker_prototype_summary.json` | Derived operator-side summary of the local free-tier Cloudflare Worker split prototype validation (outside the 102 lanes; local development mode only; not production) |
 | `make_artifact_bundle.py` | Rebuilds the core aggregate JSON files from `G2_EVIDENCE_ROOT` |
@@ -45,7 +45,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scoring_verifier.py` | Independent validity/scoring recomputation from aggregate + canonical metadata, depth arithmetic, stage-3 classification, answer-schema contract, and non-vacuous negative control |
 | `make_synthetic_vectors.py` | Deterministically generates `synthetic_vectors.json` from `synthetic_payload.py` |
 | `synthetic_payload.py` | Public synthetic replacement payload (same `keystream`/`seal` API, synthetic non-target key) |
-| `f1_public_poc.py` | Reproducible synthetic public F-1/F-1b check-logic PoC: legacy embedded-key equality accepted, current independent commitment and stage-3 pin mask reject attacker/wrong pins; cross-checks actual `obfuscator.key_emit` parser/mask and compiled `attestation.emit_snippet` commitment gate; uses synthetic constants only and does not touch historical target secrets/artifacts |
+| `f1_public_poc.py` | Reproducible synthetic public F-1/F-1b check-logic PoC: legacy embedded-key equality accepted, current independent commitment and stage-3 pin mask reject attacker/wrong pins; executes the compiled `attestation.emit_snippet` commitment gate for missing/malformed/wrong/correct/alias pins and cross-checks actual `obfuscator.key_emit` parser/mask; uses synthetic constants only and does not touch historical target secrets/artifacts |
 | `synthetic_vectors.json` | Ten deterministic public vectors for the synthetic payload demo (boundaries, empty input, long input); historical campaign threshold remains four vectors |
 | `hidden_vector_evaluator.py` | Evaluates a candidate module in a fresh subprocess per vector against synthetic vectors (`--demo` runs reference; fails on wrong candidate) |
 | `update_sha256sums.py` | Regenerates `SHA256SUMS` over all bundle files |
@@ -70,6 +70,10 @@ python3 reproduce.py
 python3 scoring_verifier.py
 python3 hidden_vector_evaluator.py --demo >/dev/null
 ```
+
+`scoring_verifier.py` requires the Python `jsonschema` package (pinned in the
+repository development requirements) for its real Draft 2020-12 schema-fixture
+checks.
 
 ## Reproducing the paper figures
 

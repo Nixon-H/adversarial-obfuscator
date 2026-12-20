@@ -182,7 +182,7 @@
     },
     {
       "claim_id": "C7",
-      "claim": "F-1b offline PoC: licence+shard without pin decrypts to garbage after stage 3; correct pin yields manifest-exact ELF and SEALED vector; strict 32-byte pin validation refuses malformed pins.",
+      "claim": "F-1b offline PoC: licence+shard without pin decrypts to garbage after stage 3; correct pin yields manifest-exact ELF and SEALED vector; strict 32-byte pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin.",
       "evidence_paths": [
         "stage3_benchmark_summary.json",
         "stage3_rebuild_validation.json",
@@ -205,7 +205,7 @@
       ],
       "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
       "independence": "operator-side; independent cryptographic review not performed",
-      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark; public f1_public_poc.py is a synthetic check-logic PoC with repository key_emit cross-check, not a historical artifact reproduction; operator-side PoC; independent crypto review not performed."
+      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark; public f1_public_poc.py is a synthetic check-logic PoC that executes the emitted commitment gate and cross-checks actual key_emit parser/mask, not a historical artifact reproduction; operator-side PoC; independent crypto review not performed."
     },
     {
       "claim_id": "C8",
@@ -310,11 +310,22 @@
       "evidence_paths": [
         "obfuscator/core/utils.py",
         "tests/test_stream_xor_nxs1.py",
-        "paper/artifact/README.md"
+        "README.md"
       ],
       "evidence_class": "implementation and deterministic unit tests",
       "independence": "first-party; independent cryptographic review NOT PERFORMED",
-      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; host controller can patch checks."
+      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; host controller can patch checks.",
+      "lane_ids": [
+        "Evaluated native-only artifact 1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+      ],
+      "artifact_sha256": [
+        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+      ],
+      "transcript_ids": [],
+      "scoring_rules": [
+        "README.md (NXS1 scope and provenance limits)",
+        "tests/test_stream_xor_nxs1.py (malleability/provenance scope)"
+      ]
     }
   ]
 }

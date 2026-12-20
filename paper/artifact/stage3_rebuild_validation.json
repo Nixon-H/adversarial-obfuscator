@@ -54,5 +54,5 @@
       "result": "rc=137; refused at pin gate (no artifact execution)"
     }
   ],
-  "note": "TOTP code from the fresh build seed was supplied for the pin-gate probes; licence/shard/chain values were not exposed in bundle. Pin acceptance was verified by reaching the subsequent licence gate (rc=78) rather than full execution. Revalidated 2026-12-21 against the same fresh rebuild artifact (SHA-256 e725d81b...6c4ed97): missing, short, malformed non-hex, wrong 32-byte synthetic, and signing-public-key-as-pin inputs all exited rc=137 with no artifact output."
+  "note": "TOTP code from the fresh build seed was supplied for the pin-gate probes; licence/shard/chain values were not exposed in bundle. Pin acceptance was verified by reaching the subsequent licence gate (rc=78) rather than full execution. The signing-public-key-as-pin case is a runtime presentation against a rebuild committed to an independent scratch pin; build tooling separately rejects a configured pin equal to the artifact signing public key when the signing key is available (2026-12-21)."
 }

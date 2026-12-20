@@ -83,3 +83,17 @@ def test_emitted_xor_decrypt_rejects_short_nxs1_envelope():
             raise AssertionError("short NXS1 envelope accepted: %r" % (bad,))
         except ValueError as exc:
             assert "truncated" in str(exc)
+
+
+def test_emitted_xor_decrypt_rejects_non_32_byte_nxs1_key():
+    src = _loader()
+    ns = {"__name__": "xor_keylen_probe"}
+    exec(compile(src.replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"),
+                 "<xor_keylen_probe>", "exec"), ns)
+    env = b"NXS1" + b"n" * 16 + b"ciphertext"
+    for bad in (b"", b"short", b"k" * 33):
+        try:
+            ns["_xor_decrypt"](env, bad)
+            raise AssertionError("non-32-byte NXS1 key accepted: %r" % (bad,))
+        except ValueError as exc:
+            assert "32 bytes" in str(exc)

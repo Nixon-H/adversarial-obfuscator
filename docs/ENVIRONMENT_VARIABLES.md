@@ -15,6 +15,7 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_ALLOW_SKIP` | client | CI/test-only escape hatch: emitted runtime gates open only when BOTH this AND NIXON_CI (or NIXON_ALLOW_SKIP pair) are set — prod artifacts hold the gate with SKIP alone. Never set on production machines |
 | `NIXON_ANALYST_COST` | internal | Analyst-hour cost used by `scripts/benchmark/hybrid_bench.py` (research/benchmark accounting only; not a product control) |
 | `NIXON_ARTEFACT_SIGN_KEY` | client | hex key for signing the protected artifact's provenance block at build time |
+| `NIXON_ARTEFACT_SIGN_PUBKEY` | client | public key exported by the init wizard for the artifact signing identity (safe to publish/pin; not the release pin) |
 | `NIXON_ARTIFACT_KEY_HEX` | client | hex form of the artifact encryption/signing key where the pipeline accepts direct key material |
 | `NIXON_ARTIFACT_TTL` | client | Artefact sidecar TTL in seconds (default 30 days; 0 means no expiry) |
 | `NIXON_ASCII_IDS` | client | forces ASCII-only identifiers in generated code — read at build time, deliberately scoped rather than process-global because env leakage measured 2026-11-20 |

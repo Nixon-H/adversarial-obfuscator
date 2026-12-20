@@ -169,7 +169,7 @@ All are detailed with commit hashes in [`CHANGELOG.md`](CHANGELOG.md)
 `Unreleased`. Summary of the folded record:
 
 - **Security/provenance:** F-1 stage 1→2→3 progression; independent release
-  pin (`NIXON_RELEASE_PIN` at build and run; legacy alias `NIXON_PROVENANCE_PUBKEY`); SHA-256
+  pin (`NIXON_RELEASE_PIN` at build and preferred at run; legacy runtime-only alias `NIXON_PROVENANCE_PUBKEY`); SHA-256
   commitment gate ahead of signature slots; pin mixed into effective payload
   key (`sha256("nx-release-pin:" + pin)`); legacy embedded-key check limited
   to no-pin accident detection; attacker-resign behavioural coverage

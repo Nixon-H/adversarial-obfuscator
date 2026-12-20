@@ -4026,6 +4026,8 @@ def _xor_decrypt(data, key):
     # payload image in un-wipeable interpreter memory more than once.
     if data[:4] == b"NXS1":
         import hashlib as _nx_sh
+        if len(key) != 32:
+            raise ValueError("NXS1 key must be exactly 32 bytes")
         if len(data) < 20:
             raise ValueError("truncated NXS1 stream envelope")
         _mv = memoryview(data)
@@ -4952,7 +4954,7 @@ if __name__ in ("__main__", "__mp_main__"):
         combine_shares as _ke_combine,
         apply_operator_key_mask as _ke_operator_mask,
         apply_pin_key_mask as _ke_pin_mask,
-        parse_release_pin_hex as _ke_parse_pin,
+        validate_release_pin_for_build as _ke_validate_pin,
     )
     from obfuscator.core.utils import fast_xor_bytes as _ke_xor, stream_xor_envelope as _ke_stream_envelope
     try:
@@ -4984,11 +4986,9 @@ if __name__ in ("__main__", "__mp_main__"):
     # wrong key: the pin becomes a true cryptographic factor, not a
     # pre-execution check that offline analysis walks around.
     _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
-    if not _release_pin_env:
-        _release_pin_env = str(os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
     _pin_bound = bool(_release_pin_env)
     if _pin_bound:
-        _ke_parse_pin(_release_pin_env)
+        _ke_validate_pin(_release_pin_env)
     _eff_key = _ke_pin_mask(
         _ke_operator_mask(
             _ke_derive(_raw_key, build_id, _seal_salt_local),
@@ -5585,14 +5585,16 @@ def _nx_self_check():
         from obfuscator.attestation import (
             emit_snippet as _emit_prov, SIG_SLOT as _prov_sig,
             PK_SLOT as _prov_pk)
-        # TOKEN-DERIVED PROVENANCE (measured 2026-11-19). The double-stamp
-        # attack beat the integrity layer because the public key travelled
-        # inside the artefact: an attacker re-signed with their own key and the
-        # check verified the file against itself. When this build is
-        # licence-bound the customer's token carries the key, so the emitted
-        # check verifies against THAT and treats the embedded slot as a
-        # cross-check. Otherwise there is nothing to anchor to and the plain
-        # variant is emitted, with its limitation documented.
+        # PROVENANCE STRUCTURAL TOKEN BLOCK (historical; measured 2026-11-19).
+        # The baseline double-stamp attack beat the integrity layer because the
+        # public key travelled inside the artefact: an attacker re-signed with
+        # their own key and the check verified the file against itself. The
+        # earlier token-key comparison was removed in F-1 stage 2 because the
+        # licence token schema carries no signing key; licence-bound builds
+        # retain this structural block for emitted layout/ordering tests, while
+        # the embedded-key signature remains self-referential accident
+        # detection and the separate release pin commitment/key mask are the
+        # execution/key anchors.
         _prov_token_bound = bool(licence_bound or licence_token_hash)
         if _prov_token_bound:
             print("    [+] Provenance: licence-bound structural token block "
@@ -5623,12 +5625,10 @@ def _nx_self_check():
         # artefact that requires a pin nobody can know is a build error, not a
         # release. Non-release builds may omit it (pin gate inactive).
         _prov_release_pin = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
-        if not _prov_release_pin:
-            _prov_release_pin = str(
-                os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
         _prov_pin_commitment = ""
         if _prov_release_pin:
-            from obfuscator.key_emit import parse_release_pin_hex as _prov_parse_pin
+            from obfuscator.key_emit import (
+                validate_release_pin_for_build as _prov_parse_pin)
             try:
                 _prov_pin_bytes = _prov_parse_pin(_prov_release_pin)
             except ValueError as _prov_pin_exc:
@@ -7890,8 +7890,8 @@ def _VERIFY_INTEGRITY():
         _hy_reason = "hybrid preparation failed: %s: %s" % (
             type(_hybrid_prep_exc).__name__, _hybrid_prep_exc)
         _nonhybrid_binding_env = [
-            _nm for _nm in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
-                            "NX_SEAL_SHARD", "NX_TABLE_SHARD")
+            _nm for _nm in ("NIXON_RELEASE_PIN", "NX_SEAL_SHARD",
+                            "NX_TABLE_SHARD")
             if os.environ.get(_nm)]
         if (os.environ.get("NIXON_REQUIRE_HYBRID") == "1"
                 or os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
@@ -7908,17 +7908,18 @@ def _VERIFY_INTEGRITY():
                 type(_hybrid_prep_exc), _hybrid_prep_exc)))
         _hybrid_src = None
     _nonhybrid_binding_env = [
-        _nm for _nm in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY",
-                        "NX_SEAL_SHARD", "NX_TABLE_SHARD")
+        _nm for _nm in ("NIXON_RELEASE_PIN", "NX_SEAL_SHARD",
+                        "NX_TABLE_SHARD")
         if os.environ.get(_nm)]
     if _hybrid_src is None and (
-            os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
+            os.environ.get("NIXON_REQUIRE_HYBRID") == "1"
+            or os.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
             or _nonhybrid_binding_env):
         raise SystemExit(
-            "NIXON_REQUIRE_PROVENANCE=1 or a configured pin/operator binding "
-            "(%s) requires the signed hybrid loader; refusing to ship the "
-            "non-hybrid package (which lacks those masks/gates)"
-            % ", ".join(_nonhybrid_binding_env))
+            "NIXON_REQUIRE_HYBRID=1, NIXON_REQUIRE_PROVENANCE=1, or a "
+            "configured pin/operator binding (%s) requires the signed hybrid "
+            "loader; refusing to ship the non-hybrid package (which lacks "
+            "those masks/gates)" % ", ".join(_nonhybrid_binding_env))
     for i, (suffix, is_debug) in enumerate(variants):
         prefix = "│   └─" if i == len(variants) - 1 else "│   ├─"
         out_name = os.path.splitext(base_out_path)[0] + f"_{suffix}.py"

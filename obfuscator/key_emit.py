@@ -62,6 +62,36 @@ def parse_release_pin_hex(pin_hex: str, *, allow_empty: bool = False) -> bytes |
     return pin_bytes
 
 
+def _signing_public_hex_from_env():
+    """Return the configured artifact-signing public key hex, if available."""
+    signing = (os.environ.get("NIXON_ARTEFACT_SIGN_KEY", "")
+               or os.environ.get("NIXON_SIGN_KEY", ""))
+    if not signing:
+        return None
+    try:
+        from obfuscator.licensing import private_key_from_hex, public_key_hex
+        return public_key_hex(private_key_from_hex(signing)).lower()
+    except Exception:
+        return None
+
+
+def validate_release_pin_for_build(pin_hex: str) -> bytes:
+    """Validate a build-time release pin and reject public signing-key reuse.
+
+    ``NIXON_PROVENANCE_PUBKEY`` is no longer a build-time pin source (it is a
+    runtime-only legacy alias; the init wizard exports the artifact signing
+    public key under ``NIXON_ARTEFACT_SIGN_PUBKEY``).  As defense in depth, a
+    build whose configured signing key is available rejects a pin equal to
+    that signing public key's raw hex; the pin must be an independent secret.
+    """
+    pin_bytes = parse_release_pin_hex(pin_hex)
+    signing_pub = _signing_public_hex_from_env()
+    if signing_pub is not None and pin_bytes.hex().lower() == signing_pub:
+        raise ValueError(
+            "release pin must be independent of the artifact signing public key")
+    return pin_bytes
+
+
 def parse_operator_shard_hex(shard_hex: str | None, *, name: str = "operator shard",
                              allow_empty: bool = True) -> bytes | None:
     """Validate and decode an operator shard secret.
@@ -228,18 +258,19 @@ def apply_pin_key_mask(key: bytes, pin_hex: str | None = None) -> bytes:
     if not isinstance(key, (bytes, bytearray)) or len(key) == 0:
         raise ValueError("key must be non-empty bytes")
     if pin_hex is None:
+        # Build-time helper: only the preferred NIXON_RELEASE_PIN is a pin
+        # source. The legacy NIXON_PROVENANCE_PUBKEY name is runtime-only
+        # (older artefacts) and must never become build-time pin material.
         pin = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
-        if not pin:
-            pin = str(os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
     else:
         pin = pin_hex
     if pin is None:
         pin = ""
     if any(ch.isspace() for ch in pin):
         raise ValueError("release pin must be exactly 64 hexadecimal characters (32 bytes), without whitespace")
-    pin_bytes = parse_release_pin_hex(pin, allow_empty=True)
-    if pin_bytes is None:
+    if not pin:
         return bytes(key)
+    pin_bytes = validate_release_pin_for_build(pin)
     mask = hashlib.sha256(b"nx-release-pin:" + pin_bytes).digest()
     return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(bytes(key)))
 
@@ -260,11 +291,11 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
 
     NOTE: this helper mirrors the key-mask phases exercised by the production
     loader template (build-id, customer/licence salt, optional operator-shard
-    transcript, optional release-pin mask) for standalone tests and auditing.
-    The production template additionally handles split-bootstrap ``R``
-    combination, memlock, file-based operator-secret channels, and its own
-    probe checks; use ``generate_hybrid_loader_script`` for a full emitted
-    loader.
+    transcript, optional release-pin mask with the build-time ``_NX_PIN_BOUND``
+    flag) for standalone tests and auditing. The production template
+    additionally handles split-bootstrap ``R`` combination, memlock,
+    file-based operator-secret channels, and its own probe checks; use
+    ``generate_hybrid_loader_script`` for a full emitted loader.
     """
     if not isinstance(varname, str) or not varname.isidentifier():
         raise ValueError("varname must be a valid identifier")
@@ -295,10 +326,15 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
         raise ValueError("customer_salt contains unsafe characters")
     operator_bound = bool(
         os.environ.get("NX_SEAL_SHARD") or os.environ.get("NX_TABLE_SHARD"))
+    pin_bound = bool(str(os.environ.get("NIXON_RELEASE_PIN", "") or ""))
+    if pin_bound:
+        validate_release_pin_for_build(
+            str(os.environ.get("NIXON_RELEASE_PIN", "") or ""))
     out = (
         "_NX_BUILD_ID = \"%s\"\n" % (build_id,)
         + "_NX_CUSTOMER_SALT = \"%s\"\n" % (salt,)
         + "_NX_OPERATOR_BOUND = %s\n" % (operator_bound,)
+        + "_NX_PIN_BOUND = %s\n" % (pin_bound,)
         + "_BLOB_S0 = bytearray(base64.b64decode(\"%s\"))\n" % (share0_b64,)
         + "_BLOB_S1 = bytearray(base64.b64decode(\"%s\"))\n" % (share1_b64,)
         + "_BLOB_RAW = bytearray(_a ^ _b for _a, _b in zip(_BLOB_S0, _BLOB_S1))\n"
@@ -339,12 +375,12 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
         % (varname, varname)
     )
     out += (
-        "_nx_pin_hex = str(_nx_os.environ.get(\"NIXON_RELEASE_PIN\", \"\") or \"\")\n"
-        "if not _nx_pin_hex:\n"
-        "    _nx_pin_hex = str(_nx_os.environ.get(\"NIXON_PROVENANCE_PUBKEY\", \"\") or \"\")\n"
-        "if _nx_pin_hex:\n"
+        "if _NX_PIN_BOUND:\n"
+        "    _nx_pin_hex = str(_nx_os.environ.get(\"NIXON_RELEASE_PIN\", \"\") or \"\")\n"
+        "    if not _nx_pin_hex:\n"
+        "        _nx_pin_hex = str(_nx_os.environ.get(\"NIXON_PROVENANCE_PUBKEY\", \"\") or \"\")\n"
         "    if (len(_nx_pin_hex) != 64 or any(_nx_c not in \"0123456789abcdefABCDEF\" for _nx_c in _nx_pin_hex)):\n"
-        "        raise ValueError(\"release pin must be exactly 64 hexadecimal characters (32 bytes)\")\n"
+        "        raise ValueError(\"release pin is malformed (must be exactly 64 hex characters / 32 bytes)\")\n"
         "    _nx_pin_b = bytes.fromhex(_nx_pin_hex)\n"
         "    _BLOB_PMASK = _nx_hk.sha256(b\"nx-release-pin:\" + _nx_pin_b).digest()\n"
         "    %s = bytes(_b ^ _BLOB_PMASK[_i %% len(_BLOB_PMASK)] for _i, _b in enumerate(%s))\n"

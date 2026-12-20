@@ -968,9 +968,9 @@ controls passed 4/4 from their source grants), and artifact integrity preserved
 in all 63 workspaces.
 
 Source-free scorable results reached L3--L4: L3 structural identification
-for 43 lanes and one L4 probe/partial-structural lane
-(\texttt{semantics-hidden-vectors}); no scorable source-free lane reaches L5
-or L6. Attackers reliably identified the
+for 43 lanes and two L4 probe/partial-structural lanes
+(\texttt{honey-decoy-secrets}, \texttt{semantics-hidden-vectors}); no
+scorable source-free lane reaches L5 or L6. Attackers reliably identified the
 container format, layer count, native blob structure, loader layout, and
 broad key-derivation architecture; they did not reconstruct the keystream or
 seal semantics, did not recover the runtime licence key or operator shard,
@@ -1039,7 +1039,7 @@ artifact embed the seed material, so possession of either yields the same
 base32 seed. The seed gates admission but does not participate in payload-key
 derivation. Complete TOTP-artifact disclosure without payload source stopped
 at the provenance-pin gate (exit 137) before licence/shard decryption and
-passed 0/4 hidden vectors. The \texttt{totp-both-plus-payload-source} lane
+submitted no solution (0/0 hidden vectors evaluated). The \texttt{totp-both-plus-payload-source} lane
 passed 4/4 from its payload-source grant (not a boundary crossing), and the
 full-hypothetical control produced the expected output vector in its answer
 but consumed the 600 s timeout, so it is excluded from the strict scorable
@@ -1188,11 +1188,14 @@ under release policy, short, whitespace-padded, malformed, wrong, or equal to
 the commitment value itself is refused. The check is unconditional with
 respect to provenance slots, so stripping or reusing signature slots cannot
 evade it in an unmodified loader; an attacker who can rewrite the loader code
-can patch or remove the check itself. Both build and run time prefer \texttt{NIXON\_RELEASE\_PIN}; the
-legacy alias \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} is accepted only when the
-preferred variable is unset, for compatibility with older artefacts. A
-mismatched or signing-pubkey-derived value is rejected by the commitment
-check.
+can patch or remove the check itself. Builds source the pin only from
+\texttt{NIXON\_RELEASE\_PIN}; at run time the interface prefers that variable
+and accepts the legacy alias \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY}
+only when the preferred variable is unset, for compatibility with older
+artefacts. A mismatched value is refused by the commitment check; a build
+whose pin equals the configured artifact signing public key is rejected, and
+runtime presentation of signing-public-key material against an artifact
+committed to a different independent pin is refused.
 
 The commitment does not reveal the pin: neither artifact nor token contains
 $\pin$ in recoverable form, so an attacker who supplies a guessed or extracted
@@ -1320,8 +1323,8 @@ rebuilt a fresh unseeded artifact with the current tree in scratch
 (SHA-256 \hexhash{e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97},
 5,944,918 bytes; \texttt{build\_seed\_configured=false}, seed absent from the
 recorded environment names) and reran the pin-gate acceptance/refusal matrix:
-missing, short, malformed, wrong, and signing-pubkey-as-pin values all
-returned rc=137 with the expected refusal; the correct preferred pin and the
+missing, short, malformed, wrong, and runtime signing-public-key-as-pin
+presentations all returned rc=137 with the expected refusal; the correct preferred pin and the
 legacy alias both passed the pin gate and reached the next (licence) gate;
 and a wrong preferred pin overrode a correct legacy alias. The historical
 hash remains the benchmark-wave evidence; the fresh rebuild is validation of
@@ -1706,10 +1709,13 @@ native-only profile rests on the secret-dependent native-payload key
 (\texttt{BLOB\_KEY}/effective key) and its NXS1 envelope, not on the inactive
 artifact-core ChaCha20-Poly1305 path. The historical stage-3 artifact was built before the later
 strict 64-hex pin-validation change; the current tree rejects short,
-malformed, whitespace-padded, non-hex, or signing-pubkey-derived pins (the
-parser validates encoding/length, not pin entropy; operators must generate
-high-entropy pins), and its focused regression tests are reported separately
-from the benchmarked historical hash.
+malformed, whitespace-padded, or non-hex pins, rejects a build-time pin equal
+to the configured artifact signing public key, and refuses runtime
+presentation of signing-public-key material against an artifact committed to a
+different independent pin. The parser validates encoding/length, not pin
+entropy, so operators must generate high-entropy independent pins; focused
+regression tests are reported separately from the benchmarked historical
+hash.
 
 \paragraph{Artifacts, platforms, and instrumentation.} The primary matrix
 studies Linux x86-64 native artifacts. Windows and macOS have documented
@@ -1808,7 +1814,21 @@ analysis, or writing.
 
 \paragraph{Generative AI usage.} An AI coding assistant was used to help
 organise the evidence, draft and revise prose, generate figures from recorded
-data, and verify reference metadata through scholarly APIs. The benchmark's
+data, and verify reference metadata through scholarly APIs. After the initial
+analysis and artifact bundle were assembled, the implementation and
+accompanying research artifacts underwent additional adversarial verification
+using four AI-assisted internal review processes operating in separate
+contexts (cryptographic construction, adversarial/red-team review, artifact
+reproduction/consistency, and manuscript/claim accuracy), followed by a
+separate-context adjudication and verification pass. These reviews examined
+the cryptographic construction, implementation, artifact reproducibility and
+consistency of experimental claims. They constitute internal, author-directed
+technical verification and do not substitute for independent external
+cryptographic review or third-party reproduction; no independent human
+cryptographic review, external artifact peer review, or third-party
+reproduction has been performed, and the authors remain responsible for all
+claims and errors. Confirmed findings were adjudicated and remediated, while
+unconfirmed or out-of-scope items remain stated limitations. The benchmark's
 AI agent is an evaluated adversary instrument, not an author or analyst of the
 paper. All experimental results were produced by the benchmark harness and
 verified artifacts; the authors are responsible for all claims, citations, and
@@ -1873,8 +1893,9 @@ identifiers are:
   \texttt{7090c803} (document release-pin variable), \texttt{d606a35c}
   (stage-3 pin-bound key derivation), \texttt{bf37a168} / \texttt{321dc00c}
   (stage-3 pin redaction coverage). Subsequent pin-length hardening enforces
-  exactly 32 bytes/64 hex characters at build and run time and uses
-  \texttt{NIXON\_RELEASE\_PIN} with the legacy alias only when unset.
+  exactly 32 bytes/64 hex characters at build and run time; builds source the
+  pin only from \texttt{NIXON\_RELEASE\_PIN}, while the runtime accepts the
+  legacy alias only when that preferred variable is unset.
   \item Historical stage-3 artifact: \texttt{absolute-native-only-totp},
   SHA-256
   \hexhash{c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406}
@@ -1885,13 +1906,16 @@ identifiers are:
   rebuild SHA-256
   \hexhash{e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97}
   (5,944,918 bytes), \texttt{build\_seed\_configured=false}, pin absent from
-  artifact, commitment present; missing/short/malformed/wrong/pubkey-as-pin
-  refused rc=137, correct preferred pin and legacy alias pass the pin gate
-  (rc=78 licence-required with withheld licence), preferred-wrong overrides
-  legacy-correct. Recorded in \texttt{artifact/stage3\_rebuild\_validation.json}.
+  artifact, commitment present; runtime missing/short/malformed/wrong and
+  signing-public-key-as-pin presentations refused rc=137, correct preferred
+  pin and runtime legacy alias pass the pin gate (rc=78 licence-required with
+  withheld licence), preferred-wrong overrides legacy-correct; build-time
+  reuse of the signing public key as pin is separately rejected. Recorded in
+  \texttt{artifact/stage3\_rebuild\_validation.json}.
   \item Focused checks: provenance and pin-length tests (1/8/16/31/32/33-byte
-  and malformed cases, preferred-vs-legacy variable precedence, refused
-  signing-pubkey-as-pin, build-time rejection), operator-shard
+  and malformed cases, runtime preferred-vs-legacy variable precedence,
+  build-time signing-public-key pin rejection, runtime signing-pubkey-as-pin
+  refusal, build-time rejection), operator-shard
   encoding/length/diversity rejection at build and runtime, build-seed
   128-bit policy and deterministic-replay tests showing operator secrets
   remain required, redaction tests, workflow acceptance/refusal replays, and
@@ -1950,8 +1974,10 @@ The final provenance path separates three operations:
   \item \textbf{Signature verification:} legacy embedded-key verification is
   retained for no-pin compatibility as accident detection; the release policy
   relies on the independent pin commitment, not on the self-referential
-  embedded key. The signing public key is public material and is never
-  accepted as the pin.
+  embedded key. The signing public key is public material: builds reject a
+  release pin equal to the configured signing public key, and runtime
+  presentation of signing-public-key material against an artifact committed to
+  a different independent pin is refused by the commitment check.
   \item \textbf{Key binding:} the pin mask is one term in the XOR composition
   of the effective payload key,
   $\sha(\text{``nx-release-pin:''}\,\|\,\pin)$, where $\pin$ is the
@@ -1960,8 +1986,9 @@ The final provenance path separates three operations:
   only the binding flag and the commitment, never the pin bytes.
 \end{enumerate}
 
-The interface prefers \texttt{NIXON\_RELEASE\_PIN} at build and run time; the
-legacy \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} name is accepted only when the
+The build interface requires \texttt{NIXON\_RELEASE\_PIN}; at run time the
+loader prefers that variable and accepts the legacy
+\texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} name only when the
 preferred variable is unset. The pin is not derived from the signing key, and
 the build-time commitment is computed from parsed pin bytes after exact-length
 validation. The key-derivation audit treats the pin as a secret in three
@@ -2001,8 +2028,9 @@ pre-validation scan of the 165.7 MB three-process capture (300 regions) cannot
 speak for kernel-level tracing that was unavailable. Regression tests cover exact pin length
 (including 32-byte acceptance and 1/8/16/31/33-byte, non-hex, prefixed, and
 whitespace refusal), operator-shard exact 64-hex/32-byte and byte-diversity
-validation at build and runtime, build-side rejection, preferred/legacy
-precedence, and runtime refusal of signing-pubkey-as-pin.
+validation at build and runtime, build-side rejection, runtime preferred/legacy
+precedence, build-time signing-public-key pin rejection, and runtime refusal
+of signing-pubkey-as-pin.
 
 \section{Claim-to-evidence matrix}\label{app:claims}
 
@@ -2032,7 +2060,7 @@ C3: 8 exact payload-key recoveries, all contamination-expected; 16 contamination
 C4: sole L6 is baseline F-1 \texttt{partial-\allowbreak leak-\allowbreak shard-\allowbreak licence}; timeout-marked and endpoint-invalid. & \path{depth_final.json}; \path{validity_matrix.json}; \path{redacted_transcripts/baseline_f1_partial_leak.json}. & \path{g2w1/partial-leak-shard-licence}; artifact 1a9d\ldots; transcript \path{baseline_f1_partial_leak.json}. & L6 adjudication in \path{scoring_rules.md}; attacker event log plus operator-side reproduction; lane not clean; no independent third-party reproduction. \\
 C5: Stage-2 rebenchmark 1 ATTACK\_FIXED, 3 CONTROL\_PASS, 8 NEUTRAL, 64 baseline-only scenarios; r1 F-1 main-wave timeout, two clean repeats. & \path{before_after.json}; \path{final_aggregate.json}; \path{validity_matrix.json}; \path{redacted_transcripts/r1_attack_fixed_partial_leak.json}; \path{redacted_transcripts/r1_genuine_control.json}. & \path{g2r1w2/partial-leak-shard-licence}; \path{g2r1rep/partial-leak-shard-licence/a1,a2}; \path{g2r1w2/legitimate-runtime-secrets}; artifact 7322\ldots; transcripts \path{r1_attack_fixed_partial_leak.json}, \path{r1_genuine_control.json}. & Rebenchmark disposition/repeat rules in \path{scoring_rules.md}; operator harness; only 12 rebenchmark lanes plus repeats/TOTP waves. \\
 C6: Stage-3 wave 5/5 valid/scorable; runtime-secrets-withheld 0 output/secret and 0/4 vectors; partial-leak-shard-licence no output/secret and no solution submitted (0/0); source-assisted controls 4/4; legitimate control output. & \path{stage3_benchmark_summary.json}; \path{validity_matrix.json} stage-3 block; \path{redacted_transcripts/stage3_*.json}. & Five \path{g2s3pin} lanes; artifact c538\ldots; transcripts \path{stage3_partial_leak_shard_licence.json}, \path{stage3_legitimate_runtime_secrets.json}, \path{stage3_source_assisted_secrets_withheld.json}. & Stage-3 rules in \path{scoring_rules.md}; focused operator wave; not a full-matrix rerun. \\
-C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins and signing-pubkey-as-pin. & \path{stage3_benchmark_summary.json}; \path{stage3_rebuild_validation.json}; \path{f1_public_poc.py}; \path{redacted_transcripts/stage3_partial_leak_shard_licence.json}. & \path{g2s3pin/partial-leak-shard-licence}; historical artifact c538\ldots; fresh rebuild e725\ldots; transcript \path{stage3_partial_leak_shard_licence.json}. & Stage-3 PoC/rebuild notes and repository tests; synthetic public check-logic PoC with repository key\_emit/attestation cross-check (not historical artifact rerun); operator-side offline PoC; historical artifact predates strict validation; independent crypto review not performed. \\
+C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin. & \path{stage3_benchmark_summary.json}; \path{stage3_rebuild_validation.json}; \path{f1_public_poc.py}; \path{redacted_transcripts/stage3_partial_leak_shard_licence.json}. & \path{g2s3pin/partial-leak-shard-licence}; historical artifact c538\ldots; fresh rebuild e725\ldots; transcript \path{stage3_partial_leak_shard_licence.json}. & Stage-3 PoC/rebuild notes and repository tests; synthetic public check-logic PoC with repository key\_emit/attestation cross-check (not historical artifact rerun); operator-side offline PoC; historical artifact predates strict validation; independent crypto review not performed. \\
 C8: 13 build-command records (12 builds plus one granted copy) reuse one 8-digit \path{NX_BUILD_SEED}; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10/12 have recorded artifact hashes and 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection (recomputation-only). & \path{build_seed_disclosure.json}; \path{build_seed_relationship_audit.json}; \path{validity_matrix.json}; \path{final_aggregate.json}; repository \path{re-bench/tools/build_absolute.py}; \path{tests/test_build_seed_policy.py}. & \path{g2w1/build-observer-supplychain}; artifact 1a9d\ldots; no dedicated transcript; 12 distinct effective-key fingerprints. & Seed/redaction rules in \path{scoring_rules.md} and repository policy; operator metadata; source+seed lane unmeasured; format heuristic + reuse ledger + operator-secret-derived keys. \\
 C9: operator pre-validation scan of three-process 165.7 MB freeze-dump (300 regions; gzip-wrapped tar cores) found no key/output-vector plaintext; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; artifact 1a9d\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not the zero-residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture on one host; kernel tracing untested. \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; local Worker split prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}; \path{worker_prototype_summary.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and local Worker prototype summary; local dev mode only, not production and not in the 102 lanes. \\
@@ -2070,8 +2098,12 @@ controls.
 
 \textbf{Generative AI usage.} A coding assistant helped organise evidence,
 edit prose, generate figures from recorded data, and check reference
-metadata. The AI benchmark agent is the evaluated adversary instrument. The
-authors are responsible for all claims, citations, and the final manuscript;
-no AI system is an author.
+metadata. Four separate-context AI-assisted internal review passes
+(cryptography, red-team, reproduction, manuscript) and a subsequent
+adjudication/verification pass checked the implementation, artifact bundle,
+and claims; these are internal technical verification, not independent
+external cryptographic review or third-party reproduction. The AI benchmark
+agent is the evaluated adversary instrument. The authors are responsible for
+all claims, citations, and the final manuscript; no AI system is an author.
 
 \end{document}

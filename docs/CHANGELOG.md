@@ -12,6 +12,29 @@ checks they agree).
 
 ## Unreleased
 
+### Adjudication verification remediation (2026-12-21)
+
+- **Build-time pin alias collision fixed:** init wizard exports the artifact
+  signing public key as `NIXON_ARTEFACT_SIGN_PUBKEY` (not
+  `NIXON_PROVENANCE_PUBKEY`, which is now strictly a runtime fallback alias
+  for older artefacts); `generate_hybrid_loader_script`, provenance commitment
+  and `apply_pin_key_mask` read only `NIXON_RELEASE_PIN`; builds reject a pin
+  equal to the configured artifact signing public key. `emit_key_loader` now
+  emits `_NX_PIN_BOUND` and mirrors bound/unbound fail-closed behavior.
+- **Further consistency fixes:** TOTP no-solution lanes corrected to 0/0;
+  source-free L4 prose corrected to two lanes (`honey-decoy-secrets`,
+  `semantics-hidden-vectors`); staging/README/REVIEW qualified runtime vs
+  build-time signing-pubkey-as-pin; stale provenance docstrings/comments
+  updated; `_xor_decrypt` NXS1 branch enforces 32-byte keys; non-hybrid second
+  guard includes `NIXON_REQUIRE_HYBRID=1`; F-1 public PoC executes the emitted
+  commitment gate; C12 claim metadata normalized; artifact README documents
+  the `jsonschema` prerequisite; env/feature docs updated.
+- **Bounded AI-review disclosure added:** manuscript Ethics and Appendix state
+  that four separate-context AI-assisted internal review passes plus a
+  subsequent adjudication/verification pass were internal technical
+  verification, not independent external cryptographic review or third-party
+  reproduction.
+
 ### Four-track internal review remediation (2026-12-21)
 
 - **Provenance/loader/key hardening:** corrected stale pin-as-signature-key and
@@ -79,10 +102,11 @@ checks they agree).
   (four independent hidden vectors, not general semantic reconstruction); added
   RFC/NIST/SLSA/in-toto references (47 total including in-toto USENIX Security 2019 and RFC 4086/NIST SP 800-90A), Python big-integer Poly1305
   side-channel caveat, and corrected JCS single-anonymous wording.
-- **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is the preferred
-  build and run interface (legacy `NIXON_PROVENANCE_PUBKEY` accepted only when
-  unset), and values must be exactly 32 bytes / 64 hex characters. Short,
-  non-hex, whitespace-padded, malformed, wrong, and signing-pubkey-as-pin
+- **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is required at build
+  time and preferred at run time (legacy `NIXON_PROVENANCE_PUBKEY` is a
+  runtime-only alias accepted only when unset; build-time alias removed in the
+  adjudication pass), and values must be exactly 32 bytes / 64 hex characters.
+  Short, non-hex, whitespace-padded, malformed, wrong, and signing-pubkey-as-pin
   values are refused at build and run time; regression tests and release/CI
   refusal matrices cover the new cases.
 - **Benchmark build seed no longer fixed/published:** `build_absolute.py`

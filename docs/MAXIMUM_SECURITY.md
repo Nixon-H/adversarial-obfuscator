@@ -1049,7 +1049,7 @@ The full addendum-by-measurement lives in
   top-of-loader ctypes block is emitted only for builds that can reach
   payload plaintext through Python; the native-only artefact carries none.
 * **Provenance signing** (NIXON_ARTEFACT_SIGN_KEY at build, pinned via the
-  legacy `NIXON_PROVENANCE_PUBKEY` interface at run — pre-2026-12-19
+  legacy run-time `NIXON_PROVENANCE_PUBKEY` interface — pre-2026-12-19
   construction; the live release pin is an independent commitment supplied via
   `NIXON_RELEASE_PIN` at build and run, see §5.6 amendment): with the
   legacy pin armed, the bypass attack — the one that defeated merkle+HMAC

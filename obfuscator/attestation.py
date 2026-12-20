@@ -13,9 +13,13 @@ embedded public key accepts, which requires the private key.
 
 What this does and does not achieve
 -----------------------------------
-* It DOES bind the file to the holder of the signing key. Editing the loader,
-  the pack, or the anchors invalidates the signature and the artefact refuses
-  to run.
+* It binds the file to the holder of the signing key ONLY when the embedded
+  public key is trusted out of band. Because the public-key slot travels inside
+  the artefact, an attacker who edits the file can replace the embedded key and
+  re-sign with their own key (or patch the check); the signature is therefore
+  self-referential accident detection, not a boundary against an
+  artifact-editing attacker. Publisher/bin authenticity requires an external
+  trusted anchor or out-of-band verification.
 * It does NOT stop an attacker who controls the interpreter: they can patch the
   verification call out, exactly as they can patch any check. §1's answer to
   that is the point-of-use redundancy elsewhere (CFI, the late self-check, the
@@ -173,12 +177,14 @@ _nx_prov_ok = True   # unset until verified; `del` below needs a binding
 # out-of-band pin (NIXON_PROVENANCE_PUBKEY) was NEVER consulted by this
 # non-token-derived check — it verified the signature against the EMBEDDED
 # key, so a missing run-time pin AND a wrong pin were both ACCEPTED (rc 0).
-# The embedded key self-check is self-referential by construction; the
-# out-of-band pin is what makes the check mean "this artefact came from the
-# publisher". When the build ran under the release policy, a missing or
-# mismatching pin is FATAL; without the policy the pin is still honoured
-# whenever it is present (wrong pin refuses), so existing deployments keep
-# running while every release build gains the anchor.
+# The embedded key self-check is self-referential by construction. The
+# separate stage-2 release-pin commitment gate is an execution check over an
+# independent operator secret (and stage 3 binds that pin into payload key
+# derivation); neither is an artefact authentication tag, and a host controller
+# or artifact editor can patch the check. When the build ran under the release
+# policy, a missing or mismatching pin is FATAL; without the policy the pin is
+# still honoured whenever it is present (wrong pin refuses), so existing
+# deployments keep running while every release build gains the gate.
 _nx_prov_pin_required = {pin_required}
 _nx_prov_pin_hex = ""
 try:
@@ -200,9 +206,11 @@ if _nx_prov_pin_required and not _nx_prov_pin_hex:
 # it. The pin is an independent operator-distributed secret — NOT the signing
 # pubkey, which is public material extractable from artefact/token; a pin
 # that IS the pubkey cannot survive the documented attacker model. Only
-# sha256(pin) is embedded at build time, so even an attacker controlling
-# artefact + token cannot recover the pin itself (preimage resistance); the
-# execution gate survives exactly the attacker model the design documents.
+# sha256(pin) is embedded at build time, so an attacker controlling artefact +
+# token cannot recover the pin itself (preimage resistance). This gate is an
+# execution check on unmodified loader code, not artifact authentication: an
+# artifact-editing attacker can patch or replace it; stage 3's pin-derived key
+# mask is the cryptographic factor.
 # The secret must be exactly 32 bytes / 64 hex characters; a short or
 # malformed value is refused before any commitment comparison.
 if _nx_prov_pin_hex:

@@ -20,6 +20,7 @@ lane rerun.
 """
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -103,14 +104,59 @@ def _repository_cross_check(commitment_hex: str) -> dict:
         and "release commitment" in snippet
         and "bytes.fromhex" in snippet
     )
+
+    def run_gate(pin_required, env_updates):
+        """Execute the emitted commitment gate; return failure text or None."""
+        saved = {}
+        for var in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY"):
+            if var in os.environ:
+                saved[var] = os.environ.pop(var)
+        try:
+            for var, val in env_updates.items():
+                if val is None:
+                    os.environ.pop(var, None)
+                else:
+                    os.environ[var] = val
+            gate = emit_snippet(pin_required=pin_required,
+                                pin_commitment=commitment_hex)
+            ns = {"__name__": "f1_poc_gate"}
+
+            def fail(msg):
+                raise RuntimeError(str(msg))
+
+            ns["_nx_self_fail"] = fail
+            exec(compile(gate, "<emitted_pin_gate>", "exec"), ns)
+            return None
+        except RuntimeError as exc:
+            return str(exc)
+        finally:
+            for var in ("NIXON_RELEASE_PIN", "NIXON_PROVENANCE_PUBKEY"):
+                os.environ.pop(var, None)
+            for var, val in saved.items():
+                os.environ[var] = val
+
+    missing_err = run_gate(True, {})
+    malformed_err = run_gate(False, {"NIXON_RELEASE_PIN": "zz" * 32})
+    wrong_err = run_gate(False, {"NIXON_RELEASE_PIN": "22" * 32})
+    correct_err = run_gate(False, {"NIXON_RELEASE_PIN": INDEPENDENT_PIN})
+    alias_err = run_gate(False, {"NIXON_PROVENANCE_PUBKEY": INDEPENDENT_PIN})
+    gate_execution = {
+        "missing_pin_refused": bool(missing_err and "run-time pin missing" in missing_err),
+        "malformed_pin_refused": bool(malformed_err and "malformed" in malformed_err),
+        "wrong_pin_refused": bool(wrong_err and "release commitment" in wrong_err),
+        "correct_pin_accepted": correct_err is None,
+        "legacy_alias_accepted_when_preferred_unset": alias_err is None,
+    }
     return {
         "repository_available": True,
         "parse_release_pin_hex_matches": parse_ok,
         "apply_pin_key_mask_matches": mask_ok,
         "attestation_snippet_compiles": snippet_compiles,
         "attestation_commitment_gate_present": snippet_gate_ok,
-        "all_cross_checks_pass": bool(parse_ok and mask_ok and snippet_compiles
-                                       and snippet_gate_ok),
+        "emitted_gate_execution": gate_execution,
+        "all_cross_checks_pass": bool(
+            parse_ok and mask_ok and snippet_compiles and snippet_gate_ok
+            and all(gate_execution.values())),
     }
 
 
