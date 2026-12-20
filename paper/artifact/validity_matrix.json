@@ -1,10 +1,17 @@
 {
   "schema": "absmax-g2-validity-matrix/v1",
+  "scenario_catalog": {
+    "canonical_source": "live re-bench/tools/ai_bench.py::scenario_metadata()",
+    "scenario_count": 82,
+    "metadata_sha256": "c570145b2e91ae96ba568466ddf49ad1f6007545dccf4f90adb215976e7034a3",
+    "classification_mode": "derived per scenario from canonical metadata; no manual lane overrides",
+    "human_adjudication": "scenario_adjudication.json"
+  },
   "classification_rules": {
-    "endpoint_required": "scenario permits/requires dynamic artifact execution (scenario catalog dynamic=True) and is not a self-backed control (chain-control, totp-control)",
-    "endpoint_available": "lane not marked endpoint_invalid in aggregate, or self-backed control",
+    "endpoint_required": "scenario metadata endpoint_required: dynamic_allowed=True in canonical SCENARIOS catalog and not a self-backed control (chain-control, totp-control)",
+    "endpoint_available": "lane not marked endpoint_invalid in aggregate, or canonical self-backed control",
     "scorable": "schema_valid and harness_valid and not timeout and (not endpoint_required or endpoint_available)",
-    "source_granted": "scenario grants original payload source, obfuscated payload intermediate, or protector source tree",
+    "source_granted": "scenario metadata source_granted: grants original/partial payload source, obfuscated intermediate, or protector source tree",
     "exclusion_primary_precedence": [
       "timeout",
       "schema-invalid",

@@ -17,10 +17,10 @@ tables, ethics/data statements, and review record.
   transparency appendices.
 - `paper/references.bib` + `paper/reference-verification.json` — programmatic
   verification provenance (24 DOI records via OpenAlex, 9 arXiv records via
-  arXiv API, 3 USENIX PDF-verified; 17 full-text reads / 19 metadata-only); live link/metadata re-audit recorded in
+  arXiv API, 3 USENIX PDF-verified; 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references); live link/metadata re-audit recorded in
   `REFERENCE_NOTES.md`.
-- `paper/REFERENCE_NOTES.md` — usage table for all 36 cited works, 17
-  downloaded/read full texts and 19 metadata-only entries, live audit, and excluded candidates.
+- `paper/REFERENCE_NOTES.md` — usage table for all 36 cited works, 17 full-text PDFs
+  selectively reviewed and 19 metadata/abstract-only references, live audit, and excluded candidates.
 - `paper/REVIEW.md` — full self-review, claim audit, five-reviewer simulated
   peer review, editorial decision and pre-submission checklist.
 - `paper/figures/make_figures.py` — regenerates the two data figures from the

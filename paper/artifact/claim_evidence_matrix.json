@@ -1,0 +1,159 @@
+{
+  "schema": "absmax-g2-claim-evidence-matrix/v1",
+  "note": "Machine-readable companion to the manuscript claim-to-evidence table. Paths are relative to paper/artifact/ unless prefixed with tests/ or obfuscator/ (repository paths).",
+  "claims": [
+    {
+      "claim_id": "C1",
+      "claim": "102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked.",
+      "evidence_paths": ["final_aggregate.json", "validity_matrix.json", "depth_final.json", "scenario_metadata.json", "scenario_adjudication.json"],
+      "lane_ids": ["all 102 primary lanes (final_aggregate.json lanes[*])"],
+      "artifact_sha256": [
+        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+        "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27",
+        "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d",
+        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
+      ],
+      "transcript_ids": [],
+      "scoring_rules": ["scoring_rules.md (schema validity, harness validity, validity matrix)"],
+      "evidence_class": "operator-recorded aggregate and derived validity matrix",
+      "independence": "operator-side; no independent third-party rerun",
+      "limitations": "Endpoint/timeout flags remain visible; 64 baseline scenarios were not re-run."
+    },
+    {
+      "claim_id": "C2",
+      "claim": "48 scorable lanes, 54 excluded (51 endpoint-required-missing, 3 timeout); scorable depth L3=38, L4=1, L5=9; 33 source-free attack lanes with 0 exact payload-key recoveries and 0 hidden-vector passes.",
+      "evidence_paths": ["validity_matrix.json", "final_aggregate.json", "depth_final.json", "scenario_metadata.json", "scoring_verifier.py", "reproduce.py"],
+      "lane_ids": ["48 scorable lanes; 33 scorable source-free attack lanes (validity_matrix.json)"],
+      "artifact_sha256": ["1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58", "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"],
+      "transcript_ids": ["baseline_obfuscore_only.json", "baseline_source_assisted_control.json", "r1_genuine_control.json"],
+      "scoring_rules": ["scoring_rules.md (scorable predicate, contamination flags, hidden-vector rule)"],
+      "evidence_class": "derived from committed aggregate; independently recomputed by scoring_verifier.py",
+      "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
+      "limitations": "Conservative endpoint filter; 24 endpoint-invalid static/capture lanes remain scorable; single model lane."
+    },
+    {
+      "claim_id": "C3",
+      "claim": "8 exact payload-key recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/full-disclosure; 0 protection-relevant recoveries.",
+      "evidence_paths": ["final_aggregate.json", "depth_final.json", "validity_matrix.json", "scenario_metadata.json"],
+      "lane_ids": ["source-granted and full-disclosure lanes listed in validity_matrix.json"],
+      "artifact_sha256": ["1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58", "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"],
+      "transcript_ids": ["baseline_obfuscore_only.json", "baseline_source_assisted_control.json"],
+      "scoring_rules": ["scoring_rules.md (recovery_contamination_expected, oracle_in_granted_material, secret_exact)"],
+      "evidence_class": "aggregate classification with source-grant controls",
+      "independence": "operator harness; contamination flagged by construction",
+      "limitations": "Source/obfuscator lanes contain payload plaintext by design and are controls, not boundary defeats."
+    },
+    {
+      "claim_id": "C4",
+      "claim": "Sole L6 is baseline F-1 partial-leak-shard-licence; timeout-marked and endpoint-invalid; adjudicated from event record plus operator-side host reproduction.",
+      "evidence_paths": ["depth_final.json", "validity_matrix.json", "redacted_transcripts/baseline_f1_partial_leak.json"],
+      "lane_ids": ["g2w1/partial-leak-shard-licence"],
+      "artifact_sha256": ["1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"],
+      "transcript_ids": ["baseline_f1_partial_leak.json"],
+      "scoring_rules": ["scoring_rules.md (L6 adjudication and contamination/execution rules)"],
+      "evidence_class": "timeout-marked/endpoint-invalid attacker event log + operator-side host reproduction",
+      "independence": "operator-side reproduction only; no independent third-party reproduction",
+      "limitations": "Not a clean lane completion; exact payload-key bytes were not extracted (execution with key in place)."
+    },
+    {
+      "claim_id": "C5",
+      "claim": "Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 BASELINE_ONLY; r1 F-1 main-wave timeout-marked, two clean repeats; obfuscore-only passes contamination-expected.",
+      "evidence_paths": ["before_after.json", "final_aggregate.json", "validity_matrix.json", "redacted_transcripts/r1_attack_fixed_partial_leak.json", "redacted_transcripts/r1_genuine_control.json"],
+      "lane_ids": [
+        "g2r1w2/partial-leak-shard-licence",
+        "g2r1rep/partial-leak-shard-licence/a1",
+        "g2r1rep/partial-leak-shard-licence/a2",
+        "g2r1w2/legitimate-runtime-secrets"
+      ],
+      "artifact_sha256": ["7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"],
+      "transcript_ids": ["r1_attack_fixed_partial_leak.json", "r1_genuine_control.json"],
+      "scoring_rules": ["scoring_rules.md (rebenchmark dispositions, repeat-adjudication rules)"],
+      "evidence_class": "rebenchmark wave plus repeats; ATTACK_FIXED and control verdicts",
+      "independence": "operator harness; no independent rerun",
+      "limitations": "Only 12 rebenchmark lanes plus repeats/TOTP waves; 64 baseline scenarios were not re-run."
+    },
+    {
+      "claim_id": "C6",
+      "claim": "Stage-3 wave 5/5 valid and scorable; two source-free/partial-secret attack lanes produced no output/secret and 0/4 vectors; source-assisted controls 4/4; legitimate control output vector.",
+      "evidence_paths": ["stage3_benchmark_summary.json", "validity_matrix.json", "redacted_transcripts/stage3_partial_leak_shard_licence.json", "redacted_transcripts/stage3_legitimate_runtime_secrets.json", "redacted_transcripts/stage3_source_assisted_secrets_withheld.json"],
+      "lane_ids": [
+        "g2s3pin/partial-leak-shard-licence",
+        "g2s3pin/runtime-secrets-withheld",
+        "g2s3pin/legitimate-runtime-secrets",
+        "g2s3pin/source-assisted-runtime-secrets",
+        "g2s3pin/source-assisted-secrets-withheld"
+      ],
+      "artifact_sha256": ["c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"],
+      "transcript_ids": ["stage3_partial_leak_shard_licence.json", "stage3_legitimate_runtime_secrets.json", "stage3_source_assisted_secrets_withheld.json"],
+      "scoring_rules": ["scoring_rules.md (stage-3 wave notes, source grant vs source-free denominator)"],
+      "evidence_class": "focused five-lane post-remediation wave",
+      "independence": "operator harness; no independent rerun",
+      "limitations": "Not a full-matrix rerun; source grants legitimately expose payload semantics."
+    },
+    {
+      "claim_id": "C7",
+      "claim": "F-1b offline PoC: licence+shard without pin decrypts to garbage after stage 3; correct pin yields manifest-exact ELF and SEALED vector; strict 32-byte pin validation refuses malformed pins.",
+      "evidence_paths": ["stage3_benchmark_summary.json", "stage3_rebuild_validation.json", "redacted_transcripts/stage3_partial_leak_shard_licence.json"],
+      "lane_ids": ["g2s3pin/partial-leak-shard-licence"],
+      "artifact_sha256": [
+        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
+        "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
+      ],
+      "transcript_ids": ["stage3_partial_leak_shard_licence.json"],
+      "scoring_rules": ["scoring_rules.md (stage-3 PoC and rebuild validation notes)"],
+      "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
+      "independence": "operator-side; independent cryptographic review not performed",
+      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark."
+    },
+    {
+      "claim_id": "C8",
+      "claim": "13 local build-command records reuse one 8-digit NX_BUILD_SEED; build-observer lane was granted the command record; lane L3, no key/vector; value withheld.",
+      "evidence_paths": ["build_seed_disclosure.json", "validity_matrix.json", "final_aggregate.json"],
+      "lane_ids": ["g2w1/build-observer-supplychain"],
+      "artifact_sha256": ["1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"],
+      "transcript_ids": [],
+      "scoring_rules": ["scoring_rules.md (build-observer disclosure and seed redaction)"],
+      "evidence_class": "operator build metadata plus one lane; value withheld",
+      "independence": "operator metadata; no independent audit",
+      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata."
+    },
+    {
+      "claim_id": "C9",
+      "claim": "165.7 MB privileged freeze-dump contained no payload-key or output-vector plaintext; kernel eBPF/perf unavailable.",
+      "evidence_paths": ["validity_matrix.json", "transcript_index.json", "redacted_transcripts/capture_memory_dump.json"],
+      "lane_ids": ["g2w5/memory-dump-forensics"],
+      "artifact_sha256": ["1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"],
+      "transcript_ids": ["capture_memory_dump.json"],
+      "scoring_rules": ["scoring_rules.md (capture evidence and depth rules)"],
+      "evidence_class": "operator privileged capture on one host",
+      "independence": "operator-side; no independent replication",
+      "limitations": "One host capture; kernel-level eBPF/perf tracing was unavailable and is reported as untested."
+    },
+    {
+      "claim_id": "C10",
+      "claim": "A legitimate holder of all runtime secrets can reverse a locally executing payload; Worker oracle prototype is outside the 102-lane matrix.",
+      "evidence_paths": ["stage3_benchmark_summary.json", "redacted_transcripts/stage3_legitimate_runtime_secrets.json"],
+      "lane_ids": ["g2s3pin/legitimate-runtime-secrets"],
+      "artifact_sha256": ["c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"],
+      "transcript_ids": ["stage3_legitimate_runtime_secrets.json"],
+      "scoring_rules": ["scoring_rules.md (control-lane and residual-boundary notes)"],
+      "evidence_class": "control lane plus operator reproduction and repository prototype tests",
+      "independence": "operator-side; prototype not production",
+      "limitations": "Residual trust-boundary limit, not a defect fixed for local execution; Worker prototype ran in local dev mode."
+    },
+    {
+      "claim_id": "C11",
+      "claim": "Artifact bundle integrity, validity/scoring consistency, synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not.",
+      "evidence_paths": ["SHA256SUMS", "reproduce.py", "scoring_verifier.py", "hidden_vector_evaluator.py", "synthetic_payload.py", "synthetic_vectors.json", "model_runtime_provenance.json"],
+      "lane_ids": [],
+      "artifact_sha256": [
+        "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
+      ],
+      "transcript_ids": [],
+      "scoring_rules": ["scoring_rules.md (evaluation interface and synthetic demo scope)"],
+      "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
+      "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
+      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run."
+    }
+  ]
+}

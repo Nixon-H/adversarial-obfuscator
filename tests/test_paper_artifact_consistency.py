@@ -1,0 +1,268 @@
+"""Cross-validate the paper artifact's scenario classifications and metadata.
+
+The validity matrix and scenario catalog must agree with the canonical
+`re-bench/tools/ai_bench.py::scenario_metadata()` classification for every
+primary and stage-3 lane.  No manually maintained duplicate endpoint/source
+sets are allowed in make_validity_matrix.py.
+"""
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACT = ROOT / "paper" / "artifact"
+
+
+def _load_ai_bench():
+    path = ROOT / "re-bench" / "tools" / "ai_bench.py"
+    spec = importlib.util.spec_from_file_location("ai_bench_canonical_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _canonical_digest(metadata):
+    canonical = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def test_scenario_metadata_snapshot_matches_canonical_ai_bench():
+    module = _load_ai_bench()
+    canonical = module.scenario_metadata()
+    snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
+    assert snap["schema"] == "absmax-g2-scenario-metadata/v1"
+    assert snap["canonical_source"] == "re-bench/tools/ai_bench.py::scenario_metadata()"
+    assert snap["scenario_count"] == 82 == len(canonical) == len(module.SCENARIOS)
+    assert snap["metadata_sha256"] == _canonical_digest(canonical)
+    assert snap["scenarios"] == canonical
+
+
+def test_validity_matrix_classifications_derive_from_canonical_metadata():
+    module = _load_ai_bench()
+    canonical = module.scenario_metadata()
+    vm = json.loads((ARTIFACT / "validity_matrix.json").read_text())
+    assert vm["scenario_catalog"]["canonical_source"] in (
+        "live re-bench/tools/ai_bench.py::scenario_metadata()",
+        "committed scenario_metadata.json (derived from ai_bench.py)",
+    )
+    assert vm["scenario_catalog"]["metadata_sha256"] == _canonical_digest(canonical)
+    assert vm["scenario_catalog"]["human_adjudication"] == "scenario_adjudication.json"
+    assert len(vm["lanes"]) == 102 and len(vm["stage3_wave"]) == 5
+    for section in ("lanes", "stage3_wave"):
+        for row in vm[section]:
+            scenario = row["scenario"]
+            assert scenario in canonical, "unknown scenario %r in %s" % (scenario, section)
+            meta = canonical[scenario]
+            assert row["endpoint_required"] == meta["endpoint_required"], (
+                scenario, section, "endpoint_required")
+            assert row["source_granted"] == meta["source_granted"], (
+                scenario, section, "source_granted")
+
+
+def test_make_validity_matrix_has_no_manual_classification_sets():
+    src = (ARTIFACT / "make_validity_matrix.py").read_text()
+    assert "ENDPOINT_REQUIRED_SCENARIOS" not in src
+    assert "SOURCE_GRANTED_SCENARIOS" not in src
+    assert "scenario_metadata.json" in src
+    assert "scenario_row_meta" in src
+
+
+def test_scenario_adjudication_matches_canonical_counts_and_sources():
+    module = _load_ai_bench()
+    canonical = module.scenario_metadata()
+    adj = json.loads((ARTIFACT / "scenario_adjudication.json").read_text())
+    assert adj["schema"] == "absmax-g2-scenario-adjudication/v1"
+    assert adj["exceptions"] == []
+    assert adj["counts"]["scenarios_total"] == len(canonical)
+    assert adj["counts"]["dynamic_allowed"] == sum(
+        m["dynamic_allowed"] for m in canonical.values())
+    assert adj["counts"]["endpoint_required"] == sum(
+        m["endpoint_required"] for m in canonical.values())
+    assert adj["counts"]["source_granted"] == sum(
+        m["source_granted"] for m in canonical.values())
+    expected_sources = {
+        name: m["source_grant_kind"] for name, m in canonical.items()
+        if m["source_granted"]
+    }
+    assert adj["source_granted_scenarios"] == expected_sources
+
+
+def test_scenarios_catalog_flags_match_canonical_metadata():
+    module = _load_ai_bench()
+    canonical = module.scenario_metadata()
+    catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
+    assert catalog["scenario_count"] == 82 == len(catalog["scenarios"])
+    by_name = {row["scenario"]: row for row in catalog["scenarios"]}
+    assert set(by_name) == set(canonical)
+    for name, row in by_name.items():
+        meta = canonical[name]
+        assert row["endpoint_required"] == meta["endpoint_required"], name
+        assert row["source_granted"] == meta["source_granted"], name
+
+
+def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(tmp_path):
+    import subprocess
+    import sys
+
+    evaluator = ARTIFACT / "hidden_vector_evaluator.py"
+    proc = subprocess.run(
+        [sys.executable, str(evaluator), "--demo"],
+        capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr[-1000:]
+    result = json.loads(proc.stdout)
+    assert result["passed"] is True
+    assert result["vectors_passed"] == result["vector_count"] == 4
+
+    tampered = tmp_path / "tampered_solution.py"
+    tampered.write_text(
+        "def keystream(seed, n):\n    return b'\\x00' * n\n"
+        "def seal(data, nonce):\n    return b'\\x00' * (16 + len(data))\n")
+    bad = subprocess.run(
+        [sys.executable, str(evaluator), "--candidate", str(tampered)],
+        capture_output=True, text=True, timeout=60)
+    assert bad.returncode == 1
+    bad_result = json.loads(bad.stdout)
+    assert bad_result["passed"] is False
+    assert bad_result["vectors_passed"] == 0
+
+    payload_src = (ARTIFACT / "synthetic_payload.py").read_text()
+    assert "cipher-master-K_77" not in payload_src
+    assert "SYNTHETIC_KEY" in payload_src
+
+
+def test_synthetic_vectors_are_deterministic_from_synthetic_payload():
+    import importlib.util
+    import subprocess
+    import sys
+
+    vectors = json.loads((ARTIFACT / "synthetic_vectors.json").read_text())
+    spec = importlib.util.spec_from_file_location(
+        "synthetic_payload_test", ARTIFACT / "synthetic_payload.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for vec in vectors["vectors"]:
+        if vec["op"] == "keystream":
+            expected = mod.keystream(bytes.fromhex(vec["seed_hex"]), vec["n"]).hex()
+        else:
+            expected = mod.seal(bytes.fromhex(vec["data_hex"]),
+                                bytes.fromhex(vec["nonce_hex"])).hex()
+        assert expected == vec["expected_hex"], vec["id"]
+    # Regeneration script must produce identical committed bytes.
+    script = ARTIFACT / "make_synthetic_vectors.py"
+    before = (ARTIFACT / "synthetic_vectors.json").read_bytes()
+    proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert (ARTIFACT / "synthetic_vectors.json").read_bytes() == before
+
+
+def test_scoring_verifier_is_independent_and_passes():
+    import subprocess
+    import sys
+
+    import re
+
+    src = (ARTIFACT / "scoring_verifier.py").read_text()
+    assert not re.search(r"^\s*(?:from|import).*make_validity_matrix", src, re.M)
+    assert "validity_matrix.json" in src and "final_aggregate.json" in src
+    proc = subprocess.run(
+        [sys.executable, str(ARTIFACT / "scoring_verifier.py")],
+        capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-1000:]
+    assert "PASS: independent validity/scoring recomputation matches 102 lanes" in proc.stdout
+    assert "RESULT: PASS" in proc.stdout
+
+
+def test_model_provenance_and_claim_evidence_matrix_are_consistent():
+    provenance = json.loads((ARTIFACT / "model_runtime_provenance.json").read_text())
+    assert provenance["immutable_model_snapshot"] is False
+    assert provenance["model_weights_or_version_hash"] is None
+    assert provenance["model_lane"] == "opencode-go/deepseek-v4.1-flash"
+    assert any("not an immutable" in x.lower() or "no immutable" in x.lower()
+               for x in provenance["provenance_limits"])
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    assert len(matrix["claims"]) >= 11
+    for claim in matrix["claims"]:
+        assert claim["claim_id"] and claim["claim"]
+        assert claim["evidence_class"] and claim["independence"]
+        assert claim["evidence_paths"]
+        for path in claim["evidence_paths"]:
+            if path.startswith(("paper/", "tests/", "re-bench/", "obfuscator/",
+                                ".github/")):
+                actual = ROOT / path
+            else:
+                actual = ARTIFACT / path
+            assert actual.exists(), "%s evidence missing: %s" % (claim["claim_id"], path)
+        for transcript in claim.get("transcript_ids", []):
+            assert (ARTIFACT / "redacted_transcripts" / transcript).exists(), transcript
+
+
+def test_claim_source_matrix_and_reference_metadata():
+    import re
+
+    matrix = json.loads((ROOT / "paper" / "claim-source-matrix.json").read_text())
+    bib = (ROOT / "paper" / "references.bib").read_text()
+    keys = set(re.findall(r"@\w+\{([^,]+),", bib))
+    for claim in matrix["claims"]:
+        for source in claim["sources"]:
+            if source.startswith("paper/"):
+                assert (ROOT / source).exists(), source
+            else:
+                assert source in keys, "unknown bibliography key %s" % source
+    debra = next(c for c in matrix["claims"] if c["claim_id"] == "S8")
+    assert "1,917" in debra["manuscript_claim"]
+    assert "224" in debra["manuscript_claim"] and "15" in debra["manuscript_claim"]
+    # 2026 arXiv entries must be marked preprints in BibTeX.
+    for key in ("hu2026canllms", "queyrut2026morecontext", "raubitzek2026predicting"):
+        block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
+        assert "arXiv preprint" in block
+    notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
+    assert "17 full-text PDFs selectively reviewed" in notes
+    assert "19 metadata/abstract-only references" in notes
+    assert "full-text read?" not in notes.lower()
+
+
+def test_manuscript_bounded_title_abstract_and_depth_table():
+    import re
+
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    assert "A Bounded Adversarial Evaluation" in tex
+    abstract = tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9'\-–—/\.]*", abstract)
+    assert 150 <= len(words) <= 200, len(words)
+    for phrase in ("48 lanes", "33", "F-1", "operator-side", "build seed"):
+        assert phrase in abstract
+    assert "fateful gates" not in tex
+    assert r"\label{tab:depth}" in tex
+    assert "36 substantive" not in tex
+    # Evidence-class wording for F-1 must be explicit.
+    assert "independent third-party reproduction" in tex
+    # C-01: must not claim every mask has a domain prefix.
+    assert "distinct domain prefix (build id" not in tex
+    assert "one-time pad over the other terms" not in tex
+    # C-04 checklist reference.
+    assert "artifact\\_aead" in tex and "Poly1305" in tex
+
+
+def test_crypto_review_docs_include_artifact_aead_checklist():
+    for rel in ("docs/CRYPTO_REVIEW.md", "docs/security/CRYPTO_REVIEW_PACKAGE.md"):
+        text = (ROOT / rel).read_text()
+        assert "artifact_aead.py" in text or "artifact\\_aead" in text
+        assert "NOT" in text and ("PERFORMED" in text or "independently reviewed" in text)
+        lower = text.lower()
+        for term in ("poly1305", "nonce", "wipe", "counter"):
+            assert term in lower, (rel, term)
+        assert "build/runtime parity" in lower or "build and load" in lower
+
+
+def test_ci_has_paper_artifact_job():
+    import yaml
+
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    job = ci["jobs"]["paper-artifact"]
+    text = " ".join(str(step.get("run", "")) for step in job["steps"])
+    for needle in ("paper/artifact/reproduce.py", "scoring_verifier.py",
+                   "hidden_vector_evaluator.py", "test_paper_artifact_consistency.py",
+                   "test_build_seed_policy.py"):
+        assert needle in text

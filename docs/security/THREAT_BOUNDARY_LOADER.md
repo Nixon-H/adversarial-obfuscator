@@ -593,7 +593,16 @@ scripts are committed. Full write-up: research log §5u.
 When `NX_SEAL_SHARD` or `NX_TABLE_SHARD` is present while the hybrid loader is
 packed, the effective payload/native-blob key includes a second
 domain-separated mask derived from those values. The shard values are not
-embedded in the artefact. At run time `obfuscator/core/pipeline.py::_nx_operator_secret`
+embedded in the artefact. Each shard is optional independently, but any shard
+supplied at build time must be supplied again at run time; each supplied value
+must be exactly 64 ASCII hexadecimal characters (32 random bytes) and pass a
+minimum byte-diversity sanity floor (`obfuscator/key_emit.py`). Build-time and
+runtime loaders both reject short/long, non-hex, padded, or obviously
+patterned values (for example `"00"*32` or `"ab"*32`) with `ValueError`.
+Generate shards with a CSPRNG, for example `openssl rand -hex 32`; the floor is
+a guard against trivially weak inputs, not an entropy estimator.
+
+At run time `obfuscator/core/pipeline.py::_nx_operator_secret`
 prefers file provisioning: an explicit `NX_SEAL_SHARD_FILE` /
 `NX_TABLE_SHARD_FILE` path first, then `nx_seal_shard.hex` /
 `nx_table_shard.hex` beside the artefact or in the current working directory.
@@ -603,12 +612,13 @@ are capped at 4096 bytes. The legacy secret-bearing `NX_SEAL_SHARD` and
 fallback; deployments should not use them because environment bytes are copied
 onto the kernel initial process stack and Python cannot erase that copy. With
 neither channel provisioned the derivation is byte-identical to the legacy
-unbound build.
+unbound build; unbound artefacts ignore ambient shard variables.
 
 Scope and limitation: this is key-custody hardening for the hybrid/sectioned
 loader, not a proof that a client-side artefact is immune to a patient local
 attacker. A caller who possesses the correct runtime shards can still execute
 and inspect the artefact on a machine they control. Regression coverage:
 `tests/test_operator_blob_key.py` verifies identity behaviour without shards,
-matching-shard execution, missing-shard wrong-key decryption, length-prefix
-separation, and absence of shard literals from generated output.
+matching-shard execution, missing-shard wrong-key decryption, hex
+canonicalization, rejection of malformed/low-diversity shards at build and
+runtime, and absence of shard literals from generated output.

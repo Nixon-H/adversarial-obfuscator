@@ -4,6 +4,7 @@ The loader must never contain the raw key as a contiguous hex literal;
 two base64 shares reconstruct it at runtime, salted per build.
 """
 import base64
+import hashlib
 import os
 import re
 import sys
@@ -96,13 +97,15 @@ def test_emitted_loader_applies_the_customer_salt():
 
 def test_emit_key_loader_applies_operator_shards(monkeypatch):
     """The standalone helper mirrors the emitted loader's operator mask."""
-    monkeypatch.setenv("NX_SEAL_SHARD", "17" * 32)
-    monkeypatch.setenv("NX_TABLE_SHARD", "42" * 32)
+    seal = hashlib.sha256(b"key-emit-seal").hexdigest()
+    table = hashlib.sha256(b"key-emit-table").hexdigest()
+    monkeypatch.setenv("NX_SEAL_SHARD", seal)
+    monkeypatch.setenv("NX_TABLE_SHARD", table)
     eff = apply_operator_key_mask(
-        derive_effective_key(_KEY, "bid-op"), "17" * 32, "42" * 32)
+        derive_effective_key(_KEY, "bid-op"), seal, table)
     r0, r1 = split_key(_KEY, split_seed_for_build("bid-op"))
     snippet = emit_key_loader(r0, r1, "bid-op")
-    assert "17" * 32 not in snippet and "42" * 32 not in snippet
+    assert seal not in snippet and table not in snippet
     ns = {"__name__": "key_emit_operator", "base64": base64}
     ns["_nx_wipe"] = lambda obj: None
     exec(compile((snippet).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<key_loader_operator>", "exec"), ns)

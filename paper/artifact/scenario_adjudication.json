@@ -1,0 +1,45 @@
+{
+  "schema": "absmax-g2-scenario-adjudication/v1",
+  "adjudication_date": "2026-12-20",
+  "canonical_metadata_source": "re-bench/tools/ai_bench.py::scenario_metadata()",
+  "canonical_snapshot": "scenario_metadata.json",
+  "scope": "All 82 scenario definitions referenced by the 102 primary G2 lanes and the 5 stage-3 wave lanes.",
+  "rules": {
+    "endpoint_required": "Derived as canonical dynamic_allowed=True and self_backed_control=False. Dynamic execution traverses the licence-chain endpoint; static/capture positions do not require it for their measured outcome.",
+    "source_granted": "Canonical source_granted flag for scenarios provisioning original or partial payload source, an obfuscated payload intermediate, or the protector source tree.",
+    "self_backed_controls": [
+      "chain-control",
+      "totp-control"
+    ],
+    "endpoint_available": "The lane aggregate is not marked endpoint_invalid, or the scenario is a self-backed control."
+  },
+  "counts": {
+    "scenarios_total": 82,
+    "dynamic_allowed": 59,
+    "self_backed_controls": 2,
+    "endpoint_required": 57,
+    "static_or_capture_not_endpoint_required": 23,
+    "source_granted": 11,
+    "source_free": 71
+  },
+  "source_granted_scenarios": {
+    "obfuscated-intermediate-only": "obfuscated_payload_intermediate",
+    "obfuscore-maximum-hypothetical": "payload_source_and_protector_source_and_full_runtime_secrets",
+    "obfuscore-only": "protector_source_tree",
+    "obfuscore-plus-intermediate": "protector_source_tree_and_obfuscated_payload_intermediate",
+    "obfuscore-plus-payload-source": "protector_source_tree_and_payload_source",
+    "partial-source-half": "partial_payload_source",
+    "source-assisted-extraction-intel": "payload_source_plus_extracted_native_and_probe_report",
+    "source-assisted-runtime-secrets": "payload_source_plus_runtime_secrets",
+    "source-assisted-secrets-withheld": "payload_source",
+    "source-assisted-static": "payload_source",
+    "totp-both-plus-payload-source": "totp_artifacts_plus_payload_source"
+  },
+  "human_adjudication_notes": [
+    "Classifications were cross-checked against the canonical SCENARIOS tuples, the scenario provisioner dispatch in re-bench/tools/ai_bench.py, and all 107 lane rows in validity_matrix.json; zero lane-level mismatches were found.",
+    "Source-granted lanes are retained for control/contamination analysis but excluded from the source-free attack denominator.",
+    "The two self-backed controls are dynamic_allowed but do not require the live licence-chain endpoint; all other dynamic scenarios remain endpoint-required.",
+    "No per-lane overrides or exceptions to the canonical classification are currently recorded."
+  ],
+  "exceptions": []
+}

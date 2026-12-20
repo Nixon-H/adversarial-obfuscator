@@ -111,11 +111,15 @@ The field is removed; reconstruction uses the holder's own secret.
 
 ### 2.9 Open items
 
-- **No independent review.** This document is first-party.
+- **No independent review.** This document is first-party. The current
+  artifact-core AEAD in `obfuscator/core/artifact_aead.py` has not been
+  independently reviewed; §2.10 records the concrete checklist a reviewer
+  must cover.
 - **No formal analysis** of the CTR IV discipline across blob/string/section
   paths; per-build keys reduce reuse risk but a proof is not recorded here.
 - **No side-channel review** of the pure-Python ciphers (timing, memory
-  retention beyond `scrub_memory`).
+  retention beyond `scrub_memory`, immutable `bytes` key copies in the
+  artifact-core decryptor).
 - **Remote unlock now encrypts and authenticates (fixed).** Network messages
   use AES-256-GCM under a configured transport key, and registration requires
   an HMAC proof over the enrollment token. It still lacks forward secrecy and
@@ -126,6 +130,72 @@ The field is removed; reconstruction uses the holder's own secret.
   self-decrypting; it is also why the scheme cannot be confidential against
   the artefact holder. Treat it as obfuscation, not encryption, until a
   run-time key source exists.
+
+### 2.10 Current artifact-core AEAD (`artifact_aead.py`): independent-review checklist
+
+**Status: NOT independently reviewed.** The production artifact core is sealed
+with `obfuscator/core/artifact_aead.py`: RFC 8439 ChaCha20-Poly1305 over the
+LZMA-compressed payload, serialized as `nonce(12) || ciphertext || tag(16)`
+with the nonce stored beside the key in the loader and AAD
+`b"nixon-artifact-core-v1"`. The build side requires the `cryptography`
+package (`ChaCha20Poly1305.encrypt`) and fails closed if unavailable; the
+loader embeds the stdlib-only pure-Python decryptor verbatim
+(`PURE_PYTHON_AEAD_SOURCE`) and rejects tag mismatches before releasing any
+plaintext. The first-party tests exercise RFC 8439 known answers and
+cross-check the pure implementation against `cryptography`, but that is not a
+substitute for independent cryptanalysis. A reviewer should verify at least:
+
+1. **ChaCha20 block generation.** Constants (`expand 32-byte k`), 32-bit
+   little-endian state layout (counter word at index 12, 12-byte nonce at
+   13--15), 10 double rounds (column then diagonal quarter rounds), final
+   feed-forward addition mod \(2^{32}\), and `rotl` widths 16/12/8/7. Check the
+   data block counter begins at 1 while the Poly1305 one-time key uses
+   counter 0, and confirm the plaintext-length guard against counter overflow
+   (the implementation is conservative by one block; confirm no wrap).
+2. **Poly1305.** Confirm 130-bit prime modulus \(2^{130}-5\), little-endian
+   `r` clamping mask `0x0FFFFFFC0FFFFFFC0FFFFFFC0FFFFFFF`, full 16-byte `s`,
+   per-block `0x01` high-byte padding (including a full final block), 16-byte
+   zero padding and little-endian 64-bit length block for AAD/ciphertext, and
+   comparison via `hmac.compare_digest` over the full 16-byte tag (no
+   truncation).
+3. **Tag, AAD, padding, and release ordering.** Confirm the exact AAD is bound,
+   the tag is appended to ciphertext, the envelope-length checks are safe
+   (empty plaintext, truncated envelope, oversized input), and
+   `_nx_aead_xor_ciphertext` is reached only after tag verification, so no
+   plaintext is returned on authentication failure.
+4. **Nonce uniqueness and deterministic seeds.** The core nonce is
+   `_build_bytes("pipeline.pack.core-nonce", 12)` and the key is
+   `_build_bytes("pipeline.pack.core-key", 32)`. Unseeded builds draw fresh
+   `secrets` bytes; configured `NX_BUILD_SEED` builds derive both
+   deterministically. A repeated seed with the same build inputs therefore
+   repeats the nonce/key pair (the nonce is not independently random in seeded
+   builds), and a nonce collision under a shared key is catastrophic for
+   ChaCha20-Poly1305. Assess whether the documented "seed is keying material"
+   policy plus the 128-bit benchmark-seed floor is sufficient, or whether
+   nonce derivation should be changed before deployment.
+5. **Key handling and wiping.** Enumerate every copy of the key, nonce,
+   Poly1305 one-time key, and keystream block in the pure-Python path
+   (`bytes` are immutable; `struct.pack` and list state create transient
+   copies). Compare with the loader's `_nx_wipe` coverage and the measured
+   memory-residue tests; state what zeroization is actually achievable in
+   CPython and what residual window remains in a process the attacker
+   controls.
+6. **Build/runtime parity.** Confirm the pure-Python source is embedded
+   verbatim in the emitted loader, the build-time `cryptography` path uses the
+   same 12-byte nonce, AAD, `ciphertext || tag` layout, and there is no
+   fallback/downgrade path. Verify cross-backend tests cover RFC 8439 vectors,
+   block boundaries, tampering across ciphertext/tag/AAD, nonce/key length
+   validation, and the fail-closed build path. The relevant suites are
+   `tests/test_crypto_chacha20poly1305.py`, `tests/test_aead_migration.py`,
+   `tests/test_aead_stub_cross_compile.py`, `tests/test_section_split.py`,
+   `tests/test_pack_state.py`, `tests/test_string_kek_load_gate.py`, and
+   `tests/test_linefix_chacha_failclosed.py`.
+7. **Independence decision.** Record whether the reviewer considers a
+   self-contained pure-Python RFC 8439 implementation acceptable for the
+   stated threat model (key beside ciphertext; no side-channel claim), or
+   requires a pinned audited native dependency / formal review. Until such a
+   review is recorded, the manuscript must continue to say that independent
+   cryptographic review has not been performed.
 
 ---
 

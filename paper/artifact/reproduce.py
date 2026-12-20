@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify the committed G2 artifact bundle integrity and internal consistency."""
+"""Verify the committed G2 artifact bundle integrity and aggregate consistency.
+
+This is an integrity/consistency verifier, NOT an experiment reproducer: raw
+provider workspaces/logs remain operator-local and no model is invoked here.
+Independent validity/scoring recomputation lives in scoring_verifier.py, and
+the synthetic hidden-vector evaluator demo lives in hidden_vector_evaluator.py.
+"""
 import hashlib
 import json
 import sys
@@ -74,8 +80,33 @@ def main():
                 'redacted transcripts present')
     for extra in ('scenarios.json', 'prompt_manifest.json', 'prompt_templates.json',
                   'answer_schema.json', 'transcript_index.json', 'scoring_rules.md',
-                  'build_seed_disclosure.json', 'wave_resource_summary.json'):
+                  'build_seed_disclosure.json', 'wave_resource_summary.json',
+                  'scenario_metadata.json', 'scenario_adjudication.json',
+                  'claim_evidence_matrix.json', 'model_runtime_provenance.json',
+                  'scoring_verifier.py', 'hidden_vector_evaluator.py',
+                  'synthetic_payload.py', 'synthetic_vectors.json'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
+    sm = load('scenario_metadata.json')
+    canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
+    ok &= check(sm['scenario_count'] == 82
+                and hashlib.sha256(canonical.encode()).hexdigest() == sm['metadata_sha256']
+                and vm.get('scenario_catalog', {}).get('metadata_sha256') == sm['metadata_sha256'],
+                'scenario metadata snapshot and validity-matrix digest match')
+    adj = load('scenario_adjudication.json')
+    ok &= check(adj['exceptions'] == [] and adj['counts']['scenarios_total'] == 82,
+                'scenario adjudication record present with no exceptions')
+    ce = load('claim_evidence_matrix.json')
+    ok &= check(len(ce['claims']) >= 10
+                and all(c.get('evidence_paths') and c.get('evidence_class') for c in ce['claims']),
+                'claim-evidence JSON matrix covers core claims with evidence classes')
+    mp = load('model_runtime_provenance.json')
+    ok &= check(mp['immutable_model_snapshot'] is False
+                and mp['model_lane'] == 'opencode-go/deepseek-v4.1-flash',
+                'model/runtime provenance records non-immutable remote model snapshot')
+    sv = load('synthetic_vectors.json')
+    ok &= check(sv['vector_count'] == 4 and len(sv['vectors']) == 4
+                and all(v.get('expected_hex') for v in sv['vectors']),
+                'synthetic hidden-vector demo contains 4 deterministic vectors')
     bs = load('build_seed_disclosure.json')
     ok &= check(bs['seed_value_published'] is False
                 and bs['records_with_seed_configured'] == 13

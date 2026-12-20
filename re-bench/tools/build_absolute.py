@@ -4,7 +4,7 @@
 Local generated build secrets stay under gitignored re-bench/secrets (0700).
 Reports contain hashes and env names only, never key/token values.
 """
-import argparse, datetime as dt, hashlib, json, os, secrets, shutil, subprocess, sys, time
+import argparse, datetime as dt, hashlib, json, os, re, secrets, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -12,6 +12,7 @@ sys.path.insert(0,str(ROOT))
 from pydeobsbench import targets as T
 from obfuscator.licensing import Licence, issue as issue_token, public_key_hex, resolve_private_key
 from obfuscator.trial_bind import fallback_fingerprint
+from obfuscator.key_emit import parse_operator_shard_hex
 
 RAW=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
 SECRETS=ROOT/'re-bench/secrets'  # local generated secrets; gitignored (never commit)
@@ -38,6 +39,62 @@ PROFILE_CONFIG={
  'maximum-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
  'absolute-cloud':{'pkg':['--package','native','platform=github','layers=25','zips=3'],'extra':[],'skip_cloud':False},
 }
+
+
+BUILD_SEED_MIN_BITS = 128
+
+
+def normalize_benchmark_build_seed(value):
+    """Validate/normalize ABSMAX_BUILD_SEED to a >=128-bit decimal integer.
+
+    C-05: an 8-digit decimal seed is trivially guessable and was reused across
+    historical benchmark builds.  The benchmark builder now accepts an explicit
+    high-entropy seed encoded either as a decimal integer with at least 128
+    significant value bits or as hexadecimal with at least 32 hex digits
+    (``0x`` prefix allowed).  Hex seeds are normalized to their canonical
+    decimal text because ``NX_BUILD_SEED`` and the build-entropy authority
+    consume decimal integer text.  Empty/whitespace input means "unseeded" and
+    returns ``""``.
+
+    The distinct-character floor rejects obvious placeholder strings (for
+    example ``"0"*64`` or ``"ab"*32``).  It is a structural guard, not an
+    entropy estimator: use a CSPRNG such as ``openssl rand -hex 32``.
+    """
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    if re.fullmatch(r"[0-9]+", text):
+        digits = text
+        number = int(text, 10)
+        distinct = len(set(digits))
+        min_distinct = 6
+    else:
+        body = text[2:] if text[:2].lower() == "0x" else text
+        if not re.fullmatch(r"[0-9a-fA-F]+", body):
+            raise SystemExit(
+                "ABSMAX_BUILD_SEED must be a decimal integer or hexadecimal "
+                "string with at least 128 bits of value (for example the "
+                "output of `openssl rand -hex 32`)")
+        if len(body) < 32:
+            raise SystemExit(
+                "ABSMAX_BUILD_SEED hexadecimal form must have at least 32 hex "
+                "digits (128 bits); supply a CSPRNG seed such as "
+                "`openssl rand -hex 32`")
+        distinct = len(set(body.lower()))
+        min_distinct = 8
+        number = int(body, 16)
+    if number.bit_length() < BUILD_SEED_MIN_BITS:
+        raise SystemExit(
+            "ABSMAX_BUILD_SEED is below the 128-bit minimum value width; "
+            "supply at least 128 bits of CSPRNG seed material (for example "
+            "`openssl rand -hex 32`)")
+    if distinct < min_distinct:
+        raise SystemExit(
+            "ABSMAX_BUILD_SEED has insufficient digit/hex-character diversity; "
+            "supply a CSPRNG seed such as `openssl rand -hex 32`")
+    return str(number)
 
 
 def acquire_build_root_lock(build_root):
@@ -187,8 +244,15 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     # artifact was BUILT with, not whatever the redactor process happens to
     # have in its environment.  Store the build-time value in the secrets
     # tree (0600, outside sandboxes, same class as nx_seal_shard).
-    if os.environ.get('NX_TABLE_SHARD'):
-        write_secret(sec/'nx_table_shard.hex',os.environ['NX_TABLE_SHARD']+'\n',overwrite=overwrite)
+    # C-03: both shards share one strict contract: exactly 64 ASCII hex
+    # characters (32 bytes) with a minimum byte-diversity floor.  Validate
+    # before persisting so a malformed/weak build environment fails here
+    # with a clear error instead of after partial secret files appear.
+    parse_operator_shard_hex(seal_shard, name='NX_SEAL_SHARD', allow_empty=False)
+    table_shard_env=os.environ.get('NX_TABLE_SHARD','') or ''
+    if table_shard_env:
+        parse_operator_shard_hex(table_shard_env, name='NX_TABLE_SHARD', allow_empty=False)
+        write_secret(sec/'nx_table_shard.hex',table_shard_env+'\n',overwrite=overwrite)
     write_secret(sec/'nx_seal_shard.hex',seal_shard+'\n',overwrite=overwrite)
     write_secret(sec/'honey.secret.hex',honey_secret+'\n',overwrite=overwrite)
 
@@ -254,7 +318,8 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     common=common+profile['extra']
     skip=['--skip-cloud'] if profile['skip_cloud'] else []
     cmd=[sys.executable,'-m','obfuscator.core.pipeline','build',str(src)]+skip+pkg+common
-    build_seed = str(os.environ.get('ABSMAX_BUILD_SEED', '') or '')
+    build_seed = normalize_benchmark_build_seed(
+        os.environ.get('ABSMAX_BUILD_SEED', '') or '')
     env=dict(os.environ)
     env.pop('NX_BUILD_SEED', None)
     env.update({
@@ -309,6 +374,22 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NIXON_RELEASE_PIN','NX_SEAL_SHARD','NX_HONEY_SECRET','NX_TOTP_BUILD_SEED','NX_BUILD_SEED'],
         'nonsecret_env_values':{'NIXON_LOG_REDIRECT':'0','NIXON_REQUIRE_PROVENANCE':'1','NIXON_VM_DISPATCH':'alternate'},
         'build_seed_configured':bool(build_seed),
+        'build_seed_policy':{
+            'min_value_bits':BUILD_SEED_MIN_BITS,
+            'accepted_encodings':'decimal integer with >=128-bit value width, or hexadecimal with >=32 hex digits (normalized to decimal)',
+            'normalized_form':'decimal_integer' if build_seed else 'unseeded_os_entropy',
+            'value_published':False,
+        },
+        # C-03 non-sensitive shard contract metadata (no values, no hashes):
+        # shards are optional independently; any shard present at build time
+        # must be provisioned at runtime for the bound key derivation.
+        'operator_shard_contract':{
+            'encoding':'64 ASCII hexadecimal characters (32 bytes)',
+            'validation':'exact length/alphabet plus byte-diversity sanity floor at build and runtime',
+            'optionality':'seal and table independently optional at build time; unbound builds ignore ambient runtime shards',
+            'seal_shard':{'configured':True,'bytes':32,'source':'builder_generated'},
+            'table_shard':{'configured':bool(table_shard_env),'bytes':32 if table_shard_env else 0,'source':'build_environment' if table_shard_env else 'absent'},
+        },
         'licence_file':str(token_path),'licence_sha256':licence_sha,
     },indent=2))
 

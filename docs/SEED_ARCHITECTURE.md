@@ -22,12 +22,19 @@ marked [*amended*] below carry the corrected contract; measurements in §5
 remain accurate for the layer they measured.
 
 **2026-12-20 benchmark tooling note.** `re-bench/tools/build_absolute.py` no
-longer hard-codes a build seed: reproducible benchmark builds require an
-explicit `ABSMAX_BUILD_SEED`, the build record stores only
-`build_seed_configured` (never the value), and `NX_BUILD_SEED` is listed among
-redacted environment values. Historical G2/stage-3 evidence reused one
+longer hard-codes a build seed: an unseeded benchmark build is allowed, and
+when reproducible benchmark builds supply `ABSMAX_BUILD_SEED` the tool
+enforces a minimum 128-bit value-width/diversity policy (high-entropy decimal
+or at least 32 hexadecimal digits, normalized to decimal), rejects
+low-entropy values, records only non-sensitive `build_seed_configured`/
+`build_seed_policy` metadata (never the value), and lists `NX_BUILD_SEED`
+among redacted environment values. Historical G2/stage-3 evidence reused one
 8-digit seed across 13 local build-command records; the paper withholds the
 value and discloses the build-observer lane grant as a benchmark limitation.
+The combined obfuscator-source-plus-build-seed attacker position was not
+measured and remains an unmeasured limitation; deterministic replay tests pin
+that seeded builds reproduce key/nonce draws while the operator release pin
+and seal shard are still required for decryption.
 
 **2026-12-19 amendment (F-1 stage 3).**  The release pin
 (`NIXON_RELEASE_PIN`, with legacy run-time alias `NIXON_PROVENANCE_PUBKEY`) is

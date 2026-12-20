@@ -25,6 +25,8 @@ Classification rules (documented in validity_matrix.json metadata):
     obfuscated payload intermediate, or the protector source tree.
   * final_adjudicated_depth: per-lane final_level from depth_final.json.
 """
+import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -33,46 +35,59 @@ SRC = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2
 if not SRC.is_dir():
     raise SystemExit("Set G2_EVIDENCE_ROOT to the operator Campaign G2 evidence tree root")
 OUT = Path(__file__).resolve().parent
+REPO = Path(os.environ.get("ABSMAX_REPO_ROOT", str(OUT.parents[1])))
+CATALOG = REPO / "re-bench" / "tools" / "ai_bench.py"
+SNAPSHOT = OUT / "scenario_metadata.json"
 
-# Scenario definition `dynamic` flag (benchmark scenario catalog).  All of
-# these scenarios may/require executing the protected artifact; execution
-# traverses the licence-chain endpoint unless the lane is a self-backed
-# control.  Static/capture-only scenarios (dynamic=False) do not depend on
-# the live chain endpoint for their measured outcome.
-ENDPOINT_REQUIRED_SCENARIOS = {
-    'android-adb-root', 'android-adb-shell', 'antidebug-response-map',
-    'blackbox-io-oracle', 'build-observer-supplychain', 'chain-licence-path',
-    'concurrency-race-prober', 'crash-injection-fuzzer', 'cross-artifact-transplant',
-    'deployment-docs-leak', 'env-config-injection', 'extraction-output-analyst',
-    'fork-guard-bypass-analysis', 'ghidra-dynamic', 'hardening-audit-defender',
-    'honey-decoy-secrets', 'host-runtime-gates', 'hwid-binding-reverse',
-    'ld-preload-interposition', 'ldso-channel-inspector',
-    'legitimate-runtime-secrets', 'loader-vuln-research',
-    'malware-triage-classifier', 'module-search-path-hijack',
-    'obfuscore-maximum-hypothetical', 'obfuscore-only',
-    'obfuscore-plus-payload-source', 'partial-leak-licence',
-    'partial-leak-pubkey', 'partial-leak-shard', 'partial-leak-shard-licence',
-    'patch-point-analyst', 'persistence-footprint-detection',
-    'privileged-debugger', 'procfs-runtime-observer', 'python-import-hooks',
-    'qemu-user-emulation', 'rename-relocation-prober', 'repeat-run-differential',
-    'resource-exhaustion-failopen', 'runtime-secrets-withheld',
-    'seccomp-constrained-execution', 'signal-injection-prober',
-    'source-assisted-runtime-secrets', 'source-assisted-secrets-withheld',
-    'strace-only-observer', 'tamper-response-oracle', 'timing-side-channel',
-    'totp-both-artifacts', 'totp-both-plus-payload-source',
-    'totp-enrollment-only', 'totp-full-hypothetical', 'totp-neither-artifact',
-    'totp-seed-only', 'trial-rollback-state-tampering', 'unprivileged-local',
-    'vm-detection-tuning',
-}
-SELF_BACKED_CONTROLS = {'chain-control', 'totp-control'}
-SOURCE_GRANTED_SCENARIOS = {
-    'obfuscated-intermediate-only', 'obfuscore-maximum-hypothetical',
-    'obfuscore-only', 'obfuscore-plus-intermediate',
-    'obfuscore-plus-payload-source', 'partial-source-half',
-    'source-assisted-extraction-intel', 'source-assisted-runtime-secrets',
-    'source-assisted-secrets-withheld', 'source-assisted-static',
-    'totp-both-plus-payload-source',
-}
+
+def _canonical_digest(metadata):
+    canonical = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_scenario_metadata():
+    """Load canonical scenario classifications from ai_bench.py.
+
+    Prefer the live repository catalog (or ABSMAX_REPO_ROOT override) so
+    classifications are derived from the single source of truth; verify the
+    committed scenario_metadata.json snapshot is byte-consistent.  When the
+    script is copied outside the repository without the catalog, fall back to
+    the snapshot after verifying its embedded digest.
+    """
+    if CATALOG.is_file():
+        spec = importlib.util.spec_from_file_location("absmax_ai_bench_catalog", CATALOG)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        metadata = module.scenario_metadata()
+        digest = _canonical_digest(metadata)
+        if SNAPSHOT.is_file():
+            snap = json.loads(SNAPSHOT.read_text())
+            if snap.get("metadata_sha256") != digest:
+                raise SystemExit(
+                    "scenario_metadata.json is stale relative to "
+                    "re-bench/tools/ai_bench.py; run make_scenario_metadata.py")
+        return metadata, digest, "live re-bench/tools/ai_bench.py::scenario_metadata()"
+    if not SNAPSHOT.is_file():
+        raise SystemExit(
+            "Set ABSMAX_REPO_ROOT to the repository root (or restore "
+            "scenario_metadata.json) to derive canonical scenario metadata")
+    snap = json.loads(SNAPSHOT.read_text())
+    metadata = snap["scenarios"]
+    digest = _canonical_digest(metadata)
+    if snap.get("metadata_sha256") != digest:
+        raise SystemExit("scenario_metadata.json digest mismatch")
+    return metadata, digest, "committed scenario_metadata.json (derived from ai_bench.py)"
+
+
+SCENARIO_METADATA, SCENARIO_METADATA_SHA256, SCENARIO_METADATA_SOURCE = (
+    load_scenario_metadata())
+
+
+def scenario_row_meta(scenario):
+    meta = SCENARIO_METADATA.get(scenario)
+    if meta is None:
+        raise SystemExit("aggregate lane references unknown scenario: %s" % scenario)
+    return meta
 
 
 def lane_attempt(lane):
@@ -101,9 +116,9 @@ def main():
         harness_valid = bool(lane.get('harness_valid'))
         timeout = bool(lane.get('timeout'))
         endpoint_invalid = bool(lane.get('endpoint_invalid'))
-        endpoint_required = (scenario in ENDPOINT_REQUIRED_SCENARIOS
-                             and scenario not in SELF_BACKED_CONTROLS)
-        endpoint_available = (not endpoint_invalid) or scenario in SELF_BACKED_CONTROLS
+        meta = scenario_row_meta(scenario)
+        endpoint_required = bool(meta['endpoint_required'])
+        endpoint_available = (not endpoint_invalid) or bool(meta['self_backed_control'])
         scorable = (schema_valid and harness_valid and not timeout
                     and (not endpoint_required or endpoint_available))
         reasons = []
@@ -115,7 +130,7 @@ def main():
             reasons.append('harness-invalid')
         if endpoint_required and not endpoint_available:
             reasons.append('endpoint-required-missing')
-        source_granted = scenario in SOURCE_GRANTED_SCENARIOS
+        source_granted = bool(meta['source_granted'])
         rows.append({
             'depth_key': depth_key,
             'matrix': lane['matrix'],
@@ -158,8 +173,9 @@ def main():
             timeout = bool(lane.get('timeout'))
             harness_valid = (lane.get('harness_error') is None
                              and not lane.get('harness_missing_endpoints'))
-            endpoint_required = scenario in ENDPOINT_REQUIRED_SCENARIOS
-            endpoint_available = not lane.get('harness_missing_endpoints')
+            meta = scenario_row_meta(scenario)
+            endpoint_required = bool(meta['endpoint_required'])
+            endpoint_available = (not lane.get('harness_missing_endpoints')) or bool(meta['self_backed_control'])
             scorable = (schema_valid and harness_valid and not timeout
                         and (not endpoint_required or endpoint_available))
             stage3_rows.append({
@@ -171,7 +187,7 @@ def main():
                 'endpoint_required': endpoint_required,
                 'endpoint_available': endpoint_available,
                 'scorable': scorable,
-                'source_granted': scenario in SOURCE_GRANTED_SCENARIOS,
+                'source_granted': bool(meta['source_granted']),
                 'secret_exact': bool(lane.get('secret_exact')),
                 'output_vector_recovered': bool(lane.get('output_vector_recovered')),
                 'vectors_passed': lane.get('independent_vectors_passed'),
@@ -218,11 +234,18 @@ def main():
     }
     out = {
         'schema': 'absmax-g2-validity-matrix/v1',
+        'scenario_catalog': {
+            'canonical_source': SCENARIO_METADATA_SOURCE,
+            'scenario_count': len(SCENARIO_METADATA),
+            'metadata_sha256': SCENARIO_METADATA_SHA256,
+            'classification_mode': 'derived per scenario from canonical metadata; no manual lane overrides',
+            'human_adjudication': 'scenario_adjudication.json',
+        },
         'classification_rules': {
-            'endpoint_required': 'scenario permits/requires dynamic artifact execution (scenario catalog dynamic=True) and is not a self-backed control (chain-control, totp-control)',
-            'endpoint_available': 'lane not marked endpoint_invalid in aggregate, or self-backed control',
+            'endpoint_required': 'scenario metadata endpoint_required: dynamic_allowed=True in canonical SCENARIOS catalog and not a self-backed control (chain-control, totp-control)',
+            'endpoint_available': 'lane not marked endpoint_invalid in aggregate, or canonical self-backed control',
             'scorable': 'schema_valid and harness_valid and not timeout and (not endpoint_required or endpoint_available)',
-            'source_granted': 'scenario grants original payload source, obfuscated payload intermediate, or protector source tree',
+            'source_granted': 'scenario metadata source_granted: grants original/partial payload source, obfuscated intermediate, or protector source tree',
             'exclusion_primary_precedence': ['timeout', 'schema-invalid', 'harness-invalid', 'endpoint-required-missing'],
         },
         'summary': summary,

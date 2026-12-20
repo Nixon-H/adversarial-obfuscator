@@ -474,8 +474,12 @@ payload for two customers do not share a payload key; a transferred artefact
 does not decrypt. `apply_operator_key_mask` adds optional operator-held
 shards (`NX_SEAL_SHARD`/`NX_TABLE_SHARD`, deliberately never embedded — the
 artefact records only the public binding fact; lengths are encoded in the
-transcript so concatenated shards cannot collide). With neither shard set at
-build time the derivation is the identity, preserving unbound builds.
+transcript so concatenated shards cannot collide). Each shard supplied at
+build time must be exactly 64 hexadecimal characters (32 random bytes) and pass
+a byte-diversity sanity floor; the same validation runs when a bound loader
+reads the runtime shard, and malformed or obviously patterned values are
+refused with `ValueError`. Both shards are optional independently; with neither
+set at build time the derivation is the identity, preserving unbound builds.
 
 The bootstrap key path uses a split random mask at build time
 (`obfuscator/split_bootstrap.py`, unconditional): Shamir `n=3, k=2` reusing

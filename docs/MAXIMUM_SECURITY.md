@@ -443,11 +443,14 @@ NX_SEAL_SHARD=$(openssl rand -hex 32)
 export NX_SEAL_SHARD
 # When NX_SEAL_SHARD or NX_TABLE_SHARD is present at BUILD time, the hybrid
 # loader's payload/native-blob key is also bound to those operator-held
-# shards. They are not embedded in the artefact; export the same value(s)
-# again at run time. The artefact records only whether this binding was
-# enabled, never the shard values. With neither set at build time, legacy
-# unbound key derivation is unchanged and shard variables exported for some
-# other artefact are ignored at run time.
+# shards. Each shard must be exactly 64 hex characters (32 random bytes) with
+# a minimum byte-diversity floor; malformed or trivially patterned values are
+# refused at build and run time. Both shards are optional independently. They
+# are not embedded in the artefact; export the same value(s) again at run
+# time. The artefact records only whether this binding was enabled, never the
+# shard values. With neither set at build time, legacy unbound key derivation
+# is unchanged and shard variables exported for some other artefact are
+# ignored at run time.
 
 # 2026-11-20 / 2026-12-19: provenance signing key and independent release pin.
 # A fresh signing key per artefact release; the artefact embeds its Ed25519

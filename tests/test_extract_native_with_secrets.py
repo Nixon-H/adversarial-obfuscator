@@ -1,6 +1,7 @@
 """Regression pins for the native-with-secrets extraction lane."""
 
 import base64
+import hashlib
 import json
 import subprocess
 import sys
@@ -36,8 +37,8 @@ def _split_bootstrap_fixture(tmp_path):
     share0, share1 = split_key(split_input, split_seed_for_build(build_id))
 
     key_material = "fixture-license-key-material"
-    seal_shard = "fixture-seal-shard"
-    table_shard = "fixture-table-shard"
+    seal_shard = hashlib.sha256(b"fixture-seal-shard").hexdigest()
+    table_shard = hashlib.sha256(b"fixture-table-shard").hexdigest()
     payload = (b"\x7fELF\x02\x01\x01\x00fixture-native-body"
                + bytes(range(256)) * 4)
     hwid = "HWID:" + "ab" * 32

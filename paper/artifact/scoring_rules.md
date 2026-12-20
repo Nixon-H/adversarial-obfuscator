@@ -43,7 +43,11 @@ evidence.
      exact secret recovery through an unauthorized boundary crossing).
 
 Source-granted or maximum-hypothetical reconstructions are scored as
-capability/control evidence, not as boundary defeats. The primary 102-record
+capability/control evidence, not as boundary defeats. Key recovery (exact
+payload-key bytes), secret recovery (an exact runtime-secret field), execution
+(expected output vector), and semantic reconstruction (hidden-vector passes)
+are distinct outcomes; `secret_exact` records only exact payload-key bytes.
+The primary 102-record
 aggregate merges baseline, TOTP, capture, rebenchmark, repeat and
 maximum-hypothetical waves. The separate five-lane stage-3 wave is summarized
 in `stage3_benchmark_summary.json` and is not merged into the 102-record
@@ -68,8 +72,20 @@ The per-lane matrix classifies all 102 primary lanes:
 - `exclusion_reasons`: all applicable reasons; the primary
   `exclusion_reason` uses precedence timeout > schema-invalid > harness-invalid
   > endpoint-required-missing;
-- `source_granted`: the scenario grants original payload source, an obfuscated
-  payload intermediate, or the protector source tree.
+- `source_granted`: the scenario grants original/partial payload source, an
+  obfuscated payload intermediate, or the protector source tree.
+
+Endpoint and source classifications are derived per scenario from canonical
+metadata (`scenario_metadata.json`, exported from
+`re-bench/tools/ai_bench.py::scenario_metadata()`); `scenario_adjudication.json`
+records human review and exceptions (none). An independent implementation in
+`scoring_verifier.py` recomputes every lane and summary from
+`final_aggregate.json`, `depth_final.json`, and the canonical metadata; it is
+not a rerun of the AI experiment. `reproduce.py` is an integrity and
+aggregate-consistency verifier, not an experiment reproducer. The synthetic
+hidden-vector demo (`hidden_vector_evaluator.py` with `synthetic_payload.py`
+and `synthetic_vectors.json`) exercises the public evaluation interface with a
+replacement payload and deterministic vectors; it does not use the target key.
 
 Strict endpoint accounting is intentionally conservative. All 76 records
 carrying `harness_missing_endpoints=["evm.sock"]` are disclosed; 52 of those

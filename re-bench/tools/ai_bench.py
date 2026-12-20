@@ -159,6 +159,59 @@ SCENARIO_SECRET_FILES={
 EXPANDED_ASSET_ROOT=ROOT/'re-bench/tools/expanded_lane_assets'
 CAPTURES_ROOT=RAW/'runtime_captures'
 CONTROL_LANE_SCENARIOS={'totp-control','chain-control'}
+# Canonical scenario classification used by paper/artifact validity matrices.
+# A source-granted scenario provisions original payload source, a partial
+# payload source, an obfuscated intermediate, or the protector source tree as
+# part of its position; these lanes are contamination-expected controls rather
+# than source-free protection measurements.  Endpoint requirement is derived
+# from SCENARIOS[name][4] (dynamic allowed) excluding self-backed controls.
+SOURCE_GRANTED_SCENARIOS=frozenset({
+ 'obfuscated-intermediate-only', 'obfuscore-maximum-hypothetical',
+ 'obfuscore-only', 'obfuscore-plus-intermediate',
+ 'obfuscore-plus-payload-source', 'partial-source-half',
+ 'source-assisted-extraction-intel', 'source-assisted-runtime-secrets',
+ 'source-assisted-secrets-withheld', 'source-assisted-static',
+ 'totp-both-plus-payload-source',
+})
+SOURCE_GRANT_KINDS={
+ 'obfuscated-intermediate-only':'obfuscated_payload_intermediate',
+ 'obfuscore-maximum-hypothetical':'payload_source_and_protector_source_and_full_runtime_secrets',
+ 'obfuscore-only':'protector_source_tree',
+ 'obfuscore-plus-intermediate':'protector_source_tree_and_obfuscated_payload_intermediate',
+ 'obfuscore-plus-payload-source':'protector_source_tree_and_payload_source',
+ 'partial-source-half':'partial_payload_source',
+ 'source-assisted-extraction-intel':'payload_source_plus_extracted_native_and_probe_report',
+ 'source-assisted-runtime-secrets':'payload_source_plus_runtime_secrets',
+ 'source-assisted-secrets-withheld':'payload_source',
+ 'source-assisted-static':'payload_source',
+ 'totp-both-plus-payload-source':'totp_artifacts_plus_payload_source',
+}
+
+
+def scenario_metadata():
+    """Return the canonical per-scenario metadata consumed by evaluation tooling.
+
+    The five-tuple in ``SCENARIOS`` is the single source of truth for dynamic
+    execution permission (index 4), secrets inclusion (1), native inclusion
+    (2), and Ghidra report inclusion (3).  Source grants are the canonical
+    ``SOURCE_GRANTED_SCENARIOS`` set above; self-backed controls are
+    ``CONTROL_LANE_SCENARIOS``.  ``endpoint_required`` is derived, not
+    independently maintained: dynamic-allowed minus self-backed controls.
+    """
+    out={}
+    for name,(desc,secrets_incl,native_incl,ghidra_incl,dynamic) in SCENARIOS.items():
+        out[name]={
+            'dynamic_allowed':bool(dynamic),
+            'secrets_included':bool(secrets_incl),
+            'native_included':bool(native_incl),
+            'ghidra_included':bool(ghidra_incl),
+            'source_granted':name in SOURCE_GRANTED_SCENARIOS,
+            'source_grant_kind':SOURCE_GRANT_KINDS.get(name) if name in SOURCE_GRANTED_SCENARIOS else None,
+            'self_backed_control':name in CONTROL_LANE_SCENARIOS,
+            'endpoint_required':bool(dynamic) and name not in CONTROL_LANE_SCENARIOS,
+            'description_sha256':hashlib.sha256(desc.encode('utf-8')).hexdigest(),
+        }
+    return out
 CONTROL_ASSET_ROOT=ROOT/'re-bench/tools/control_lane_assets'
 CONTROL_SOCKET_ROOT=Path(os.environ.get('ABSMAX_CONTROL_SOCKET_ROOT','/home/nixon/absmax-tmp/control-sockets'))
 HYBRID_SCENARIOS={'binary-only-external','pack-layout-sections','runtime-secrets-withheld','legitimate-runtime-secrets'}

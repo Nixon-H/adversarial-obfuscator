@@ -39,7 +39,7 @@ if vm:
     sd = sc.get("scorable_depth_distribution", {})
     sc_vals = [sd.get(str(i), 0) for i in range(3, 7)]
     b3 = ax.bar([i + w for i in x], sc_vals, w,
-                label="Scorable records (n=%d)" % sc.get("scorable", sum(sc_vals)),
+                label="Strict scorable (n=%d: 33 src-free + 15 control/src-granted)" % sc.get("scorable", sum(sc_vals)),
                 color="#55A868")
 else:
     b3 = None
@@ -66,8 +66,15 @@ color_map = {
 }
 labels = list(counts.keys()); vals = list(counts.values())
 fig, ax = plt.subplots(figsize=(5.4, 3.0))
-ax.bar(range(len(vals)), vals, color=[color_map.get(l, "#999999") for l in labels])
+bars = ax.bar(range(len(vals)), vals, color=[color_map.get(l, "#999999") for l in labels])
+baseline_index = labels.index("BASELINE_ONLY")
+bars[baseline_index].set_hatch("//")
 for i, v in enumerate(vals): ax.text(i, v + 1, str(v), ha="center", va="bottom", fontsize=8)
+ax.annotate("historical baseline only;\nnot post-fix evidence",
+            xy=(baseline_index, vals[baseline_index] + 1.5),
+            xytext=(baseline_index + 0.15, min(70, vals[baseline_index] + 8)),
+            fontsize=6.5, ha="left", va="bottom",
+            arrowprops={"arrowstyle": "->", "lw": 0.6, "color": "#444444"})
 ax.set_xticks(range(len(vals))); ax.set_xticklabels([short.get(l, l) for l in labels], fontsize=7)
 ax.set_ylabel("Scenario dispositions"); ax.set_ylim(0, 75); ax.spines[["top", "right"]].set_visible(False)
 ax.set_title("Baseline vs. remediation rebenchmark dispositions (n=76 baseline scenarios)", fontsize=8)

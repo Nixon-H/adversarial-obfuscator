@@ -280,7 +280,7 @@ def test_release_pin_binds_payload_key_derivation():
         derive_effective_key, apply_operator_key_mask, apply_pin_key_mask)
     raw = bytes(range(32))
     salt = "licence-key-material-hex"
-    shard = "seal-shard-hex"
+    shard = __import__('hashlib').sha256(b"provenance-test-shard").hexdigest()
     pin = "ab" * 32
 
     def compose(use_pin):

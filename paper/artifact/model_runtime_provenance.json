@@ -1,0 +1,31 @@
+{
+  "schema": "absmax-g2-model-runtime-provenance/v1",
+  "campaign": "Campaign G2",
+  "model_lane": "opencode-go/deepseek-v4.1-flash",
+  "requested_model": "opencode-go/deepseek-v4.1-flash",
+  "model_substitution_policy": "No model substitution was accepted; per-lane records retain requested and actual model identifiers.",
+  "immutable_model_snapshot": false,
+  "model_weights_or_version_hash": null,
+  "runtime": {
+    "agent": "OpenCode v2.5.1 headless run (--standalone --format json)",
+    "sandbox": "bubblewrap per-lane workspace",
+    "network": "isolated; host-side unix-socket credential proxies and licence-chain relay",
+    "hard_timebox_seconds": 600,
+    "tool_budget": "bounded per-lane tool budget around 9-10 calls; exact tool counts are recorded per lane",
+    "provider_traffic_redaction": "provider-bound traffic is redacted by host-side proxies; raw prompts/completions are not in this bundle"
+  },
+  "recorded_identifiers": [
+    "requested and actual model identifiers per lane in final_aggregate/prompt metadata",
+    "OpenCode version and headless mode documented for the campaign",
+    "prompt SHA-256 per lane in prompt_manifest.json",
+    "artifact SHA-256 per lane in validity_matrix.json and final_aggregate.json"
+  ],
+  "provenance_limits": [
+    "No immutable provider snapshot, commit hash, or weights hash exists for the remote model; the provider alias is not an immutable artifact of model identity.",
+    "The model is a hosted API model accessed through an operator-configured lane; model behavior may drift over time even under the same alias.",
+    "No independent third-party rerun of the model interactions was performed; operator-side reproductions are internal.",
+    "Token telemetry and wall-clock time measure the AI-agent harness budget, not human effort or comprehension time.",
+    "Raw provider event logs and workspaces remain operator-local; selected redacted transcripts and aggregate event indices are published instead."
+  ],
+  "scope_note": "All 102 primary lanes and the five stage-3 lanes used this single model lane; results do not generalize to other models, budgets, multi-agent setups, or human attackers."
+}

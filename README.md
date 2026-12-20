@@ -37,6 +37,52 @@ specification-derived attacker and a probe counter as its cost unit.
 
 ---
 
+## Campaign G2: Adversarial Security Evaluation
+
+The Campaign G2 publication package is the bounded security-evaluation study
+of the hardened pipeline, distinct from the earlier diversity measurement
+programme above:
+
+- **Manuscript:** [`paper/main.tex`](paper/main.tex) and
+  [`paper/main.pdf`](paper/main.pdf) — *What the Gate Cannot Hide: A Bounded
+  Adversarial Evaluation of a Hardened Python Protection Pipeline*.
+- **Artifact and reproducibility bundle:** [`paper/artifact/README.md`](paper/artifact/README.md)
+  with aggregate evidence, canonical scenario metadata, validity matrix,
+  redacted transcripts, `SHA256SUMS`, an integrity/aggregate-consistency
+  verifier (`reproduce.py`), an independent validity/scoring recomputation
+  (`scoring_verifier.py`), and a public synthetic hidden-vector evaluator demo.
+- **Reference and transparency records:** [`paper/REFERENCE_NOTES.md`](paper/REFERENCE_NOTES.md),
+  [`paper/claim-source-matrix.json`](paper/claim-source-matrix.json),
+  [`paper/artifact/claim_evidence_matrix.json`](paper/artifact/claim_evidence_matrix.json),
+  [`paper/artifact/model_runtime_provenance.json`](paper/artifact/model_runtime_provenance.json),
+  and [`paper/REVIEW.md`](paper/REVIEW.md).
+
+**Scope and limits.** The campaign reports 102 primary AI-agent lane
+executions over 82 scenario definitions plus a separate five-lane stage-3
+wave. Under conservative endpoint/timeout filtering, 48 primary lanes are
+strictly scorable, including 33 source-free attack lanes with zero exact
+payload-key recoveries and zero hidden-vector passes; every recovery or
+passing reconstruction occurred in a source-granted or full-disclosure
+control. The sole demonstrated boundary defeat was the baseline
+self-satisfiable provenance release pin (F-1), remediated in three stages;
+its lane was timeout-marked and endpoint-invalid and its adjudication uses
+the event log plus operator-side reproduction. Results are bounded to one
+model lane, one artifact family, and operator-side checks: there is no
+independent third-party reproduction or independent cryptographic review.
+Historical G2/stage-3 builds reused an 8-digit configured build seed (value
+withheld, never published); new benchmark tooling rejects seeds below a
+128-bit policy floor. A full new AI matrix was not rerun.
+
+**Local checks:**
+
+```bash
+python3 paper/artifact/reproduce.py
+python3 paper/artifact/scoring_verifier.py
+python3 paper/artifact/hidden_vector_evaluator.py
+```
+
+---
+
 ## The problem
 
 Python is normally distributed as source, or as bytecode that can be lifted
@@ -145,15 +191,15 @@ CI. The retired `--skip`/`--exclude`/`--opt-level`/`--anti-rea-level` spellings
 are gone entirely: protection is never optional, so nothing that reduces
 security exists as an option at all.
 
-**Seeds are not keys.** `--seed` exists to make a
-debug build reconstructible; `--build-id` seeds the `--package pytoc` lowering kernel;
-`--access lock-hwid=` seeds only the loader's polymorphic map. Key material comes from
-`secrets`/`os.urandom`. `--seed` (or `NX_BUILD_SEED`) now makes the build byte-reproducible
-end to end — source emitter, packed loader keys, and packaging draws all
-derive from the seed through the build-entropy authority; unseeded builds
-deliberately keep per-build variation.
-See
-[`docs/SEED_ARCHITECTURE.md`](docs/SEED_ARCHITECTURE.md).
+**A configured reproducibility seed is keying material.** `--build-id` seeds
+the `--package pytoc` lowering kernel and `--access lock-hwid=` seeds only the
+loader's polymorphic map, but `--seed`/`NX_BUILD_SEED` makes the build
+byte-reproducible end to end: source emitter, packed loader keys, nonces, and
+packaging draws derive from the seed through the build-entropy authority.
+Unseeded builds use fresh `secrets`/`os.urandom` entropy and keep per-build
+variation. Never publish or reuse a release build seed; see
+[`docs/SEED_ARCHITECTURE.md`](docs/SEED_ARCHITECTURE.md) and the Campaign G2
+seed policy/tests.
 
 ### What it does not claim
 

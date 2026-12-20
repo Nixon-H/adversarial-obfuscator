@@ -1,4 +1,5 @@
 """Runtime operator shards prefer regular files over secret-bearing env vars."""
+import hashlib
 import os
 import sys
 
@@ -19,7 +20,7 @@ def _exec_loader(src, tmp_path):
 
 
 def test_adjacent_secret_file_satisfies_operator_binding_without_secret_env(tmp_path, monkeypatch):
-    seal = "17" * 32
+    seal = hashlib.sha256(b"secret-file-seal").hexdigest()
     monkeypatch.setenv("NX_SEAL_SHARD", seal)
     src, _blobs, _fallback = generate_hybrid_loader_script(
         dict(_BLANKS), b"", _RAW_KEY.hex(), build_id="secret-file-build",
@@ -37,8 +38,8 @@ def test_adjacent_secret_file_satisfies_operator_binding_without_secret_env(tmp_
 
 
 def test_explicit_file_wins_and_symlink_is_not_followed(tmp_path, monkeypatch):
-    seal = "42" * 32
-    wrong = "99" * 32
+    seal = hashlib.sha256(b"secret-precedence-seal").hexdigest()
+    wrong = hashlib.sha256(b"secret-precedence-wrong").hexdigest()
     monkeypatch.setenv("NX_SEAL_SHARD", seal)
     src, _blobs, _fallback = generate_hybrid_loader_script(
         dict(_BLANKS), b"", _RAW_KEY.hex(), build_id="secret-precedence",
@@ -74,7 +75,7 @@ def test_explicit_file_wins_and_symlink_is_not_followed(tmp_path, monkeypatch):
 
 
 def test_legacy_env_remains_compatibility_fallback(tmp_path, monkeypatch):
-    seal = "23" * 32
+    seal = hashlib.sha256(b"secret-legacy-seal").hexdigest()
     monkeypatch.setenv("NX_SEAL_SHARD", seal)
     src, _blobs, _fallback = generate_hybrid_loader_script(
         dict(_BLANKS), b"", _RAW_KEY.hex(), build_id="secret-legacy-env",

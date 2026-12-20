@@ -21,15 +21,29 @@ checks they agree).
   values are refused at build and run time; regression tests and release/CI
   refusal matrices cover the new cases.
 - **Benchmark build seed no longer fixed/published:** `build_absolute.py`
-  requires explicit `ABSMAX_BUILD_SEED`, records only `build_seed_configured`,
-  redacts `NX_BUILD_SEED`, and publishes no fixed seed. Paper and validity
-  records disclose historical 8-digit seed reuse (value withheld) and the
-  build-observer lane grant.
+  accepts an optional explicit `ABSMAX_BUILD_SEED` for reproducible builds,
+  enforces a minimum 128-bit value-width/diversity policy (high-entropy
+  decimal or >=32 hex digits normalized to decimal), rejects low-entropy
+  values, records only `build_seed_configured`/`build_seed_policy` metadata,
+  redacts `NX_BUILD_SEED`, and publishes no fixed seed. Deterministic replay
+  tests show operator secrets are still required. Paper and validity records
+  disclose historical 8-digit seed reuse (value withheld), the build-observer
+  lane grant, and the unmeasured source-plus-seed position.
 - **Legacy tracked `re-bench/secrets/` fixtures:** renamed to
   `re-bench/public-fixtures-legacy-secrets/` with a PUBLIC LAB FIXTURE notice;
   live generated secrets are gitignored under `re-bench/secrets/`. Tools,
   scanner, tests, and docs updated.
-- **Campaign G2 paper post-audit revision:** converted from ACM `sigconf` to a
+- **Campaign G2 paper post-audit revision (second pass):** 182-word bounded
+  abstract and bounded title; formal L3--L6 criteria table; controlled
+  vocabulary/evidence classification; canonical scenario metadata derivation
+  and adjudication record; expanded Figure/Table/Table-to-evidence traceability
+  (including historical vs fresh stage-3 rows and split source/runtime-secret
+  columns); Springer proceedings metadata, DEBRA scale verification, preprint
+  marking, claim-source matrix, and JCS/journal compliance notes; operator-shard
+  exact 64-hex/32-byte plus diversity validation; custom pure-Python
+  ChaCha20-Poly1305 independent-review checklist; and artifact Level-2 checks
+  (`scoring_verifier.py`, synthetic hidden-vector evaluator, model/runtime
+  provenance, paper-critical CI job). Earlier pass: converted from ACM `sigconf` to a
   generic single-column `article` preprint (arXiv cs.CR first, journal-first
   IEEE TDSC / JCS fallback; no conference attendance); added strict
   validity-matrix denominators (48 scorable / 54 excluded; 33 scorable
@@ -37,13 +51,17 @@ checks they agree).
   source-assisted and post-remediation claims, disclosed build seed and
   key-derivation/nonce limitations, corrected references (Loki USENIX 2022
   pages 3055--3073; Cox 105--120; Syntia 643--659; DEBRA SURE '25 76--88;
-  counts 17 full-text/19 metadata-only), and added claim-to-evidence and
+  counts 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references), and added claim-to-evidence and
   transparency appendices.
-- **Artifact bundle expanded:** added `validity_matrix.json`,
+- **Artifact bundle expanded:** added `validity_matrix.json` (now derived from
+  canonical `scenario_metadata.json` + `scenario_adjudication.json`),
   `wave_resource_summary.json`, `scenarios.json`, `prompt_manifest.json`,
   `transcript_index.json`, `redacted_transcripts/`, `scoring_rules.md`,
-  `stage3_rebuild_validation.json`, `reproduce.py`, `update_sha256sums.py`, and
-  `SHA256SUMS`; figures now default to the committed bundle.
+  `stage3_rebuild_validation.json`, `reproduce.py` (integrity/aggregate
+  consistency), `scoring_verifier.py`, synthetic hidden-vector evaluator demo,
+  `claim_evidence_matrix.json`, `model_runtime_provenance.json`,
+  `update_sha256sums.py`, and `SHA256SUMS`; figures now default to the
+  committed bundle.
 
 ### Research manuscript and CI release-gate fix (2026-12-20)
 

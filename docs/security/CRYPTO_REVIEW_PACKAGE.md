@@ -25,6 +25,55 @@ Related: `obfuscator/pack_state.py`, `obfuscator/core/pipeline.py` (loader emiss
 
 ---
 
+## 0. Addendum: current artifact-core AEAD (`obfuscator/core/artifact_aead.py`) — NOT REVIEWED
+
+The sections below remain the commissioning package for the historical
+section-pack construction. The current production artifact core is a different
+scheme and also has **not** been independently reviewed. It is a custom
+stdlib-only pure-Python RFC 8439 ChaCha20-Poly1305 implementation in
+`obfuscator/core/artifact_aead.py`, with the build side using the
+`cryptography` package (`ChaCha20Poly1305`) and failing closed if unavailable.
+Serialized form: 12-byte nonce beside the loader key, `ciphertext || 16-byte
+tag`, AAD `b"nixon-artifact-core-v1"`, plaintext = LZMA-compressed payload.
+The pure source is embedded verbatim in the emitted loader and verifies the
+full Poly1305 tag with `hmac.compare_digest` before decrypting.
+
+An independent reviewer should check, and record a verdict on:
+
+- **ChaCha20 block generation:** constants, little-endian state layout,
+  counter word (0 for Poly1305 key, 1.. for data), 10 double rounds, final
+  addition, rotation amounts, and the plaintext counter-overflow guard.
+- **Poly1305:** prime \(2^{130}-5\), clamping mask `0x0FFFFFFC0FFFFFFC0FFFFFFC0FFFFFFF`,
+  little-endian limb parsing, per-block `0x01` byte (including a full final
+  block), zero padding and length block over AAD/ciphertext, full 16-byte tag,
+  constant-time comparison, no truncation.
+- **Tag/AAD/padding and release ordering:** exact AAD binding, envelope
+  parse bounds (empty, truncated, oversized), tag-before-decrypt ordering, and
+  no plaintext released on failure; no fallback/downgrade path.
+- **Nonce uniqueness and deterministic seeds:** core key/nonce derive from
+  `_build_bytes("pipeline.pack.core-key", 32)` and
+  `_build_bytes("pipeline.pack.core-nonce", 12)`. Unseeded builds use fresh
+  `secrets`; configured `NX_BUILD_SEED` builds are deterministic, so a repeated
+  seed repeats the nonce under the same key. Review the documented seed-as-key
+  policy and the new 128-bit benchmark-seed floor, and recommend whether nonce
+  derivation should change.
+- **Key wiping/memory:** every key, nonce, Poly1305 one-time key and keystream
+  copy in CPython (immutable `bytes`, transient lists/tuples); compare with
+  loader `_nx_wipe` and measured memory-residue tests.
+- **Build/runtime parity:** emitted source identical to tested source; same
+  nonce/AAD/envelope layout as `cryptography`; cross-backend and RFC 8439
+  known-answer tests, boundary/tamper tests, and fail-closed build tests.
+  Relevant suites: `tests/test_crypto_chacha20poly1305.py`,
+  `tests/test_aead_migration.py`, `tests/test_aead_stub_cross_compile.py`,
+  `tests/test_section_split.py`, `tests/test_pack_state.py`,
+  `tests/test_string_kek_load_gate.py`, and
+  `tests/test_linefix_chacha_failclosed.py`.
+
+**Status: NOT PERFORMED.** The maintainers' tests and this checklist are not
+an independent cryptographic review.
+
+---
+
 ## 1. What the construction is for, and its threat model
 
 The obfuscator ships a Python payload to a customer as a native-loader

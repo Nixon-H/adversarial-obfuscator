@@ -24,6 +24,15 @@ import os
 
 RELEASE_PIN_BYTES = 32
 RELEASE_PIN_HEX_CHARS = 64
+OPERATOR_SHARD_BYTES = 32
+OPERATOR_SHARD_HEX_CHARS = 64
+# Sanity floor for operator shard material.  This is deliberately a weak
+# structural floor (it does not replace CSPRNG generation): a uniform random
+# 32-byte shard has ~32 distinct byte values and a most-common count of 1-3.
+# The floor rejects obviously patterned values such as "00"*32 or "ab"*32
+# while never rejecting a genuine random 32-byte shard in practice.
+OPERATOR_SHARD_MIN_DISTINCT_BYTES = 8
+OPERATOR_SHARD_MAX_BYTE_REPEAT = 12
 
 
 def parse_release_pin_hex(pin_hex: str, *, allow_empty: bool = False) -> bytes | None:
@@ -51,6 +60,43 @@ def parse_release_pin_hex(pin_hex: str, *, allow_empty: bool = False) -> bytes |
     if len(pin_bytes) != RELEASE_PIN_BYTES:
         raise ValueError("release pin must be exactly 32 bytes")
     return pin_bytes
+
+
+def parse_operator_shard_hex(shard_hex: str | None, *, name: str = "operator shard",
+                             allow_empty: bool = True) -> bytes | None:
+    """Validate and decode an operator shard secret.
+
+    Accepted encoding is exactly 64 ASCII hexadecimal characters (32 random
+    bytes).  Empty input means "no shard supplied" and is accepted only when
+    ``allow_empty=True`` (legacy unbound builds).  Whitespace, short/long
+    strings, non-hex characters, and prefixed values are refused.  Callers
+    derive the mask from the canonical lowercase hex text produced by
+    ``bytes.hex()`` so uppercase/lowercase hex encodings are equivalent.
+    """
+    if shard_hex is None:
+        shard_hex = ""
+    if not isinstance(shard_hex, str):
+        raise ValueError("%s must be exactly 64 hexadecimal characters (32 bytes)" % name)
+    if shard_hex == "":
+        if allow_empty:
+            return None
+        raise ValueError("%s must be exactly 64 hexadecimal characters (32 bytes)" % name)
+    if len(shard_hex) != OPERATOR_SHARD_HEX_CHARS:
+        raise ValueError("%s must be exactly 64 hexadecimal characters (32 bytes)" % name)
+    if any(ch not in "0123456789abcdefABCDEF" for ch in shard_hex):
+        raise ValueError("%s must contain only hexadecimal characters" % name)
+    raw = bytes.fromhex(shard_hex)
+    if len(raw) != OPERATOR_SHARD_BYTES:
+        raise ValueError("%s must be exactly 32 bytes" % name)
+    counts = {}
+    for b in raw:
+        counts[b] = counts.get(b, 0) + 1
+    if (len(counts) < OPERATOR_SHARD_MIN_DISTINCT_BYTES
+            or max(counts.values()) > OPERATOR_SHARD_MAX_BYTE_REPEAT):
+        raise ValueError(
+            "%s has insufficient byte diversity; generate it with a CSPRNG "
+            "(e.g. `openssl rand -hex 32`)" % name)
+    return raw
 
 
 def _keystream(seed: bytes, length: int) -> bytes:
@@ -124,20 +170,31 @@ def apply_operator_key_mask(key: bytes, seal_shard: str | None = None,
     the artefact.  When either is present at build time the packed payload is
     sealed with this additional domain-separated mask; the emitted loader
     records that public binding fact and derives the same mask only when the
-    operator exports the same shard(s) at run time.  Lengths are encoded in
-    the transcript so concatenated shards cannot collide.  With neither shard
-    set at build time this is the identity, preserving legacy unsigned/unbound
-    builds; shard variables that happen to exist only at run time are ignored
-    for those unbound artefacts.
+    operator exports the same shard(s) at run time.  Each supplied shard must
+    be exactly 64 hexadecimal characters (32 random bytes) with a minimum
+    byte-diversity sanity floor; empty means absent, and both shards are
+    optional independently.  Lengths are encoded
+    in the transcript so concatenated shards cannot collide.  With neither
+    shard set at build time this is the identity, preserving legacy
+    unsigned/unbound builds; shard variables that happen to exist only at run
+    time are ignored for those unbound artefacts.
     """
     if not isinstance(key, (bytes, bytearray)) or len(key) == 0:
         raise ValueError("key must be non-empty bytes")
-    seal = str(os.environ.get("NX_SEAL_SHARD", "") if seal_shard is None else seal_shard or "")
-    table = str(os.environ.get("NX_TABLE_SHARD", "") if table_shard is None else table_shard or "")
+    seal = os.environ.get("NX_SEAL_SHARD", "") if seal_shard is None else seal_shard
+    table = os.environ.get("NX_TABLE_SHARD", "") if table_shard is None else table_shard
+    if seal is None:
+        seal = ""
+    if table is None:
+        table = ""
     if not seal and not table:
         return bytes(key)
-    seal_bytes = seal.encode("utf-8")
-    table_bytes = table.encode("utf-8")
+    seal_raw = parse_operator_shard_hex(seal, name="NX_SEAL_SHARD", allow_empty=True)
+    table_raw = parse_operator_shard_hex(table, name="NX_TABLE_SHARD", allow_empty=True)
+    # Canonical lowercase hex text in the transcript; identical to the
+    # historical encoding for all lowercase-hex shards.
+    seal_bytes = (seal_raw.hex() if seal_raw is not None else "").encode("ascii")
+    table_bytes = (table_raw.hex() if table_raw is not None else "").encode("ascii")
     material = (
         b"nx-operator-blob:"
         + str(len(seal_bytes)).encode("ascii") + b":" + seal_bytes
@@ -255,8 +312,17 @@ def emit_key_loader(share0_b64: str, share1_b64: str, build_id: str,
         "_nx_seal_shard = str(_nx_os.environ.get(\"NX_SEAL_SHARD\", \"\") or \"\")\n"
         "_nx_table_shard = str(_nx_os.environ.get(\"NX_TABLE_SHARD\", \"\") or \"\")\n"
         "if _NX_OPERATOR_BOUND and (_nx_seal_shard or _nx_table_shard):\n"
-        "    _nx_seal_bytes = _nx_seal_shard.encode(\"utf-8\")\n"
-        "    _nx_table_bytes = _nx_table_shard.encode(\"utf-8\")\n"
+        "    for _nx_sh_name, _nx_sh_val in ((\"NX_SEAL_SHARD\", _nx_seal_shard), (\"NX_TABLE_SHARD\", _nx_table_shard)):\n"
+        "        if _nx_sh_val:\n"
+        "            if len(_nx_sh_val) != 64 or any(_nx_c not in \"0123456789abcdefABCDEF\" for _nx_c in _nx_sh_val):\n"
+        "                raise ValueError(_nx_sh_name + \" must be exactly 64 hex characters (32 bytes)\")\n"
+        "            _nx_sh_counts = {}\n"
+        "            for _nx_b in bytes.fromhex(_nx_sh_val):\n"
+        "                _nx_sh_counts[_nx_b] = _nx_sh_counts.get(_nx_b, 0) + 1\n"
+        "            if len(_nx_sh_counts) < 8 or max(_nx_sh_counts.values()) > 12:\n"
+        "                raise ValueError(_nx_sh_name + \" has insufficient byte diversity; generate it with a CSPRNG\")\n"
+        "    _nx_seal_bytes = (bytes.fromhex(_nx_seal_shard).hex() if _nx_seal_shard else \"\").encode(\"ascii\")\n"
+        "    _nx_table_bytes = (bytes.fromhex(_nx_table_shard).hex() if _nx_table_shard else \"\").encode(\"ascii\")\n"
         "    _nx_op_material = (\n"
         "        b\"nx-operator-blob:\"\n"
         "        + str(len(_nx_seal_bytes)).encode(\"ascii\") + b\":\" + _nx_seal_bytes\n"

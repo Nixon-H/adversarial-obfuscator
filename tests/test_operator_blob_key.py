@@ -27,8 +27,8 @@ from obfuscator.key_emit import (
 _BLANKS = {"windows": "", "linux": "", "darwin": ""}
 _RAW_KEY = bytes(range(32))
 _BUILD_ID = "operator-key-01"
-_SEAL = "17" * 32
-_TABLE = "42" * 32
+_SEAL = hashlib.sha256(b"operator-test-seal").hexdigest()
+_TABLE = hashlib.sha256(b"operator-test-table").hexdigest()
 _PAYLOAD_SRC = "OP_BLOB_RAN = 4242\n"
 
 
@@ -68,12 +68,37 @@ def test_operator_mask_is_identity_without_shards(monkeypatch):
     assert apply_operator_key_mask(_RAW_KEY) == _RAW_KEY
 
 
-def test_operator_mask_uses_both_shards_and_length_prefixes():
+def test_operator_mask_distinguishes_both_and_single_shards():
     both = apply_operator_key_mask(_RAW_KEY, _SEAL, _TABLE)
     seal_only = apply_operator_key_mask(_RAW_KEY, _SEAL, "")
     table_only = apply_operator_key_mask(_RAW_KEY, "", _TABLE)
-    concatenation_collision = apply_operator_key_mask(_RAW_KEY, _SEAL + "x", _TABLE[:-1])
-    assert len({both, seal_only, table_only, concatenation_collision, _RAW_KEY}) == 5
+    swapped = apply_operator_key_mask(_RAW_KEY, _TABLE, _SEAL)
+    assert len({both, seal_only, table_only, swapped, _RAW_KEY}) == 5
+    # Hex case is canonicalized: both spellings are the same secret.
+    assert apply_operator_key_mask(_RAW_KEY, _SEAL.upper(), _TABLE.upper()) == both
+
+
+def test_operator_mask_rejects_malformed_or_low_entropy_shards():
+    bad_values = (
+        "ab" * 8,             # short
+        "ab" * 16,            # 32 hex = 16 bytes (wrong length)
+        "ab" * 33,            # 66 hex (wrong length)
+        "gg" * 32,            # non-hex
+        " " + _SEAL,          # whitespace/padding
+        _SEAL + "\n",        # trailing newline
+        "0x" + _SEAL[:-2],    # prefix
+        "00" * 32,            # all-zero
+        "17" * 32,            # single repeated byte
+        "abcd" * 16,          # two-byte repeating pattern
+    )
+    for bad in bad_values:
+        with pytest.raises(ValueError):
+            apply_operator_key_mask(_RAW_KEY, bad, "")
+        with pytest.raises(ValueError):
+            apply_operator_key_mask(_RAW_KEY, "", bad)
+    # Non-string inputs are refused rather than coerced.
+    with pytest.raises(ValueError):
+        apply_operator_key_mask(_RAW_KEY, bytes.fromhex(_SEAL), "")
 
 
 def test_bound_build_runs_with_the_same_operator_shards(monkeypatch):
@@ -119,28 +144,33 @@ def test_native_blob_is_stream_packed_with_the_operator_key(monkeypatch):
     assert stream_xor_open(packed, unbound_key) != blob
 
 
-def test_unicode_and_delimiter_shards_use_byte_length_transcripts(monkeypatch):
-    """Non-ASCII/delimiter shards must have one unambiguous transcript."""
-    seal = "é|"
-    table = "x:1"
-    seal_bytes = seal.encode("utf-8")
-    table_bytes = table.encode("utf-8")
-    material = (
-        b"nx-operator-blob:"
-        + str(len(seal_bytes)).encode("ascii") + b":" + seal_bytes
-        + b"|"
-        + str(len(table_bytes)).encode("ascii") + b":" + table_bytes
-    )
-    mask = hashlib.sha256(material).digest()
-    expected = bytes(
-        b ^ mask[i % len(mask)] for i, b in enumerate(
-            derive_effective_key(_RAW_KEY, _BUILD_ID)))
-    monkeypatch.setenv("NX_SEAL_SHARD", seal)
-    monkeypatch.setenv("NX_TABLE_SHARD", table)
+def test_emitted_loader_validates_runtime_shard_encoding_and_diversity(monkeypatch):
+    """Bound loaders refuse malformed/weak runtime shards before key use."""
+    monkeypatch.setenv("NX_SEAL_SHARD", _SEAL)
+    monkeypatch.setenv("NX_TABLE_SHARD", _TABLE)
     src, _, _ = _loader()
-    assert seal not in src and table not in src
-    ns = _exec(src, name="op_blob_unicode_shards")
-    assert ns["BLOB_KEY"] == expected
+    assert _SEAL not in src and _TABLE not in src
+    for bad in ("ab" * 16, "gg" * 32, "00" * 32, " " + _SEAL):
+        monkeypatch.setenv("NX_SEAL_SHARD", bad)
+        with pytest.raises(ValueError):
+            _exec(src, name="op_blob_bad_runtime_shard")
+    # Uppercase hex is accepted and canonicalized identically.
+    monkeypatch.setenv("NX_SEAL_SHARD", _SEAL.upper())
+    monkeypatch.setenv("NX_TABLE_SHARD", _TABLE.upper())
+    ns = _exec(src, name="op_blob_uppercase_shards")
+    assert ns["BLOB_KEY"] == _expected()
+    _run_fallback_through_loader_chain(ns)
+    assert ns.get("OP_BLOB_RAN") == 4242
+
+
+def test_emitted_loader_unsigned_build_ignores_malformed_ambient_shard(monkeypatch):
+    """An unbound artifact must not start rejecting unrelated ambient env."""
+    monkeypatch.delenv("NX_SEAL_SHARD", raising=False)
+    monkeypatch.delenv("NX_TABLE_SHARD", raising=False)
+    src, _, _ = _loader()
+    monkeypatch.setenv("NX_SEAL_SHARD", "not-a-valid-shard")
+    ns = _exec(src, name="op_blob_unbound_bad_ambient")
+    assert ns["BLOB_KEY"] == derive_effective_key(_RAW_KEY, _BUILD_ID)
     _run_fallback_through_loader_chain(ns)
     assert ns.get("OP_BLOB_RAN") == 4242
 

@@ -3908,8 +3908,17 @@ def _nx_customer_mask(_key):
         _seal = str(_nx_operator_secret("NX_SEAL_SHARD", "NX_SEAL_SHARD_FILE", "nx_seal_shard.hex") or "")
         _table = str(_nx_operator_secret("NX_TABLE_SHARD", "NX_TABLE_SHARD_FILE", "nx_table_shard.hex") or "")
         if _NX_OPERATOR_BOUND and (_seal or _table):
-            _seal_bytes = _seal.encode("utf-8")
-            _table_bytes = _table.encode("utf-8")
+            for _sh_name, _sh_val in (("NX_SEAL_SHARD", _seal), ("NX_TABLE_SHARD", _table)):
+                if _sh_val:
+                    if len(_sh_val) != 64 or any(_sh_c not in "0123456789abcdefABCDEF" for _sh_c in _sh_val):
+                        raise ValueError(_sh_name + " must be exactly 64 hex characters (32 bytes)")
+                    _sh_counts = {}
+                    for _sh_b in bytes.fromhex(_sh_val):
+                        _sh_counts[_sh_b] = _sh_counts.get(_sh_b, 0) + 1
+                    if len(_sh_counts) < 8 or max(_sh_counts.values()) > 12:
+                        raise ValueError(_sh_name + " has insufficient byte diversity; generate it with a CSPRNG")
+            _seal_bytes = (bytes.fromhex(_seal).hex() if _seal else "").encode("ascii")
+            _table_bytes = (bytes.fromhex(_table).hex() if _table else "").encode("ascii")
             _material = (
                 b"nx-operator-blob:"
                 + str(len(_seal_bytes)).encode("ascii") + b":" + _seal_bytes
@@ -3947,6 +3956,8 @@ def _nx_customer_mask(_key):
             for _pi in range(len(_key)):
                 _key[_pi] ^= _pmask[_pi % len(_pmask)]
         return _key
+    except ValueError:
+        raise
     except Exception:
         pass
     return _key

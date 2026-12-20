@@ -75,10 +75,19 @@
     "type": "incollection",
     "doi": "10.1007/978-3-030-21568-2_8",
     "openalex": "https://openalex.org/W2947729775",
-    "verified_via": "OpenAlex works API + DOI record",
+    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 11464, editors, pages) checked 2026-12-20",
     "title": "DynOpVm: VM-Based Software Obfuscation with Dynamic Opcode Mapping",
     "year": 2019,
-    "venue": "Lecture notes in computer science"
+    "venue": "Applied Cryptography and Network Security (ACNS 2019)",
+    "series": "Lecture Notes in Computer Science",
+    "volume": "11464",
+    "editors": [
+      "Robert H. Deng",
+      "Val\u00e9rie Gauthier-Uma\u00f1a",
+      "Mart\u00edn Ochoa",
+      "Moti Yung"
+    ],
+    "pages": "155--174"
   },
   "pucher2022ofci": {
     "type": "inproceedings",
@@ -93,11 +102,17 @@
     "type": "inproceedings",
     "doi": "10.1145/3733822.3764674",
     "openalex": "https://openalex.org/W4415721947",
-    "verified_via": "OpenAlex works API + DOI record",
+    "verified_via": "OpenAlex works API + DOI record + SURE 2025 open-access PDF abstract/intro (1,917 samples from 224 function-level targets across 15 real-world programs) checked 2026-12-20",
     "title": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
     "year": 2025,
     "venue": "Proceedings of the 2025 Workshop on Software Understanding and Reverse Engineering (SURE '25)",
-    "pages": "76--88"
+    "pages": "76--88",
+    "claims_checked": {
+      "samples": 1917,
+      "function_targets": 224,
+      "real_world_programs": 15,
+      "pages": "76--88"
+    }
   },
   "chen2025jsdeobsbench": {
     "type": "inproceedings",
@@ -184,28 +199,51 @@
     "type": "incollection",
     "doi": "10.1007/978-3-662-43414-7_14",
     "openalex": "https://openalex.org/W1938099525",
-    "verified_via": "OpenAlex works API + DOI record",
+    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 8282, editors, pages) checked 2026-12-20",
     "title": "Two Attacks on a White-Box AES Implementation",
     "year": 2014,
-    "venue": "Lecture notes in computer science"
+    "venue": "Selected Areas in Cryptography -- SAC 2013",
+    "series": "Lecture Notes in Computer Science",
+    "volume": "8282",
+    "editors": [
+      "Tanja Lange",
+      "Kristin Lauter",
+      "Petr Lison\u011bk"
+    ],
+    "pages": "265--285"
   },
   "michiels2009generic": {
     "type": "incollection",
     "doi": "10.1007/978-3-642-04159-4_27",
     "openalex": "https://openalex.org/W1846793529",
-    "verified_via": "OpenAlex works API + DOI record",
+    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 5381, editors, pages) checked 2026-12-20",
     "title": "Cryptanalysis of a Generic Class of White-Box Implementations",
     "year": 2009,
-    "venue": "Lecture notes in computer science"
+    "venue": "Selected Areas in Cryptography -- SAC 2008",
+    "series": "Lecture Notes in Computer Science",
+    "volume": "5381",
+    "editors": [
+      "Roberto Maria Avanzi",
+      "Liam Keliher",
+      "Francesco Sica"
+    ],
+    "pages": "414--428"
   },
   "demulder2010perturbated": {
     "type": "incollection",
     "doi": "10.1007/978-3-642-17401-8_21",
     "openalex": "https://openalex.org/W1595979964",
-    "verified_via": "OpenAlex works API + DOI record",
+    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 6498, editors, pages) checked 2026-12-20",
     "title": "Cryptanalysis of a Perturbated White-Box AES Implementation",
     "year": 2010,
-    "venue": "Lecture notes in computer science"
+    "venue": "Progress in Cryptology -- INDOCRYPT 2010",
+    "series": "Lecture Notes in Computer Science",
+    "volume": "6498",
+    "editors": [
+      "Guang Gong",
+      "Kishan Chand Gupta"
+    ],
+    "pages": "292--310"
   },
   "garba2019saturn": {
     "type": "inproceedings",
@@ -241,7 +279,8 @@
       "Zhou Yang",
       "Weiming Zhang",
       "David Lo"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "queyrut2026morecontext": {
     "type": "misc",
@@ -256,7 +295,8 @@
       "Daniele Cono D'Elia",
       "Leonardo Querzoni",
       "Pascal Felber"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "raubitzek2026predicting": {
     "type": "misc",
@@ -273,7 +313,8 @@
       "Claudio Lucchese",
       "Kevin Mallinger",
       "Sebastian Schrittwieser"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "sudhir2026pushan": {
     "type": "misc",
@@ -294,7 +335,8 @@
       "Adam Doupe",
       "Yan Shoshitaishvili",
       "Ruoyu Wang"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "pordanesh2024gpt4re": {
     "type": "misc",
@@ -305,7 +347,8 @@
     "authors": [
       "Saman Pordanesh",
       "Benjamin Tan"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "rong2024disassembling": {
     "type": "misc",
@@ -321,7 +364,8 @@
       "Hongbo Chen",
       "Shengchen Duan",
       "Shen Wang"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "li2025systematic": {
     "type": "misc",
@@ -337,7 +381,8 @@
       "Yechao Zhang",
       "Fengyuan Xu",
       "Sheng Zhong"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "jin2026robustness": {
     "type": "misc",
@@ -351,7 +396,8 @@
       "Yujie Ma",
       "Qiang Hu",
       "Maxime Cordy"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "nguyen2026effect": {
     "type": "misc",
@@ -364,7 +410,8 @@
       "Jack Le",
       "Ilse Lahnstein Coronado",
       "Tien N. Nguyen"
-    ]
+    ],
+    "publication_status": "preprint"
   },
   "cox2006nvariant": {
     "type": "inproceedings",

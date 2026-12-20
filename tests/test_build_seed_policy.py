@@ -1,0 +1,141 @@
+"""C-05: benchmark build-seed minimum-strength policy and replay evidence.
+
+The historical benchmark reused a low-entropy decimal build seed.  The builder
+now rejects low-entropy `ABSMAX_BUILD_SEED` values, normalizes accepted
+decimal/hex forms to decimal for the build-entropy authority, and records
+non-sensitive policy metadata.  Seed replay must still require the operator
+release pin/shard: a seed-aware build reproduces key/nonce draws, but the
+effective AEAD key changes with the operator secret.
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _load_build_absolute():
+    path = ROOT / "re-bench" / "tools" / "build_absolute.py"
+    spec = importlib.util.spec_from_file_location("absmax_build_absolute_c05", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_benchmark_build_seed_policy_accepts_and_normalizes_high_entropy_values():
+    mod = _load_build_absolute()
+    normalize = mod.normalize_benchmark_build_seed
+
+    assert normalize("") == ""
+    assert normalize("   ") == ""
+    assert normalize(None) == ""
+    assert mod.BUILD_SEED_MIN_BITS == 128
+
+    # 64-hex CSPRNG-style seed (the recommended form) normalizes deterministically.
+    hex_seed = "0123456789abcdef" * 4
+    normalized = normalize(hex_seed)
+    assert normalized.isdigit()
+    assert int(normalized) == int(hex_seed, 16)
+    assert normalize(normalized) == normalized, "normalization must be idempotent"
+    assert normalize("0x" + hex_seed) == normalized
+
+    # A high-entropy decimal integer is accepted unchanged.
+    dec_seed = "98765432109876543210987654321098765432109876543210"
+    assert normalize(dec_seed) == str(int(dec_seed))
+
+
+@pytest.mark.parametrize("bad", [
+    "12345678",                         # historical 8-digit low entropy
+    "0" * 64,                           # all-zero hex
+    "ab" * 16,                          # 128-bit width, 2-symbol pattern
+    "ab" * 32,                          # 256-bit width, 2-symbol pattern
+    "0" * 32 + "f" * 4,                 # low-diversity hex
+    "1" * 39,                           # low-diversity decimal
+    "123456789012345678901234567890123456789",  # < 2^127
+    "not-a-seed",
+    "-" + "9" * 40,
+    "12 34 56 78",
+])
+def test_benchmark_build_seed_policy_rejects_low_entropy_or_malformed(bad):
+    mod = _load_build_absolute()
+    with pytest.raises(SystemExit):
+        mod.normalize_benchmark_build_seed(bad)
+
+
+def test_builder_records_policy_without_publishing_seed_value():
+    src = (ROOT / "re-bench" / "tools" / "build_absolute.py").read_text(encoding="utf-8")
+    assert "normalize_benchmark_build_seed" in src
+    assert "BUILD_SEED_MIN_BITS = 128" in src
+    assert "'build_seed_policy'" in src
+    assert "'value_published':False" in src
+    # The policy metadata block must not interpolate the seed value itself.
+    policy_block = src.split("'build_seed_policy':", 1)[1].split("},", 1)[0]
+    assert "'value_published':False" in policy_block
+    assert "{build_seed}" not in policy_block
+    assert "str(build_seed)" not in policy_block
+
+
+def test_seeded_build_entropy_replays_keys_and_nonces_but_operator_secret_still_required():
+    from obfuscator.build_entropy import build_bytes, configure_seed
+    from obfuscator.core.artifact_aead import (
+        open_core_envelope_pure, seal_core_payload_pure,
+    )
+    from obfuscator.key_emit import apply_operator_key_mask, apply_pin_key_mask
+
+    mod = _load_build_absolute()
+    seed_a = mod.normalize_benchmark_build_seed("0123456789abcdef" * 4)
+    seed_b = mod.normalize_benchmark_build_seed("fedcba9876543210" * 4)
+    import hashlib
+    pin_a = hashlib.sha256(b"c05-pin-a").hexdigest()
+    pin_b = hashlib.sha256(b"c05-pin-b").hexdigest()
+    seal_shard = hashlib.sha256(b"c05-seal-shard").hexdigest()
+    other_shard = hashlib.sha256(b"c05-other-shard").hexdigest()
+    plaintext = b"seed-aware replay payload"
+
+    def build_once(seed, pin, shard):
+        configure_seed(seed)
+        raw = build_bytes("test.c05.core-key", 32)
+        nonce = build_bytes("test.c05.core-nonce", 12)
+        key = apply_operator_key_mask(apply_pin_key_mask(raw, pin), shard, "")
+        envelope = seal_core_payload_pure(key, nonce, plaintext)
+        return raw, nonce, key, envelope
+
+    try:
+        raw_a1, nonce_a1, key_a1, env_a1 = build_once(seed_a, pin_a, seal_shard)
+        raw_a2, nonce_a2, key_a2, env_a2 = build_once(seed_a, pin_a, seal_shard)
+        # Deterministic replay: same seed and same operator secrets give exact
+        # key, nonce, and AEAD envelope bytes.
+        assert raw_a1 == raw_a2
+        assert nonce_a1 == nonce_a2
+        assert key_a1 == key_a2
+        assert env_a1 == env_a2
+        assert len(nonce_a1) == 12 and len(raw_a1) == 32
+
+        # Cross-build seed separation: a different seed changes build draws.
+        raw_b, nonce_b, key_b, env_b = build_once(seed_b, pin_a, seal_shard)
+        assert raw_b != raw_a1
+        assert nonce_b != nonce_a1
+        assert key_b != key_a1
+        assert env_b != env_a1
+
+        # Operator secrets remain mandatory: the same seed with a different pin
+        # or a different shard derives a different effective key and fails AEAD.
+        _, _, key_wrong_pin, _ = build_once(seed_a, pin_b, seal_shard)
+        _, _, key_wrong_shard, _ = build_once(seed_a, pin_a, other_shard)
+        assert key_wrong_pin != key_a1
+        assert key_wrong_shard != key_a1
+        with pytest.raises(ValueError):
+            open_core_envelope_pure(key_wrong_pin, nonce_a1, env_a1)
+        with pytest.raises(ValueError):
+            open_core_envelope_pure(key_wrong_shard, nonce_a1, env_a1)
+        assert open_core_envelope_pure(key_a1, nonce_a1, env_a1) == plaintext
+
+        # Removing the pin/shard masks yields a key that cannot open the envelope.
+        with pytest.raises(ValueError):
+            open_core_envelope_pure(raw_a1, nonce_a1, env_a1)
+    finally:
+        configure_seed(None)
