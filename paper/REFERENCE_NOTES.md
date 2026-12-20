@@ -17,16 +17,39 @@
 - **USENIX papers (2 entries):** metadata read from the downloaded official
   USENIX PDF first pages (`sec17-blazytko.pdf`, 26th USENIX Security
   Symposium; `sec06-cox.pdf`, 15th USENIX Security Symposium).
-- **Full-text downloads:** 17 open-access PDFs were downloaded to
-  `/home/nixon/absmax-tmp/paper-refs/pdfs/`, converted with `pdftotext`, and
-  read (abstract, introduction/approach, and conclusion; key claims extracted
-  to `reading_notes.json`). Paywalled/403 sources were retained only with
-  verified metadata/abstracts and are cited for general positioning, not for
-  precise unverified technical claims.
+- **Full-text downloads:** 17 open-access PDFs were downloaded to the
+  operator-local reference cache (`paper-refs/pdfs/`), converted with
+  `pdftotext`, and read (abstract, introduction/approach, and conclusion; key
+  claims extracted to `reading_notes.json`). Paywalled/403 sources were
+  retained only with verified metadata/abstracts and are cited for general
+  positioning, not for precise unverified technical claims.
 
 **Coverage check:** `paper/main.tex` cites all 36 entries in
 `paper/references.bib`; `main.bbl` contains 36 bibliography items; no uncited
 entries and no missing citation keys.
+
+## Live link and metadata audit (2026-12-20)
+
+- **All 36 entries rechecked live:** 24 DOI records via the DOI handle API
+  (all resolve; `doi.org` returns HTTP 302 to the publisher) and OpenAlex
+  works API (all HTTP 200; title similarity 1.0; author/year/page metadata
+  matched, allowing hyphen/en-dash formatting differences); 10 arXiv records
+  via the arXiv API and `arxiv.org/abs` (all HTTP 200; title similarity 1.0;
+  first author/date consistent); 2 USENIX entries via official conference
+  pages (HTTP 200) and downloaded PDFs.
+- **Compiled PDF links:** 13 pages; 36 `\bibitem` entries; all 36 BibTeX URLs
+  appear as external PDF link annotations (36 unique URIs, 57 annotations due
+  wrapped URLs) with no missing or unexpected URI; 87 internal links; no
+  unresolved citation/reference markers or `??`.
+- **Citation-context correction:** the white-box AES sentence in Related Work
+  now cites the white-box cryptanalyses for key extraction without attributing
+  the cited subsequent papers to Billet et al.; the BGE attack is no longer
+  named without its own separately verified reference.
+- **Remaining BibTeX warning:** the ACM bibliography style still reports
+  missing page numbers for `pucher2022ofci`, `cox2006nvariant`, and
+  `blazytko2017syntia`; authoritative metadata/PDFs used here expose no page
+  ranges for these three entries. `xu2020layered` now carries its verified
+  article number and page count (`Article 9, 18 pages`).
 
 ## References used (all 36)
 
@@ -113,8 +136,8 @@ entries and no missing citation keys.
 
 ## Reproducing the reference cache
 
-The cached artifacts used for verification are in the working directory
-`/home/nixon/absmax-tmp/paper-refs/`:
+The cached artifacts used for verification are in the operator-local
+reference cache (not shipped with the manuscript):
 
 - `openalex_dois.json` — 24 verified DOI records; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;

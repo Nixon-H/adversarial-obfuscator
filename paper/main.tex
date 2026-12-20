@@ -12,6 +12,8 @@
 \usepackage{graphicx}
 \usepackage{xspace}
 \usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
 \setlist{nosep,leftmargin=*}
 \setlength{\emergencystretch}{2em}
 
@@ -238,10 +240,10 @@ confidentiality boundary.
 
 A client executes in an environment its owner controls. White-box
 cryptography attempts to hide a key inside software running on an untrusted
-host, and it is a cautionary prior rather than a foundation: Chow et al.'s
-white-box AES was attacked by Billet et al.~\cite{lepoint2014twoattacks,michiels2009generic,demulder2010perturbated},
-and subsequent cryptanalyses repeatedly extracted embedded keys from
-implementations that were designed to resist white-box observation. Our
+host, and it is a cautionary prior rather than a foundation: cryptanalyses
+have repeatedly extracted embedded keys from white-box implementations
+designed to resist hostile-host observation
+\cite{lepoint2014twoattacks,michiels2009generic,demulder2010perturbated}. Our
 design takes the opposite stance: runtime secrets are deliberately
 operator-held and absent from the artifact, and confidentiality is placed in a
 key schedule that consumes those secrets. The benchmark confirms empirically
@@ -400,7 +402,8 @@ licence key material, the operator seal shard, and (for pinned builds) the
 release pin. A legitimate user holding all runtime secrets and executing a
 locally installed payload can inspect that payload; preventing that requires a
 different trust model such as remote execution or attested hardware, not a
-better local obfuscator.
+better local obfuscator. Figure~\ref{fig:trustboundary} summarises the
+operator, distribution, attacker, and validation trust boundaries.
 
 \subsection{Attacker positions and research questions}
 
@@ -413,6 +416,22 @@ behave as confidentiality boundaries or as friction under artifact control?
 positions, and does remediation close them under an adversarial rebenchmark?
 \textbf{RQ4}: What are the residual boundaries for legitimate users and
 instrumentation-capable attackers?
+
+\paragraph{Security properties under test.} We organise the empirical
+evaluation around four security properties. \textbf{P1 (payload
+confidentiality):} an attacker without the complete runtime secret set
+(licence key material, operator seal shard, and for pinned builds the release
+pin) cannot derive the payload key or pass hidden-vector semantic validation
+through the artifact. \textbf{P2 (release-pin non-substitutability and key
+binding):} the release pin is an independent secret whose committed value is
+checked before privileged work and whose bytes enter key derivation.
+\textbf{P3 (artifact integrity and gate containment):} edits, re-signing,
+signature-slot stripping, hostile chain state, or TOTP disclosure must not
+cross the confidentiality boundary; gates and provenance checks are measured
+as enforcement or friction layers unless cryptographically bound to an
+external secret. \textbf{P4 (evidence/measurement security):} any factor that
+enters a secret-dependent computation must be covered by evidence redaction,
+and invalid records must be separated from resistance evidence.
 
 Table~\ref{tab:positions} defines the position matrix. We use the same
 terminology as the campaign evidence record: a \emph{grant} is material
@@ -443,6 +462,56 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >=Stealth,
+  base/.style={draw, rounded corners=2pt, line width=0.45pt, align=center, inner sep=3pt, minimum height=1.25cm},
+  op/.style={base, fill=blue!7, draw=blue!55!black, text width=3.05cm},
+  build/.style={base, fill=blue!4, draw=blue!55!black, text width=3.55cm},
+  art/.style={base, fill=black!5, draw=black!65, text width=3.55cm},
+  attacker/.style={base, fill=red!6, draw=red!55!black, text width=3.65cm},
+  validate/.style={base, fill=green!8, draw=green!40!black, text width=3.55cm},
+  remediate/.style={base, fill=green!4, draw=green!40!black, text width=3.35cm},
+  remote/.style={base, dashed, fill=black!2, draw=black!50, text width=3.0cm},
+  ar/.style={->, line width=0.45pt, draw=black!70},
+  dar/.style={->, dashed, line width=0.45pt, draw=black!60}
+]
+\node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ signing key $\cdot$ release pin $P$\\ seal shard $\cdot$ licence key};
+\node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ AEAD sealing\\ split-bootstrap $\cdot$ provenance stamp};
+\node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ loader gates $\cdot$ AEAD native blob\\ embedded $C_P=\sha(P)$\\ pin-bound key derivation};
+\node[remote, right=0.45cm of artifact] (remote) {\textbf{Optional remote split}\\ trusted Worker oracle\\ client holds no key/impl};
+
+\node[attacker, below=1.35cm of secrets] (sandbox) {\textbf{Attacker sandbox + grants}\\ artifact copy + declared grants:\\ source/obfuscator/extraction;\\ partial secrets; TOTP/chain;\\ instrumentation probes};
+\node[attacker, right=0.45cm of sandbox] (agent) {\textbf{Tool-using AI agent}\\ bounded tool budget and timebox;\\ isolated network; redacted provider traffic\\ structured answer + event log};
+\node[validate, right=0.45cm of agent] (validate) {\textbf{Independent validation}\\ schema and harness validity;\\ hidden-vector execution; artifact integrity;\\ contamination flags and depth adjudication};
+\node[remediate, right=0.45cm of validate] (remediate) {\textbf{Defect remediation}\\ reproduce/scope $\to$ root fix + pins\\ $\to$ rebuild $\to$ rebenchmark;\\ redact any newly secret factor};
+
+\draw[ar] (secrets) -- (build);
+\draw[ar] (build) -- (artifact);
+\draw[dar] (artifact) -- (remote);
+\draw[ar] (artifact.south) -- ++(0,-0.55) -| (sandbox.north);
+\draw[ar] (sandbox) -- (agent);
+\draw[ar] (agent) -- (validate);
+\draw[ar] (validate) -- (remediate);
+\end{tikzpicture}
+\Description{Trust-boundary diagram. At the top, the operator trust domain
+provides signing key, release pin P, seal shard and licence key to the build
+pipeline, which compiles, seals and stamps the shipped client artifact
+embedding C\_P equals SHA256 of P and pin-bound key derivation; an optional
+dashed remote Worker split path is shown at right. Below, the artifact is
+copied into a red attacker sandbox with declared grants, consumed by a
+bounded tool-using AI agent, and its structured answer is passed to green
+independent validation and defect remediation.}
+\caption{Trust boundaries and adversarial access positions in Campaign \gtwo.
+Blue: operator/build trust domain; grey: distributed artifact; red:
+attacker-controlled sandbox and agent; green: operator validation and
+remediation; dashed: optional remote-oracle trust shift. The red attacker
+boxes receive only declared grants and never the operator-held secrets.}
+\label{fig:trustboundary}
+\end{figure*}
 
 \subsection{Evidence and depth definitions}
 
@@ -476,7 +545,9 @@ pipeline are described in Section~\ref{sec:method}.
 
 \subsection{Design goals}
 
-We designed the harness around four requirements:
+Figure~\ref{fig:workflow} summarises how the following requirements map onto
+the end-to-end benchmark and remediation cycle. We designed the harness
+around four requirements:
 \begin{enumerate}
   \item \textbf{Position realism without mixing grants.} An attacker who has
   the artifact should not silently receive the source tree; an attacker who
@@ -584,6 +655,46 @@ controls; (e) preserve both generations and classify each lane as
 ATTACK\_FIXED, NEUTRAL, CONTROL\_PASS, or BASELINE\_ONLY; (f) re-run repeat
 trials for the decisive lane; and (g) verify that evidence redaction covers
 any secret whose confidentiality role changed.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >=Stealth,
+  stepbase/.style={draw, rounded corners=2pt, line width=0.45pt, align=center, inner sep=3pt, minimum height=1.5cm, text width=2.75cm},
+  evidencestep/.style={stepbase, fill=blue!5, draw=blue!55!black},
+  attackstep/.style={stepbase, fill=red!6, draw=red!55!black},
+  resultstep/.style={stepbase, fill=green!7, draw=green!40!black},
+  ar/.style={->, line width=0.45pt, draw=black!70},
+  dar/.style={->, dashed, line width=0.45pt, draw=black!60}
+]
+\node[evidencestep] (s1) at (0,0) {\textbf{1. Position definition}\\ scenario id; grants and withholds; contamination rules};
+\node[evidencestep, right=0.35cm of s1] (s2) {\textbf{2. Isolated provisioning}\\ workspace manifests; per-lane secret redaction; controlled chain/worker assets};
+\node[attackstep, right=0.35cm of s2] (s3) {\textbf{3. Tool-using AI attacker}\\ bounded tool budget and timebox; isolated network; redacted provider proxy};
+\node[evidencestep, right=0.35cm of s3] (s4) {\textbf{4. Answer + validity gate}\\ structured JSON and schema; harness checks; endpoint/timeout invalid flags};
+\node[resultstep, right=0.35cm of s4] (s5) {\textbf{5. Independent validation}\\ hidden-vector execution; artifact integrity; contamination labels; depth adjudication};
+\draw[ar] (s1) -- (s2);
+\draw[ar] (s2) -- (s3);
+\draw[ar] (s3) -- (s4);
+\draw[ar] (s4) -- (s5);
+\coordinate (loopmid) at ($(s2.south)!0.5!(s5.south) + (0,-0.78)$);
+\draw[dar] (s5.south) -- ++(0,-0.78) -- (loopmid) -- ($(s2.south)+(0,-0.78)$) -- (s2.south);
+\node[below=0.04cm of loopmid, font=\scriptsize, align=center] {Defect found: reproduce + scope $\to$ root fix + regression pins $\to$ rebuild artifact\\ $\to$ rebenchmark decisive lanes + repeats $\to$ redact any newly secret factor};
+\end{tikzpicture}
+\Description{Benchmark and remediation flowchart with five numbered stages
+from left to right: position definition, isolated provisioning, tool-using AI
+attacker, answer and validity gate, and independent validation. A dashed
+feedback arrow beneath the boxes routes a confirmed defect from validation
+back to provisioning through reproduce and scope, root fix and regression
+pins, rebuild, rebenchmark with repeats, and evidence redaction.}
+\caption{End-to-end Campaign \gtwo{} benchmark and remediation workflow.
+Stage 4 separates invalid evidence (provider, endpoint, timeout, malformed)
+from resistance; stage 5 executes semantic claims and records depth and
+contamination labels. The dashed remediation loop preserves both artifact
+generations and classifies each lane as ATTACK\_FIXED, NEUTRAL,
+CONTROL\_PASS, or BASELINE\_ONLY.}
+\label{fig:workflow}
+\end{figure*}
 
 %-------------------------------------------------------------------------------
 \section{Results I: Baseline Security Posture}\label{sec:results}
@@ -1095,12 +1206,12 @@ rebenchmark outcomes rather than reporting only successful controls.
 included with the manuscript under \texttt{paper/artifact/} (campaign
 summary, per-lane depth and disposition records, resource telemetry, and the
 stage-3 PoC and wave summary; host paths stripped and no secret values
-present). The full raw evidence tree \texttt{/home/nixon/absmax-bench-g2/}
-contains large sandbox workspaces and is not committed wholesale; the
-repository contains the remediation commits, regression tests, configuration,
-documentation, and summary change log. Any publication or release must pass
-the repository's redaction scanner (\texttt{credential\_hits=0}) and preserve
-the per-lane validity annotations.
+present). The full raw evidence tree contains large sandbox workspaces and is
+operator-local, so it is not committed wholesale; the repository contains the
+remediation commits, regression tests, configuration, documentation, and
+summary change log. Any publication or release must pass the repository's
+redaction scanner (\texttt{credential\_hits=0}) and preserve the per-lane
+validity annotations.
 
 \paragraph{Author contributions.} All authors contributed to the system under
 test, benchmark design, remediation, evidence review, and manuscript. For

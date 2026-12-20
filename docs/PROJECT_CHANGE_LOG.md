@@ -106,7 +106,8 @@ they are not confused with this repository's remediation history.
   - `af8ca179` — documentation consolidation, tracking and provenance-pin
     documentation updates.
   - `5b0a8f4f` / `899439f1` — Campaign G2 paper draft pointer / complete
-    12-page ACM manuscript, verified references, figures and artifact bundle.
+    13-page ACM manuscript, verified references, figures, trust-boundary and
+    workflow diagrams and artifact bundle.
   - `caeaaccc` — CI release-acceptance gates generate and enforce the
     independent F-1 stage-3 release pin.
   - `61e8a90f` — rebenchmark lane tests aligned with approved G2
@@ -217,14 +218,16 @@ generation; values remain artifact-extractable under F-1 design).
 
 ### 2.4 Campaign G2 research manuscript and release-gate follow-up
 
-- **Complete paper package** (`899439f1`, on top of `5b0a8f4f`): 12-page ACM
-  `sigconf` double-blind manuscript at `paper/main.tex` / `paper/main.pdf`
-  (`What the Gate Cannot Hide: Adversarial Evaluation of a Hardened Python
-  Protection Pipeline`), 36 verified references (`paper/references.bib`,
-  `paper/reference-verification.json`, `paper/REFERENCE_NOTES.md`), five
-  exact data tables and two generated figures
-  (`paper/figures/make_figures.py`), anonymised aggregate artifact bundle
-  under `paper/artifact/`, and self-review/claim-audit record
+- **Complete paper package** (`899439f1`, on top of `5b0a8f4f`; later
+  audited and illustrated): 13-page ACM `sigconf` double-blind manuscript at
+  `paper/main.tex` / `paper/main.pdf` (`What the Gate Cannot Hide:
+  Adversarial Evaluation of a Hardened Python Protection Pipeline`), 36
+  verified references (`paper/references.bib`,
+  `paper/reference-verification.json`, `paper/REFERENCE_NOTES.md`), explicit
+  security properties P1--P4, two TikZ diagrams (trust boundary and
+  benchmark/remediation workflow), five exact data tables and two generated
+  figures (`paper/figures/make_figures.py`), anonymised aggregate artifact
+  bundle under `paper/artifact/`, and self-review/claim-audit record
   (`paper/REVIEW.md`). Scope is bounded to the G2 evidence: baseline,
   F-1 stage-3 rebenchmark, controls and disclosed validity limits.
 - **Release-acceptance pin follow-up** (`caeaaccc`): F-1 stage 3 made
@@ -312,11 +315,13 @@ never stronger than its strongest evidence label.
 ### 4.3 Next milestone
 
 Documentation, tracking, and the consolidated change log are complete in this
-tree and pushed. The Campaign G2 research paper is now a complete 12-page ACM
+tree and pushed. The Campaign G2 research paper is now a complete 13-page ACM
 `sigconf` manuscript at [`paper/main.tex`](../paper/main.tex) /
 [`paper/main.pdf`](../paper/main.pdf), with 36 programmatically verified
-references, reproducible data figures, `paper/REFERENCE_NOTES.md`, the review
-record in [`paper/REVIEW.md`](../paper/REVIEW.md), and full claim audit.
+references, explicit security properties P1--P4, trust-boundary and
+benchmark/remediation diagrams, reproducible data figures,
+`paper/REFERENCE_NOTES.md`, the review/audit record in
+[`paper/REVIEW.md`](../paper/REVIEW.md), and full claim audit.
 See [`docs/research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md)
 for the historical draft pointer. Remaining paper work before actual
 submission is packaging/venue formatting (anonymised artifact bundle,

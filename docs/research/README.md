@@ -28,7 +28,7 @@ claims, and what it does not.
 | If you want to | read |
 |---|---|
 | the paper | `paper-draft.md` — a controlled comparison; the family effect was a callable-count artefact (§5.1b), and §6 carries thirteen defects |
-| the product-security adversarial benchmark paper | complete 12-page ACM manuscript [`../../paper/main.tex`](../../paper/main.tex) / [`../../paper/main.pdf`](../../paper/main.pdf) with verified references and review in `paper/`; pointer at `security-benchmark-paper-draft.md` |
+| the product-security adversarial benchmark paper | complete 13-page ACM manuscript [`../../paper/main.tex`](../../paper/main.tex) / [`../../paper/main.pdf`](../../paper/main.pdf) with verified references, trust-boundary/workflow diagrams and review in `paper/`; pointer at `security-benchmark-paper-draft.md` |
 | whether the artefact runs | `python3 scripts/transfer/artefact_gate.py` — **38 artefacts at one index**, 0 failures; `gate-count.json` is the authoritative record |
 | the defects | `paper-draft.md` §6, or the individual files below |
 | the benchmark | `task-validity.md`, `real-corpus-tasks.md`, `external-tasks-evaluated.md` |

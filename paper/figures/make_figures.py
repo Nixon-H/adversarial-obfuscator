@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Regenerate the paper figures from the Campaign G2 aggregate evidence.
 
-Inputs (external evidence tree): /home/nixon/absmax-bench-g2/
+Inputs: operator Campaign G2 evidence tree, selected by G2_EVIDENCE_ROOT
+(default: ~/absmax-bench-g2).
 Outputs: depth_distribution.pdf/.png, before_after.pdf/.png in this directory.
 The schematic system_boundary figure in the draft was supplemental; the paper
 uses the two data figures.
 """
 import json
+import os
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-BASE = Path("/home/nixon/absmax-bench-g2")
+BASE = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2")))
+if not BASE.is_dir():
+    raise SystemExit("Set G2_EVIDENCE_ROOT to the operator Campaign G2 evidence tree root")
 OUT = Path(__file__).resolve().parent
 depth = json.loads((BASE / "fv/depth_final.json").read_text())
 ba = json.loads((BASE / "fv/before_after.json").read_text())

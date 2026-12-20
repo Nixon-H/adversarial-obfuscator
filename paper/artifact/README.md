@@ -17,11 +17,12 @@ detail. No secret values are included.
 Re-generate with:
 
 ```bash
+export G2_EVIDENCE_ROOT=<path-to-operator-G2-evidence-tree>
 python3 make_artifact_bundle.py
 ```
 
-The source records are under `/home/nixon/absmax-bench-g2/` in the operator
-workspace; the bundle was checked to contain no `/home/nixon` paths. The
-repository redaction scanner's `credential_hits=0` verification applies to the
-campaign evidence; the bundle only copies aggregate fields already free of
-secret values.
+The source records are in the operator-local Campaign G2 evidence tree (not
+shipped with the bundle); the bundle was checked to contain no operator home
+or workspace paths. The repository redaction scanner's `credential_hits=0`
+verification applies to the campaign evidence; the bundle only copies
+aggregate fields already free of secret values.

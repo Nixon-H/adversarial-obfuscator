@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Generate the anonymised G2 aggregate artifact bundle for the paper.
 
-Source: /home/nixon/absmax-bench-g2 (operator evidence tree).
-Only aggregate result records are exported; host paths, workspace paths and
-raw transcripts are stripped. No secret values are present in the aggregate
-files (verified by inspection and the repository redaction scanner).
+Source: the operator Campaign G2 evidence tree, selected by G2_EVIDENCE_ROOT
+(default: ~/absmax-bench-g2). Only aggregate result records are exported; host
+paths, workspace paths and raw transcripts are stripped. No secret values are
+present in the aggregate files (verified by inspection and the repository
+redaction scanner).
 Run from the paper/artifact directory: python3 make_artifact_bundle.py
 """
 import json
+import os
 from pathlib import Path
 
-SRC = Path("/home/nixon/absmax-bench-g2")
+SRC = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2")))
+if not SRC.is_dir():
+    raise SystemExit("Set G2_EVIDENCE_ROOT to the operator Campaign G2 evidence tree root")
 OUT = Path(__file__).resolve().parent
 DROP_KEYS = {"result_file", "result_path", "workspace", "raw_root",
              "secrets_root", "build_root", "path", "artifact_path"}
@@ -21,7 +25,7 @@ def clean(obj):
         return {k: clean(v) for k, v in obj.items() if k not in DROP_KEYS}
     if isinstance(obj, list):
         return [clean(v) for v in obj]
-    if isinstance(obj, str) and "/home/nixon" in obj:
+    if isinstance(obj, str) and os.path.isabs(obj):
         return "<operator-evidence>/" + Path(obj).name
     return obj
 

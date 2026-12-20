@@ -14,11 +14,12 @@ checks they agree).
 
 ### Research manuscript and CI release-gate fix (2026-12-20)
 
-- **Campaign G2 research paper** (`899439f1`): complete 12-page ACM
-  `sigconf` manuscript `paper/main.tex` / `paper/main.pdf` with 36
-  programmatically verified references, reproducible data figures, exact
-  evidence tables, anonymised aggregate artifact bundle, reference notes
-  and self-review/claim-audit record. Bounded to measured G2 evidence and
+- **Campaign G2 research paper** (`899439f1`, audited and illustrated in the
+  paper update): complete 13-page ACM `sigconf` manuscript with security
+  properties P1--P4, trust-boundary diagram, benchmark/remediation flowchart,
+  36 programmatically verified references, exact evidence tables, reproducible
+  data figures, anonymised aggregate artifact bundle, reference notes and
+  self-review/claim-audit record. Bounded to measured G2 evidence and
   disclosed validity limits.
 - **Release-acceptance gates supply the F-1 stage-3 release pin**
   (`caeaaccc`): `release.yml` and `ci.yml` generate an ephemeral independent

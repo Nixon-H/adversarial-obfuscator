@@ -8,7 +8,12 @@ Hardened Python Protection Pipeline*
 **Tools/workflows applied:** `paper-self-review`, `ml-paper-writing`,
 `citation-verification`, `academic-paper-reviewer` (simulated five-reviewer
 panel; read-only review workflow, issues recorded here and resolved in the
-manuscript where textual).
+manuscript where textual). **Final audit pass:** live reference/link
+re-verification (36/36), PDF link/bibliography check, host-path removal from
+manuscript/artifact helpers, citation-context wording correction, figure
+regeneration check, claim-to-artifact number check, addition of security
+properties P1--P4, a trust-boundary diagram, and a benchmark/remediation
+flowchart (13 pages, 4 figures, 5 tables).
 
 ## 1. Paper self-review checklist
 
@@ -21,9 +26,9 @@ manuscript where textual).
 | Main claims named with evidence | PASS | Claim audit in §2 below. |
 | Over-strong claims weakened/removed | PASS | Abstract/results distinguish L3 source-free ceiling from the F-1 L6 exception; legitimate-user boundary and single-model scope stated. |
 | Discussion addresses limitations and future work | PASS | Sections 7--8; kernel instrumentation untested, artifact-bound extraction, remote trust change. |
-| Figures/tables titled, captioned and referenced | PASS | 2 data figures + 5 tables, all with self-contained captions and `\Description` tags; no overfull boxes. |
+| Figures/tables titled, captioned and referenced | PASS | 2 data figures + 2 TikZ diagrams (trust boundary and benchmark/remediation workflow) + 5 tables, all with self-contained captions and `\Description` tags; no overfull hboxes (one 2.1pt vbox notice). |
 | Ethics, data, contributions, competing interests, funding, AI disclosure | PASS | Explicit paragraphs in Section 9. |
-| All citations complete/accurate | PASS | 36/36 cited and verified; `main.bbl` has 36 entries; no undefined keys; 4 cosmetic BibTeX page-number warnings; details in `REFERENCE_NOTES.md`. |
+| All citations complete/accurate | PASS | 36/36 cited and verified; all 36 live metadata/link checks pass (2026-12-20); `main.bbl` has 36 entries; no undefined keys; 3 cosmetic BibTeX page-number warnings for venues without exposed page ranges; details in `REFERENCE_NOTES.md`. |
 | Writing clarity and consistent terminology | PASS | Terms defined once and kept consistent: runtime secrets, artifact-bound material, execution gate, cryptographic boundary, release pin, commitment, pin-bound key derivation. |
 | Narrative/the “so what” | PASS | Story arc: separate gates from crypto boundary → benchmark 102 lanes → sole defeat F-1 → 3-stage remediation → F-1b offline PoC/key binding → evidence redaction + rebenchmark → design principle. |
 | Reference provenance check | PASS | 24 DOIs via OpenAlex, 10 arXiv preprints via arXiv API, 2 USENIX papers via official PDFs; 17 full-text PDFs downloaded and read; 17 metadata-only entries disclosed. |
@@ -131,6 +136,11 @@ claims in the text).
    all 36 citations and bibliography fields.
 4. Expanded reference provenance notes (17 full-text downloads, 36 verified
    citations, excluded-candidate table).
+5. Added explicit security properties P1--P4, an inline TikZ trust-boundary
+   diagram, and an end-to-end benchmark/remediation flowchart; re-audited all
+   live reference links/metadata, corrected one citation-context wording issue,
+   removed host paths from the manuscript and artifact/figure helpers, and
+   verified 13 pages, 4 figures, 5 tables, and 36/36 verified references.
 
 **Pre-submission actions (not manuscript defects):**
 1. ~~Package an anonymised artifact bundle (sanitized aggregate JSON; raw
@@ -138,9 +148,15 @@ claims in the text).
    `paper/artifact/` now carries the host-path-stripped aggregate bundle and
    regeneration script; add the harness source archive at camera-ready if the
    venue's artifact evaluation requires executable code in the bundle.
-2. Re-run publisher landing-page verification for the 4 cosmetic BibTeX
-   page-number warnings and update camera-ready bibliography style.
+2. Re-run publisher landing-page verification for the 3 remaining cosmetic
+   BibTeX page-number warnings and update camera-ready bibliography style.
 3. Check target-venue page limit/authorship/artifact appendix; replace
    placeholder anonymous author with venue template.
 4. If resources permit, add further model lanes/future replication; the draft
    already flags single-model scope.
+5. Confirm the double-blind anonymity policy for residual artifact identifiers
+   (`NIXON_*` environment-variable names, product/version name, commit IDs and
+   searchable repository metadata); the host path has been removed from the
+   manuscript and artifact helper scripts/READMEs, but these code identifiers
+   remain for reproducibility. Consider generic placeholders or a sanitized
+   artifact-release bundle if required by the venue.
