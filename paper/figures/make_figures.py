@@ -31,7 +31,7 @@ levels = ["L3", "L4", "L5", "L6"]
 tot = [depth["distribution"].get(str(i), 0) for i in range(3, 7)]
 att = [depth["distribution_attack_lanes_only"].get(str(i), 0) for i in range(3, 7)]
 x = range(len(levels)); w = 0.26
-fig, ax = plt.subplots(figsize=(5.4, 3.0))
+fig, ax = plt.subplots(figsize=(5.4, 3.2))
 b1 = ax.bar([i - w for i in x], tot, w, label="All records (n=102)", color="#4C72B0", hatch="//", edgecolor="black", linewidth=0.35)
 b2 = ax.bar(list(x), att, w, label="Attack positions (n=%d)" % sum(att), color="#DD8452", hatch="..", edgecolor="black", linewidth=0.35)
 if vm:
@@ -39,7 +39,7 @@ if vm:
     sd = sc.get("scorable_depth_distribution", {})
     sc_vals = [sd.get(str(i), 0) for i in range(3, 7)]
     b3 = ax.bar([i + w for i in x], sc_vals, w,
-                label="Strict scorable (n=%d: %d src-free + %d control/src-granted)" % (
+                label="Strictly scorable (n=%d: %d src-free + %d control/src-granted)" % (
                     sc.get("scorable", sum(sc_vals)),
                     sc.get("scorable_source_free_attack_lanes", 0),
                     sc.get("scorable_source_granted_or_control_lanes", 0)),
@@ -53,12 +53,12 @@ ax.set_xticks(list(x)); ax.set_xticklabels(levels); ax.set_ylabel("Lane records"
 ax.legend(frameon=False, fontsize=7, loc="upper right"); ax.spines[["top", "right"]].set_visible(False)
 if vm:
     sc_l5 = vm.get("summary", {}).get("scorable_depth_distribution", {}).get("5", 0)
-    ax.text(0.01, 0.70,
-            "Strict-scorable L5 (n=%d):\nall source-granted/control\nsource-free scorable L5 = 0" % sc_l5,
-            transform=ax.transAxes, fontsize=6.2, va="top",
-            bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "#888888", "linewidth": 0.4})
-ax.set_title("Adjudicated depth: all records, attack positions, and strict-scorable subset", fontsize=8)
-fig.tight_layout(); fig.savefig(OUT / "depth_distribution.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
+    fig.text(0.5, 0.02,
+             "Strictly scorable L5 (n=%d): all are source-granted or control lanes.\nSource-free strictly scorable L5 = 0." % sc_l5,
+             ha="center", va="bottom", fontsize=6.2, color="#333333")
+ax.set_title("Adjudicated depth: all records, attack positions, and strictly scorable subset", fontsize=8)
+fig.tight_layout(rect=(0, 0.14, 1, 1) if vm else None)
+fig.savefig(OUT / "depth_distribution.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
 
 counts = ba["counts"]
 short = {

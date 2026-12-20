@@ -51,6 +51,11 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `update_sha256sums.py` | Regenerates `SHA256SUMS` over all bundle files |
 | `SHA256SUMS` | SHA-256 manifest for every file in this directory except itself |
 
+Historical machine-readable field names such as `independent_solution_validation`
+and `independent_vectors_passed` / `independent_vectors_total` denote
+hidden-vector execution kept separate from the submitted answer; they are
+internal campaign validation, not independent third-party validation or review.
+
 ## Regenerating from operator evidence
 
 ```bash

@@ -12,6 +12,36 @@ checks they agree).
 
 ## Unreleased
 
+### Second-round audit remediation (2026-12-21)
+
+- **Figure 3 layout/control explanation:** moved the L5 annotation out of the
+  axes (it previously overlapped the L3 bars) to a note beneath the chart;
+  standardized "strictly scorable" terminology; caption/Description state all
+  13 strictly scorable L5 records are source-granted/control lanes (controls,
+  not source-free attacks), source-free strictly scorable L5=0.
+- **Measured-result wording:** changed the Results I heading to "No source-free
+  attacker crossed the measured secret-dependent key boundary"; Conclusion and
+  Discussion explicitly characterize this as a bounded empirical result, not a
+  cryptographic security proof or validation of the custom constructions.
+- **Legacy crypto-review documentation:** `docs/security/CRYPTO_REVIEW_PACKAGE.md`
+  now opens with a prominent LEGACY / HISTORICAL CONSTRUCTION warning and links
+  to active NXS1 §2.11 and artifact-core AEAD §2.10 review checklists in
+  `docs/CRYPTO_REVIEW.md`; no independent review is claimed.
+- **Terminology/internal validation:** clarified internal first-party
+  crypto-review notes for the standalone `encrypt/` tool in
+  `docs/ARCHITECTURE.md`/`THREAT_MODEL.md`; distinguished internal
+  hidden-vector campaign validation from independent third-party validation in
+  manuscript/README/artifact docs, `scoring_rules.md`, `answer_schema.json`,
+  metadata generator and claim matrix; retired stale "independent hidden
+  vectors" prose while preserving historical machine-readable field names with
+  an explicit explanatory note; regenerated figures/PDF (44 pages, 51
+  bibliography entries, 199-word abstract, 8 numbered tables, 0 overfull,
+  0 undefined); second-round focused run 225 passed / 1 skipped across 14
+  files and artifact/preflight checks PASS.
+- **Reference-count consistency:** current README/audit/submission documents
+  agree on 51 references; historical review rows are annotated as historical;
+  external scientific/owner items remain explicitly unperformed.
+
 ### Comprehensive research audit remediation (2026-12-21)
 
 - **Manuscript profile/denominator accuracy:** Introduction now distinguishes
@@ -46,7 +76,7 @@ checks they agree).
   standardized fields for all entries; corrected JCS separate title-page /
   anonymized-manuscript and separate arXiv/TDSC/JCS build instructions.
 - **Artifact/honesty clarifications:** Figure 3 annotation/caption states all
-  13 strict-scorable L5 records are source-granted/control; Table 5 resource
+  13 strictly scorable L5 records are source-granted/control; Table 5 resource
   snapshot provenance and Table 6 gate-not-execution limits clarified;
   scoring verifier/README/manuscript terminology changed to separately
   implemented internal verification, not third-party validation. Regenerated
@@ -139,7 +169,7 @@ checks they agree).
   snapshots no longer copy any release pin; `obfuscator/build_entropy.py` and
   the common release boundary enforce the documented seed format heuristic and
   cross-artifact reuse ledger; L5 is renamed full benchmark-vector validation
-  (four independent hidden vectors, not general semantic reconstruction); added
+  (four campaign hidden vectors, internal validation not third-party validation, not general semantic reconstruction); added
   RFC/NIST/SLSA/in-toto references (47 total including in-toto USENIX Security 2019 and RFC 4086/NIST SP 800-90A), Python big-integer Poly1305
   side-channel caveat, and corrected JCS single-anonymous wording.
 - **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is required at build

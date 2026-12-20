@@ -49,8 +49,9 @@ programme above:
 - **Artifact and reproducibility bundle:** [`paper/artifact/README.md`](paper/artifact/README.md)
   with aggregate evidence, canonical scenario metadata, validity matrix,
   redacted transcripts, `SHA256SUMS`, an integrity/aggregate-consistency
-  verifier (`reproduce.py`), an independent validity/scoring recomputation
-  (`scoring_verifier.py`), and a public synthetic hidden-vector evaluator demo.
+  verifier (`reproduce.py`), a separately implemented internal validity/scoring
+  recomputation (`scoring_verifier.py`; not third-party validation), and a
+  public synthetic hidden-vector evaluator demo.
 - **Reference and transparency records:** [`paper/REFERENCE_NOTES.md`](paper/REFERENCE_NOTES.md),
   [`paper/claim-source-matrix.json`](paper/claim-source-matrix.json),
   [`paper/artifact/claim_evidence_matrix.json`](paper/artifact/claim_evidence_matrix.json),
@@ -59,7 +60,7 @@ programme above:
 
 **Research questions.** RQ1: which artifact, source, leaked runtime-secret,
 or instrumentation positions let a tool-using AI attacker recover the payload
-key or pass independent semantic validation? RQ2: do provenance and
+key or pass campaign hidden-vector validation? RQ2: do provenance and
 enforcement gates act as confidentiality boundaries or friction under artifact
 control? RQ3: what defects appear across those positions, and does
 remediation close them under rebenchmark? RQ4: what residual boundaries

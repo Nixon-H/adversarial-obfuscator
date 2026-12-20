@@ -20,7 +20,10 @@ artifact-core ChaCha20-Poly1305 AEAD path applies to other/non-hybrid packaging
 profiles and is inactive in G2. See the profile activation table in
 `paper/main.tex` (Table 2) and `docs/CRYPTO_REVIEW.md` §2.11. Rows below that
 discuss section-split nonces or section packs apply only to profiles where
-`_wants_sections` is enabled (not `native_only`).
+`_wants_sections` is enabled (not `native_only`). No independent cryptographic
+review has been performed for any in-tree construction: legacy wording such as
+"crypto-reviewed" in older documentation refers only to first-party internal
+review notes in `docs/CRYPTO_REVIEW.md`, not to independent review.
 
 ## Build-host trust boundary
 

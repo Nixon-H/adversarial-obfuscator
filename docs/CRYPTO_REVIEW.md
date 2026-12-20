@@ -137,6 +137,7 @@ The field is removed; reconstruction uses the holder's own secret.
   the artefact holder. Treat it as obfuscation, not encryption, until a
   run-time key source exists.
 
+<a id="artifact-aead-review"></a>
 ### 2.10 Current artifact-core AEAD (`artifact_aead.py`): independent-review checklist
 
 **Status: NOT independently reviewed.** The production artifact core is sealed
@@ -211,6 +212,7 @@ substitute for independent cryptanalysis. A reviewer should verify at least:
 
 ---
 
+<a id="nxs1-review"></a>
 ### 2.11 Active NXS1 stream envelope (`obfuscator/core/utils.py`): independent-review checklist
 
 **Status: NOT independently reviewed.** The Campaign G2 measured

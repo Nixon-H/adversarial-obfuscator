@@ -19,14 +19,14 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 43 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 44 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
 | `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
 | `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default (override with `G2_EVIDENCE_ROOT` for an operator tree) |
-| `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strict 65-lane scorable subset (primary dynamic-required endpoint policy) |
+| `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strictly scorable subset (65 lanes; primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
 | `REVIEW.md` | Post-audit review record: external audit findings, resolutions, remaining caveats |
 | `artifact/` | Anonymised G2 aggregate + reproducibility bundle (validity matrix with canonical scenario metadata, prompt manifest, transcript index, redacted transcripts, scoring rules, claim-evidence/provenance JSON, synthetic hidden-vector evaluator, scripts, `reproduce.py`, `scoring_verifier.py`, `SHA256SUMS`) |
@@ -85,7 +85,7 @@ python3 reproduce.py
   where explicitly labelled operator-side evidence.
 - The manuscript distinguishes all 102 primary records (102 schema-valid, 99
   harness-valid, 76 baseline endpoint-invalid, 3 timeout-marked) from the
-  strict 65-lane scorable subset under the primary dynamic-required endpoint
+  strictly scorable subset (65 lanes) under the primary dynamic-required endpoint
   policy (37 excluded: 34 endpoint-required-missing + 3 timeout; 41
   endpoint-invalid static/capture positions remain scorable). The 45 scorable
   source-free attack lanes have zero exact-secret recoveries and zero

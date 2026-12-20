@@ -63,7 +63,7 @@
       "scoring_rules": [
         "scoring_rules.md (scorable predicate, contamination flags, hidden-vector rule)"
       ],
-      "evidence_class": "derived from committed aggregate; independently recomputed by scoring_verifier.py",
+      "evidence_class": "derived from committed aggregate; separately implemented internal recomputation by scoring_verifier.py (not third-party validation)",
       "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
       "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; policy C observed_execution_attempt is carried from operator event-log inspection and not independently rederived from raw logs in the public bundle; the two self-backed controls retain the raw aggregate evm.sock-missing flag but are endpoint-available by rule; single model lane; per-lane answer files not public so schema flags trusted from harness."
     },

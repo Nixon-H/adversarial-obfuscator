@@ -780,3 +780,61 @@ def test_final_comprehensive_audit_corrections_are_pinned():
     jcs = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text()
     assert "remove identifying information from the manuscript" in jcs
     assert "author identities are visible to reviewers" not in jcs
+
+
+def test_second_round_audit_remediation_is_pinned():
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    # P0: measured-outcome heading/conclusion, not a cryptographic proof claim.
+    assert "No source-free attacker crossed the measured secret-dependent key boundary" in tex
+    assert "The cryptographic boundary held without runtime secrets" not in tex
+    assert "not a proof of cryptographic security" in tex
+    assert "does not\nestablish that the custom constructions are secure" in tex
+    assert "the measured encrypted-payload boundary" in tex
+    # P0/terminology: standardized wording and figure note outside axes.
+    assert "strict-scorable" not in tex and "strict scorable" not in tex
+    assert "strictly scorable" in tex
+    fig = (ROOT / "paper" / "figures" / "make_figures.py").read_text()
+    assert "strict-scorable" not in fig and "strict scorable" not in fig
+    assert "ax.text(0.01, 0.70" not in fig
+    assert "Strictly scorable L5" in fig
+    assert "source-granted or control lanes" in fig
+    assert "Source-free strictly scorable L5 = 0." in fig
+    assert "fig.text(" in fig
+    # P2: internal hidden-vector validation is distinguished from third-party validation.
+    assert "independent hidden" not in tex.lower()
+    for rel in (
+        "paper/artifact/answer_schema.json",
+        "paper/artifact/scoring_rules.md",
+        "paper/artifact/make_evidence_metadata.py",
+    ):
+        text = (ROOT / rel).read_text()
+        flat = " ".join(text.lower().split())
+        assert "independent hidden" not in flat, rel
+        assert "campaign hidden vector" in flat, rel
+    rules = (ROOT / "paper" / "artifact" / "scoring_rules.md").read_text()
+    assert "not independent\n   third-party validation" in rules or "not independent third-party validation" in rules
+    assert "not third-party validation" in (ROOT / "paper" / "artifact" / "answer_schema.json").read_text()
+    art_readme = (ROOT / "paper" / "artifact" / "README.md").read_text()
+    assert "internal campaign validation, not independent third-party validation or review" in art_readme
+    # P2: legacy review package warning and active NXS1 links.
+    pkg = (ROOT / "docs" / "security" / "CRYPTO_REVIEW_PACKAGE.md").read_text()
+    assert pkg.startswith("# LEGACY / HISTORICAL CONSTRUCTION")
+    assert "NOT THE CURRENT CAMPAIGN G2 PROFILE" in pkg
+    assert "../CRYPTO_REVIEW.md#nxs1-review" in pkg
+    assert "../CRYPTO_REVIEW.md#artifact-aead-review" in pkg
+    crypto_review = (ROOT / "docs" / "CRYPTO_REVIEW.md").read_text()
+    assert '<a id="nxs1-review"></a>' in crypto_review
+    assert '<a id="artifact-aead-review"></a>' in crypto_review
+    arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text()
+    assert "crypto-reviewed (CRYPTO_REVIEW.md)" not in arch
+    encrypt_row = next(line for line in arch.splitlines() if line.startswith("| `encrypt/`"))
+    assert "internal first-party review notes only" in encrypt_row
+    assert "not independently reviewed" in encrypt_row
+    threat = (ROOT / "THREAT_MODEL.md").read_text()
+    assert "No independent cryptographic\nreview has been performed" in threat or "No independent cryptographic review has been performed" in threat
+    assert "refers only to first-party internal" in threat
+    # P2: root README terminology.
+    readme = (ROOT / "README.md").read_text()
+    assert "separately implemented internal validity/scoring" in readme
+    assert "pass campaign hidden-vector validation" in readme
+    assert "independent validity/scoring recomputation" not in readme

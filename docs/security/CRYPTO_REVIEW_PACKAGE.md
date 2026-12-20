@@ -1,4 +1,18 @@
-# Cryptographic review package — section pack v3
+# LEGACY / HISTORICAL CONSTRUCTION — Cryptographic review package: section pack v3 (pinned to `8b4cb915`)
+
+> **LEGACY / HISTORICAL CONSTRUCTION — NOT THE CURRENT CAMPAIGN G2 PROFILE.**
+> This file is retained as historical commissioning material for the
+> section-pack construction at commit `8b4cb915`. It is **not** a description
+> of the active Campaign G2 `absolute-native-only` payload envelope. The active
+> G2 envelope is the custom unauthenticated **NXS1** stream in
+> `obfuscator/core/utils.py`; see the active checklist at
+> [`docs/CRYPTO_REVIEW.md` §2.11](../CRYPTO_REVIEW.md#nxs1-review). The
+> artifact-core ChaCha20-Poly1305 construction has its own checklist at
+> [`docs/CRYPTO_REVIEW.md` §2.10](../CRYPTO_REVIEW.md#artifact-aead-review) and
+> is also inactive in the evaluated G2 native-only profile. Neither NXS1 nor
+> the artifact-core ChaCha20-Poly1305 implementation has received independent
+> cryptographic review; the material below is first-party historical
+> documentation, not independent review.
 
 **Purpose.** This is the evidence bundle for the register's P1 row *independent
 cryptographic review of the production section encryption*. It is written to

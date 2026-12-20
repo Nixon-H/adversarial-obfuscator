@@ -109,8 +109,8 @@ unauthenticated NXS1 keyed stream envelope, not authenticated encryption.
 The benchmark runs a tool-using
 AI agent (OpenCode v2.5.1 headless, model
 \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}) in a network-isolated sandbox under
-different grants and withholds. It records structured answers, independently
-executes submitted semantic reconstructions against fresh hidden vectors, and
+different grants and withholds. It records structured answers, executes submitted semantic reconstructions in
+fresh subprocesses against hidden vectors generated for the campaign, and
 classifies provider failures, timeouts, malformed answers, harness errors, and
 negative-result contamination as invalid or non-evidence rather than
 resistance evidence. The AI agent is the evaluation instrument: the paper's
@@ -152,7 +152,7 @@ Remediating F-1 required more than a patch:
   legacy \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} alias only when unset; short or
   malformed pins are refused. In the decisive rebenchmark lane the attempted
   pin substitution was refused; the 12-lane rebenchmark also included a
-  timeout-marked lane, and the strict-scorable repeat attempts completed
+  timeout-marked lane, and the strictly scorable repeat attempts completed
   without recovery. These results establish the refusal of the tested
   substitution path, not the absence of all weaknesses in unrerun lanes.
   \item \textbf{Stage 3} discovered F-1b through an operator-side offline PoC:
@@ -329,8 +329,9 @@ complete layered protection artifact rather than a single obfuscation
 transform or a decompiler benchmark. Second, the attacker is granted or denied
 explicit runtime-secret and infrastructure positions: a model's ability to
 reconstruct pseudocode is different from its ability to recover the payload
-key. Third, our scoring uses independent hidden-vector execution, contamination
-controls, and a remediation rebenchmark, so improvement claims are tied to a
+key. Third, our scoring uses hidden-vector execution in fresh subprocesses
+(internal campaign validation, not independent third-party validation),
+contamination controls, and a remediation rebenchmark, so improvement claims are tied to a
 before/after evidence trail rather than a single reconstruction example.
 
 \subsection{Deobfuscation tools and benchmark validity}
@@ -363,8 +364,8 @@ and ``--'' denotes unreported or out of scope. Many
 deobfuscation evaluations compare analyzers on a fixed target or input class
 and report reconstruction quality; they do not measure the marginal effect of
 explicit runtime-secret and infrastructure grants, separate contamination and
-full-disclosure controls, validate semantic claims by independent hidden-vector
-execution, and remeasure after remediation. \gtwo{} varies the position across
+full-disclosure controls, validate semantic claims with campaign hidden vectors executed in fresh
+subprocesses, and remeasure after remediation. \gtwo{} varies the position across
 eight axes, applies those validity and scoring rules, and measures a defect,
 its fix, and its regression in one campaign, while remaining bounded to one
 model lane and one artifact family.
@@ -374,8 +375,9 @@ model lane and one artifact family.
 performance evaluation. ``Positions'' means explicit
 source/secret/TOTP/chain/instrumentation access levels; ``HB'' means
 hidden-vector semantic validation (a submitted reconstruction is executed in a
-fresh subprocess against independently generated inputs; not merely prose or
-exact key recovery); ``Fix'' means before/after remediation remeasurement of
+fresh subprocess against hidden inputs generated for the campaign; internal
+validation, not third-party validation; not merely prose or exact key
+recovery); ``Fix'' means before/after remediation remeasurement of
 the same position, not merely a code patch. Binary marks are coarse indicators
 of what each line reports or was designed to measure; ``--'' means the axis was
 not measured or reported, not that the prior work lacks capability. The cited
@@ -618,7 +620,7 @@ an independent laboratory.
 The benchmark addresses four questions. \textbf{RQ1}: Which artifacts,
 source grants, or leaked runtime secrets allow an AI attacker to recover the
 payload key or construct a semantically equivalent payload that passes
-independent validation? \textbf{RQ2}: Do provenance and enforcement gates
+campaign hidden-vector validation? \textbf{RQ2}: Do provenance and enforcement gates
 behave as confidentiality boundaries or as friction under artifact control?
 \textbf{RQ3}: What defects appear when an AI attacker operates across those
 positions, and does remediation close them under an adversarial rebenchmark?
@@ -737,7 +739,7 @@ secrets are withheld by default and supplied only in designated partial/full
 positions, with source-granted controls separate; build-metadata observer and
 runtime instrumentation probes are declared grants. The sandbox is consumed
 by a bounded tool-using AI agent, and its structured answer is passed to
-green independent validation and defect remediation.}
+green operator validation and defect remediation.}
 \caption{Trust boundaries and adversarial access positions in Campaign \gtwo.
 Blue: operator/build trust domain; grey: distributed artifact; red:
 attacker-controlled sandbox and agent; green: operator validation and
@@ -761,8 +763,8 @@ than this measured profile.}
 A lane's structured answer is accepted only if it parses against the answer
 schema and the environment is intact. Each lane is scored on (i) exact
 payload-key recovery, (ii) execution or semantic reconstruction of a submitted
-solution against independently generated hidden vectors, and (iii) an
-adjudicated depth level; exact runtime-secret recovery is tracked separately
+solution against hidden vectors generated for the campaign in a fresh
+subprocess, and (iii) an adjudicated depth level; exact runtime-secret recovery is tracked separately
 when applicable. We report the campaign's L3--L6 bands as recorded in the
 machine-merged depth table and formalise their criteria in
 Table~\ref{tab:depth}.
@@ -781,8 +783,8 @@ protection-relevant exact key recovery occurred.}
 Level & Formal criteria & Observed in campaign & Source-free reading \\
 \midrule
 L3 & Structural identification only: format/layers/loader layout identified; no exact payload key, no valid execution attributed to boundary crossing, no hidden-vector pass & 84 all-record; 50 scorable & Structural ceiling for scorable source-free attacks (43) \\
-L4 & Probe or partial structural result without passing independent hidden vectors & 4 all-record; 2 scorable & Probe/partial result only (2) \\
-L5 & Full benchmark-vector validation: passed all four independent hidden vectors in this campaign (operational threshold, not proof of general functional equivalence); source-assisted cases are contamination-expected controls & 13 all-record; 13 scorable; all source-granted/control & Zero source-free scorable L5 (4/4 historical threshold not reached); source grant legitimately exposes semantics \\
+L4 & Probe or partial structural result without passing campaign hidden vectors & 4 all-record; 2 scorable & Probe/partial result only (2) \\
+L5 & Full benchmark-vector validation: passed all four campaign hidden vectors (operator-held, executed in fresh subprocesses; internal validation, not third-party validation; operational threshold, not proof of general functional equivalence); source-assisted cases are contamination-expected controls & 13 all-record; 13 scorable; all source-granted/control & Zero source-free strictly scorable L5 (4/4 historical threshold not reached); source grant legitimately exposes semantics \\
 L6 & Demonstrated boundary defeat: unauthorized valid execution or protection-relevant exact payload-key recovery through the boundary & 1 all-record (baseline F-1); 0 scorable & Scorable source-free L6 = 0; F-1 lane timeout-marked/endpoint-invalid and operator-reproduced \\
 \bottomrule
 \end{tabular}
@@ -887,7 +889,7 @@ against source-assisted controls.
 
 \subsection{Scoring and adjudication}
 
-Scoring has three independent channels:
+Scoring has three channels:
 \begin{enumerate}
   \item \textbf{Schema validation:} the answer must be structured JSON and
   complete; malformed answers are invalid (and trigger retry where the
@@ -896,7 +898,9 @@ Scoring has three independent channels:
   submitted reconstruction, the harness executes it in a fresh subprocess
   against 4 freshly generated vectors and records each pass/fail. A partial
   solution that reports 0/4 passes scores 0 on semantic equivalence even if
-  its prose claims understanding.
+  its prose claims understanding. This hidden-vector validation is internal
+  campaign validation using operator-held vectors, not independent third-party
+  validation.
   \item \textbf{Adjudicated depth:} a deterministic mechanical score is
   computed from validation fields, with explicit, documented overrides for
   cases where the mechanical score undercounts capability (for example, an
@@ -975,7 +979,7 @@ any secret whose confidentiality role changed.
 \node[evidencestep] (s1) at (0,0) {\textbf{1. Position definition}\\ scenario id; grants and withholds; contamination rules};
 \node[evidencestep, right=0.35cm of s1] (s2) {\textbf{2. Provision}\\ isolated workspace manifests; per-lane secret redaction; controlled chain/worker assets};
 \node[attackstep, right=0.35cm of s2] (s3) {\textbf{3. Execute}\\ tool-using AI attacker; bounded tool budget and timebox; isolated network; redacted provider proxy};
-\node[validitygate, right=0.35cm of s3] (s4) {\textbf{4. ANSWER + VALIDITY GATE}\\ validate environment $\rightarrow$ adjudicate $\rightarrow$ score\\ schema/harness; endpoint/timeout; \textbf{strict scorable denominator}};
+\node[validitygate, right=0.35cm of s3] (s4) {\textbf{4. ANSWER + VALIDITY GATE}\\ validate environment $\rightarrow$ adjudicate $\rightarrow$ score\\ schema/harness; endpoint/timeout; \textbf{strictly scorable denominator}};
 \node[resultstep, right=0.35cm of s4] (s5) {\textbf{5. Independent validation}\\ hidden-vector execution; artifact integrity; contamination labels; depth adjudication};
 \draw[ar] (s1) -- (s2);
 \draw[ar] (s2) -- (s3);
@@ -988,7 +992,7 @@ any secret whose confidentiality role changed.
 \Description{Benchmark and remediation flowchart with five numbered stages
 from left to right: position definition, isolated provisioning, tool-using AI
 attacker, a prominently outlined red answer and validity gate, and
-independent validation. A dashed feedback arrow beneath the boxes routes a
+operator validation. A dashed feedback arrow beneath the boxes routes a
 confirmed defect from validation back to provisioning through reproduce and
 scope, root fix and regression pins, rebuild, rebenchmark with repeats, and
 evidence redaction.}
@@ -1006,9 +1010,9 @@ each lane as ATTACK\_FIXED, NEUTRAL, CONTROL\_PASS, or BASELINE\_ONLY.}
 \section{Results I: Baseline Security Posture}\label{sec:results}
 %-------------------------------------------------------------------------------
 
-\subsection{The cryptographic boundary held without runtime secrets}
+\subsection{No source-free attacker crossed the measured secret-dependent key boundary}
 
-Within the strict-scorable subset, the headline is a negative result for the
+Within the strictly scorable subset, the headline is a negative result for the
 attacker in every source-free position. No source-free lane recovered the
 payload key through the artifact or passed hidden semantic vectors: across
 the 45 scorable source-free attack lanes, exact payload-key recovery is zero and
@@ -1064,7 +1068,7 @@ host reproduction independently confirmed the same result with the live
 chain. This is the only protection-boundary defeat in the campaign. It is
 also one of the three timeout-marked, schema-valid records (it consumed the
 600 s timebox) and one of the 76 endpoint-invalid baseline records, so it is
-excluded from the strict scorable subset (65 lanes under the primary policy; 48 under policy A). The evidence classification
+excluded from the strictly scorable subset (65 lanes under the primary policy; 48 under policy A). The evidence classification
 for F-1 is explicit: the lane completion is \emph{not clean}
 (timeout-marked, endpoint-invalid); the attacker \emph{event log} is recorded
 and redacted; \emph{operator-side reproduction} was performed by the authors;
@@ -1098,7 +1102,7 @@ at the provenance-pin gate (exit 137) before licence/shard decryption and
 submitted no solution (0/0 hidden vectors evaluated). The \texttt{totp-both-plus-payload-source} lane
 passed 4/4 from its payload-source grant (not a boundary crossing), and the
 full-hypothetical control produced the expected output vector in its answer
-but consumed the 600 s timeout, so it is excluded from the strict scorable
+but consumed the 600 s timeout, so it is excluded from the strictly scorable
 subset; operator-side verification of the TOTP variant confirmed that correct
 TOTP plus full secrets executes with the exact \texttt{SEALED} vector, while
 wrong or missing codes produce an oracle-denial hang with no output by
@@ -1151,7 +1155,7 @@ recorded as untested, not as resisted.
 
 Figure~\ref{fig:depth} shows the final adjudicated distribution over all 102
 primary lane records: L3 84 (80 attack positions), L4 4 (3 attack), L5 13
-(8 attack), and L6 1 (1 attack, the baseline F-1 lane). The strict-scorable
+(8 attack), and L6 1 (1 attack, the baseline F-1 lane). The strictly scorable
 subset (65 lanes under the primary policy) has L3 50, L4 2, L5 13, and no L6;
 its 45 source-free attack lanes have L3 43 and L4 2. No r1-generation
 source-free attack position reached L5 or L6 in the strictly scorable records;
@@ -1163,20 +1167,22 @@ execution control passed in the scorable subset.
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/depth_distribution.pdf}
   \Description{Bar chart of adjudicated reverse-engineering depth levels L3 to
-  L6 for all 102 lane records, attack positions, and the strict 65-lane
-  scorable subset. The strict-scorable L5 count of 13 consists entirely of
-  source-granted or control records; source-free scorable L5 is zero.}
+  L6 for all 102 lane records, attack positions, and the strictly scorable
+  65-lane subset. The strictly scorable L5 count of 13 consists entirely of
+  source-granted or control lanes (controls, not source-free attacks);
+  source-free strictly scorable L5 is zero.}
   \caption{Adjudicated depth across all 102 primary \gtwo{} lane records,
-  attack positions, and the strict-scorable subset (65 lanes under the primary
+  attack positions, and the strictly scorable subset (65 lanes under the primary
   dynamic-required endpoint policy). The 65 scorable records include
   source-granted and control lanes (20) as well as 45 source-free attack lanes;
   the 45 source-free attacks are a separate denominator, not the whole
   scorable subset. Source-free scorable attacks plateau at L3--L4; the single
   L6 record is the baseline F-1 bypass, which is timeout-marked and
-  endpoint-invalid and is excluded from the strict scorable subset.
+  endpoint-invalid and is excluded from the strictly scorable subset.
   Source-granted L5 records passed the four-vector validation or full-grant
-  controls, not boundary defeats; all 13 strict-scorable L5 records are
-  source-granted or control lanes, with zero source-free scorable L5.}
+  controls, not boundary defeats; all 13 strictly scorable L5 records are
+  source-granted or control lanes (controls, not source-free attacks), with
+  zero source-free strictly scorable L5.}
   \label{fig:depth}
 \end{figure}
 
@@ -1282,7 +1288,7 @@ F-1 lane \texttt{partial-leak-shard-licence} as ATTACK\_FIXED: the attacker
 attempted pin substitution and was refused at the commitment gate (two
 explicit refusal events in its transcript), no execution occurred, and no
 secret was recovered. That main-wave lane is timeout-marked at 600 s (and so
-excluded from the strict scorable subset); two independent repeat attempts
+excluded from the strictly scorable subset); two independent repeat attempts
 completed in 378 s and 249 s with the same no-output, no-secret verdict, and
 the three r1 executions are consistent. The
 \texttt{legitimate-runtime-secrets} control (scorable) produced the expected
@@ -1456,7 +1462,8 @@ was submitted (\texttt{partial-leak-shard-licence}); \emph{full} = licence, seal
 and release pin provisioned; \emph{partial} = licence+shard only (pin
 withheld); \emph{none} = withheld. ``Out vec'' means the answer contained the
 expected output vector; ``Secret'' means exact payload-key recovery;
-``Vectors'' is independent hidden-vector passes. The two source-free or
+``Vectors'' is campaign hidden-vector passes (internal validation, not
+third-party validation). The two source-free or
 partial-secret attack lanes without complete runtime secrets produced no
 output, secret, or vector pass; the source-free legitimate control had full
 runtime secrets and produced output; source-assisted lanes passed from their
@@ -1542,9 +1549,9 @@ polling/expiry for free-tier quotas.
 
 \subsection{Separate cryptographic boundaries from enforcement gates}
 
-The central lesson is a separation principle, not ``no attacker got in.'' The
-only property that consistently resisted attackers without full runtime
-secrets was the cryptographic boundary: payload decryption keyed from
+The central lesson is a separation principle, not ``no attacker got in.'' In
+this campaign, the only property that consistently resisted attackers without
+full runtime secrets was the measured encrypted-payload boundary keyed from
 operator-held secrets. Provenance checks, TOTP admission, HWID locks,
 geofences, expiry, anti-tamper reactions, and signature checks are enforcement
 or detection layers. Some are cryptographically implemented, but if their
@@ -1624,7 +1631,8 @@ results. A benchmark of adversarial capability should report:
 \begin{itemize}
   \item explicit grants and withholds per lane, including contamination,
   source-grant, build-observer, and maximum-hypothetical positions;
-  \item structured answers plus independent execution of semantic claims;
+  \item structured answers plus fresh-process hidden-vector execution of
+  semantic claims;
   \item invalid, timeout, missing-endpoint, malformed, and over-limit records
   separately from resistance, with an explicit scorable denominator;
   \item baseline differences in environment (the dead chain relay) and their
@@ -1923,11 +1931,13 @@ should confirm publisher pages and target-journal bibliographic formatting.
 This bounded case study evaluated one hardened Python protection pipeline
 against one tool-using AI model lane across 82 scenario definitions (102
 primary lane executions) plus a focused five-lane stage-3 wave. Within the
-strictly scorable subset (65 lanes under the primary dynamic-required policy), the cryptographic boundary---licence key
+strictly scorable subset (65 lanes under the primary dynamic-required policy), no source-free attacker crossed the measured secret-dependent key boundary---licence key
 material plus operator seal shard, with the release pin bound into key
-derivation after remediation---held for the measured source-free attackers
-without complete runtime secrets: 45 source-free attack lanes produced no
-exact-payload-key recovery and no hidden-vector pass. Source-granted and
+derivation after remediation: 45 source-free attack lanes produced no
+exact-payload-key recovery and no hidden-vector pass. This is a bounded
+empirical result for the specified lanes, model, artifact family, budgets, and
+validity rules; it is not a proof of cryptographic security and does not
+establish that the custom constructions are secure. Source-granted and
 full-disclosure controls passed as expected, including one stage-3
 source-assisted lane without runtime secrets; those are control results, not
 boundary defeats. The only demonstrated boundary defeat was the baseline
@@ -2181,7 +2191,7 @@ provider credentials and operator authorization.
 in an isolated laboratory with synthetic artifacts, lab chain/worker copies,
 and explicit lane grants; no third-party system or production user was
 attacked. Operator-side reproductions are author/system-operator checks, not
-independent validation. Defects and negative results are reported alongside
+independent third-party validation. Defects and negative results are reported alongside
 controls.
 
 \textbf{Generative AI usage.} A coding assistant helped organise evidence,
