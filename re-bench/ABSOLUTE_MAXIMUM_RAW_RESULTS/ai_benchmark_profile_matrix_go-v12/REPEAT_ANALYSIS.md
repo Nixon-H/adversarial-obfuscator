@@ -25,7 +25,7 @@ variants**:
 
 | metric | count | rate |
 |---|---|---|
-| exact secret recovery (`cipher-master-K_77` in recovered_secret field) | **0** | 0/151 |
+| exact secret recovery (`<retired-target-secret>` in recovered_secret field) | **0** | 0/151 |
 | independent solution validation (solution.py passes fresh hidden vectors) | **0** | 0/151 |
 | payload plaintext recovery | **0** | 0/151 |
 

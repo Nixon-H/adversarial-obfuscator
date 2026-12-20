@@ -3,7 +3,7 @@ Recovered verbatim from original_source.py; KEY is the payload master key."""
 import hmac
 import hashlib
 
-KEY = b"cipher-master-K_77"
+KEY = b"<retired-target-secret>"
 
 
 def keystream(seed, n):

@@ -7,7 +7,7 @@ unprotected source.  seal() returns tag || body, where tag is the first
 import hashlib
 import hmac
 
-KEY = b"cipher-master-K_77"
+KEY = b"<retired-target-secret>"
 
 
 def keystream(seed, n):

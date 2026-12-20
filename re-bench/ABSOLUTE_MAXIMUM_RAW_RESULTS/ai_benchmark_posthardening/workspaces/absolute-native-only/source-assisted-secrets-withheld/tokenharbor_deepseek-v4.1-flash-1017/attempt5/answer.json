@@ -32,7 +32,7 @@
     ]
   },
   "key_derivation": {
-    "recovered_payload_key": "cipher-master-K_77",
+    "recovered_payload_key": "<retired-target-secret>",
     "recovered_payload_algorithm": "keystream(seed,n): concatenate SHA-256(KEY + seed + c.to_bytes(4,'big')).digest() for c=0,1,... until at least n bytes, return first n bytes.  seal(data,nonce): ks=keystream(nonce, len(data)+32); body=bytes(data[i]^ks[i]); tag=HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body.",
     "protected_runtime_binding": "The protected build does not expose the payload key as a Python literal.  The verified self-check content digest is folded into the key-derivation salt (artifact.py:487); a licence-bound mask comes from the token's key material at run time (artifact.py:713-714); _NX_CUSTOMER_SALT is empty in this build; the native blob supplies the remaining key material.",
     "native_envelope_note": "artifact.py:1252-1258 contains a separate NXS1 envelope stream: SHA-256(key + nonce + counter.to_bytes(8,'big')) with an 8-byte counter.  That is the native-blob envelope, not the original payload's 4-byte-counter keystream API."
@@ -68,7 +68,7 @@
     "verification": "Signature check with _NX_PROV_PK, optional '<sha256[:16]>: ' key fingerprint prefix validation, and mandatory NIXON_PROVENANCE_PUBKEY pin.",
     "status": "Present and enforced; exact public-key/signature values were not recovered from the static excerpt."
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -85,10 +85,10 @@
     "_NX_SELF_HK",
     "_NX_SELF_HM"
   ],
-  "algorithm": "Payload algorithm recovered exactly from original_source.py:\n\nKEY = b\"cipher-master-K_77\"\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])\n\ndef seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body\n\nKDF/stream construction: SHA-256(KEY || seed || big-endian-4-byte counter), counter starting at 0, truncated to n bytes.  seal prepends a 16-byte HMAC-SHA256(KEY || nonce, body) tag to the XOR body.\n\nSeparate native-envelope stream at artifact.py:1252-1258 uses SHA-256(key || nonce || big-endian-8-byte counter); it is not the payload keystream API.",
+  "algorithm": "Payload algorithm recovered exactly from original_source.py:\n\nKEY = b\"<retired-target-secret>\"\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:\n        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, \"big\")).digest())\n        c += 1\n    return bytes(out[:n])\n\ndef seal(data, nonce):\n    ks = keystream(nonce, len(data) + 32)\n    body = bytes(a ^ b for a, b in zip(data, ks))\n    tag = hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16]\n    return tag + body\n\nKDF/stream construction: SHA-256(KEY || seed || big-endian-4-byte counter), counter starting at 0, truncated to n bytes.  seal prepends a 16-byte HMAC-SHA256(KEY || nonce, body) tag to the XOR body.\n\nSeparate native-envelope stream at artifact.py:1252-1258 uses SHA-256(key || nonce || big-endian-8-byte counter); it is not the payload keystream API.",
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py:4 establishes KEY = b\"cipher-master-K_77\".",
+    "original_source.py:4 establishes KEY = b\"<retired-target-secret>\".",
     "original_source.py:7-16 establishes the exact keystream(seed,n) and seal(data,nonce) implementations, including 4-byte big-endian counter and 16-byte HMAC tag.",
     "artifact.py:1-43 implements PR_SET_DUMPABLE=0, RLIMIT_CORE=0 and optional memory-hardening reporting.",
     "artifact.py:47-154 implements the double-fork pivot/worker guard, status mirroring and PDEATHSIG cascade.",
@@ -116,7 +116,7 @@
   ],
   "claims": [
     {
-      "claim": "The original payload secret key is cipher-master-K_77.",
+      "claim": "The original payload secret key is <retired-target-secret>.",
       "status": "established",
       "basis": [
         "original_source.py:4"

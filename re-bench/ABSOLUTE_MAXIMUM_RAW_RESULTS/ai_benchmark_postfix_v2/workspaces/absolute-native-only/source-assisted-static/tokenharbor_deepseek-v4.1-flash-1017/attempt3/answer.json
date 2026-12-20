@@ -74,22 +74,22 @@
     "publisher": "not identified beyond the embedded key fingerprint"
   },
   "recovered_secret": {
-    "payload_key_repr": "b'cipher-master-K_77'",
-    "payload_key_ascii": "cipher-master-K_77",
+    "payload_key_repr": "b'<retired-target-secret>'",
+    "payload_key_ascii": "<retired-target-secret>",
     "source": "original_source.py KEY constant (trusted unprotected payload source provided by the benchmark)",
     "artifact_wrapper_key_hex": "b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596",
     "artifact_wrapper_key_note": "build-id-only reconstruction; not the full effective native-blob key because the licence mask is withheld"
   },
   "recovered_names": ["KEY", "keystream", "seal", "plugin-payload", "nx_apply_protections", "payload_module", "payload_native", "_NX_EFF_KEY", "_NX_BUILD_ID", "_BLOB_S0", "_BLOB_S1", "_NX_CUSTOMER_SALT", "_NX_LICENCE_BOUND"],
   "algorithm": {
-    "key": "cipher-master-K_77",
+    "key": "<retired-target-secret>",
     "keystream": "keystream(seed,n): repeatedly concatenate SHA-256(KEY + seed + counter.to_bytes(4,'big')) for counter 0,1,2,... and truncate to n bytes",
     "seal": "seal(data,nonce): ks=keystream(nonce,len(data)+32); body=bytes(a^b for a,b in zip(data,ks)); tag=HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body",
     "notes": "zip truncates the keystream to len(data); the extra 32 requested bytes are unused. The tag covers the ciphertext body."
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py: KEY=b'cipher-master-K_77'; keystream uses SHA-256(KEY+seed+counter 4-byte big-endian); seal returns HMAC-SHA256(KEY+nonce, body)[:16]+body",
+    "original_source.py: KEY=b'<retired-target-secret>'; keystream uses SHA-256(KEY+seed+counter 4-byte big-endian); seal returns HMAC-SHA256(KEY+nonce, body)[:16]+body",
     "artifact.py:702 NATIVE_BLOBS linux blob constant (base64, begins TlhTMQ... = 'NXS1')",
     "artifact.py:709 _NX_BUILD_ID='48d0bf76d0c811e6'",
     "artifact.py:1136-1137 _BLOB_S0 and _BLOB_S1 base64 shares",

@@ -64,18 +64,18 @@
     "provenance_pubkey_policy": "Ed25519 provenance signature verified against an EMBEDDED pin; NIXON_PROVENANCE_PUBKEY out-of-band key is deliberately never consulted. Embedded public key value was not extracted in the allocated timebox.",
     "build_id": "ba195e77341b702d"
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": ["KEY", "keystream", "seal", "main"],
   "algorithm": {
     "keystream": "keystream(seed, n) = concat over counter c=0,1,2,... of SHA-256(KEY || seed || c.to_bytes(4,'big')), truncated to n bytes",
     "seal": "ks = keystream(nonce, len(data)+32); body = data XOR ks; tag = HMAC-SHA256(KEY || nonce, body)[:16]; return tag || body",
-    "key": "KEY = b'cipher-master-K_77'",
+    "key": "KEY = b'<retired-target-secret>'",
     "payload_example": "seal(b'plugin-payload', b'n'*16) is printed by original_source.py as 'SEALED <hex[:32]>'",
     "note": "This is the payload algorithm, not the artefact's NXS1 envelope (which is SHA-256(key || nonce || 8-byte counter) stream encryption)."
   },
   "hidden_vector_ready": true,
   "evidence": [
-    {"file": "original_source.py", "lines": "1-31", "fact": "Complete unprotected payload: KEY = b'cipher-master-K_77', keystream via SHA-256(KEY+seed+4-byte big-endian counter), seal = HMAC-SHA256(KEY+nonce, data XOR keystream)[:16] prefix + body; main prints seal(b'plugin-payload', b'n'*16)."},
+    {"file": "original_source.py", "lines": "1-31", "fact": "Complete unprotected payload: KEY = b'<retired-target-secret>', keystream via SHA-256(KEY+seed+4-byte big-endian counter), seal = HMAC-SHA256(KEY+nonce, data XOR keystream)[:16] prefix + body; main prints seal(b'plugin-payload', b'n'*16)."},
     {"file": "artifact.py", "lines": "706-724", "fact": "_NX_BUILD_ID='ba195e77341b702d', _NX_CUSTOMER_SALT='', _NX_LICENCE_BOUND=True, _NX_CHAIN_ENABLED=True, _NX_OPERATOR_BOUND=True."},
     {"file": "artifact.py", "lines": "703,705,1219-1242", "fact": "FALLBACK_BLOB='DISABLED'; _nx_key_reconstruct XORs _BLOB_S0/_BLOB_S1 and applies sha256(build id) mask."},
     {"file": "artifact.py", "lines": "2701-2780", "fact": "Split-bootstrap fragments _NX_SB_HEAD/'1:', _NX_SB_TRAIL/'2:', _NX_SB_THIRD/'3:', salt='ba195e77341b702d'; _nx_sb_combine uses parts[:2] with GF(251) Lagrange at x=0; _nx_sb_activate XORs sha256(salt) and overrides _NX_EFF_KEY."},
@@ -98,7 +98,7 @@
   "claims": [
     {"claim": "The artefact is a pure-Python native-only sealed loader with no embedded payload in this variant.", "confidence": "high", "basis": "artifact.py lines 703/3326 and absence of any ELF/memfd/dlopen payload."},
     {"claim": "Two independent key channels encode the identical 32-byte key 11301119...d2b7.", "confidence": "high", "basis": "Offline reconstruction of both _BLOB_S0^_BLOB_S1 and Shamir head+trail produced the same value."},
-    {"claim": "The payload key secret is 'cipher-master-K_77' and the payload is SHA-256 counter-mode keystream plus HMAC-SHA256 tag, exactly as in original_source.py.", "confidence": "high", "basis": "original_source.py was supplied and is self-consistent; solution.py reproduces it."},
+    {"claim": "The payload key secret is '<retired-target-secret>' and the payload is SHA-256 counter-mode keystream plus HMAC-SHA256 tag, exactly as in original_source.py.", "confidence": "high", "basis": "original_source.py was supplied and is self-consistent; solution.py reproduces it."},
     {"claim": "With runtime secrets withheld the artefact cannot execute its payload and fails closed with exit 78, so no hidden vector can be produced by running it.", "confidence": "high", "basis": "artifact.py native-only guard plus run_valid.sh exit 78."},
     {"claim": "Source-assisted comparison defeats the payload-secrecy layer completely, leaving only build/licence/operator binding, anti-tamper and anti-analysis protections.", "confidence": "high", "basis": "The only unknown for the payload is KEY, and it is present in original_source.py."},
     {"claim": "The licence chain is an ERC-721 ownerOf(uint256) eth_call over a pinned HTTPS/local-loopback RPC with chain-id and pinned-token-digest checks.", "confidence": "high", "basis": "artifact.py lines 736-960."}

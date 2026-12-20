@@ -66,7 +66,7 @@
     "format": "public-key field is '<sha256[:16]>: <base64>'; signature is base64; verified in-process",
     "stdlib_snapshot": "10 modules pinned by sha256 under /usr/lib/python3.13; 11 stdlib functions pinned by sha256"
   },
-  "recovered_secret": "cipher-master-K_77 (payload KEY, disclosed verbatim in the supplied original_source.py); no licence sealing salt or operator shard secret was recovered from the artefact",
+  "recovered_secret": "<retired-target-secret> (payload KEY, disclosed verbatim in the supplied original_source.py); no licence sealing salt or operator shard secret was recovered from the artefact",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -94,12 +94,12 @@
   "algorithm": {
     "keystream": "def keystream(seed, n): out=bytearray(); c=0; while len(out)<n: out.extend(sha256(KEY + seed + c.to_bytes(4,'big')).digest()); c+=1; return bytes(out[:n])",
     "seal": "def seal(data, nonce): ks=keystream(nonce, len(data)+32); body=bytes(a^b for a,b in zip(data,ks)); tag=hmac.new(KEY+nonce, body, sha256).digest()[:16]; return tag+body",
-    "key": "KEY = b'cipher-master-K_77'",
+    "key": "KEY = b'<retired-target-secret>'",
     "source": "original_source.py (provided unprotected payload source)"
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py:1-24 defines KEY=b'cipher-master-K_77', keystream() with sha256(KEY+seed+counter4), and seal() with 16-byte HMAC-SHA256 tag prefixed to XOR body",
+    "original_source.py:1-24 defines KEY=b'<retired-target-secret>', keystream() with sha256(KEY+seed+counter4), and seal() with 16-byte HMAC-SHA256 tag prefixed to XOR body",
     "artifact.py:1136-1137 _BLOB_S0/_BLOB_S1 base64 XOR shares",
     "artifact.py:1195-1215 _nx_customer_mask licence salt and operator shard mask",
     "artifact.py:1216-1243 _nx_key_reconstruct: raw shares XOR sha256(_NX_BUILD_ID), then customer/operator masks; BLOB_KEY assignment",

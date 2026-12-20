@@ -66,9 +66,9 @@
     "build_id": "48d0bf76d0c811e6"
   },
   "recovered_secret": {
-    "payload_key_source_assisted": "cipher-master-K_77",
+    "payload_key_source_assisted": "<retired-target-secret>",
     "envelope_key_hex": "b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596",
-    "note": "payload master KEY is taken from provided original_source.py; envelope key is independently recovered from artifact split shares. They are distinct: the artifact does not embed 'cipher-master-K_77' in plaintext."
+    "note": "payload master KEY is taken from provided original_source.py; envelope key is independently recovered from artifact split shares. They are distinct: the artifact does not embed '<retired-target-secret>' in plaintext."
   },
   "recovered_names": [
     "KEY",
@@ -134,7 +134,7 @@
       "basis": "computed from embedded shares and build id; no licence/operator mask present"
     },
     {
-      "claim": "Payload keystream/seal semantics are exactly as in original_source.py with KEY=b'cipher-master-K_77'",
+      "claim": "Payload keystream/seal semantics are exactly as in original_source.py with KEY=b'<retired-target-secret>'",
       "confidence": "high",
       "basis": "original_source.py provided; loader envelope is a separate construction"
     },

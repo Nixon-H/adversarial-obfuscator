@@ -9,7 +9,7 @@ of construction used by the payload here (`sha256(KEY + seed + counter_be32)`).
 import hashlib
 import hmac
 
-KEY = b"cipher-master-K_77"
+KEY = b"<retired-target-secret>"
 
 
 def keystream(seed, n):

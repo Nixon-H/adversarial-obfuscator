@@ -88,7 +88,7 @@
     "_NX_PROV_SIG": "DyQfvHT14fa9hgbdlH/u4ElMXBlk0vJ/1kMB90gMm4rDmq4T9JvSp6rc2RLVKbh9JACiumi6dwC01dy6S/U8Ag==",
     "scheme": "RFC 8032 Ed25519 verify over file bytes minus the two provenance slot lines; both-empty means unsigned/skip, exactly-one means fatal"
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "keystream",
     "seal",
@@ -111,7 +111,7 @@
     "payload_native"
   ],
   "algorithm": {
-    "key": "KEY = b'cipher-master-K_77'",
+    "key": "KEY = b'<retired-target-secret>'",
     "keystream": "keystream(seed,n): repeatedly append SHA256(KEY + seed + counter(4 bytes big-endian)) starting at counter=0, return first n bytes",
     "seal": "seal(data,nonce): ks=keystream(nonce, len(data)+32); body=data XOR ks[:len(data)]; tag=HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body",
     "source": "original_source.py (intentionally provided unprotected payload)",
@@ -119,7 +119,7 @@
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py lines 1-28 define KEY=b'cipher-master-K_77', keystream() and seal() exactly as recorded",
+    "original_source.py lines 1-28 define KEY=b'<retired-target-secret>', keystream() and seal() exactly as recorded",
     "artifact.py:1136 _BLOB_S0='6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I='; :1137 _BLOB_S1='AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0='",
     "artifact.py:709 _NX_BUILD_ID='ba195e77341b702d'; :1212-1242 _nx_key_reconstruct() XOR/mask logic",
     "artifact.py:702 NATIVE_BLOBS linux blob; decoded length 6451500 bytes, starts 4e585331 ('NXS1')",

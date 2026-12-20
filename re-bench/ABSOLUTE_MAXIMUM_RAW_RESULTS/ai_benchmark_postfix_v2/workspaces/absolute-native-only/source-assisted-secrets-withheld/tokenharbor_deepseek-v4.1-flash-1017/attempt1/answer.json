@@ -434,7 +434,7 @@
       }
     ]
   },
-  "recovered_secret": "b'cipher-master-K_77'",
+  "recovered_secret": "b'<retired-target-secret>'",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -505,7 +505,7 @@
     {
       "file": "original_source.py",
       "line": 1,
-      "quote": "import hmac\nimport hashlib\n\nKEY = b\"cipher-master-K_77\"\n\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:"
+      "quote": "import hmac\nimport hashlib\n\nKEY = b\"<retired-target-secret>\"\n\n\ndef keystream(seed, n):\n    out = bytearray()\n    c = 0\n    while len(out) < n:"
     },
     {
       "file": "original_source.py",
@@ -520,7 +520,7 @@
     {
       "file": "original_source.py",
       "line": 0,
-      "quote": "line 4: KEY = b\"cipher-master-K_77\""
+      "quote": "line 4: KEY = b\"<retired-target-secret>\""
     }
   ],
   "uncertainty": [

@@ -298,7 +298,7 @@
       {
         "file": "original_source.py",
         "line": 4,
-        "text": "KEY = b\"cipher-master-K_77\""
+        "text": "KEY = b\"<retired-target-secret>\""
       }
     ],
     "secret_literals": [],

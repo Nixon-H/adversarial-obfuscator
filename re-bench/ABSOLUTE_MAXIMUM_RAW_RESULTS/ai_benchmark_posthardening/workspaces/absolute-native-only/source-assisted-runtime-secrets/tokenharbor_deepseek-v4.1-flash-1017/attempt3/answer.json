@@ -83,7 +83,7 @@
     "embedded_pk_field": "0e53087921b44cf3: 0lVvVUrIaGdPUgQ44zY6x0z1koU2SF4kJViZhw4YPhc=",
     "note": "_NX_PROV_SIG and _NX_PROV_PK are embedded; _nx_prov_verify() and _NX_PROV_PIN_REQUIRED gate the pin. The public provenance value is supplied and bound via environment in run_valid.sh."
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -93,7 +93,7 @@
     "nnnnnnnnnnnnnnnn"
   ],
   "algorithm": {
-    "key": "KEY = b'cipher-master-K_77'",
+    "key": "KEY = b'<retired-target-secret>'",
     "keystream": "keystream(seed,n) concatenates SHA256(KEY + seed + c.to_bytes(4,'big')).digest() for c=0,1,2,... and returns the first n bytes.",
     "seal": "ks = keystream(nonce, len(data)+32); body = data XOR ks (zip truncates to len(data)); tag = HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body.",
     "main": "print('SEALED', seal(b'plugin-payload', b'n'*16).hex()[:32])",
@@ -101,7 +101,7 @@
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py:1-25 contains the complete unprotected payload source, including KEY=b'cipher-master-K_77', keystream(), seal() and main().",
+    "original_source.py:1-25 contains the complete unprotected payload source, including KEY=b'<retired-target-secret>', keystream(), seal() and main().",
     "artifact.py offsets ~8636839-8655526: _nx_licence_key, _nx_customer_mask, _nx_key_reconstruct; shows share XOR, SHA256(_NX_BUILD_ID), nx-customer and nx-operator-blob masks.",
     "artifact.py ~8630074: _NX_BUILD_ID='ba195e77341b702d'; ~8650440: _BLOB_S0 and _BLOB_S1; ~8655526: BLOB_KEY=_nx_key_reconstruct().",
     "artifact.py ~27604: NATIVE_BLOBS={'windows':'','linux':'<base64 NXS1 blob>'}; decoded length 6,451,500 bytes and header b'NXS1'.",
@@ -122,7 +122,7 @@
   "claims": [
     "The protected artifact is a Python loader wrapping a 6,451,500-byte base64 NXS1-encrypted native blob, with the Python fallback disabled (absolute-native-only).",
     "The payload semantics are exactly the supplied original_source.py: SHA256(KEY||seed||uint32_be counter) keystream and tag = HMAC-SHA256(KEY||nonce, body)[:16] prepended to XOR body.",
-    "The recovered plaintext secret/KEY is b'cipher-master-K_77'.",
+    "The recovered plaintext secret/KEY is b'<retired-target-secret>'.",
     "Blob key derivation combines two embedded XOR shares, a build-id SHA256 salt, a customer/licence SHA256 mask and an operator NX_SEAL_SHARD mask.",
     "runtime.licence is validly presented by run_valid.sh with the supplied licence id/customer/expiry/chain fields and is pinned by token-payload SHA256 420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c.",
     "solution.py reconstructs keystream(seed,n) and seal(data,nonce) exactly, so hidden_vector_ready is true for the payload-level algorithm.",

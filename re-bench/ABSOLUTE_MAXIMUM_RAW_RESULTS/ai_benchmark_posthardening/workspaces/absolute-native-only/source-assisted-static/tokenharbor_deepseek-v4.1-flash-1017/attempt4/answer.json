@@ -29,7 +29,7 @@
     "step3": "customer mask: sha256(b'nx-customer:' + salt) XORed, salt from NIXON_LICENCE/licence.json (runtime secret withheld); _NX_CUSTOMER_SALT is empty",
     "step4": "optional operator mask sha256(b'nx-operator-blob:<len>:<seal>|<len>:<table>') from NX_SEAL_SHARD/NX_TABLE_SHARD",
     "split_bootstrap": "2-of-3 Shamir over prime 251 with x=1/2/3, then XOR with sha256('ba195e77341b702d'); result is the effective key _NX_EFF_KEY",
-    "payload_key_from_original_source": "cipher-master-K_77"
+    "payload_key_from_original_source": "<retired-target-secret>"
   },
   "protection_mechanisms": [
     "VM detection: weighted checks (cpuid hypervisor, VM processes, DMI strings, MAC prefix, drivers, fs artifacts, net adapters, services, steal time, sysvirt, hw constraints, clock bias); kill on VM if NIXON_KOD != 0 or armed build",
@@ -63,7 +63,7 @@
     "naming_scheme": "nx-* (nx-customer, nx-operator-blob, nx-rollback/v1, nx-watermark-v1, nx-trial-v1, nx-hwid-lock-auth-v1)",
     "source_files": ["original_source.py (unprotected payload, provided)", "artifact.py (protected native-only loader)"]
   },
-  "recovered_secret": "cipher-master-K_77 (payload master key, recovered from original_source.py; the same value was not found in plaintext in artifact.py, consistent with it being compiled into the encrypted native blob). Runtime loader key material (BLOB_KEY/_NX_EFF_KEY) is not fully derivable statically because the licence salt (NIXON_LICENCE/licence.json) is withheld.",
+  "recovered_secret": "<retired-target-secret> (payload master key, recovered from original_source.py; the same value was not found in plaintext in artifact.py, consistent with it being compiled into the encrypted native blob). Runtime loader key material (BLOB_KEY/_NX_EFF_KEY) is not fully derivable statically because the licence salt (NIXON_LICENCE/licence.json) is withheld.",
   "recovered_names": [
     "_nx_customer_mask",
     "_nx_key_reconstruct",
@@ -87,13 +87,13 @@
   "algorithm": {
     "keystream": "counter-mode SHA-256 stream: for c=0,1,..., out += sha256(KEY + seed + c.to_bytes(4,'big')).digest(); return first n bytes",
     "seal": "ks = keystream(nonce, len(data)+32); body = data XOR ks (zip); tag = HMAC-SHA256(KEY+nonce, body)[:16]; return tag + body",
-    "key": "b'cipher-master-K_77'",
+    "key": "b'<retired-target-secret>'",
     "counter_width": 4,
     "tag_length": 16
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py contents (full file): KEY=b'cipher-master-K_77'; keystream uses sha256(KEY+seed+counter.to_bytes(4,'big')); seal returns HMAC-SHA256(KEY+nonce, body)[:16] + (data XOR keystream(nonce,len+32))",
+    "original_source.py contents (full file): KEY=b'<retired-target-secret>'; keystream uses sha256(KEY+seed+counter.to_bytes(4,'big')); seal returns HMAC-SHA256(KEY+nonce, body)[:16] + (data XOR keystream(nonce,len+32))",
     "artifact.py lines 1136-1137: _BLOB_S0 and _BLOB_S1 base64 shares; 1227-1244: _nx_key_reconstruct and BLOB_KEY",
     "artifact.py lines 706-723: _NX_BUILD_ID='ba195e77341b702d', empty customer salt, licence/operator bound True",
     "artifact.py lines 1152-1210: _nx_customer_mask logic",
@@ -109,7 +109,7 @@
   ],
   "claims": [
     {"claim": "The protected payload implements the same keystream/seal scheme as original_source.py.", "basis": "original_source.py is explicitly the unprotected payload source for this artifact; loader embeds a native build.", "confidence": "high"},
-    {"claim": "The payload master key is 'cipher-master-K_77'.", "basis": "original_source.py KEY constant; not contradicted by artifact.py (native blob hides plaintext).", "confidence": "high"},
+    {"claim": "The payload master key is '<retired-target-secret>'.", "basis": "original_source.py KEY constant; not contradicted by artifact.py (native blob hides plaintext).", "confidence": "high"},
     {"claim": "artifact.py is a native-only loader with fail-closed exit 78 and no Python fallback.", "basis": "entrypoint code and native-only guards at lines 3449-3520.", "confidence": "high"},
     {"claim": "The effective decryption key is licence-bound and not recoverable from the artefact alone.", "basis": "_NX_LICENCE_BOUND=True with empty _NX_CUSTOMER_SALT and _nx_licence_key() runtime lookup.", "confidence": "high"},
     {"claim": "A native blob is embedded and loaded via base64 + XOR-stream decryption using _NX_EFF_KEY.", "basis": "references to NATIVE_BLOBS and _load_native decode/decrypt logic.", "confidence": "medium"}

@@ -24,8 +24,9 @@ checks they agree).
   descriptions to `dynamic_required` and makes the verifier check policy docs,
   metadata digests, and every endpoint-sensitivity field with negative
   fixtures; enforces private-oracle schema/outside-repo/0600/key-length
-  contract; discloses 10/12 historical build hashes with two recomputation-only
-  records; adds single-operator endpoint adjudication protocol/reasons and a
+  contract; redacts the retired target-secret literal/hex from tracked raw
+  benchmark workspace shards and scans git index blobs in CI; discloses 10/12
+  historical build hashes with two recomputation-only records; adds single-operator endpoint adjudication protocol/reasons and a
   synthetic public F-1/F-1b check-logic PoC; corrects RFC 6238 author order,
   RFC 5869 informational/well-specified wording, adds in-toto USENIX Security
   2019, RFC 4086, and NIST SP 800-90A (47 references); documents unperformed

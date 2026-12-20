@@ -2,7 +2,7 @@ import hmac
 import hashlib
 
 # Recovered from original_source.py (static comparison against artifact.py).
-KEY = b"cipher-master-K_77"
+KEY = b"<retired-target-secret>"
 
 
 def keystream(seed, n):

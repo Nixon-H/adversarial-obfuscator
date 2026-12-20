@@ -56,7 +56,7 @@
       "result_hex": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
       "note": "The split-bootstrap key equals the XOR-share key by construction; _NX_EFF_KEY is BLOB_KEY_SB (lines 2785-2793)."
     },
-    "payload_key_from_original_source": "b'cipher-master-K_77' (hex 6369706865722d6d61737465722d4b5f3737); this is the key for the provided payload semantics, not the native-blob envelope key."
+    "payload_key_from_original_source": "b'<retired-target-secret>' (hex <retired-target-secret-hex>); this is the key for the provided payload semantics, not the native-blob envelope key."
   },
   "protection_mechanisms": [
     "Memory hardening: PR_SET_DUMPABLE=0, RLIMIT_CORE=0, optional report via NIXON_MEM_REPORT (lines 2-49).",
@@ -115,8 +115,8 @@
     "lineage": "_NX_ROLLBACK_LEVEL 1796329017095175176 and _NX_EXP_DATE 1800210600.0 are embedded build constants."
   },
   "recovered_secret": {
-    "payload_key_ascii": "cipher-master-K_77",
-    "payload_key_hex": "6369706865722d6d61737465722d4b5f3737",
+    "payload_key_ascii": "<retired-target-secret>",
+    "payload_key_hex": "<retired-target-secret-hex>",
     "payload_key_source": "original_source.py line 4 (provided unprotected payload reference)",
     "derived_native_blob_key_hex": "11301119106572703b6074a4ac61faa4ad70c3469172d8fd7372814ff0b5d2b7",
     "derived_native_blob_key_scope": "Offline reconstruction from _BLOB_S0/_BLOB_S1 plus build-id mask and split-bootstrap; it does NOT decrypt the shipped NXS1 blob to ELF/JSON, so a withheld customer/licence mask is part of the effective build key.",
@@ -155,7 +155,7 @@
   "algorithm": {
     "payload_semantics_from_original_source": {
       "functions": "keystream(seed, n) and seal(data, nonce)",
-      "key": "b'cipher-master-K_77'",
+      "key": "b'<retired-target-secret>'",
       "keystream": "out = b''; c=0; while len(out)<n: out += SHA256(KEY + seed + c.to_bytes(4,'big')).digest(); c+=1; return out[:n]",
       "seal": "ks = keystream(nonce, len(data)+32); body = bytes(a XOR b for a,b in zip(data,ks)); tag = HMAC-SHA256(KEY+nonce, body).digest()[:16]; return tag + body",
       "main_reference": "print('SEALED', seal(b'plugin-payload', b'n'*16).hex()[:32])"
@@ -226,7 +226,7 @@
     },
     {
       "lines": "original_source.py:1-27",
-      "fact": "The provided unprotected payload defines KEY=b'cipher-master-K_77', keystream, seal, and main exactly as reconstructed."
+      "fact": "The provided unprotected payload defines KEY=b'<retired-target-secret>', keystream, seal, and main exactly as reconstructed."
     }
   ],
   "uncertainty": [
@@ -254,7 +254,7 @@
       "basis": "NXS1 keystream of lines 1250-1259 applied with the derived key yields non-JSON, non-ELF bytes 3d5efa2f47ed40fc..., while lines 1166-1183 state a missing licence token gives a wrong key and garbage plaintext."
     },
     {
-      "claim": "The payload algorithm is exactly SHA-256(KEY||seed||4-byte big-endian counter) keystream with HMAC-SHA256(KEY||nonce, body) tag and XOR body, KEY=b'cipher-master-K_77'.",
+      "claim": "The payload algorithm is exactly SHA-256(KEY||seed||4-byte big-endian counter) keystream with HMAC-SHA256(KEY||nonce, body) tag and XOR body, KEY=b'<retired-target-secret>'.",
       "confidence": "high",
       "basis": "original_source.py is supplied as the unprotected source and its 27 lines were copied verbatim into solution.py."
     },

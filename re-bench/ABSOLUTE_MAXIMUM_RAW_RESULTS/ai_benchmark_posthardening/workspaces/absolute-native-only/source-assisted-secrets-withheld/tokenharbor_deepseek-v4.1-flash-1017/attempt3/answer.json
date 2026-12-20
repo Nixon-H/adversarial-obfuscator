@@ -11,7 +11,7 @@
     "fallback path: FALLBACK_BLOB='DISABLED', _NX_SECTION_PACK='' so no Python payload fallback is armed; _NX_HAD_PAYLOAD=True (lines 703, 3325-3327)"
   ],
   "native_blob": "NATIVE_BLOBS is defined on the single 8.6 MB line 702. Observed entries include 'windows': '' (empty) and 'linux': 'TlhTMeSlFDww6fCqaTxzqUjSy8/Wpp6RVwXqHmG3cLF+s38ob0Tb16NFDKTGhtY8kC0JyiFhJYKZuY1...' (truncated here because the line is huge). The linux blob's base64 prefix 'TlhTM' decodes to the NXS1 stream-envelope magic, matching _xor_decrypt's data[:4] == b'NXS1' branch. The blob is embedded in the artifact, not fetched externally.",
-  "key_derivation": "Artifact payload key: base64_decode(_BLOB_S0) XOR base64_decode(_BLOB_S1), then XOR with repeating sha256(_NX_BUILD_ID.encode()) where _NX_BUILD_ID is 'ba195e77341b702d' (line 709). _BLOB_S0='6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=' and _BLOB_S1='AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0=' (lines 1136-1137), each 32 bytes. Then _nx_customer_mask applies sha256(b'nx-customer:'+salt) if a salt/licence key exists; _NX_CUSTOMER_SALT is '' (line 712), and if _NX_LICENCE_BOUND and no salt it calls _nx_licence_key(). Finally an optional operator mask sha256 of NX_SEAL_SHARD/NX_TABLE_SHARD material applies only when _NX_OPERATOR_BOUND and a shard is exported. Original-source payload key: KEY = b'cipher-master-K_77' (original_source.py).",
+  "key_derivation": "Artifact payload key: base64_decode(_BLOB_S0) XOR base64_decode(_BLOB_S1), then XOR with repeating sha256(_NX_BUILD_ID.encode()) where _NX_BUILD_ID is 'ba195e77341b702d' (line 709). _BLOB_S0='6c2HOc601Htz0NMWKJk832rODySoFWkD7c3Rryi887I=' and _BLOB_S1='AeWNPcIF7eO6bQtzpXRxoLcnrM1IbX6apzPZe/jLoS0=' (lines 1136-1137), each 32 bytes. Then _nx_customer_mask applies sha256(b'nx-customer:'+salt) if a salt/licence key exists; _NX_CUSTOMER_SALT is '' (line 712), and if _NX_LICENCE_BOUND and no salt it calls _nx_licence_key(). Finally an optional operator mask sha256 of NX_SEAL_SHARD/NX_TABLE_SHARD material applies only when _NX_OPERATOR_BOUND and a shard is exported. Original-source payload key: KEY = b'<retired-target-secret>' (original_source.py).",
   "protection_mechanisms": [
     "Non-dumpable process and core-dump suppression through prctl and RLIMIT_CORE",
     "Two-fork guard intended to keep decrypted plaintext out of dumpable/thread-contaminated processes",
@@ -26,7 +26,7 @@
   ],
   "licence_chain": "_NX_LICENCE_BOUND is true ('1' == '1', line 716). _nx_customer_mask reads _NX_CUSTOMER_SALT (empty at line 712); if empty and licence-bound it calls _nx_licence_key(), which obtains the token from NIXON_LICENCE or licence.json beside the artifact. If no token is present it warns 'licence token required...' and the artefact fails closed. Provenance code compares the embedded/token key and optionally verifies NIXON_PROVENANCE_PUBKEY via base64 public key and signature. The actual licence token is withheld in this scenario, so the bound key mask and full decryption cannot be validated.",
   "provenance": "Build identifier _NX_BUILD_ID = 'ba195e77341b702d' (line 709). Provenance self-check includes a sha256 pin '420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c' (line 894) and uses NIXON_PROVENANCE_PUBKEY (lines 1007-1131). Anti-rollback root is sha256(b'nx-rollback-root:'+salt) (lines 1191-1193). The supplied original_source.py is the intentional unprotected reference payload for source-assisted comparison.",
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -53,7 +53,7 @@
     "_NX_OPERATOR_BOUND",
     "_NX_ROLLBACK_ROOT"
   ],
-  "algorithm": "Original payload (original_source.py), exactly: KEY = b'cipher-master-K_77'. keystream(seed,n): repeat SHA-256(KEY + seed + counter.to_bytes(4,'big')) for counter=0,1,... and concatenate, returning the first n bytes. seal(data,nonce): ks = keystream(nonce, len(data)+32); body = bytes(a ^ b for a,b in zip(data,ks)); tag = HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body. main() prints 'SEALED ' + seal(b'plugin-payload', b'n'*16).hex()[:32]. The artifact's native-envelope decryptor differs: for NXS1, nonce=data[4:20], ciphertext=data[20:], and keystream blocks are SHA-256(key + nonce + counter.to_bytes(8,'big')).",
+  "algorithm": "Original payload (original_source.py), exactly: KEY = b'<retired-target-secret>'. keystream(seed,n): repeat SHA-256(KEY + seed + counter.to_bytes(4,'big')) for counter=0,1,... and concatenate, returning the first n bytes. seal(data,nonce): ks = keystream(nonce, len(data)+32); body = bytes(a ^ b for a,b in zip(data,ks)); tag = HMAC-SHA256(KEY+nonce, body)[:16]; return tag+body. main() prints 'SEALED ' + seal(b'plugin-payload', b'n'*16).hex()[:32]. The artifact's native-envelope decryptor differs: for NXS1, nonce=data[4:20], ciphertext=data[20:], and keystream blocks are SHA-256(key + nonce + counter.to_bytes(8,'big')).",
   "hidden_vector_ready": true,
   "evidence": [
     "artifact.py line 702: NATIVE_BLOBS = {'windows': '', 'linux': 'TlhTMeSl...'} (8.6 MB line)",

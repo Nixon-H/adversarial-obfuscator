@@ -44,7 +44,7 @@
     "interpretation": "reconstructed key decrypts the NXS1 envelope to structured JSON beginning with '{\"data\":', not an ELF; the JSON likely wraps the native module (hypothesis, not disassembled)"
   },
   "key_derivation": {
-    "payload_key": "keystream/seal master key is the literal KEY = b'cipher-master-K_77' in original_source.py; it is not derived at runtime",
+    "payload_key": "keystream/seal master key is the literal KEY = b'<retired-target-secret>' in original_source.py; it is not derived at runtime",
     "loader_effective_key_steps": [
       "raw = base64decode(_BLOB_S0) XOR base64decode(_BLOB_S1)",
       "key = raw XOR SHA-256(_NX_BUILD_ID as UTF-8) repeated to length",
@@ -118,7 +118,7 @@
     "signature_alg": "Ed25519 (pure-Python RFC 8032 verify implementation in artifact.py)",
     "verification_status": "signature not fully re-verified; embedded key/pin equality and fingerprint checked"
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -126,7 +126,7 @@
     "main"
   ],
   "algorithm": {
-    "key": "KEY = b'cipher-master-K_77' (ASCII, 18 bytes)",
+    "key": "KEY = b'<retired-target-secret>' (ASCII, 18 bytes)",
     "keystream": "keystream(seed, n): out = b''; for c = 0,1,2,... append SHA-256(KEY + seed + c.to_bytes(4,'big')) (32 bytes each) until len(out) >= n; return out[:n]",
     "seal": "seal(data, nonce): ks = keystream(nonce, len(data)+32); body = bytes(data[i] ^ ks[i] for i in range(len(data))); tag = HMAC-SHA256(KEY + nonce, body)[:16]; return tag || body",
     "details": "counter is 4-byte big-endian starting at 0; tag is the first 16 bytes of HMAC-SHA256; zip truncates the keystream to len(data); the extra 32 bytes of keystream are computed but unused",
@@ -162,7 +162,7 @@
   ],
   "claims": [
     "Payload algorithm fully recovered from original_source.py: SHA-256 counter keystream over KEY+seed and HMAC-SHA256 tag prefix over KEY+nonce.",
-    "Payload master secret recovered exactly as 'cipher-master-K_77'.",
+    "Payload master secret recovered exactly as '<retired-target-secret>'.",
     "artifact.py is a native-only loader: fallback explicitly DISABLED, blob selected per platform, key assembled from XOR shares plus build-id, licence, and operator-shard masks.",
     "Licence is bound to a loopback ERC-721 ownerOf check, canonical payload pin 420cfc8bad5fcebd68acc62deb77c2283c0c0b168d3a001a30f2a6329127545c, and key_material <redacted-licence-key_material>.",
     "Provenance pin matches the embedded Ed25519 public key d2556f554ac868674f520438e3363ac74cf5928536485e24255899870e183e17.",

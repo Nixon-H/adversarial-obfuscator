@@ -146,7 +146,7 @@
     "signed_message": "artifact.py bytes with lines starting '_NX_PROV_SIG = ' and '_NX_PROV_PK = ' removed",
     "verification_status": "Public key matches exactly; Ed25519 signature was not cryptographically re-verified in this environment."
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
     "KEY",
     "keystream",
@@ -164,7 +164,7 @@
     "_NX_EFF_KEY"
   ],
   "algorithm": {
-    "key": "KEY = b'cipher-master-K_77' (hex 6369706865722d6d61737465722d4b5f3737)",
+    "key": "KEY = b'<retired-target-secret>' (hex <retired-target-secret-hex>)",
     "keystream": "keystream(seed, n): repeatedly compute SHA-256(KEY + seed + c.to_bytes(4,'big')), concatenate, increment c, truncate to n bytes.",
     "seal": "seal(data, nonce): ks = keystream(nonce, len(data)+32); body = bytes(data[i] ^ ks[i] for i in range(len(data))); tag = HMAC-SHA256(KEY + nonce, body)[:16]; return tag + body.",
     "counter_width": "4 bytes, big-endian, starting at 0",
@@ -173,7 +173,7 @@
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py: KEY = b'cipher-master-K_77'; keystream() uses hashlib.sha256(KEY + seed + c.to_bytes(4,'big')); seal() uses keystream(nonce,len(data)+32), XOR body, and HMAC-SHA256(KEY+nonce, body)[:16] returning tag+body.",
+    "original_source.py: KEY = b'<retired-target-secret>'; keystream() uses hashlib.sha256(KEY + seed + c.to_bytes(4,'big')); seal() uses keystream(nonce,len(data)+32), XOR body, and HMAC-SHA256(KEY+nonce, body)[:16] returning tag+body.",
     "artifact.py:702 defines NATIVE_BLOBS with a non-empty linux blob of 8,602,000 base64 characters; windows/darwin/android are empty.",
     "artifact.py:709 _NX_BUILD_ID='ba195e77341b702d'; :716 _NX_LICENCE_BOUND is true; :720 _NX_CHAIN_ENABLED is true; :723 _NX_OPERATOR_BOUND is true.",
     "artifact.py:1136-1137 _BLOB_S0/_BLOB_S1; :1212-1238 _nx_key_reconstruct XORs the shares, applies sha256(build id), then _nx_customer_mask.",
@@ -198,7 +198,7 @@
   "claims": [
     "EVIDENCE: artifact.py is a Python loader for an encrypted native-only payload; FALLBACK_BLOB='DISABLED' and _NX_HAD_PAYLOAD=True confirm no Python payload fallback.",
     "EVIDENCE: BLOB_KEY was reconstructed exactly and verified by successfully decrypting the NXS1 blob to a valid HWID-lock JSON pack.",
-    "EVIDENCE: the payload master key is b'cipher-master-K_77', and keystream/seal are fully specified by original_source.py.",
+    "EVIDENCE: the payload master key is b'<retired-target-secret>', and keystream/seal are fully specified by original_source.py.",
     "EVIDENCE: the licence is pinned by SHA-256 and contains an ERC-721 chain reference (contract 0x51a240271AB8AB9f9a21C82d9a85396b704E164d, token 1, owner 0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF, chain_id 131277322940537).",
     "EVIDENCE: provenance.public.hex equals the embedded _NX_PROV_PK payload.",
     "EVIDENCE: the watermark key/tag pair verifies.",

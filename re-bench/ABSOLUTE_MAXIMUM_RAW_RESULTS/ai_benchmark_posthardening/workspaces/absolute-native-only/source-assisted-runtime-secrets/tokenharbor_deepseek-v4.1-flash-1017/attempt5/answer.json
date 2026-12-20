@@ -64,7 +64,7 @@
     "sig": "<redacted-licence-sig>"
   },
   "provenance": "d2556f554ac868674f520438e3363ac74cf5928536485e24255899870e183e17",
-  "recovered_secret": "nx_seal_shard.hex=<redacted-nx-seal-shard>\nKEY = b\"cipher-master-K_77\"\nSEED = None\nseed = _NX_SELF_HK\nseed = \"\"\nseed = (_NX_CFI_SEED or \"\") + _seed",
+  "recovered_secret": "nx_seal_shard.hex=<redacted-nx-seal-shard>\nKEY = b\"<retired-target-secret>\"\nSEED = None\nseed = _NX_SELF_HK\nseed = \"\"\nseed = (_NX_CFI_SEED or \"\") + _seed",
   "recovered_names": [
     "keystream",
     "main",

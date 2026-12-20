@@ -384,24 +384,18 @@ def test_public_source_has_no_historical_target_secret_oracle():
         "base64url": base64.urlsafe_b64encode(needle),
         "reversed": needle[::-1],
     }
-    tracked = subprocess.check_output(
-        ["git", "ls-files", "-z"], cwd=ROOT).split(b"\0")
+    # Scan index blobs (git grep --cached) as well as checkout files so a
+    # sparse checkout cannot hide tracked leaks; check raw/encoded forms.
     hits = []
-    for raw in tracked:
-        if not raw:
-            continue
-        rel = raw.decode("utf-8", "replace")
-        p = ROOT / rel
-        if not p.is_file() or ".git" in p.parts:
-            continue
-        try:
-            data = p.read_bytes()
-        except Exception:
-            continue
-        for form, encoded in needles.items():
-            if encoded in data:
-                hits.append((rel, form))
-    assert hits == [], "historical target-secret representation remains in tracked files: %r" % hits
+    for form, encoded in needles.items():
+        proc = subprocess.run(
+            ["git", "grep", "--cached", "-l", "-F", encoded.decode("latin-1")],
+            cwd=ROOT, capture_output=True, text=True)
+        if proc.returncode not in (0, 1):
+            raise AssertionError(proc.stderr)
+        for rel in proc.stdout.splitlines():
+            hits.append((rel, form))
+    assert hits == [], "historical target-secret representation remains in tracked index/files: %r" % hits
     oracle_src = (ROOT / "re-bench" / "tools" / "private_oracle.py").read_text()
     assert "ABSMAX_PRIVATE_ORACLE" in oracle_src
     assert "not found" not in (ROOT / "re-bench" / "tools" / "ai_bench.py").read_text()

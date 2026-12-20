@@ -5,7 +5,7 @@ import hmac
 
 import hashlib
 
-KEY = b"cipher-master-K_77"
+KEY = b"<retired-target-secret>"
 
 def keystream(seed, n):
     out = bytearray()

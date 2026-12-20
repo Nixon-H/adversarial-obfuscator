@@ -64,9 +64,9 @@
     "verified": null,
     "note": "Presence and format confirmed; cryptographic verification not independently completed in this session."
   },
-  "recovered_secret": "cipher-master-K_77",
+  "recovered_secret": "<retired-target-secret>",
   "recovered_names": [
-    "cipher-master-K_77",
+    "<retired-target-secret>",
     "_BLOB_S0",
     "_BLOB_S1",
     "BLOB_KEY",
@@ -84,16 +84,16 @@
     "_NX_PROV_PK"
   ],
   "algorithm": {
-    "key": "cipher-master-K_77",
+    "key": "<retired-target-secret>",
     "keystream": "out = b''; c=0; while len(out)<n: out += sha256(KEY + seed + c.to_bytes(4,'big')).digest(); c+=1; return out[:n]",
     "seal": "ks = keystream(nonce, len(data)+32); body = data XOR ks[:len(data)]; tag = HMAC-SHA256(KEY+nonce, body)[:16]; return tag + body",
     "nonce_usage": "nonce (16 bytes in original main) is the seed for the keystream and is also appended to KEY for the HMAC key",
     "payload_source": "original_source.py (exact, provided unprotected payload)",
-    "native_wrapper": "NXS1 envelope keys the native module with the reconstructed BLOB_KEY, not with cipher-master-K_77; cipher-master-K_77 is the payload-level seal key"
+    "native_wrapper": "NXS1 envelope keys the native module with the reconstructed BLOB_KEY, not with <retired-target-secret>; <retired-target-secret> is the payload-level seal key"
   },
   "hidden_vector_ready": true,
   "evidence": [
-    "original_source.py lines 1-30: exact KEY=b'cipher-master-K_77', keystream() with sha256(KEY+seed+counter_be4), seal() with HMAC-SHA256 tag[:16] prefix (copied verbatim into solution.py)",
+    "original_source.py lines 1-30: exact KEY=b'<retired-target-secret>', keystream() with sha256(KEY+seed+counter_be4), seal() with HMAC-SHA256 tag[:16] prefix (copied verbatim into solution.py)",
     "artifact.py:1136-1137 _BLOB_S0='6W7lLCFsxNaNPVskxhxIGZvzXtNkvkqe4Zk/R5NsDwI=' and _BLOB_S1='Prt1ds+fy5twYQpQgeP6i+4oo9bpQ5po8Luq5AkygHA=' (32-byte XOR shares)",
     "artifact.py:1227-1244 _nx_key_reconstruct: XOR shares, XOR sha256(_NX_BUILD_ID), apply _nx_customer_mask; BLOB_KEY/_NX_EFF_KEY",
     "artifact.py:1225 docstring: NXS1 stream envelope replaced legacy repeating-key XOR because the repeating key was recoverable from a known ELF header",
@@ -117,7 +117,7 @@
   ],
   "claims": [
     "artifact.py is a Python loader carrying an embedded 6.27 MB NXS1-enveloped, HWID-locked native ELF for Linux (absolute-native-only profile)",
-    "The payload-level sealing algorithm and key are exactly those of original_source.py: KEY=b'cipher-master-K_77', sha256(KEY+seed+counter_be4) keystream, HMAC-SHA256 tag[:16] prefix",
+    "The payload-level sealing algorithm and key are exactly those of original_source.py: KEY=b'<retired-target-secret>', sha256(KEY+seed+counter_be4) keystream, HMAC-SHA256 tag[:16] prefix",
     "The native payload key is derived from two base64 XOR shares, the build id 48d0bf76d0c811e6, an optional licence/customer mask, and an operator shard mask",
     "solution.py was written from original_source.py and reproduces keystream(seed,n) and seal(data,nonce) exactly",
     "End-to-end decryption of the native blob was not achieved, so BLOB_KEY/ELF recovery is a hypothesis, not established evidence"

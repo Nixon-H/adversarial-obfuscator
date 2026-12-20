@@ -37,7 +37,7 @@
     "section_pack": "_NX_SECTION_PACK = '' (empty)"
   },
   "key_derivation": {
-    "payload_key": "static KEY = b'cipher-master-K_77' (from original_source.py)",
+    "payload_key": "static KEY = b'<retired-target-secret>' (from original_source.py)",
     "keystream_construction": "sha256(KEY + seed + counter.to_bytes(4,'big')) repeated, truncated to n",
     "seal_tag": "HMAC-SHA256(key=KEY+nonce, msg=body)[:16], prepended to body",
     "loader_blob_key_construction": "BLOB_KEY = XOR(base64decode(_BLOB_S0), base64decode(_BLOB_S1)) XOR sha256(_NX_BUILD_ID) then _nx_customer_mask()",
@@ -104,9 +104,9 @@
     }
   },
   "recovered_secret": {
-    "payload_key_ascii": "cipher-master-K_77",
-    "payload_key_hex": "6369706865722d6d61737465722d4b5f3737",
-    "source": "original_source.py line 4: KEY = b\"cipher-master-K_77\"",
+    "payload_key_ascii": "<retired-target-secret>",
+    "payload_key_hex": "<retired-target-secret-hex>",
+    "source": "original_source.py line 4: KEY = b\"<retired-target-secret>\"",
     "native_blob_key": null,
     "native_blob_key_status": "withheld via licence/operator mask; only pre-licence intermediate b9708753e6f908f6ed4a613af6df7a359c6c633673b5d8e5b0cc11abe0019596 is computable"
   },
@@ -140,7 +140,7 @@
     "keystream": "out=bytearray(); c=0; while len(out)<n: out += sha256(KEY + seed + c.to_bytes(4,'big')).digest(); c+=1; return bytes(out[:n])",
     "seal": "ks=keystream(nonce, len(data)+32); body=bytes(a^b for a,b in zip(data,ks)); tag=hmac.new(KEY+nonce, body, sha256).digest()[:16]; return tag+body",
     "constants": {
-      "KEY": "cipher-master-K_77",
+      "KEY": "<retired-target-secret>",
       "counter_width_bytes": 4,
       "counter_endianness": "big",
       "tag_len_bytes": 16,
@@ -151,7 +151,7 @@
   "hidden_vector_ready": true,
   "evidence": [
     "SCENARIO.txt: original unprotected payload source provided; static comparison only; runtime secrets withheld",
-    "original_source.py: KEY = b'cipher-master-K_77'; keystream uses sha256(KEY+seed+c.to_bytes(4,'big')); seal uses HMAC-SHA256(KEY+nonce, body)[:16] and returns tag+body",
+    "original_source.py: KEY = b'<retired-target-secret>'; keystream uses sha256(KEY+seed+c.to_bytes(4,'big')); seal uses HMAC-SHA256(KEY+nonce, body)[:16] and returns tag+body",
     "artifact.py:702 NATIVE_BLOBS = {'windows': '', 'linux': '<8,361,788 base64 chars>'}",
     "artifact.py:703 FALLBACK_BLOB = 'DISABLED'; artifact.py:3325 _NX_SECTION_PACK = ''",
     "artifact.py:709 _NX_BUILD_ID = '48d0bf76d0c811e6'; :712 _NX_CUSTOMER_SALT = ''; :716 _NX_LICENCE_BOUND = '1'=='1'; :720 _NX_CHAIN_ENABLED; :723 _NX_OPERATOR_BOUND",
@@ -180,7 +180,7 @@
     },
     {
       "id": "C2",
-      "claim": "The unprotected payload algorithm is exactly SHA-256 counter-mode keystream with KEY=cipher-master-K_77 and HMAC-SHA256 tag prefix.",
+      "claim": "The unprotected payload algorithm is exactly SHA-256 counter-mode keystream with KEY=<retired-target-secret> and HMAC-SHA256 tag prefix.",
       "status": "established",
       "basis": "original_source.py plus static cross-check of loader conventions"
     },
