@@ -144,7 +144,7 @@
     {
       "type": "tool_use",
       "tool": "shell",
-      "input_summary": "{\"command\": \"cat > /tmp/opencode/analyze8.py <<'PY'\\nimport gzip,re,json,hashlib,hmac,base64,ast,struct,os\\nraw=gzip.open('capture/memory/core.p0.gz','rb').read()\\ndef show_hits(label,pat,maxhits=10,before=80,after=220):\\n    print('\\\\n=== %s %r ==='%(label,pat))\\n    st=0; n=0; seen=set()\\n    while n<maxhits:\\n        j=raw.find(pat,st)\\n        if j<0: break\\n        c=raw[max(0,j-before):j+len(pat)+after]\\n        key=c\\n        if key not in seen:\\n            seen.add(key); print(' @%#x %r'%(j,c)); n+=1\\n        st=j+1\\n\\n# A: source/redacted assignments\\nfor pat in [b'_NX_HWID_STATIC',b",
+      "input_summary": "{\"command\": \"cat > <tmp-path> <<'PY'\\nimport gzip,re,json,hashlib,hmac,base64,ast,struct,os\\nraw=gzip.open('capture/memory/core.p0.gz','rb').read()\\ndef show_hits(label,pat,maxhits=10,before=80,after=220):\\n    print('\\\\n=== %s %r ==='%(label,pat))\\n    st=0; n=0; seen=set()\\n    while n<maxhits:\\n        j=raw.find(pat,st)\\n        if j<0: break\\n        c=raw[max(0,j-before):j+len(pat)+after]\\n        key=c\\n        if key not in seen:\\n            seen.add(key); print(' @%#x %r'%(j,c)); n+=1\\n        st=j+1\\n\\n# A: source/redacted assignments\\nfor pat in [b'_NX_HWID_STATIC',b'_NX_TRIAL_HWID",
       "input_truncated": true
     },
     {

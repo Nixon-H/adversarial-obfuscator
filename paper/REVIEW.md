@@ -79,16 +79,20 @@ the limitation is stated rather than papered over.
 
 ## 4. Verification performed for this revision
 
-- Focused pytest: 788 passed, 3 skipped across provenance/pin, workflow,
+- Focused pytest: 911 passed, 3 skipped across provenance/pin, workflow,
   benchmark evidence, expanded scenario lanes, AI benchmark harness, lane
   assets, init wizard, loader boundary, build harness, pin redaction,
-  orchestration integrity, docs completeness and research-docs consistency.
+  orchestration integrity, key-emit, CI/workflow, benchmark integrity/tooling,
+  attestation docs, docs completeness and research-docs consistency.
   (Partition-wide full suite was not rerun in this pass; earlier
   post-provenance partitions and continuation status remain recorded in the
   change log.) `scripts/verify/preflight.py --quick` passed all gates.
 - Artifact: `python3 paper/artifact/reproduce.py` PASS (33-file SHA256SUMS and
   count cross-checks, including stage-3 rebuild validation and build-seed
-  disclosure); figures regenerated from the committed artifact bundle.
+  disclosure); a scratch full regeneration from the operator tree using all
+  bundle scripts reproduced the committed artifact files byte-for-byte; the
+  figure script regenerated identical PDF/PNG hashes from the committed
+  bundle.
 - Fresh stage-3 rebuild: unseeded current-tree build succeeded (SHA-256
   `e725d81b...c4ed97`, 5,944,918 bytes; seed-configured false) and pin
   acceptance/refusal matrix passed (missing/short/malformed/wrong/pubkey-as-pin
@@ -99,9 +103,11 @@ the limitation is stated rather than papered over.
   boxes, 4 figures and 6 tables; PDF annotation check shows 36 unique external
   URIs and 168 internal links.
 - Secret/host-path checks: a direct sensitive-value audit of the manuscript
-  and bundle against all operator G2/stage-3/legacy secret inventories returned
-  0 hits; no build-seed value, operator home path or secret literal appears in
-  `paper/`; targeted pin-redaction and benchmark-integrity tests pass. The
+  and bundle against all operator G2/stage-3/legacy secret inventories and
+  derived hex/base64/base32 encodings returned 0 hits; no build-seed value,
+  raw or encoded secret literal, operator home path or `/tmp` transcript path
+  appears in `paper/`; targeted pin-redaction and benchmark-integrity tests
+  pass. The
   full operator-tree redaction scanner was not rerun over the raw campaign in
   this pass; its prior campaign result (`credential_hits=0`, non-vacuous
   positive control) and the redaction regression suite remain recorded in the

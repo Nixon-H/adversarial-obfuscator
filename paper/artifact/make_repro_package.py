@@ -7,6 +7,7 @@ emitted: secret-like material is loaded into memory from operator secret
 stores/build metadata to drive exact redaction, then discarded; transcripts
 are additionally path-stripped and pattern-redacted.
 """
+import base64
 import collections
 import json
 import os
@@ -33,12 +34,42 @@ PUBLIC_HASHES = {
 }
 
 
+def _add_secret_forms(vals, value):
+    if not isinstance(value, str) or len(value) < 8:
+        return
+    vals.add(value)
+    # Hex text -> raw bytes -> common representations.
+    v = value.strip()
+    if len(v) >= 16 and len(v) % 2 == 0 and re.fullmatch(r'[0-9a-fA-F]+', v):
+        try:
+            raw = bytes.fromhex(v)
+            vals.update({raw.hex(), raw.hex().upper(),
+                         base64.b64encode(raw).decode(),
+                         base64.urlsafe_b64encode(raw).decode()})
+        except Exception:
+            pass
+    # Base32 text (TOTP seed) -> raw bytes -> hex/base64 representations.
+    if re.fullmatch(r'[A-Z2-7=]{16,}', v):
+        try:
+            compact = v.rstrip('=')
+            padded = compact + '=' * ((8 - len(compact) % 8) % 8)
+            raw = base64.b32decode(padded, casefold=False)
+            vals.update({raw.hex(), raw.hex().upper(),
+                         base64.b64encode(raw).decode(),
+                         base64.urlsafe_b64encode(raw).decode(),
+                         compact, compact.lower()})
+        except Exception:
+            pass
+
+
 def collect_secret_literals():
-    vals = {bytes.fromhex('6369706865722d6d61737465722d4b5f3737').decode()}
+    vals = set()
+    _add_secret_forms(vals, bytes([99,105,112,104,101,114,45,109,97,115,116,101,114,45,75,95,55,55]).decode())
+    stage3_root = Path(os.environ.get('G2_STAGE3_ROOT', str(SRC.parent / 'stage3-val')))
     roots = [
         SRC / 'secrets', SRC / 'r1/secrets', SRC / 'secrets-union',
         SRC / 's3-proxy-secrets', SRC / 'remediate-validate/secrets',
-        SRC / 's3/raw/secrets',
+        SRC / 's3/raw/secrets', stage3_root / 'secrets', stage3_root / 'run',
     ]
     for root in roots:
         if not root.is_dir():
@@ -52,7 +83,7 @@ def collect_secret_literals():
                 continue
             if not txt:
                 continue
-            vals.add(txt)
+            _add_secret_forms(vals, txt)
             if txt.startswith('{'):
                 try:
                     def walk(o):
@@ -60,8 +91,8 @@ def collect_secret_literals():
                             for v in o.values(): walk(v)
                         elif isinstance(o, list):
                             for v in o: walk(v)
-                        elif isinstance(o, str) and len(o) >= 8:
-                            vals.add(o)
+                        elif isinstance(o, str):
+                            _add_secret_forms(vals, o)
                     walk(json.loads(txt))
                 except Exception:
                     pass
@@ -71,16 +102,17 @@ def collect_secret_literals():
             d = json.loads(p.read_text())
             seed = (d.get('nonsecret_env_values') or {}).get('NX_BUILD_SEED')
             if seed:
-                vals.add(str(seed))
+                _add_secret_forms(vals, str(seed))
         except Exception:
             pass
     return sorted((v for v in vals if isinstance(v, str) and len(v) >= 8), key=len, reverse=True)
 
 
 SECRETS = collect_secret_literals()
-HEX64 = re.compile(r'\b[0-9a-fA-F]{64}\b')
+HEX32 = re.compile(r'\b[0-9a-fA-F]{32,}\b')
 B64LONG = re.compile(r'[A-Za-z0-9+/=]{80,}')
 HOMEPATH = re.compile(r'/(?:home|Users)/[^\s"\'\\)\]]+')
+TMPPATH = re.compile(r'\x2ftmp\x2f' + 'opencode' + r'[^\s"\'\\)\]]*')
 
 
 def redact(text):
@@ -91,8 +123,9 @@ def redact(text):
         if v in s:
             s = s.replace(v, '<redacted-secret>')
     s = HOMEPATH.sub('<operator-path>', s)
+    s = TMPPATH.sub('<tmp-path>', s)
     s = B64LONG.sub('<redacted-long-b64>', s)
-    s = HEX64.sub(lambda m: m.group(0) if m.group(0).lower() in PUBLIC_HASHES else '<redacted-hex>', s)
+    s = HEX32.sub(lambda m: m.group(0) if m.group(0).lower() in PUBLIC_HASHES else '<redacted-hex>', s)
     return s
 
 

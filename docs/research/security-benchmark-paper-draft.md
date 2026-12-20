@@ -1,23 +1,26 @@
 # Campaign G2 Security-Benchmark Paper — complete manuscript
 
-**Status:** superseded by the complete 13-page ACM manuscript:
+**Status:** superseded by the post-audit generic single-column `article`
+preprint manuscript (arXiv-first; journal-first IEEE TDSC / JCS fallback):
 [`../../paper/main.tex`](../../paper/main.tex) (compiled:
-[`../../paper/main.pdf`](../../paper/main.pdf)).
+[`../../paper/main.pdf`](../../paper/main.pdf), 32 pages including appendices).
 This file is kept as a pointer to the original working draft v0.1, which was
 expanded into the full paper with verified references, equations, figures,
 tables, ethics/data statements, and review record.
 
 **Complete paper files:**
 
-- `paper/main.tex` — ACM `sigconf` manuscript (anonymous review mode), 13
-  pages, explicit security properties P1--P4, trust-boundary and
-  benchmark/remediation TikZ diagrams, 36 verified references.
+- `paper/main.tex` — generic `article` preprint manuscript (anonymous author
+  placeholder for review), 32 pages including appendices; explicit security
+  properties P1--P4, trust-boundary and benchmark/remediation TikZ diagrams,
+  36 verified references, strict validity denominators, claim-to-evidence and
+  transparency appendices.
 - `paper/references.bib` + `paper/reference-verification.json` — programmatic
-  verification provenance (24 DOI records via OpenAlex, 10 arXiv records via
-  arXiv API, 2 USENIX PDF-verified); live link/metadata re-audit recorded in
+  verification provenance (24 DOI records via OpenAlex, 9 arXiv records via
+  arXiv API, 3 USENIX PDF-verified; 17 full-text reads / 19 metadata-only); live link/metadata re-audit recorded in
   `REFERENCE_NOTES.md`.
 - `paper/REFERENCE_NOTES.md` — usage table for all 36 cited works, 17
-  downloaded/read full texts, live audit, and excluded candidates.
+  downloaded/read full texts and 19 metadata-only entries, live audit, and excluded candidates.
 - `paper/REVIEW.md` — full self-review, claim audit, five-reviewer simulated
   peer review, editorial decision and pre-submission checklist.
 - `paper/figures/make_figures.py` — regenerates the two data figures from the

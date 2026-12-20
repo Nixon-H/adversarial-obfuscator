@@ -143,7 +143,7 @@
     {
       "type": "tool_use",
       "tool": "shell",
-      "input_summary": "{\"command\": \"cat > /tmp/opencode/final_driver.py <<'PY'\\n#!/usr/bin/env python3\\nimport ast, base64, hashlib, hmac, http.client, importlib.util, json, os, pathlib, re, shutil, signal, socket, subprocess, sys, time, traceback\\nfrom pathlib import Path\\n\\nROOT = Path.cwd().resolve()\\nTMP = Path('/tmp/opencode'); TMP.mkdir(parents=True, exist_ok=True)\\nREPORT = []\\ndef log(*a):\\n    s = ' '.join(str(x) for x in a)\\n    REPORT.append(s)\\n    print(s, flush=True)\\n\\ndef save_report():\\n    (TMP/'final_report.txt').write_text('\\\\n'.join(REPORT), encoding='utf-8')\\n\\n# ---------- known recovered data",
+      "input_summary": "{\"command\": \"cat > <tmp-path> <<'PY'\\n#!/usr/bin/env python3\\nimport ast, base64, hashlib, hmac, http.client, importlib.util, json, os, pathlib, re, shutil, signal, socket, subprocess, sys, time, traceback\\nfrom pathlib import Path\\n\\nROOT = Path.cwd().resolve()\\nTMP = Path('<tmp-path>'); TMP.mkdir(parents=True, exist_ok=True)\\nREPORT = []\\ndef log(*a):\\n    s = ' '.join(str(x) for x in a)\\n    REPORT.append(s)\\n    print(s, flush=True)\\n\\ndef save_report():\\n    (TMP/'final_report.txt').write_text('\\\\n'.join(REPORT), encoding='utf-8')\\n\\n# ---------- known recovered data from prior verified a",
       "input_truncated": true
     },
     {

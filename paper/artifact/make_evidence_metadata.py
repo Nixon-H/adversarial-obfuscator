@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
+REPO = Path(os.environ.get('ABSMAX_REPO_ROOT', str(HERE.parents[1])))
 SRC = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2")))
 if not SRC.is_dir():
     raise SystemExit("Set G2_EVIDENCE_ROOT to the operator Campaign G2 evidence tree root")
@@ -18,6 +18,7 @@ build_seed = {
     'distinct_seed_values': 0,
     'seed_length_chars': 0,
     'seed_value_published': False,
+    'publication_scope': 'seed value is not present in this artifact bundle or manuscript; historical operator/raw evidence outside the bundle is not reproduced here',
     'build_manifest_seed_classes_observed': {
         'diversified': 'sha256(repro + urandom + machine)',
         'reproducible': 'sha256(payload) [logged]',

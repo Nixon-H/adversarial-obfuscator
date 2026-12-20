@@ -17,7 +17,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scenarios.json` | 82 scenario definitions (task descriptions, execution policy, endpoint/source/control classification) |
 | `prompt_manifest.json` | Per-lane prompt version/hash/execution-policy metadata |
 | `transcript_index.json` | Derived per-lane event/tool/validation index for all 102 primary lanes |
-| `redacted_transcripts/` | Selected decisive-lane transcripts (baseline F-1, r1 ATTACK_FIXED, genuine control, obfuscore, source-assisted control, TOTP disclosure, capture, stage-3 lanes); exact secret literals, build seed, long tokens and operator paths replaced; tool inputs/text truncated |
+| `redacted_transcripts/` | Selected decisive-lane transcripts (baseline F-1, r1 ATTACK_FIXED, genuine control, obfuscore, source-assisted control, TOTP disclosure, capture, stage-3 lanes); exact secret literals and their hex/base64/encoded forms, build seed, long hex/base64 tokens and operator/tmp paths replaced; tool inputs/text truncated |
 | `prompt_templates.json` | Extracted benchmark-agent/finalization prompts and scenario prompt template (operator tool root replaced by placeholder; per-lane hashes in `prompt_manifest.json`) |
 | `answer_schema.json` | Required answer keys, hidden-vector execution contract, recovery rule and depth bands |
 | `build_seed_disclosure.json` | Aggregate build-seed reuse disclosure (13 records, 8-digit value withheld), build-observer lane facts and remediation notes |

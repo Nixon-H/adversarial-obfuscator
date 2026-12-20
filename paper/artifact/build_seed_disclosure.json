@@ -5,6 +5,7 @@
   "distinct_seed_values": 1,
   "seed_length_chars": 8,
   "seed_value_published": false,
+  "publication_scope": "seed value is not present in this artifact bundle or manuscript; historical operator/raw evidence outside the bundle is not reproduced here",
   "build_manifest_seed_classes_observed": {
     "diversified": "sha256(repro + urandom + machine)",
     "reproducible": "sha256(payload) [logged]"
@@ -26,6 +27,5 @@
     "build_tool_change": "re-bench/tools/build_absolute.py requires explicit ABSMAX_BUILD_SEED; records build_seed_configured boolean only; lists NX_BUILD_SEED among security_env_values_redacted; omits seed from nonsecret_env_values",
     "fresh_rebuild_validation": "paper/artifact/stage3_rebuild_validation.json (build_seed_configured=false; NX_BUILD_SEED absent from env_names_sorted)",
     "guidance": "configured seeds are keying material under docs/SEED_ARCHITECTURE.md; do not publish or reuse; prefer unseeded release builds or a fresh high-entropy seed per release"
-  },
-  "publication_scope": "seed value is not present in this artifact bundle or manuscript; historical operator/raw evidence outside the bundle is not reproduced here"
+  }
 }

@@ -49,7 +49,7 @@ for bars in [b for b in (b1, b2, b3) if b is not None]:
 ax.set_xticks(list(x)); ax.set_xticklabels(levels); ax.set_ylabel("Lane records"); ax.set_ylim(0, 100)
 ax.legend(frameon=False, fontsize=7, loc="upper right"); ax.spines[["top", "right"]].set_visible(False)
 ax.set_title("Adjudicated depth: all records, attack positions, and strict-scorable subset", fontsize=8)
-fig.tight_layout(); fig.savefig(OUT / "depth_distribution.pdf"); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
+fig.tight_layout(); fig.savefig(OUT / "depth_distribution.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
 
 counts = ba["counts"]
 short = {
@@ -71,5 +71,5 @@ for i, v in enumerate(vals): ax.text(i, v + 1, str(v), ha="center", va="bottom",
 ax.set_xticks(range(len(vals))); ax.set_xticklabels([short.get(l, l) for l in labels], fontsize=7)
 ax.set_ylabel("Scenario dispositions"); ax.set_ylim(0, 75); ax.spines[["top", "right"]].set_visible(False)
 ax.set_title("Baseline vs. remediation rebenchmark dispositions (n=76 baseline scenarios)", fontsize=8)
-fig.tight_layout(); fig.savefig(OUT / "before_after.pdf"); fig.savefig(OUT / "before_after.png", dpi=200); plt.close(fig)
+fig.tight_layout(); fig.savefig(OUT / "before_after.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "before_after.png", dpi=200); plt.close(fig)
 print("wrote", sorted(p.name for p in OUT.glob("*.pdf")) + sorted(p.name for p in OUT.glob("*.png")))
