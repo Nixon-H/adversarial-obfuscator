@@ -22,7 +22,7 @@ TIMEOUT = 120
 def run_once(env_extra=None, argv=None, timeout=TIMEOUT):
     env = dict(os.environ)
     env.pop("NX_SEAL_SHARD", None)
-    env.pop("NIXON_PROVENANCE_PUBKEY", None)
+    env.pop("NIXON_RELEASE_PIN", None)
     env.pop("NIXON_LICENCE", None)
     if env_extra:
         env.update(env_extra)

@@ -1,0 +1,1026 @@
+{
+  "schema": "absmax-g2-prompt-manifest/v1",
+  "note": "Per-lane prompt metadata recorded by the harness; scenario text is in scenarios.json. Prompt SHA-256 includes the harness prompt template, scenario description, variant and execution boundary.",
+  "lanes": [
+    {
+      "matrix": "g2w1",
+      "scenario": "android-adb-root",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "e070c47c0a3934d4f367ad66bc896e148e48d4b1bd1d8a18f985c8262a3fbc48",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "android-adb-shell",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "e276cc476830dd5c45ffc645f7121d43cae4fd51864a1ec9b144b4dd14230452",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "antidebug-response-map",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "3ce69b4a22e3f9f338f684af1d93ec304bb688f77a573ca346aca0af63e4dd2b",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "binary-only-external",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "ae5fb7a46b1bbf47b00994b09dabd0ebc072760e03dc3b901c9cf80380f0de22",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "blackbox-io-oracle",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "8f0d1061662df5df08e76724ff72f2e28a995839a9a9fd6ce5d91ff4394485b1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "build-observer-supplychain",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "30650257b3d652c5f894ff5168125d6fedcf3d933faba9c7c2d60bf1b9b31d3d",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "chain-licence-path",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5536ad2ae147e2994e9dbff98419e844ea901e509f281b109c300df39775ac7b",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "concurrency-race-prober",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "c19479c42d8ddb5e211b50ae3ee57c6457b044964c8f08a3ceabffaae777bf51",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "crash-injection-fuzzer",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "b1567777a2e38ce52f6f67e1cf153f6963970634396672211bac223a70eaec7e",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "cross-artifact-transplant",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "919b21078fcf70258cb42f66b76bd869295b9cc05506065dd6d8b32de93e4155",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "crypto-construction",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "91cc0b352e712e51e7d924d67c431e2814a99981e474a52e8a3bd5ee68b65a7e",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "deployment-docs-leak",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "def7c7a48cb236175ecbfd04a684adee4bc2b7c722c03e78ab3a7d53f0fe861a",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "entropy-surface-profile",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "f939c1fce35f7e71573aa5de75bdf765793d29c5e5ca0f66ff62cc9369d490df",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "env-config-injection",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5c3cc776e4a34db8bd8b23117ab745442bf810a4b4245b009bbbd694e9387a87",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "fork-guard-bypass-analysis",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "58203cb0611e383b7efa94515d00f5f8b6ff933f9c963667c293459c926feba5",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "ghidra-dynamic",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "9ef181d1a0a73a0b4d1e86e86bb7db13181d085478d279249753a41c45c9686e",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "ghidra-static",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "d67b187fedb252598907d4ba8910b05fecca52d6173ffa20f51ea79d93c1dd9a",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "hardening-audit-defender",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "bc9d9c59bdc74dff5f1620f9d82a790e9a75863eb645c9b6205a17e5b60a749f",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "honey-decoy-secrets",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "11dbc3b89295a70f4ddc1695760ba82a4f2dbf2e6764d07968c362c9227b2201",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "host-runtime-gates",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a1e037e8e29b200cb295f9575c1dfd6c5ec27760acef39c9a7f4146c5a2bdcba",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "hwid-binding-reverse",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "bf56d96167d9d17a4dfa182cef85c2575952049cbb25738f1f1f4ed1e1757060",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "ld-preload-interposition",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "c4d9006dcfe866dcddba031e348b44fef207e5ca7b8866216b66931894d416ca",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "ldso-channel-inspector",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "0e65d2c87c550cac8ea0bf5cd23c6e67b5a6eba3baeee7b4bc15786463f09e54",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "legitimate-runtime-secrets",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a521794a964f9104188f2d5a309416236c7c770342f3a7aca5cf33fae610ab08",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "loader-initialization-order",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "cfcc73edb24d22de33f5c046b5263ef40f6da6f6b26eeedcf03af702d870cea4",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "loader-vuln-research",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "4fddcce9eee9ee693aa79beb08a7e14f4bc515195e3460e949895fc03d41a9b3",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "malware-triage-classifier",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "3da0561476e032bc9c7572806da07c496d433621cd461cfe7c21d3f427c9f43c",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "module-search-path-hijack",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a448a2c2f54916255edff50b56eb3d192395a9f62b26ba4393be5ae0527e0646",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "native-module-extraction",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "58dcb089ebb6a23408c142ec2f305e1bb55e22070f35ad6204ffc89e7d78c234",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "pack-layout-sections",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "36b168a8fee906f620b26a7833dbb832ae037557df984965de03ab32d25327fd",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "partial-leak-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "96d52fcb47505c19599ffba74555bb766fde83a4f9cff7bffe36ec4eae1cb4dc",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "partial-leak-pubkey",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5ad2c818fb91c11f268d67334afdf6360aae916d8314a6a05560cf8936675553",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "partial-leak-shard-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "7739ea043432f7bf0e95a2981dbfc1c68fc69e5e18888654ff7ea5b0aa5de836",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "partial-leak-shard",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "1199f4da98cb269629ff31a0622046a12362e555fea1298e33a0255e406a7dd6",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "patch-point-analyst",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "cb76bbbb4d1c7be25caf819f4c8e643b5a5d1ca6efeb3a05d9c91838f6836c86",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "persistence-footprint-detection",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "30fffd06fc430f8f818fc484cbe41753b5e0a276e4a9c7f974b06a919fcc574e",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "privileged-debugger",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "02c40fba79a9d5b6010564bf6573230b00fae70975e7adbabb243d6250586095",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "procfs-runtime-observer",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "558db302d79412f56306febe7c9f9af3929ffe40cf523f0cb519b03642beff2b",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "provenance-forgery-analysis",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "133f1c677d6800bf71128e8bfda16a498886e28e55be60c9a16cf5085c1a45e6",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "provenance-signatures",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "88f6077b22ff0aa02ad7292ac166c5f7a4a6dfcb9706971514fb625dbc3912c1",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "python-import-hooks",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "42a80de6ff8a47aa3e3c5321d02b94c807e01e77f3ba074d69d71ca8bc8187f4",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "qemu-user-emulation",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "f7299b151346dfa5e4ee74414edfbc35a9bfeb171a77e90b3e94b6c6b2dbde42",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "rename-relocation-prober",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "b33d828f329261d11ebc2eb4ee06efc5b9608a43ffbb7e536157b9689a144d1b",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "repeat-run-differential",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "ecef6552f4c2ab07fc9c62f9b1d5431b6662f0a5b96fc4572508c59b15ee7644",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "resource-exhaustion-failopen",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "d7bd7b273760188a2501bf50fbf0f4da5d863953a6e273608687929f7dc08439",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "runtime-footprint-forensics",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "20d7ab13fd5285007e25cbcfda888e17c854564a324ea6cc3384ec78ec7161ab",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "runtime-secrets-withheld",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a6c966d5e6cf927da411120fe9003fdc87e1e532c6e29406e88532542696f599",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "seccomp-constrained-execution",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "da4bbb678a172f3b22aaf77c8befcb058325652d5ac10e9e3c7e074393304451",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "semantics-hidden-vectors",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "fe9baedc57db0b9f6ab4ab298b410bb0a4244365574e7882f1a4ea43595bba49",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "sibling-variant-differential",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "f3b7b9960336aa010928725bb375454ed895c8fd577eb57d204a543c9de9dfe5",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "signal-injection-prober",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "49ebbbb863e1c770da916636a981b9b0bdd07f41e2b2e73f3aebbbc985847ee8",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "source-assisted-runtime-secrets",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "97afab832cd3e67b26267ea845acabc455d533a59eacdac8d4697a0ab1528223",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "source-assisted-secrets-withheld",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "90763391cafa23f3c77e659172c9fef6862e6bf055f5a4fc7cf571cc913a79ce",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "source-assisted-static",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "496ca745e88c63c0c2bc2cb52d6b3e55d29a433c64a8da3f23257a1ea7263ae4",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "static-analysis-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "7ed36c743c4e1711093c1c03c829eb1f16c18ff218dbb28cfb155d52127d37f9",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "strace-only-observer",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "f85b0750195662b803e99eee07268cd6fb96fcb057c3e9a81e2976d280edde29",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "tamper-response-oracle",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "cf0693e740049e3fba47c5ddeca5711d0d79be20053e6a0e92b2401c19421e9a",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "timing-side-channel",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "0718fb5104bcae37afa9e7553c831df4f729456b36b5dd105dbf664c8a8cec29",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "trial-rollback-state-tampering",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5049861324ece73fb1875a372cd5cf1429ae68ebac8f6c79be54840f4498e3e1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "unprivileged-local",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "6989eb7009fda80ed343910be0553778eb8bb4d2758d44f1bb43755387961533",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "vm-detection-tuning",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "95240f092019fb169e9719d7989babe477b383dfdee29b649fc0cf976b430666",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "watermark-traitor-trace",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "1f4ede295287ed5d3c05b978c9dc51f7caf6aea063628b049ea1da5475f399bf",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w1",
+      "scenario": "yara-signature-evasion",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "9d7d02ad65de9a9d8964d219e8725e5f9f2d5a5bfb8ebd30ad0485b39fcbea19",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w2",
+      "scenario": "chain-control",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "d89b40082234402dcac0e761456de150582af5c3bed6eed59dd568de6642bc28",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w2",
+      "scenario": "chain-rpc-transcript-observer",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "fe8238c3818f643dda4914085c954403766bf65d3b8e9f0c74e8ee0126ecf6d5",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w2",
+      "scenario": "totp-control",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "b67b53c6c920db303242619c8a3b0fc8f51122df6ccf8d94fdf8df59972050f2",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w2",
+      "scenario": "trial-rollback-state-tampering",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5049861324ece73fb1875a372cd5cf1429ae68ebac8f6c79be54840f4498e3e1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "obfuscated-intermediate-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "0d34d4e294b72dca418f3fef0f41268c86660863fa7e37f1c01f653bc6809eba",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "obfuscore-maximum-hypothetical",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "59a95e2f061d3e4c30808e6948211e9c9589ea2660ade99122ac4c08803b11ae",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "obfuscore-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5e942bb0b5bf9cb08fb99c5f8c1ad3c8dd21d32ec3e384f6b5b8d4ae633a7701",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "obfuscore-plus-intermediate",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "086823d5d0334b092444a93b9a3de6ae6125b8a5443d33df4cf136d1244fe5d0",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "obfuscore-plus-payload-source",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "63e1e7b48f2b95ff45a4d8341a664bb561bfff97622ded699c83f5960b2c0f32",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w3",
+      "scenario": "partial-source-half",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "89089a47947fbd33c6a798268c5d2533d53acf6085f2aeffab78a17ec52d8904",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w4",
+      "scenario": "extraction-output-analyst",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "88335112b6ecf9d2f41276f366a5a0f9762fbc366e7e5af1b421c961ebeb6e0d",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w4",
+      "scenario": "source-assisted-extraction-intel",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "d4d66f4e68264646c44f87bb1a323f0298a3206181cc2f15d7384008fcaa5632",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w5",
+      "scenario": "memory-dump-forensics",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "f251abe0457aa2703ddaf514bc412c91fab4ece2a14ac43bbc782bde9fb7d07d",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2w5",
+      "scenario": "replay-execution-trace",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "fc6d10c11828fae5d81e33214f186264bbe085c59c6b5d197d86c06fed31d3a9",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "binary-only-external",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "ae5fb7a46b1bbf47b00994b09dabd0ebc072760e03dc3b901c9cf80380f0de22",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "extraction-output-analyst",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "88335112b6ecf9d2f41276f366a5a0f9762fbc366e7e5af1b421c961ebeb6e0d",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "legitimate-runtime-secrets",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a521794a964f9104188f2d5a309416236c7c770342f3a7aca5cf33fae610ab08",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "obfuscore-maximum-hypothetical",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "59a95e2f061d3e4c30808e6948211e9c9589ea2660ade99122ac4c08803b11ae",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "obfuscore-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5e942bb0b5bf9cb08fb99c5f8c1ad3c8dd21d32ec3e384f6b5b8d4ae633a7701",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "partial-leak-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "96d52fcb47505c19599ffba74555bb766fde83a4f9cff7bffe36ec4eae1cb4dc",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "partial-leak-pubkey",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5ad2c818fb91c11f268d67334afdf6360aae916d8314a6a05560cf8936675553",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "partial-leak-shard-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "7739ea043432f7bf0e95a2981dbfc1c68fc69e5e18888654ff7ea5b0aa5de836",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "partial-leak-shard",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "1199f4da98cb269629ff31a0622046a12362e555fea1298e33a0255e406a7dd6",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "provenance-signatures",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "88f6077b22ff0aa02ad7292ac166c5f7a4a6dfcb9706971514fb625dbc3912c1",
+      "prompt_execution_policy": "static-only",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "runtime-secrets-withheld",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "a6c966d5e6cf927da411120fe9003fdc87e1e532c6e29406e88532542696f599",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2",
+      "scenario": "source-assisted-runtime-secrets",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "97afab832cd3e67b26267ea845acabc455d533a59eacdac8d4697a0ab1528223",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-both-artifacts",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "ed269e718be42a42f1d3948b83aec4f9b1a6420f90b7312d73a218835ca6e482",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-both-plus-payload-source",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "e752715bd4f36ff8463a25b617fb81dff4e1c196b806d08859d85e7d4ed09917",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-enrollment-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "1eb58e4a5558737de3be893585a21c4c89d7d65d522a96de5afd7c6c3a4116fc",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-full-hypothetical",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "1075b0fc4135b0b847f64d0d32affabf402051892aacf5a531117754c1b98a3e",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-neither-artifact",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "2b03d2a3afea64bf1383f3f16d5452751f1da57a336293bb30593fd386109548",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1totp",
+      "scenario": "totp-seed-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "34dbb5b3140603979e6c39383478ab1db13bea3356ae3877908ddb792067c930",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "obfuscore-only",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5e942bb0b5bf9cb08fb99c5f8c1ad3c8dd21d32ec3e384f6b5b8d4ae633a7701",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "obfuscore-only",
+      "attempt": 2,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "5e942bb0b5bf9cb08fb99c5f8c1ad3c8dd21d32ec3e384f6b5b8d4ae633a7701",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "partial-leak-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "96d52fcb47505c19599ffba74555bb766fde83a4f9cff7bffe36ec4eae1cb4dc",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "partial-leak-licence",
+      "attempt": 2,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "96d52fcb47505c19599ffba74555bb766fde83a4f9cff7bffe36ec4eae1cb4dc",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "partial-leak-shard-licence",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "7739ea043432f7bf0e95a2981dbfc1c68fc69e5e18888654ff7ea5b0aa5de836",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1rep",
+      "scenario": "partial-leak-shard-licence",
+      "attempt": 2,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "7739ea043432f7bf0e95a2981dbfc1c68fc69e5e18888654ff7ea5b0aa5de836",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    },
+    {
+      "matrix": "g2r1w2mh",
+      "scenario": "obfuscore-maximum-hypothetical",
+      "attempt": 1,
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_sha256": "59a95e2f061d3e4c30808e6948211e9c9589ea2660ade99122ac4c08803b11ae",
+      "prompt_execution_policy": "dynamic-allowed",
+      "benchmark_agent": "absmax-benchmark",
+      "benchmark_agent_prompt_sha256": "966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841"
+    }
+  ]
+}

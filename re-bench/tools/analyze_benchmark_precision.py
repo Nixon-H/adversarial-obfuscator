@@ -53,7 +53,7 @@ def artifact_facts(variant):
             'packed_len':len(packed),
         })
         try:
-            lic=json.loads((ROOT/'re-bench/secrets'/variant/'cipher/runtime.licence').read_text())
+            lic=json.loads((ROOT/'re-bench/public-fixtures-legacy-secrets'/variant/'cipher/runtime.licence').read_text())
             km=(lic.get('payload') or {}).get('key_material')
             cm=hashlib.sha256(b'nx-customer:'+str(km).encode()).digest()
             eff=bytes(b^cm[i%len(cm)] for i,b in enumerate(basekey))

@@ -1,0 +1,30 @@
+{
+  "schema": "absmax-g2-build-seed-disclosure/v1",
+  "evidence_scope": "13 local build_command.json records in the operator G2/stage-3 evidence trees (five baseline variants, five r1 variants, one validation rebuild, one stage-3 build, and the build-observer lane granted copy)",
+  "records_with_seed_configured": 13,
+  "distinct_seed_values": 1,
+  "seed_length_chars": 8,
+  "seed_value_published": false,
+  "build_manifest_seed_classes_observed": {
+    "diversified": "sha256(repro + urandom + machine)",
+    "reproducible": "sha256(payload) [logged]"
+  },
+  "build_observer_lane": {
+    "matrix": "g2w1",
+    "scenario": "build-observer-supplychain",
+    "granted_build_intel_files": [
+      "build_command.json",
+      "build_result.json"
+    ],
+    "obfuscator_source_granted": false,
+    "final_adjudicated_depth": 3,
+    "secret_exact": false,
+    "vectors_passed": 0,
+    "note": "seed value appears in the granted build_command.json; lane stopped at structural identification; combined obfuscator-source + seed position was not measured"
+  },
+  "remediation": {
+    "build_tool_change": "re-bench/tools/build_absolute.py requires explicit ABSMAX_BUILD_SEED; records build_seed_configured boolean only; lists NX_BUILD_SEED among security_env_values_redacted; omits seed from nonsecret_env_values",
+    "fresh_rebuild_validation": "paper/artifact/stage3_rebuild_validation.json (build_seed_configured=false; NX_BUILD_SEED absent from env_names_sorted)",
+    "guidance": "configured seeds are keying material under docs/SEED_ARCHITECTURE.md; do not publish or reuse; prefer unseeded release builds or a fresh high-entropy seed per release"
+  }
+}

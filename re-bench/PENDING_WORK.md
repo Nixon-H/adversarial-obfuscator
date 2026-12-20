@@ -18,8 +18,8 @@ lineage includes the pushed `weakening-excision-20261209` (`7cf1c8b1`, plus
 **Closed (verified, with evidence):**
 
 - **F-1 provenance-pin vulnerability, all three stages:** independent
-  operator release pin (`NIXON_RELEASE_PIN` build; runtime value under the
-  retained `NIXON_PROVENANCE_PUBKEY` name), unconditional `sha256(pin)`
+  operator release pin (`NIXON_RELEASE_PIN` at build and run; legacy runtime
+  alias `NIXON_PROVENANCE_PUBKEY`), unconditional `sha256(pin)`
   commitment gate ahead of signature slots, and stage-3 pin mask mixed into
   payload key derivation (`apply_pin_key_mask`). Adversarial verification:
   licence+shard with no/wrong pin → garbage; correct pin → manifest-exact

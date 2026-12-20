@@ -193,8 +193,8 @@ modified file with their OWN key produces something self-consistent. Two
 things follow, and both are stated rather than implied:
 
 * **2026-12-19 F-1 update:** the live release gate is now an independent
-  release pin (`NIXON_RELEASE_PIN` at build, `NIXON_PROVENANCE_PUBKEY` at
-  run). Only `sha256(pin)` is embedded as an unconditional commitment checked
+  release pin (`NIXON_RELEASE_PIN` at build and run; legacy run-time alias
+  `NIXON_PROVENANCE_PUBKEY`). Only `sha256(pin)` is embedded as an unconditional commitment checked
   ahead of the signature slots, and since stage 3 a pin-derived mask also
   enters payload key derivation. The embedded-key signature check below is
   retained only for no-pin backwards compatibility as accident detection;
@@ -202,7 +202,7 @@ things follow, and both are stated rather than implied:
   pin cannot decrypt.
 * (legacy pin-as-pubkey construction, pre-2026-12-19) pinning the public key
   in the CLIENT is what made the signature meaningful. Out-of-band pinning
-  via `NIXON_PROVENANCE_PUBKEY` was **measured** in that construction: a
+  via the legacy `NIXON_PROVENANCE_PUBKEY` interface was **measured** in that construction: a
   correct pin ran (rc 0), a wrong pin was refused (rc 137); benchmark
   campaign G2 then showed the pin-equals-embedded-key equality check was
   self-satisfiable, which is why stage 2 replaced it with the independent

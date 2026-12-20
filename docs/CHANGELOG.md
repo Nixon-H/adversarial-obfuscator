@@ -12,10 +12,43 @@ checks they agree).
 
 ## Unreleased
 
+### Post-audit paper, pin-contract, seed and evidence fixes (2026-12-20)
+
+- **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is the preferred
+  build and run interface (legacy `NIXON_PROVENANCE_PUBKEY` accepted only when
+  unset), and values must be exactly 32 bytes / 64 hex characters. Short,
+  non-hex, whitespace-padded, malformed, wrong, and signing-pubkey-as-pin
+  values are refused at build and run time; regression tests and release/CI
+  refusal matrices cover the new cases.
+- **Benchmark build seed no longer fixed/published:** `build_absolute.py`
+  requires explicit `ABSMAX_BUILD_SEED`, records only `build_seed_configured`,
+  redacts `NX_BUILD_SEED`, and publishes no fixed seed. Paper and validity
+  records disclose historical 8-digit seed reuse (value withheld) and the
+  build-observer lane grant.
+- **Legacy tracked `re-bench/secrets/` fixtures:** renamed to
+  `re-bench/public-fixtures-legacy-secrets/` with a PUBLIC LAB FIXTURE notice;
+  live generated secrets are gitignored under `re-bench/secrets/`. Tools,
+  scanner, tests, and docs updated.
+- **Campaign G2 paper post-audit revision:** converted from ACM `sigconf` to a
+  generic single-column `article` preprint (arXiv cs.CR first, journal-first
+  IEEE TDSC / JCS fallback; no conference attendance); added strict
+  validity-matrix denominators (48 scorable / 54 excluded; 33 scorable
+  source-free attacks with 0 exact secret and 0 hidden-vector passes), narrowed
+  source-assisted and post-remediation claims, disclosed build seed and
+  key-derivation/nonce limitations, corrected references (Loki USENIX 2022
+  pages 3055--3073; Cox 105--120; Syntia 643--659; DEBRA SURE '25 76--88;
+  counts 17 full-text/19 metadata-only), and added claim-to-evidence and
+  transparency appendices.
+- **Artifact bundle expanded:** added `validity_matrix.json`,
+  `wave_resource_summary.json`, `scenarios.json`, `prompt_manifest.json`,
+  `transcript_index.json`, `redacted_transcripts/`, `scoring_rules.md`,
+  `stage3_rebuild_validation.json`, `reproduce.py`, `update_sha256sums.py`, and
+  `SHA256SUMS`; figures now default to the committed bundle.
+
 ### Research manuscript and CI release-gate fix (2026-12-20)
 
 - **Campaign G2 research paper** (`899439f1`, audited and illustrated in the
-  paper update): complete 13-page ACM `sigconf` manuscript with security
+  paper update; post-audit revision converted to generic article preprint): complete manuscript with security
   properties P1--P4, trust-boundary diagram, benchmark/remediation flowchart,
   36 programmatically verified references, exact evidence tables, reproducible
   data figures, anonymised aggregate artifact bundle, reference notes and
@@ -37,7 +70,7 @@ checks they agree).
   (the decoupled pin was an execution gate only). `key_emit.apply_pin_key_mask`
   now mixes `sha256("nx-release-pin:" + pin)` into the effective key at
   build time, and the emitted `_nx_customer_mask` derives the same mask at
-  run time from the runtime pin channel (`NIXON_PROVENANCE_PUBKEY`). On a
+  run time from the runtime pin channel (`NIXON_RELEASE_PIN`, with legacy alias `NIXON_PROVENANCE_PUBKEY`). On a
   fresh pinned build: licence+shard with no pin or a wrong pin decrypts to
   garbage; licence+shard+correct pin produces the manifest-exact ELF and
   `SEALED 8771940273853809a401795ec7699cdc`; the genuine full gate path

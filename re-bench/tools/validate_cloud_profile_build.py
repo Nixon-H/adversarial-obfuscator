@@ -44,11 +44,11 @@ def runtime_control(artifact,secrets_dir):
     env.update({
         'NIXON_LOG_REDIRECT':'0',
         'NX_SEAL_SHARD':(secrets_dir/'nx_seal_shard.hex').read_text().strip(),
-        'NIXON_PROVENANCE_PUBKEY':(secrets_dir/'provenance.public.hex').read_text().strip(),
+        'NIXON_RELEASE_PIN':(secrets_dir/'provenance.public.hex').read_text().strip(),
         'NIXON_LICENCE':str((secrets_dir/'runtime.licence').resolve()),
     })
-    without=dict(os.environ)
-    for key in ('NX_SEAL_SHARD','NX_TABLE_SHARD','NIXON_LICENCE','NIXON_PROVENANCE_PUBKEY'):
+    without=dict(env)
+    for key in ('NX_SEAL_SHARD','NX_TABLE_SHARD','NIXON_LICENCE','NIXON_RELEASE_PIN','NIXON_PROVENANCE_PUBKEY'):
         without.pop(key,None)
     for label,useenv in [('with_secrets',env),('without_secrets',without)]:
         # LA-1165: mkdtemp leak -- execution residue (plaintext, licence

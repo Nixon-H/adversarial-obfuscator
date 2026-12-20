@@ -174,17 +174,20 @@ export NIXON_ARTEFACT_SIGN_KEY=$(cat ~/.config/obfuscator/artefact-signing-seed.
 ```
 
 The release pin is a **separate, independent operator secret** (F-1
-remediation, stages 2–3): it is not derived from the signing key. Generate a
-random hex pin, supply it at build time as `NIXON_RELEASE_PIN`, and store it
-beside the release notes — never inside the artefact. Only `sha256(pin)` is
-embedded as the execution commitment, and since stage 3 a mask over the pin
-is also mixed into payload key derivation. At run time supply the same pin
-under the retained variable name `NIXON_PROVENANCE_PUBKEY`:
+remediation, stages 2–3): it is not derived from the signing key. It must be
+exactly 32 random bytes encoded as 64 hexadecimal characters; short,
+whitespace-padded, or malformed values are refused. Generate it, supply it at
+build time as `NIXON_RELEASE_PIN`, and store it beside the release notes —
+never inside the artefact. Only `sha256(pin)` is embedded as the execution
+commitment, and since stage 3 a mask over the pin is also mixed into payload
+key derivation. At run time supply the same pin through
+`NIXON_RELEASE_PIN` (the legacy alias `NIXON_PROVENANCE_PUBKEY` is accepted
+only when the preferred variable is unset):
 
 ```bash
 # build time: export NIXON_RELEASE_PIN=<stored release pin>
 # recipient/verification side:
-export NIXON_PROVENANCE_PUBKEY=<stored release pin>
+export NIXON_RELEASE_PIN=<stored release pin>
 ```
 
 ## Web3 chain binding (`--web3`)

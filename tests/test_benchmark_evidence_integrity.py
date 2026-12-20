@@ -162,6 +162,37 @@ def test_secret_scan_provisioning_lane_expectations():
     assert scan.sensitive_hit(hit) is True
 
 
+def test_rebench_secrets_are_public_lab_fixtures_not_committed_secrets():
+    """The old tracked re-bench/secrets values are deliberately public lab
+    fixtures for a November 2026 benchmark artifact. They must live under an
+    explicitly named public-fixtures path with a notice, and the live secrets
+    path must not be tracked."""
+    assert not (ROOT / "re-bench/secrets").exists() or not any(
+        (ROOT / "re-bench/secrets").rglob("*")
+        if (ROOT / "re-bench/secrets").exists() else [])
+    fixture = ROOT / "re-bench/public-fixtures-legacy-secrets"
+    assert fixture.is_dir(), "legacy public fixtures must remain available under the fixture path"
+    notice = fixture / "README.md"
+    assert notice.exists()
+    text = notice.read_text(encoding="utf-8")
+    assert "PUBLIC LAB FIXTURE" in text
+    assert "not production" in text.lower() or "not secrets" in text.lower()
+    tracked = open(ROOT / ".gitignore", encoding="utf-8").read()
+    assert "re-bench/secrets/" in tracked
+
+
+def test_benchmark_build_does_not_reuse_or_publish_a_fixed_build_seed():
+    import re
+    src = open(ROOT / "re-bench/tools/build_absolute.py", encoding="utf-8").read()
+    assert "ABSMAX_BUILD_SEED" in src
+    assert "'NX_BUILD_SEED':build_seed" in src or "env['NX_BUILD_SEED'] = build_seed" in src
+    assert "build_seed_configured" in src
+    # no hard-coded decimal build seed literal remains in the builder
+    assert not re.search(r"NX_BUILD_SEED['\"]\s*[:=]\s*['\"]?[0-9]{8}", src)
+    assert "security_env_values_redacted" in src
+    assert "'NX_BUILD_SEED'" in src.split("security_env_values_redacted", 1)[1][:500]
+
+
 def test_endpoint_verification_includes_opencode_go_family():
     final_src = (ROOT / 're-bench/tools/final_verification_summary.py').read_text()
     smoke_src = (ROOT / 're-bench/tools/validate_minimal_endpoint_runtime.py').read_text()
@@ -205,6 +236,7 @@ def test_cloud_negative_control_drops_inherited_runtime_secret_env(tmp_path, mon
     monkeypatch.setenv('NX_SEAL_SHARD', 'inherited-shard')
     monkeypatch.setenv('NX_TABLE_SHARD', 'inherited-table')
     monkeypatch.setenv('NIXON_LICENCE', '/inherited/licence')
+    monkeypatch.setenv('NIXON_RELEASE_PIN', 'inherited-release-pin')
     monkeypatch.setenv('NIXON_PROVENANCE_PUBKEY', 'inherited-pub')
     captured = []
 
@@ -221,7 +253,9 @@ def test_cloud_negative_control_drops_inherited_runtime_secret_env(tmp_path, mon
     mod.runtime_control(artifact, secrets)
     assert len(captured) == 2
     assert captured[0]['NX_SEAL_SHARD'] == 'x'
-    for key in ('NX_SEAL_SHARD', 'NX_TABLE_SHARD', 'NIXON_LICENCE', 'NIXON_PROVENANCE_PUBKEY'):
+    assert captured[0]['NIXON_RELEASE_PIN'] == 'x'
+    for key in ('NX_SEAL_SHARD', 'NX_TABLE_SHARD', 'NIXON_LICENCE',
+                'NIXON_RELEASE_PIN', 'NIXON_PROVENANCE_PUBKEY'):
         assert key not in captured[1]
 
 

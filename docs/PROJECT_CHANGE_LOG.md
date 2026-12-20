@@ -1,6 +1,6 @@
 # Project Change Log — Consolidated Sessions, Campaigns, and Progress
 
-**Status:** current consolidation, 2026-12-20.
+**Status:** current consolidation + post-audit paper/evidence revision, 2026-12-20.
 **Scope:** everything completed in the ZCode audit/restructuring sessions and
 the Devin `equal-sloth` tracking session through the product head
 `remediation-pin-anchor` (F-1 product code `d606a35c` + redaction `bf37a168`;
@@ -106,8 +106,9 @@ they are not confused with this repository's remediation history.
   - `af8ca179` — documentation consolidation, tracking and provenance-pin
     documentation updates.
   - `5b0a8f4f` / `899439f1` — Campaign G2 paper draft pointer / complete
-    13-page ACM manuscript, verified references, figures, trust-boundary and
-    workflow diagrams and artifact bundle.
+    pre-audit 13-page ACM manuscript, verified references, figures, trust-boundary
+    and workflow diagrams and artifact bundle (later converted to generic
+    article preprint with post-audit validity/artifact fixes).
   - `caeaaccc` — CI release-acceptance gates generate and enforce the
     independent F-1 stage-3 release pin.
   - `61e8a90f` — rebenchmark lane tests aligned with approved G2
@@ -168,7 +169,7 @@ All are detailed with commit hashes in [`CHANGELOG.md`](CHANGELOG.md)
 `Unreleased`. Summary of the folded record:
 
 - **Security/provenance:** F-1 stage 1→2→3 progression; independent release
-  pin (`NIXON_RELEASE_PIN` build / `NIXON_PROVENANCE_PUBKEY` run); SHA-256
+  pin (`NIXON_RELEASE_PIN` at build and run; legacy alias `NIXON_PROVENANCE_PUBKEY`); SHA-256
   commitment gate ahead of signature slots; pin mixed into effective payload
   key (`sha256("nx-release-pin:" + pin)`); legacy embedded-key check limited
   to no-pin accident detection; attacker-resign behavioural coverage
@@ -219,17 +220,25 @@ generation; values remain artifact-extractable under F-1 design).
 ### 2.4 Campaign G2 research manuscript and release-gate follow-up
 
 - **Complete paper package** (`899439f1`, on top of `5b0a8f4f`; later
-  audited and illustrated): 13-page ACM `sigconf` double-blind manuscript at
+  audited, illustrated and post-audit revised): manuscript at
   `paper/main.tex` / `paper/main.pdf` (`What the Gate Cannot Hide:
   Adversarial Evaluation of a Hardened Python Protection Pipeline`), 36
   verified references (`paper/references.bib`,
   `paper/reference-verification.json`, `paper/REFERENCE_NOTES.md`), explicit
   security properties P1--P4, two TikZ diagrams (trust boundary and
-  benchmark/remediation workflow), five exact data tables and two generated
-  figures (`paper/figures/make_figures.py`), anonymised aggregate artifact
-  bundle under `paper/artifact/`, and self-review/claim-audit record
-  (`paper/REVIEW.md`). Scope is bounded to the G2 evidence: baseline,
-  F-1 stage-3 rebenchmark, controls and disclosed validity limits.
+  benchmark/remediation workflow), data tables and generated figures
+  (`paper/figures/make_figures.py`, defaulting to the committed artifact
+  bundle), artifact/reproducibility package under `paper/artifact/`, and
+  review/claim-audit record (`paper/REVIEW.md`). The post-audit revision
+  converted the manuscript from ACM `sigconf` to a generic single-column
+  `article` preprint (arXiv-first, journal-first IEEE TDSC / JCS fallback; no
+  conference plan), added strict validity denominators (48 scorable, 54
+  excluded, 33 scorable source-free attacks), narrowed source-assisted and
+  post-remediation claims, disclosed build-seed and key-derivation/nonce
+  limits, corrected references, and expanded the artifact bundle with
+  validity matrix, scenarios, prompt manifest, transcript index, redacted
+  transcripts, scoring rules, fresh stage-3 rebuild validation, reproduce
+  script and SHA256SUMS.
 - **Release-acceptance pin follow-up** (`caeaaccc`): F-1 stage 3 made
   `NIXON_RELEASE_PIN` mandatory under `NIXON_REQUIRE_PROVENANCE=1`, but the
   `release.yml` and `ci.yml` acceptance blocks still built without it and
@@ -315,17 +324,21 @@ never stronger than its strongest evidence label.
 ### 4.3 Next milestone
 
 Documentation, tracking, and the consolidated change log are complete in this
-tree and pushed. The Campaign G2 research paper is now a complete 13-page ACM
-`sigconf` manuscript at [`paper/main.tex`](../paper/main.tex) /
-[`paper/main.pdf`](../paper/main.pdf), with 36 programmatically verified
-references, explicit security properties P1--P4, trust-boundary and
-benchmark/remediation diagrams, reproducible data figures,
-`paper/REFERENCE_NOTES.md`, the review/audit record in
-[`paper/REVIEW.md`](../paper/REVIEW.md), and full claim audit.
+tree and pushed. The Campaign G2 research paper has been post-audit revised
+to a generic single-column article preprint at
+[`paper/main.tex`](../paper/main.tex) / [`paper/main.pdf`](../paper/main.pdf)
+(arXiv `cs.CR` first, journal-first IEEE TDSC / zero-fee JCS fallback; no
+conference attendance), with 36 verified references, explicit security
+properties P1--P4, trust-boundary and benchmark/remediation diagrams,
+reproducible data figures driven by the committed artifact bundle,
+`paper/REFERENCE_NOTES.md`, the post-audit record in
+[`paper/REVIEW.md`](../paper/REVIEW.md), claim-to-evidence/transparency
+appendices, and strict validity/seed/source-assisted limitations.
 See [`docs/research/security-benchmark-paper-draft.md`](research/security-benchmark-paper-draft.md)
-for the historical draft pointer. Remaining paper work before actual
-submission is packaging/venue formatting (anonymised artifact bundle,
-camera-ready reference details), not analysis.
+for the historical draft pointer. Remaining paper work before submission is
+owner/venue metadata (real author names/affiliations, arXiv endorsement if
+required, journal template, final publisher link check) and the stated
+external/owner-only limitations, not analysis.
 
 ---
 

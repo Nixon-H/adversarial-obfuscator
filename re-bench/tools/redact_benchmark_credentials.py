@@ -164,7 +164,10 @@ def collect_license_derived_secrets():
     # artifacts at the authoritative base path. Include both root/artifact
     # pairings explicitly so provider-bound redaction covers every matrix lane.
     secret_root_configs=[
+        # Local generated secrets (gitignored, may be absent in a checkout)
+        # and the explicitly labelled public legacy lab fixtures.
         (ROOT/'re-bench/secrets',''),
+        (ROOT/'re-bench/public-fixtures-legacy-secrets',''),
         (Path('/home/nixon/absmax-scratch/cloud-final4-secrets'),'cloud-final4'),
     ]
     # Campaigns outside the repo tree (absmax-bench-g2, stage3 validation, ...)

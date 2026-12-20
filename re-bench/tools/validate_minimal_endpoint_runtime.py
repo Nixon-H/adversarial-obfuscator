@@ -21,11 +21,11 @@ def smoke(variant,family):
         state=ws/'state';state.mkdir()
         work=ws/'work';work.mkdir()
         shutil.copy2(RAW/'builds'/variant/'cipher/artifact.py',work/'artifact.py')
-        sec=ROOT/'re-bench/secrets'/variant/'cipher'
+        sec=ROOT/'re-bench/public-fixtures-legacy-secrets'/variant/'cipher'
         for fn in ['runtime.licence','nx_seal_shard.hex','provenance.public.hex']:
             shutil.copy2(sec/fn,work/fn)
         runner=work/'run_valid.sh'
-        runner.write_text('#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\nexport NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n')
+        runner.write_text('#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\nexport NIXON_RELEASE_PIN=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n')
         runner.chmod(0o700)
         bridge=state/'sandbox_tokenharbor_bridge.py'
         shutil.copy2(ROOT/'re-bench/tools/sandbox_tokenharbor_bridge.py',bridge)

@@ -20,7 +20,7 @@ TIMEOUT = 120
 
 def one_env(home):
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     env["HOME"] = str(Path(home).resolve())
     env["TMPDIR"] = str(Path(home).resolve())

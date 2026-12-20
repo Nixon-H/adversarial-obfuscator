@@ -3927,9 +3927,19 @@ def _nx_customer_mask(_key):
             # somehow bypassed -- offline licence+shard analysis cannot
             # reconstruct the payload key without the pin (2026-12-19 PoC
             # class closed).  The artefact embeds only the binding fact.
-            _pin_hex = str(_nx_os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "").strip()
+            _pin_hex = str(
+                _nx_os.environ.get("NIXON_RELEASE_PIN", "") or "")
+            if not _pin_hex:
+                _pin_hex = str(
+                    _nx_os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
             try:
+                if (len(_pin_hex) != 64
+                        or any(_c not in "0123456789abcdefABCDEF"
+                               for _c in _pin_hex)):
+                    raise ValueError("not 64 hex chars")
                 _pin_bytes = bytes.fromhex(_pin_hex)
+                if len(_pin_bytes) != 32:
+                    raise ValueError("not 32 bytes")
             except Exception:
                 _pin_bytes = b""
             _pin_material = b"nx-release-pin:" + _pin_bytes
@@ -4927,6 +4937,7 @@ if __name__ in ("__main__", "__mp_main__"):
         combine_shares as _ke_combine,
         apply_operator_key_mask as _ke_operator_mask,
         apply_pin_key_mask as _ke_pin_mask,
+        parse_release_pin_hex as _ke_parse_pin,
     )
     from obfuscator.core.utils import fast_xor_bytes as _ke_xor, stream_xor_envelope as _ke_stream_envelope
     try:
@@ -4957,8 +4968,10 @@ if __name__ in ("__main__", "__mp_main__"):
     # 2026-12-19).  With the pin mixed in, that disclosure class derives a
     # wrong key: the pin becomes a true cryptographic factor, not a
     # pre-execution check that offline analysis walks around.
-    _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "").strip()
+    _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
     _pin_bound = bool(_release_pin_env)
+    if _pin_bound:
+        _ke_parse_pin(_release_pin_env)
     _eff_key = _ke_pin_mask(
         _ke_operator_mask(
             _ke_derive(_raw_key, build_id, _seal_salt_local),
@@ -5591,16 +5604,18 @@ def _nx_self_check():
         # Under the release policy the pin is mandatory at build time: an
         # artefact that requires a pin nobody can know is a build error, not a
         # release. Non-release builds may omit it (pin gate inactive).
-        _prov_release_pin = os.environ.get("NIXON_RELEASE_PIN", "").strip()
+        _prov_release_pin = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
         _prov_pin_commitment = ""
         if _prov_release_pin:
-            import hashlib as _prov_pin_h
+            from obfuscator.key_emit import parse_release_pin_hex as _prov_parse_pin
             try:
-                _prov_pin_commitment = _prov_pin_h.sha256(
-                    bytes.fromhex(_prov_release_pin)).hexdigest()
-            except ValueError:
+                _prov_pin_bytes = _prov_parse_pin(_prov_release_pin)
+            except ValueError as _prov_pin_exc:
                 raise RuntimeError(
-                    "NIXON_RELEASE_PIN must be hex-encoded bytes")
+                    "NIXON_RELEASE_PIN invalid: %s" % (_prov_pin_exc,))
+            import hashlib as _prov_pin_h
+            _prov_pin_commitment = _prov_pin_h.sha256(
+                _prov_pin_bytes).hexdigest()
         elif _prov_pin_required:
             raise RuntimeError(
                 "release-policy build requires NIXON_RELEASE_PIN: the "

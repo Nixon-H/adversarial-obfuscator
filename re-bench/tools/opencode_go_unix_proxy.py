@@ -33,7 +33,7 @@ def load_redactions(root=None):
     ``root`` is injectable for tests; production uses the hardcoded secrets tree.
     """
     if root is None:
-        root=os.environ.get('NX_PROXY_SECRETS_ROOT') or str(Path(__file__).resolve().parents[2]/'re-bench/secrets')  # LA-1238: portable root
+        root=os.environ.get('NX_PROXY_SECRETS_ROOT') or str(Path(__file__).resolve().parents[2]/'re-bench/public-fixtures-legacy-secrets')  # LA-1238: portable root
     root=Path(root)
     out=[]
     failures=[]

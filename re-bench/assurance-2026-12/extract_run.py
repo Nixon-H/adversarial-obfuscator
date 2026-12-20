@@ -27,8 +27,8 @@ builtins.exec = wrapped_exec
 builtins.compile = wrapped_compile
 
 os.environ["NIXON_LICENCE"] = os.path.abspath("licence.json")
-os.environ["NX_SEAL_SHARD"] = open("/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets/maximum-local/cipher/nx_seal_shard.hex").read().strip()
-os.environ["NIXON_PROVENANCE_PUBKEY"] = open("/home/nixon/Projects/adversarial-obfuscator/re-bench/secrets/maximum-local/cipher/provenance.public.hex").read().strip()
+os.environ["NX_SEAL_SHARD"] = open("/home/nixon/Projects/adversarial-obfuscator/re-bench/public-fixtures-legacy-secrets/maximum-local/cipher/nx_seal_shard.hex").read().strip()
+os.environ["NIXON_RELEASE_PIN"] = open("/home/nixon/Projects/adversarial-obfuscator/re-bench/public-fixtures-legacy-secrets/maximum-local/cipher/provenance.public.hex").read().strip()
 os.environ["NIXON_LOG_REDIRECT"] = "0"
 os.environ["NIXON_TRACEBACKS"] = "1"
 

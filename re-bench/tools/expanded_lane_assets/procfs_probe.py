@@ -60,7 +60,7 @@ def snapshot_pid(pid):
 
 def main():
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     proc = subprocess.Popen([sys.executable, "artifact.py"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)

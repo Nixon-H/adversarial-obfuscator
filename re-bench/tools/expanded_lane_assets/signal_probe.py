@@ -19,7 +19,7 @@ TIMEOUT = 60
 
 def launch():
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     return subprocess.Popen([sys.executable, "artifact.py"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)

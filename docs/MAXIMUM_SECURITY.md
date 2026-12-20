@@ -166,8 +166,8 @@ build-time environment variables:
 
 - `NIXON_ED25519_PRIVATE_KEY_HEX` — signing key for the signed build
   manifest (CI secret; never ship it beside the artefact)
-- `NIXON_RELEASE_PIN` — the decoupled out-of-band execution pin (hex-encoded
-  random bytes).  Only `sha256(pin)` is embedded in the artefact; the pin
+- `NIXON_RELEASE_PIN` — the decoupled out-of-band execution pin (exactly 64
+  hex characters = 32 random bytes; short or malformed values are refused).  Only `sha256(pin)` is embedded in the artefact; the pin
   itself is operator-distributed beside the release notes, never derived
   from or co-located with artefact material.  Mandatory for release-policy
   builds: without it the artefact's pin gate could never be satisfied by
@@ -456,14 +456,16 @@ export NX_SEAL_SHARD
 # only sha256(pin) is embedded at build time (the commitment gate), and since
 # F-1 stage 3 the pin is also mixed into the payload key derivation. Never
 # derive the pin from the signing key — the signing public key is extractable
-# from the artefact. Export NIXON_RELEASE_PIN at build time (store it beside
-# the release notes, never in the artefact) and supply the SAME value at run
-# time through the retained variable name NIXON_PROVENANCE_PUBKEY.
+# from the artefact. The pin must be exactly 32 random bytes (64 hex
+# characters). Export NIXON_RELEASE_PIN at build time (store it beside the
+# release notes, never in the artefact) and supply the SAME value at run time
+# through NIXON_RELEASE_PIN (legacy alias NIXON_PROVENANCE_PUBKEY is accepted
+# only when the preferred variable is unset).
 NIXON_ARTEFACT_SIGN_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 NIXON_RELEASE_PIN=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 export NIXON_ARTEFACT_SIGN_KEY   # BUILD time only
-export NIXON_RELEASE_PIN        # BUILD time only (store with release notes)
-# run time only: export NIXON_PROVENANCE_PUBKEY=$NIXON_RELEASE_PIN
+export NIXON_RELEASE_PIN        # BUILD time (store with release notes; re-export at run time)
+# run time only: export NIXON_RELEASE_PIN=<stored release pin>  # legacy alias NIXON_PROVENANCE_PUBKEY also accepted
 
 # 2026-11-20: VM dispatch. Chooses the function-level virtualiser family
 # (a | b | alternate; alternate picks per build id so successive releases
@@ -682,7 +684,7 @@ of.
 # derivation. A missing or wrong pin is refused; pass the same value that
 # was stored with the release notes under the retained env name below.
 NIXON_LICENCE=acme.licence NX_SEAL_SHARD=$NX_SEAL_SHARD \
-  NIXON_PROVENANCE_PUBKEY=$NIXON_PROVENANCE_PUBKEY \
+  NIXON_RELEASE_PIN=$NIXON_RELEASE_PIN \
   python3 dist/payload_protected.py
 ```
 
@@ -1043,9 +1045,10 @@ The full addendum-by-measurement lives in
   the payload's module init runs, refusing a blob without the entry. The
   top-of-loader ctypes block is emitted only for builds that can reach
   payload plaintext through Python; the native-only artefact carries none.
-* **Provenance signing** (NIXON_ARTEFACT_SIGN_KEY at build, pinned via
-  NIXON_PROVENANCE_PUBKEY at run; pre-2026-12-19 construction — the live
-  release pin is an independent commitment, see §5.6 amendment): with the
+* **Provenance signing** (NIXON_ARTEFACT_SIGN_KEY at build, pinned via the
+  legacy `NIXON_PROVENANCE_PUBKEY` interface at run — pre-2026-12-19
+  construction; the live release pin is an independent commitment supplied via
+  `NIXON_RELEASE_PIN` at build and run, see §5.6 amendment): with the
   legacy pin armed, the bypass attack — the one that defeated merkle+HMAC
   re-stamping — dies on the SIGNATURE. §1's chain is three layers deep on
   signed artefacts; the F-1 remediation additionally binds the pin into
@@ -1098,7 +1101,7 @@ signing cannot be optional) remains buildable.
 > operator-distributed random secret. `NIXON_RELEASE_PIN` supplies it at
 > build time; only `sha256(pin)` is embedded as an unconditional commitment
 > gate ahead of the signature slots, and at run time the same value is
-> supplied under the retained variable name `NIXON_PROVENANCE_PUBKEY`.
+> supplied under `NIXON_RELEASE_PIN` (legacy alias `NIXON_PROVENANCE_PUBKEY` for older artefacts).
 > Since stage 3 (`d606a35c`) `sha256("nx-release-pin:" + pin)` is also mixed
 > into payload key derivation, so licence+shard without the pin cannot
 > decrypt the payload. Legacy embedded-key signature verification remains
@@ -1116,7 +1119,7 @@ signing cannot be optional) remains buildable.
 3. **The release pin travels out-of-band.** `NIXON_RELEASE_PIN` supplies an
    independent operator-distributed random secret (hex) at build time; only
    `sha256(pin)` is embedded as the commitment. At run time the same value
-   is supplied as `NIXON_PROVENANCE_PUBKEY` (legacy env name retained) from
+   is supplied as `NIXON_RELEASE_PIN` (legacy alias `NIXON_PROVENANCE_PUBKEY`) from
    the launcher or protected configuration — not from inside the artefact,
    which an attacker can edit, and never derived from the signing key
    (whose public half is extractable). The pin must be distributed with the
@@ -1144,7 +1147,7 @@ signing cannot be optional) remains buildable.
    with `python3 -m obfuscator.licensing` (§5.2), ship it as the new
    `NIXON_ARTEFACT_SIGN_KEY`, generate a new independent release pin
    (`NIXON_RELEASE_PIN`), and publish the new pin as the expected
-   `NIXON_PROVENANCE_PUBKEY`. With release policy armed, clients holding the
+   `NIXON_RELEASE_PIN` (legacy alias `NIXON_PROVENANCE_PUBKEY`). With release policy armed, clients holding the
    new pin refuse both the old-pin artefacts and signatures made under the
    old key; pin replacement IS revocation, because verification is local and
    offline. For a compromised signing key or a compromised pin: generate
@@ -1163,7 +1166,7 @@ signing cannot be optional) remains buildable.
    pass, item 3). Verification is local and offline BY DESIGN — which means
    a disconnected client cannot learn that a previously trusted key has been
    compromised until it receives a trust-store update (a new
-   `NIXON_PROVENANCE_PUBKEY`) or another authenticated policy update.
+   `NIXON_RELEASE_PIN`, legacy alias `NIXON_PROVENANCE_PUBKEY`) or another authenticated policy update.
    Revocation propagates at the speed of pin distribution, not instantly.
    The consequence the operator must plan for: artefacts signed with the
    compromised key KEEP VERIFYING on a client that has not updated its pin.
@@ -1387,7 +1390,7 @@ as real code paths (`raise` / fatal), not merely recorded.
 | Variable | Role |
 |---|---|
 | `NIXON_BUILD_MANIFEST_PUBKEY` | Out-of-band manifest trust anchor (hex Ed25519 public key) |
-| `NIXON_PROVENANCE_PUBKEY` | Out-of-band loader-provenance anchor: run-time value of the independent release pin whose `sha256` commitment is embedded (F-1 stages 2–3; legacy name retained) |
+| `NIXON_PROVENANCE_PUBKEY` | Legacy run-time alias for `NIXON_RELEASE_PIN`; consulted only when the preferred variable is unset (F-1 stages 2–3 compatibility) |
 | `NIXON_ARTIFACT_ED25519_KEY` | Artefact signing key (private, build-time only) |
 | `NIXON_ARTIFACT_ED25519_KEYS` | Key set for `scripts/artifact_sign.py`; the multi-key form of the line above |
 | `NIXON_ARTIFACT_KEY_HEX` | Signing key, hex form. Precedence in `utils.py`: explicit hex > this variable > stored config |
@@ -1899,9 +1902,9 @@ artefact runs; "operator" = operator tooling only.
 | Variable | When | Purpose |
 |---|---|---|
 | `NX_SEAL_SHARD` / `NX_TABLE_SHARD` | build+run | String-seal shard; when present at build the payload key is shard-bound. 0/4 secrets recovered with it vs 4/4 inline (measured) |
-| `NIXON_RELEASE_PIN` | build only | Independent operator-distributed release pin (hex); only `sha256(pin)` ships as the commitment gate and stage-3 key mask input; never derive from the signing key |
+| `NIXON_RELEASE_PIN` | build + run | Independent operator-distributed release pin: exactly 64 hex characters (32 bytes); only `sha256(pin)` and the stage-3 binding fact ship at build; at run satisfies the commitment gate and enters payload key derivation; never derive from the signing key |
 | `NIXON_ARTEFACT_SIGN_KEY` | build only | Ed25519 provenance signing key (hex) |
-| `NIXON_PROVENANCE_PUBKEY` | run only | Run-time release pin value; must satisfy the embedded SHA-256 commitment and (stage 3) enters payload key derivation; legacy embedded-key signature check is accident detection only |
+| `NIXON_PROVENANCE_PUBKEY` | run only | Legacy run-time alias for `NIXON_RELEASE_PIN`, consulted only when that variable is unset; same 64-hex validation, commitment gate, and stage-3 key binding |
 | `NIXON_LICENCE_PRIVATE_KEY` / `NIXON_LICENCE_PUBLIC_KEY` | operator | Licence issuing/verification keys |
 | `NIXON_ARTIFACT_KEY_HEX` | operator | artefact sidecar signing (`scripts/artifact_sign.py`) |
 | `NIXON_BUILD_MANIFEST_KEY` / `NIXON_BUILD_MANIFEST_PUBKEY` | operator | build-manifest signing/verification |

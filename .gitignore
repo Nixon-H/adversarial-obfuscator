@@ -136,3 +136,7 @@ timeout-*
 re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/postfix-v2-measured-artifacts/
 re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/prefix-measured-artifacts/
 .integrity_baseline.json
+
+# Local generated benchmark secrets (never commit)
+re-bench/secrets/
+re-bench/private-secrets/

@@ -92,9 +92,11 @@ jobs:
           # F-1 stage 3: the release pin is a separate, independent
           # operator-distributed secret -- never the signing pubkey (which
           # is extractable from the artefact, token, or manifest) and never
-          # printed. The loader reads it from NIXON_PROVENANCE_PUBKEY at
-          # run time, checks its sha256 commitment, and mixes it into the
-          # payload key derivation. Release-policy builds refuse without it.
+          # printed. It must be exactly 32 bytes (64 hex characters). The
+          # loader reads NIXON_RELEASE_PIN at run time (legacy alias
+          # NIXON_PROVENANCE_PUBKEY accepted), checks its sha256 commitment,
+          # and mixes it into payload key derivation. Release-policy builds
+          # refuse without it.
           release_pin = secrets.token_hex(32)
 
           build = subprocess.run(
@@ -108,8 +110,7 @@ jobs:
                        NIXON_BUILD_MANIFEST_KEY=sign_key,
                        NIXON_REQUIRE_PROVENANCE="1",
                        NIXON_REQUIRE_DEP_LOCK="1",
-                       NIXON_RELEASE_PIN=release_pin,
-                       NIXON_PROVENANCE_PUBKEY=pin_hex))
+                       NIXON_RELEASE_PIN=release_pin))
           assert build.returncode == 0, "build failed: " + (build.stderr or "")[-500:]
 
           # The artefact is named after the payload stem: payload_probe.py
@@ -176,10 +177,11 @@ jobs:
 
           def run(path, run_pin=release_pin):
               env = dict(os.environ)
+              env.pop("NIXON_PROVENANCE_PUBKEY", None)
               if run_pin:
-                  env["NIXON_PROVENANCE_PUBKEY"] = run_pin
+                  env["NIXON_RELEASE_PIN"] = run_pin
               else:
-                  env.pop("NIXON_PROVENANCE_PUBKEY", None)
+                  env.pop("NIXON_RELEASE_PIN", None)
               return subprocess.run([sys.executable, path],
                                     capture_output=True, text=True,
                                     timeout=120, env=env)
@@ -191,6 +193,8 @@ jobs:
               run(art, run_pin=secrets.token_hex(32)).returncode != 0)
           rec("reject: signing pubkey is not the release pin",
               run(art, run_pin=pin_hex).returncode != 0)
+          rec("reject: short release pin",
+              run(art, run_pin="ab" * 16).returncode != 0)
           nosig = art.replace(".py", "_nosig.py")
           open(nosig, "w", encoding="utf-8").write(re.sub(
               r'_NX_PROV_SIG = "[^"]*"', '_NX_PROV_SIG = ""', text, count=1))

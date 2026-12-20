@@ -52,8 +52,8 @@ its read site or explicitly marked — nothing here is guessed.
 | `NIXON_NATIVE_CC` | client | compiler selection override for native builds (gcc/clang preference) |
 | `NIXON_PATH_MARKER` | client | runtime path-canary marker consulted by the artifact integrity layer |
 | `NIXON_PROOF_HMAC_KEY` | client | HMAC key for the artefact proof channel |
-| `NIXON_PROVENANCE_PUBKEY` | client | Run-time release pin value: must satisfy the artefact's embedded SHA-256 commitment and (F-1 stage 3) enters payload key derivation; legacy embedded-key signature check is accident detection only |
-| `NIXON_RELEASE_PIN` | client | Independent operator release pin (hex) supplied at build time; only `sha256(pin)` and the stage-3 pin mask binding ship in the artefact, never the pin value |
+| `NIXON_RELEASE_PIN` | client | Independent operator release secret: exactly 32 random bytes as 64 hex characters. Supplied at build time to embed `sha256(pin)` and (F-1 stage 3) the pin-mask binding, and at run time to satisfy the commitment gate and enter payload key derivation. Only the commitment and binding fact ship in the artefact, never the pin value; short, whitespace-padded, or malformed values are refused |
+| `NIXON_PROVENANCE_PUBKEY` | client | Backwards-compatible run-time alias for `NIXON_RELEASE_PIN` on older artefacts; consulted only when `NIXON_RELEASE_PIN` is unset. New builds and operators should use `NIXON_RELEASE_PIN` |
 | `NIXON_REMOTE_ALLOW_SHARED` | worker | explicit opt-in to legacy shared-secret mode — NOT recommended; customer-bound mode is the supported deployment |
 | `NIXON_REMOTE_ANOMALY` | worker | approval-time anomaly detection master switch (1=on default, 0=off); emits warning signals (novel-function, high-velocity) on the approval page — never blocks execution |
 | `NIXON_REMOTE_ANOMALY_MAX_APPROVALS` | worker | high-velocity anomaly threshold: approvals within the sliding window that trigger the warning (default 5) |

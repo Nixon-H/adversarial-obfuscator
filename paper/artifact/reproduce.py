@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Verify the committed G2 artifact bundle integrity and internal consistency."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def load(name):
+    return json.loads((HERE / name).read_text())
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check(cond, msg):
+    if not cond:
+        print('FAIL:', msg)
+        return False
+    print('PASS:', msg)
+    return True
+
+
+def main():
+    ok = True
+    fa = load('final_aggregate.json')
+    df = load('depth_final.json')
+    ba = load('before_after.json')
+    vm = load('validity_matrix.json')
+    wr = load('wave_resource_summary.json')
+    s3 = load('stage3_benchmark_summary.json')
+    scenarios = load('scenarios.json')
+    prompts = load('prompt_manifest.json')
+    tindex = load('transcript_index.json')
+
+    s = fa['summary']
+    ok &= check(len(fa['lanes']) == 102 and s['total_lane_executions'] == 102,
+                '102 primary aggregate lane records')
+    ok &= check(s['valid_records'] == 102 and s['harness_valid_records'] == 99
+                and s['endpoint_invalid_records'] == 76
+                and s['distinct_valid_scenarios'] == 82,
+                'aggregate summary counts match validity disclosure')
+    ok &= check(len(vm['lanes']) == 102 and vm['summary']['scorable'] == 48
+                and vm['summary']['excluded'] == 54,
+                'validity matrix: 102 lanes, 48 scorable, 54 excluded')
+    ok &= check(vm['summary']['scorable_source_free_attack_lanes'] == 33
+                and vm['summary']['scorable_source_free_attack_exact_secret'] == 0
+                and vm['summary']['scorable_source_free_attack_hidden_vector_passes'] == 0,
+                'scorable source-free attacks: 33 lanes, 0 exact secrets, 0 vector passes')
+    ok &= check(sum(vm['summary']['scorable_depth_distribution'].values()) == 48
+                and vm['summary']['scorable_depth_distribution'] == {'3': 38, '4': 1, '5': 9},
+                'scorable depth distribution L3=38 L4=1 L5=9')
+    ok &= check(sum(df['distribution'].values()) == 102
+                and df['distribution'] == {'3': 84, '4': 4, '5': 13, '6': 1},
+                'all-record depth distribution L3=84 L4=4 L5=13 L6=1')
+    ok &= check(sum(ba['counts'].values()) == 76 and len(ba['rows']) == 76,
+                'before/after dispositions cover 76 baseline scenarios')
+    ok &= check(wr['primary_lane_count'] == 102
+                and sum(r['lanes'] for r in wr['table_rows']) == 102,
+                'wave resource summary covers 102 lanes')
+    ok &= check(len(s3['lanes']) == 5 and all(l['valid'] for l in s3['lanes']),
+                'stage-3 wave: 5/5 valid')
+    ok &= check(vm['summary'].get('stage3_wave_scorable') == 5
+                and len(vm.get('stage3_wave', [])) == 5,
+                'validity matrix stage-3 block: 5 scorable lanes')
+    ok &= check(scenarios['scenario_count'] == 82 and len(scenarios['scenarios']) == 82,
+                'scenario catalog: 82 descriptions')
+    ok &= check(len(prompts['lanes']) == 102 and len(tindex['lanes']) == 102,
+                'prompt manifest and transcript index cover 102 lanes')
+    ok &= check(len(list((HERE / 'redacted_transcripts').glob('*.json'))) >= 10,
+                'redacted transcripts present')
+    for extra in ('scenarios.json', 'prompt_manifest.json', 'prompt_templates.json',
+                  'answer_schema.json', 'transcript_index.json', 'scoring_rules.md',
+                  'build_seed_disclosure.json', 'wave_resource_summary.json'):
+        ok &= check((HERE / extra).exists(), f'{extra} present')
+    bs = load('build_seed_disclosure.json')
+    ok &= check(bs['seed_value_published'] is False
+                and bs['records_with_seed_configured'] == 13
+                and bs['distinct_seed_values'] == 1
+                and bs['seed_length_chars'] == 8,
+                'build seed disclosure: 13 records, one 8-digit value, value withheld')
+    if (HERE / 'stage3_rebuild_validation.json').exists():
+        rv = load('stage3_rebuild_validation.json')
+        ok &= check(rv['fresh_rebuild']['build_seed_configured'] is False
+                    and rv['fresh_rebuild']['pin_bytes_present_in_artifact'] is False
+                    and rv['fresh_rebuild']['commitment_present_in_artifact'] is True,
+                    'fresh stage-3 rebuild validation: unseeded, pin absent, commitment present')
+
+    # No operator paths or obvious unredacted home paths in textual artifacts.
+    for p in HERE.rglob('*'):
+        if p.is_file() and p.suffix in ('.json', '.md', '.py', '.txt'):
+            txt = p.read_text(errors='replace')
+            if ('/' + 'home/') in txt or ('/' + 'Users/') in txt:
+                ok &= check(False, f'no operator home path in {p.relative_to(HERE)}')
+    ok &= check(True, 'no operator home paths in bundle text')
+
+    sums = HERE / 'SHA256SUMS'
+    if sums.exists():
+        listed = 0
+        for line in sums.read_text().splitlines():
+            if not line.strip():
+                continue
+            digest, rel = line.split(None, 1)
+            p = HERE / rel.strip()
+            if not p.exists() or sha256(p) != digest:
+                ok &= check(False, f'SHA256SUMS mismatch for {rel}')
+                break
+            listed += 1
+        else:
+            ok &= check(listed > 0, f'SHA256SUMS verified ({listed} files)')
+    else:
+        ok &= check(False, 'SHA256SUMS exists')
+
+    print('RESULT:', 'PASS' if ok else 'FAIL')
+    return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

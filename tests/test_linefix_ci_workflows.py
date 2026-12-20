@@ -151,4 +151,5 @@ def test_release_gates_supply_decoupled_release_pin():
         assert "accept: correct release pin" in src, name
         assert "reject: signing pubkey is not the release pin" in src, name
         assert ("run_pin=release_pin" in src or
-                'e["NIXON_PROVENANCE_PUBKEY"] = release_pin' in src), name
+                'e["NIXON_RELEASE_PIN"] = release_pin' in src), name
+        assert "reject: short release pin" in src, name

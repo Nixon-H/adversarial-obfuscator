@@ -25,7 +25,7 @@ def load_redactions():
     but the remote model provider is not an authorized recipient of those values.
     Redact them from both requests and responses while preserving shape labels.
     """
-    root=Path(os.environ.get('NX_PROXY_SECRETS_ROOT') or (Path(__file__).resolve().parents[2]/'re-bench/secrets'))  # LA-1238: portable root
+    root=Path(os.environ.get('NX_PROXY_SECRETS_ROOT') or (Path(__file__).resolve().parents[2]/'re-bench/public-fixtures-legacy-secrets'))  # LA-1238: portable root
     out=[]
     failures=[]
     # Cover every variant with a secrets directory: redaction coverage must

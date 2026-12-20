@@ -54,7 +54,7 @@ def valid_env(home):
         'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
         'NIXON_LOG_REDIRECT': '0', 'NIXON_TRACEBACKS': '1',
         'NX_SEAL_SHARD': (sec / 'nx_seal_shard.hex').read_text().strip(),
-        'NIXON_PROVENANCE_PUBKEY': (sec / 'provenance.public.hex').read_text().strip(),
+        'NIXON_RELEASE_PIN': (sec / 'provenance.public.hex').read_text().strip(),
         'NIXON_LICENCE': str(sec / 'runtime.licence'),
     }
 

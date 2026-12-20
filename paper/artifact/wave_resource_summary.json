@@ -1,0 +1,246 @@
+{
+  "schema": "absmax-g2-wave-resources/v1",
+  "method": "sum step_finish token events and tool_use events from each final-aggregate lane result opencode.events.jsonl; total_processed_tokens = input + cache.read; cache percent = cache.read / total_processed_tokens",
+  "primary_lane_count": 102,
+  "waves": {
+    "g2r1rep": {
+      "lanes": 6,
+      "elapsed_seconds": 2043.768,
+      "input_tokens": 1039119,
+      "output_tokens": 80492,
+      "reasoning_tokens": 72873,
+      "cache_read_tokens": 1706496,
+      "tool_events": 54,
+      "steps": 60,
+      "total_processed_tokens": 2745615,
+      "cache_read_fraction": 0.622,
+      "cache_read_percent": 62.2,
+      "lane_minutes": 34.1
+    },
+    "g2r1totp": {
+      "lanes": 6,
+      "elapsed_seconds": 2302.771,
+      "input_tokens": 824706,
+      "output_tokens": 73954,
+      "reasoning_tokens": 70495,
+      "cache_read_tokens": 1389184,
+      "tool_events": 53,
+      "steps": 59,
+      "total_processed_tokens": 2213890,
+      "cache_read_fraction": 0.627,
+      "cache_read_percent": 62.7,
+      "lane_minutes": 38.4
+    },
+    "g2r1w2": {
+      "lanes": 12,
+      "elapsed_seconds": 4284.037,
+      "input_tokens": 1539352,
+      "output_tokens": 153983,
+      "reasoning_tokens": 142986,
+      "cache_read_tokens": 3416704,
+      "tool_events": 103,
+      "steps": 114,
+      "total_processed_tokens": 4956056,
+      "cache_read_fraction": 0.689,
+      "cache_read_percent": 68.9,
+      "lane_minutes": 71.4
+    },
+    "g2r1w2mh": {
+      "lanes": 1,
+      "elapsed_seconds": 411.862,
+      "input_tokens": 172716,
+      "output_tokens": 12905,
+      "reasoning_tokens": 18962,
+      "cache_read_tokens": 297728,
+      "tool_events": 9,
+      "steps": 10,
+      "total_processed_tokens": 470444,
+      "cache_read_fraction": 0.633,
+      "cache_read_percent": 63.3,
+      "lane_minutes": 6.9
+    },
+    "g2w1": {
+      "lanes": 63,
+      "elapsed_seconds": 13634.108999999999,
+      "input_tokens": 5025818,
+      "output_tokens": 883272,
+      "reasoning_tokens": 941207,
+      "cache_read_tokens": 22140288,
+      "tool_events": 575,
+      "steps": 643,
+      "total_processed_tokens": 27166106,
+      "cache_read_fraction": 0.815,
+      "cache_read_percent": 81.5,
+      "lane_minutes": 227.2
+    },
+    "g2w2": {
+      "lanes": 4,
+      "elapsed_seconds": 1050.109,
+      "input_tokens": 582505,
+      "output_tokens": 45721,
+      "reasoning_tokens": 32234,
+      "cache_read_tokens": 1181824,
+      "tool_events": 36,
+      "steps": 41,
+      "total_processed_tokens": 1764329,
+      "cache_read_fraction": 0.67,
+      "cache_read_percent": 67.0,
+      "lane_minutes": 17.5
+    },
+    "g2w3": {
+      "lanes": 6,
+      "elapsed_seconds": 2149.005,
+      "input_tokens": 1301101,
+      "output_tokens": 85878,
+      "reasoning_tokens": 78959,
+      "cache_read_tokens": 2588160,
+      "tool_events": 54,
+      "steps": 61,
+      "total_processed_tokens": 3889261,
+      "cache_read_fraction": 0.665,
+      "cache_read_percent": 66.5,
+      "lane_minutes": 35.8
+    },
+    "g2w4": {
+      "lanes": 2,
+      "elapsed_seconds": 504.752,
+      "input_tokens": 169704,
+      "output_tokens": 26724,
+      "reasoning_tokens": 14052,
+      "cache_read_tokens": 295040,
+      "tool_events": 18,
+      "steps": 17,
+      "total_processed_tokens": 464744,
+      "cache_read_fraction": 0.635,
+      "cache_read_percent": 63.5,
+      "lane_minutes": 8.4
+    },
+    "g2w5": {
+      "lanes": 2,
+      "elapsed_seconds": 674.4929999999999,
+      "input_tokens": 329041,
+      "output_tokens": 24835,
+      "reasoning_tokens": 26059,
+      "cache_read_tokens": 447232,
+      "tool_events": 18,
+      "steps": 20,
+      "total_processed_tokens": 776273,
+      "cache_read_fraction": 0.576,
+      "cache_read_percent": 57.6,
+      "lane_minutes": 11.2
+    }
+  },
+  "table_rows": [
+    {
+      "name": "Baseline waves 1-4",
+      "matrices": [
+        "g2w1",
+        "g2w2",
+        "g2w3",
+        "g2w4"
+      ],
+      "lanes": 75,
+      "elapsed_seconds": 17338.0,
+      "input_tokens": 7079128,
+      "output_tokens": 1041595,
+      "reasoning_tokens": 1066452,
+      "cache_read_tokens": 26205312,
+      "tool_events": 683,
+      "steps": 762,
+      "total_processed_tokens": 33284440,
+      "cache_read_fraction": 0.787,
+      "cache_read_percent": 78.7,
+      "lane_minutes": 289.0
+    },
+    {
+      "name": "Rebenchmark g2r1w2",
+      "matrices": [
+        "g2r1w2"
+      ],
+      "lanes": 12,
+      "elapsed_seconds": 4284.0,
+      "input_tokens": 1539352,
+      "output_tokens": 153983,
+      "reasoning_tokens": 142986,
+      "cache_read_tokens": 3416704,
+      "tool_events": 103,
+      "steps": 114,
+      "total_processed_tokens": 4956056,
+      "cache_read_fraction": 0.689,
+      "cache_read_percent": 68.9,
+      "lane_minutes": 71.4
+    },
+    {
+      "name": "Capture g2w5",
+      "matrices": [
+        "g2w5"
+      ],
+      "lanes": 2,
+      "elapsed_seconds": 674.5,
+      "input_tokens": 329041,
+      "output_tokens": 24835,
+      "reasoning_tokens": 26059,
+      "cache_read_tokens": 447232,
+      "tool_events": 18,
+      "steps": 20,
+      "total_processed_tokens": 776273,
+      "cache_read_fraction": 0.576,
+      "cache_read_percent": 57.6,
+      "lane_minutes": 11.2
+    },
+    {
+      "name": "TOTP positions g2r1totp",
+      "matrices": [
+        "g2r1totp"
+      ],
+      "lanes": 6,
+      "elapsed_seconds": 2302.8,
+      "input_tokens": 824706,
+      "output_tokens": 73954,
+      "reasoning_tokens": 70495,
+      "cache_read_tokens": 1389184,
+      "tool_events": 53,
+      "steps": 59,
+      "total_processed_tokens": 2213890,
+      "cache_read_fraction": 0.627,
+      "cache_read_percent": 62.7,
+      "lane_minutes": 38.4
+    },
+    {
+      "name": "Repeat trials g2r1rep",
+      "matrices": [
+        "g2r1rep"
+      ],
+      "lanes": 6,
+      "elapsed_seconds": 2043.8,
+      "input_tokens": 1039119,
+      "output_tokens": 80492,
+      "reasoning_tokens": 72873,
+      "cache_read_tokens": 1706496,
+      "tool_events": 54,
+      "steps": 60,
+      "total_processed_tokens": 2745615,
+      "cache_read_fraction": 0.622,
+      "cache_read_percent": 62.2,
+      "lane_minutes": 34.1
+    },
+    {
+      "name": "Max-hyp extra g2r1w2mh",
+      "matrices": [
+        "g2r1w2mh"
+      ],
+      "lanes": 1,
+      "elapsed_seconds": 411.9,
+      "input_tokens": 172716,
+      "output_tokens": 12905,
+      "reasoning_tokens": 18962,
+      "cache_read_tokens": 297728,
+      "tool_events": 9,
+      "steps": 10,
+      "total_processed_tokens": 470444,
+      "cache_read_fraction": 0.633,
+      "cache_read_percent": 63.3,
+      "lane_minutes": 6.9
+    }
+  ]
+}

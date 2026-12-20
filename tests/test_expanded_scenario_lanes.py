@@ -161,7 +161,7 @@ def test_partial_leak_lanes_grant_exactly_the_documented_subset(tmp_path, monkey
         if "runtime.licence" not in granted:
             assert "NIXON_LICENCE=$PWD" not in run_valid
         if "provenance.public.hex" not in granted:
-            assert "NIXON_PROVENANCE_PUBKEY=$(cat" not in run_valid
+            assert "NIXON_RELEASE_PIN=$(cat" not in run_valid
         visible = _workspace_text(ws)
         # the withheld secret VALUES must not leak into any workspace content
         for name, value in secret_values.items():
@@ -179,7 +179,7 @@ def test_full_secret_lane_run_valid_uses_file_provisioned_shard(tmp_path, monkey
     assert text == (
         "#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n"
         "# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\n"
-        "export NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\n"
+        "export NIXON_RELEASE_PIN=$(cat provenance.public.hex)\n"
         "export NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
 
 

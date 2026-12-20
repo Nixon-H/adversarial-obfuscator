@@ -18,10 +18,11 @@ spelling reference.
 
 **2026-12-19 provenance amendment (F-1 stages 2–3).** The release pin is an
 independent operator-distributed random secret, not the signing public key.
-`NIXON_RELEASE_PIN` supplies it at build time; only `sha256(pin)` is embedded
-as an unconditional execution commitment gate ahead of the signature slots,
-and at run time the same value is supplied under the retained name
-`NIXON_PROVENANCE_PUBKEY`. Since stage 3 (`d606a35c`),
+`NIXON_RELEASE_PIN` (exactly 32 bytes / 64 hex characters) supplies it at
+build time and run time; only `sha256(pin)` is embedded as an unconditional
+execution commitment gate ahead of the signature slots (the legacy alias
+`NIXON_PROVENANCE_PUBKEY` is consulted only when the preferred variable is
+unset). Since stage 3 (`d606a35c`),
 `sha256("nx-release-pin:" + pin)` is mixed into the effective payload key at
 build and re-derived at run time, making the pin a genuine third
 cryptographic factor: licence+shard without the pin decrypts to garbage.

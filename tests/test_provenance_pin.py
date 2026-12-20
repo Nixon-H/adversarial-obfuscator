@@ -15,6 +15,8 @@ acceptance run and recorded in §6c.
 import os
 import sys
 
+import pytest
+
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -180,6 +182,7 @@ def _run_artefact(artefact, env_extra):
     import os as _os
     import subprocess as _sp
     env = dict(_os.environ)
+    env.pop("NIXON_RELEASE_PIN", None)
     env.pop("NIXON_PROVENANCE_PUBKEY", None)
     env.update(env_extra)
     return _sp.run([sys.executable, artefact], capture_output=True,
@@ -318,9 +321,89 @@ def test_emitted_loader_carries_pin_binding_marker():
         os.environ.pop("NIXON_RELEASE_PIN", None)
     assert '_NX_PIN_BOUND = "1" == "1"' in src
     assert "nx-release-pin:" in src
+    assert "NIXON_RELEASE_PIN" in src
     assert "NIXON_PROVENANCE_PUBKEY" in src
     # the pin value itself must never appear in emitted source
     assert ("ef" * 32) not in src
+
+
+def test_release_pin_parser_accepts_exact_32_bytes_and_rejects_bad_lengths():
+    from obfuscator.key_emit import parse_release_pin_hex, apply_pin_key_mask
+    good = "ab" * 32
+    assert parse_release_pin_hex(good) == bytes.fromhex(good)
+    assert apply_pin_key_mask(b"k" * 32, good) != b"k" * 32
+    assert parse_release_pin_hex("", allow_empty=True) is None
+    assert apply_pin_key_mask(b"k" * 32, "") == b"k" * 32
+    with pytest.raises(ValueError):
+        parse_release_pin_hex("")
+    for bad in ("ab", "ab" * 8, "ab" * 16, "ab" * 31, "ab" * 33,
+                "gg" * 32, "0x" + "ab" * 32, " " + "ab" * 32):
+        with pytest.raises(ValueError):
+            parse_release_pin_hex(bad)
+        with pytest.raises(ValueError):
+            apply_pin_key_mask(b"k" * 32, bad)
+
+
+@pytest.mark.parametrize("bad_pin", ["ab", "ab" * 8, "ab" * 16,
+                                     "ab" * 31, "ab" * 33, "zz" * 32])
+def test_generated_loader_rejects_invalid_release_pin_lengths(monkeypatch, bad_pin):
+    import hashlib
+    from obfuscator.core.pipeline import generate_hybrid_loader_script
+    from obfuscator.core.utils import fast_xor_bytes
+    monkeypatch.setenv("NIXON_RELEASE_PIN", bad_pin)
+    monkeypatch.delenv("NIXON_REQUIRE_PROVENANCE", raising=False)
+    key = hashlib.sha256(b"k").hexdigest()
+    blob = fast_xor_bytes(b"x = 1\n" * 4, bytes.fromhex(key))
+    with pytest.raises(ValueError):
+        generate_hybrid_loader_script(
+            native_blobs=None, bytecode_fallback=blob, key_hex=key,
+            build_id="bad-pin-length-test")
+
+
+@pytest.mark.parametrize("env_name", ["NIXON_RELEASE_PIN",
+                                      "NIXON_PROVENANCE_PUBKEY"])
+def test_runtime_accepts_preferred_and_legacy_pin_names(tmp_path, env_name):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, sk, pin_commitment=_pin_commitment_for(_pin_secret()))
+    proc = _run_artefact(artefact, {env_name: _pin_secret()})
+    assert proc.returncode == 0, proc.stderr[-400:]
+    assert "ran-ok" in proc.stdout
+
+
+def test_runtime_preferred_release_pin_takes_precedence(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, sk, pin_commitment=_pin_commitment_for(_pin_secret()))
+    good = _run_artefact(artefact, {
+        "NIXON_RELEASE_PIN": _pin_secret(),
+        "NIXON_PROVENANCE_PUBKEY": "cc" * 32,
+    })
+    assert good.returncode == 0, good.stderr[-400:]
+    bad = _run_artefact(artefact, {
+        "NIXON_RELEASE_PIN": "cc" * 32,
+        "NIXON_PROVENANCE_PUBKEY": _pin_secret(),
+    })
+    assert bad.returncode != 0
+    assert "ran-ok" not in bad.stdout
+
+
+@pytest.mark.parametrize("bad_pin", ["ab", "ab" * 8, "ab" * 16,
+                                     "ab" * 31, "ab" * 33, "zz" * 32])
+def test_runtime_refuses_short_or_malformed_release_pin(tmp_path, bad_pin):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    sk = Ed25519PrivateKey.generate()
+    artefact = _write_pin_artefact(
+        tmp_path, sk, pin_commitment=_pin_commitment_for(_pin_secret()))
+    proc = _run_artefact(artefact, {"NIXON_RELEASE_PIN": bad_pin})
+    assert proc.returncode != 0
+    assert "ran-ok" not in proc.stdout
+    assert "malformed" in proc.stderr.lower(), proc.stderr[-400:]
 
 
 def test_regression_f1_embedded_key_knowledge_does_not_satisfy_pin_gate(tmp_path):

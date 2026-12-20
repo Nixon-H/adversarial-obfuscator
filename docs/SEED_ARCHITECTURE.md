@@ -21,8 +21,16 @@ delegates to `secrets` and builds keep full per-build variation. Sections
 marked [*amended*] below carry the corrected contract; measurements in §5
 remain accurate for the layer they measured.
 
+**2026-12-20 benchmark tooling note.** `re-bench/tools/build_absolute.py` no
+longer hard-codes a build seed: reproducible benchmark builds require an
+explicit `ABSMAX_BUILD_SEED`, the build record stores only
+`build_seed_configured` (never the value), and `NX_BUILD_SEED` is listed among
+redacted environment values. Historical G2/stage-3 evidence reused one
+8-digit seed across 13 local build-command records; the paper withholds the
+value and discloses the build-observer lane grant as a benchmark limitation.
+
 **2026-12-19 amendment (F-1 stage 3).**  The release pin
-(`NIXON_RELEASE_PIN`, supplied at run time as `NIXON_PROVENANCE_PUBKEY`) is
+(`NIXON_RELEASE_PIN`, with legacy run-time alias `NIXON_PROVENANCE_PUBKEY`) is
 not a seed and not derivable from one: it is an independent operator secret
 mixed into payload key derivation as `sha256("nx-release-pin:" + pin)`. It
 is key material in exactly the sense the authority governs: same-seed builds

@@ -21,7 +21,7 @@ TIMEOUT = 120
 def probe(label, argv=None, stdin_data=b"", env_extra=None):
     scratch = Path(tempfile.mkdtemp(prefix="bb-", dir="."))
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     env["HOME"] = str(scratch.resolve())
     env["TMPDIR"] = str(scratch.resolve())

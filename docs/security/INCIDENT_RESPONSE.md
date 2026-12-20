@@ -22,11 +22,13 @@ Two independent signing keys exist and a release MUST set both:
 | `NIXON_BUILD_MANIFEST_KEY` | `<artefact>.build-manifest.json` | `verify_manifest`, against `NIXON_BUILD_MANIFEST_PUBKEY` |
 
 A third trust channel is the **loader release pin** (F-1 remediation, stages
-2–3): `NIXON_RELEASE_PIN` at build time, supplied again at run time as
-`NIXON_PROVENANCE_PUBKEY`. It is an independent operator-distributed random
-secret, not the signing key; only `sha256(pin)` is embedded as an
-unconditional commitment gate, and since stage 3 the pin also enters payload
-key derivation. Missing/wrong/commitment-as-pin values fail closed.
+2–3): `NIXON_RELEASE_PIN` at build time and again at run time (the legacy
+alias `NIXON_PROVENANCE_PUBKEY` is accepted only when the preferred variable
+is unset). It is an independent operator-distributed 32-byte random secret
+(64 hex characters), not the signing key; only `sha256(pin)` is embedded as
+an unconditional commitment gate, and since stage 3 the pin also enters
+payload key derivation. Missing, short, malformed, wrong, or
+commitment-as-pin values fail closed.
 
 They are separate on purpose: compromising one does not forge the other, and
 the acceptance check detects a half-signed artefact (signed manifest, empty
@@ -65,9 +67,11 @@ local and offline (§5.6 item 5 of `MAXIMUM_SECURITY.md`).
 
 1. Generate the replacement signing key out of band:
    `python3 -m obfuscator.licensing` (§5.2). **[operator]**
-2. Generate a new independent release pin (`NIXON_RELEASE_PIN` value) and
-   publish it as the run-time `NIXON_PROVENANCE_PUBKEY` value in the release
-   channel; record BOTH commitment fingerprints in the release notes: the
+2. Generate a new independent 32-byte release pin (`NIXON_RELEASE_PIN`
+   value, 64 hex characters) and publish it as the run-time
+   `NIXON_RELEASE_PIN` value in the release channel (legacy alias
+   `NIXON_PROVENANCE_PUBKEY` for old clients); record BOTH commitment
+   fingerprints in the release notes: the
    retired one and the new one. **[operator]**
 3. Rebuild and re-sign affected artefacts with the new
    `NIXON_ARTEFACT_SIGN_KEY` and the new `NIXON_RELEASE_PIN`. Every rebuilt
@@ -91,12 +95,13 @@ limitation, asserted as a measurement rather than claimed away.
 
 Two independent pin channels exist and must not be conflated.
 
-**Loader release pin (F-1 stages 2–3).** Build-time `NIXON_RELEASE_PIN`,
-run-time `NIXON_PROVENANCE_PUBKEY`:
+**Loader release pin (F-1 stages 2–3).** `NIXON_RELEASE_PIN` at build and
+run time (legacy run-time alias `NIXON_PROVENANCE_PUBKEY`):
 
 1. Generate a new independent random pin, rebuild every release with it
    (`NIXON_RELEASE_PIN`), and store the pin beside the release notes.
-2. Ship the new run-time value under `NIXON_PROVENANCE_PUBKEY` to holders.
+2. Ship the new run-time value under `NIXON_RELEASE_PIN` (or the legacy
+   `NIXON_PROVENANCE_PUBKEY` alias) to holders.
    **[operator]** The old commitment no longer matches; missing pin, wrong
    pin, malformed pin and commitment-supplied-as-pin are all refusals under
    the unconditional gate.

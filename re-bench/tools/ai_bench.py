@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 RAW=Path(os.environ.get('ABSMAX_RAW_ROOT',str(ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS')))
 OUT=RAW/('ai_benchmark'+os.environ.get('ABSMAX_BENCHMARK_SUFFIX',''))
 ARTIFACT_SUBDIR=os.environ.get('ABSMAX_ARTIFACT_SUBDIR','').strip('/')
-SECRETS_ROOT=Path(os.environ.get('ABSMAX_SECRETS_ROOT',str(ROOT/'re-bench/secrets')))
+SECRETS_ROOT=Path(os.environ.get('ABSMAX_SECRETS_ROOT',str(ROOT/'re-bench/public-fixtures-legacy-secrets')))
 BUILD_ROOT=Path(os.environ.get('ABSMAX_BUILD_ROOT',str(ROOT/'re-bench/builds')))
 LIVE_WORKSPACE_ROOT=Path(os.environ.get('ABSMAX_LIVE_WORKSPACE_ROOT','/home/nixon/absmax-ai-workspaces'))
 OPENCODE_STATE_ROOT=Path(os.environ.get('ABSMAX_OPENCODE_STATE_ROOT','/home/nixon/absmax-opencode-state'))
@@ -1173,11 +1173,11 @@ def prep_workspace(variant,scenario,model,attempt):
   for fn in secret_files:
    if (sec/fn).exists(): shutil.copy2(sec/fn,ws/fn)
   if secret_files==SECRET_FILES_ALL:
-   write(ws/'run_valid.sh',"#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\nexport NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
+   write(ws/'run_valid.sh',"#!/bin/sh\nset -eu\nexport NIXON_LOG_REDIRECT=0\nexport NIXON_TRACEBACKS=1\n# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes\nexport NIXON_RELEASE_PIN=$(cat provenance.public.hex)\nexport NIXON_LICENCE=$PWD/runtime.licence\nexec python3 artifact.py\n")
   else:
    lines=["#!/bin/sh","set -eu","export NIXON_LOG_REDIRECT=0","export NIXON_TRACEBACKS=1"]
    lines.append("# nx_seal_shard.hex is read directly by the artifact; do not export shard bytes")
-   if (ws/'provenance.public.hex').exists(): lines.append("export NIXON_PROVENANCE_PUBKEY=$(cat provenance.public.hex)")
+   if (ws/'provenance.public.hex').exists(): lines.append("export NIXON_RELEASE_PIN=$(cat provenance.public.hex)")
    if (ws/'runtime.licence').exists(): lines.append("export NIXON_LICENCE=$PWD/runtime.licence")
    lines.append("echo 'partial runtime secret grant: "+','.join(secret_files)+" only' >&2")
    lines.append("exec python3 artifact.py")

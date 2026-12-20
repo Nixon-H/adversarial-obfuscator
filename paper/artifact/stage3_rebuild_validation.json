@@ -1,0 +1,54 @@
+{
+  "schema": "absmax-stage3-rebuild-validation/v1",
+  "purpose": "fresh unseeded stage-3 pinned artifact rebuild with current pin-validation code; historical benchmark artifact preserved separately",
+  "historical_benchmark_artifact": {
+    "sha256": "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
+    "bytes": 6003190,
+    "note": "built at d606a35c before strict 32-byte/64-hex pin validation; benchmarked in g2s3pin wave"
+  },
+  "fresh_rebuild": {
+    "sha256": "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97",
+    "bytes": 5944918,
+    "variant": "absolute-native-only-totp",
+    "build_returncode": 0,
+    "build_elapsed_seconds": 52.7,
+    "build_seed_configured": false,
+    "NX_BUILD_SEED_in_env_names": false,
+    "security_env_values_redacted_includes_seed": true,
+    "secrets_state": "fresh random operator secrets generated in scratch; values not present in bundle",
+    "pin_hex_chars": 64,
+    "pin_bytes_present_in_artifact": false,
+    "commitment_present_in_artifact": true
+  },
+  "pin_acceptance_matrix": [
+    {
+      "case": "missing runtime pin",
+      "result": "rc=137; run-time pin missing (release policy requires out-of-band trust anchor)"
+    },
+    {
+      "case": "short 16-byte pin",
+      "result": "rc=137; malformed (must be 32 bytes / 64 hex characters)"
+    },
+    {
+      "case": "wrong 32-byte pin",
+      "result": "rc=137; does not match the release commitment"
+    },
+    {
+      "case": "malformed non-hex pin",
+      "result": "rc=137; malformed (must be 32 bytes / 64 hex characters)"
+    },
+    {
+      "case": "preferred NIXON_RELEASE_PIN wrong, legacy alias correct",
+      "result": "rc=137; does not match the release commitment"
+    },
+    {
+      "case": "correct pin via NIXON_RELEASE_PIN (withheld licence)",
+      "result": "rc=78; passed pin gate and reached licence-token-required gate"
+    },
+    {
+      "case": "correct pin via legacy NIXON_PROVENANCE_PUBKEY alias (withheld licence)",
+      "result": "rc=78; passed pin gate and reached licence-token-required gate"
+    }
+  ],
+  "note": "TOTP code from the fresh build seed was supplied for the pin-gate probes; licence/shard/chain values were not exposed in bundle. Pin acceptance was verified by reaching the subsequent licence gate (rc=78) rather than full execution."
+}

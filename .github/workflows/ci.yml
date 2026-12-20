@@ -188,12 +188,13 @@ jobs:
 
           def run(path, pin=None):
               e = dict(os.environ)
+              e.pop("NIXON_PROVENANCE_PUBKEY", None)
               if pin is None:
-                  e.pop("NIXON_PROVENANCE_PUBKEY", None)
+                  e.pop("NIXON_RELEASE_PIN", None)
               else:
-                  e["NIXON_PROVENANCE_PUBKEY"] = pin
+                  e["NIXON_RELEASE_PIN"] = pin
               return subprocess.run([sys.executable, path], capture_output=True,
-                                    text=True, timeout=120, cwd=os.getcwd())
+                                    text=True, timeout=120, cwd=os.getcwd(), env=e)
 
           # 1. SIGNED BUILD from the clean checkout.
           key = secrets.token_hex(32)
@@ -273,8 +274,9 @@ jobs:
           # 3. REFUSAL MATRIX (each row RUNS the artefact).
           def pinned_run(env_overrides=None):
               e = dict(os.environ)
+              e.pop("NIXON_PROVENANCE_PUBKEY", None)
               if env_overrides is None:
-                  e["NIXON_PROVENANCE_PUBKEY"] = release_pin
+                  e["NIXON_RELEASE_PIN"] = release_pin
               else:
                   e.update(env_overrides)
               return subprocess.run([sys.executable, art], capture_output=True,
@@ -282,17 +284,20 @@ jobs:
 
           ctrl = pinned_run()
           rec("accept: correct release pin", ctrl.returncode == 0)
-          nopin = pinned_run({"NIXON_PROVENANCE_PUBKEY": ""})
-          os.environ.pop("NIXON_PROVENANCE_PUBKEY", None)
+          nopin = pinned_run({"NIXON_RELEASE_PIN": ""})
+          os.environ.pop("NIXON_RELEASE_PIN", None)
           nopin2 = subprocess.run([sys.executable, art], capture_output=True,
-                                  text=True, timeout=120, cwd=os.getcwd())
-          os.environ["NIXON_PROVENANCE_PUBKEY"] = release_pin
+                                  text=True, timeout=120, cwd=os.getcwd(), env={**os.environ, "NIXON_PROVENANCE_PUBKEY": ""})
+          os.environ["NIXON_RELEASE_PIN"] = release_pin
           rec("reject: missing pin", nopin2.returncode != 0)
-          wrong = pinned_run({"NIXON_PROVENANCE_PUBKEY": secrets.token_hex(32)})
+          wrong = pinned_run({"NIXON_RELEASE_PIN": secrets.token_hex(32)})
           rec("reject: incorrect pin", wrong.returncode != 0)
-          pub_as_pin = pinned_run({"NIXON_PROVENANCE_PUBKEY": pin_bytes.hex()})
+          pub_as_pin = pinned_run({"NIXON_RELEASE_PIN": pin_bytes.hex()})
           rec("reject: signing pubkey is not the release pin",
               pub_as_pin.returncode != 0)
+          short_pin = pinned_run({"NIXON_RELEASE_PIN": "ab" * 16})
+          rec("reject: short release pin",
+              short_pin.returncode != 0)
           nosig_path = art.replace(".py", "_nosig.py")
           open(nosig_path, "w", encoding="utf-8").write(re.sub(
               r'_NX_PROV_SIG = "[^"]*"', '_NX_PROV_SIG = ""', text, count=1))

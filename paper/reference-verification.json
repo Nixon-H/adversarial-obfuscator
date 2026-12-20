@@ -96,7 +96,8 @@
     "verified_via": "OpenAlex works API + DOI record",
     "title": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
     "year": 2025,
-    "venue": ""
+    "venue": "Proceedings of the 2025 Workshop on Software Understanding and Reverse Engineering (SURE '25)",
+    "pages": "76--88"
   },
   "chen2025jsdeobsbench": {
     "type": "inproceedings",
@@ -216,20 +217,13 @@
     "venue": "ACM Workshop on Software Protection (SPRO)"
   },
   "schloegel2022loki": {
-    "type": "misc",
-    "arxiv": "2106.08913",
-    "verified_via": "arXiv API export",
-    "title": "Technical Report: Hardening Code Obfuscation Against Automated Attacks",
-    "year": "2021",
-    "authors": [
-      "Moritz Schloegel",
-      "Tim Blazytko",
-      "Moritz Contag",
-      "Cornelius Aschermann",
-      "Julius Basler",
-      "Thorsten Holz",
-      "Ali Abbasi"
-    ]
+    "type": "inproceedings",
+    "verified_via": "downloaded USENIX Security 2022 PDF full text + official USENIX page metadata",
+    "title": "Loki: Hardening Code Obfuscation Against Automated Attacks",
+    "year": 2022,
+    "venue": "31st USENIX Security Symposium",
+    "pages": "3055--3073",
+    "url": "https://www.usenix.org/conference/usenixsecurity22/presentation/schloegel"
   },
   "hu2026canllms": {
     "type": "misc",
@@ -374,16 +368,18 @@
   },
   "cox2006nvariant": {
     "type": "inproceedings",
-    "verified_via": "downloaded USENIX PDF full text + metadata",
+    "verified_via": "downloaded USENIX PDF full text + metadata (page numbers 105--120 verified)",
     "title": "N-Variant Systems: A Secretless Framework for Security through Diversity",
     "year": "2006",
-    "venue": "15th USENIX Security Symposium"
+    "venue": "15th USENIX Security Symposium",
+    "pages": "105--120"
   },
   "blazytko2017syntia": {
     "type": "inproceedings",
-    "verified_via": "downloaded USENIX PDF full text + metadata",
+    "verified_via": "downloaded USENIX PDF full text + metadata (pages 643--659 verified)",
     "title": "Syntia: Synthesizing the Semantics of Obfuscated Code",
     "year": "2017",
-    "venue": "26th USENIX Security Symposium"
+    "venue": "26th USENIX Security Symposium",
+    "pages": "643--659"
   }
 }

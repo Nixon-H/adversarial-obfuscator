@@ -17,7 +17,7 @@ TIMEOUT = 120
 
 def run_case(label, env_extra=None, argv=None, stdin_data=b"", cwd=None):
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     if env_extra:
         env.update(env_extra)
@@ -46,7 +46,7 @@ def mutations():
     yield ("nx_shard_garbage", {"NX_SEAL_SHARD": "zz" * 200}, None, b"", None)
     yield ("licence_dir_not_file", {"NIXON_LICENCE": "/"}, None, b"", None)
     yield ("licence_devnull", {"NIXON_LICENCE": "/dev/null"}, None, b"", None)
-    yield ("pubkey_garbage", {"NIXON_PROVENANCE_PUBKEY": "!!"}, None, b"", None)
+    yield ("pubkey_garbage", {"NIXON_RELEASE_PIN": "!!"}, None, b"", None)
     yield ("pythonutf8_break", {"PYTHONUTF8": "0", "LC_ALL": "C"}, None, b"", None)
     yield ("home_missing", {"HOME": "/nonexistent-home"}, None, b"", None)
     yield ("tmpdir_missing", {"TMPDIR": "/nonexistent-tmp"}, None, b"", None)

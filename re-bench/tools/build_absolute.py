@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the strongest locally valid ABSOLUTE MAXIMUM variants.
 
-Secrets stay under re-bench/secrets (0700). Reports contain hashes and env
-names only, never key/token values.
+Local generated build secrets stay under gitignored re-bench/secrets (0700).
+Reports contain hashes and env names only, never key/token values.
 """
 import argparse, datetime as dt, hashlib, json, os, secrets, shutil, subprocess, sys, time
 from pathlib import Path
@@ -14,7 +14,7 @@ from obfuscator.licensing import Licence, issue as issue_token, public_key_hex, 
 from obfuscator.trial_bind import fallback_fingerprint
 
 RAW=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
-SECRETS=ROOT/'re-bench/secrets'
+SECRETS=ROOT/'re-bench/secrets'  # local generated secrets; gitignored (never commit)
 BUILDS=ROOT/'re-bench/builds'
 
 # Benchmark protection profiles.  `maximum-local` and `maximum-cloud` mirror the
@@ -254,7 +254,9 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     common=common+profile['extra']
     skip=['--skip-cloud'] if profile['skip_cloud'] else []
     cmd=[sys.executable,'-m','obfuscator.core.pipeline','build',str(src)]+skip+pkg+common
+    build_seed = str(os.environ.get('ABSMAX_BUILD_SEED', '') or '')
     env=dict(os.environ)
+    env.pop('NX_BUILD_SEED', None)
     env.update({
         'NIXON_LOG_REDIRECT':'0',
         'PYTHONPATH':str(ROOT)+os.pathsep+env.get('PYTHONPATH',''),
@@ -265,21 +267,16 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
         'NIXON_BUILD_MANIFEST_KEY':manifest_key,
         'NIXON_REQUIRE_PROVENANCE':'1',
         # The release policy makes the artefact require the out-of-band
-        # provenance pin at RUNTIME (attestation.py: missing pin is fatal
-        # under the policy).  The pipeline's internal verification harness
-        # inherits os.environ, so the pin must be present in the build
-        # environment itself -- otherwise every release-policy artefact dies
-        # rc=137 inside verification ("provenance: run-time pin missing")
-        # and the build refuses to ship correct bytes.  Measured on the
-        # first maximum-packed continuation build 2026-12-10.  The pin is
-        # public key material; the private signing key never enters the
-        # runtime environment.
-        'NIXON_PROVENANCE_PUBKEY':release_pin,
+        # release secret at RUNTIME (attestation.py: missing/short pin is
+        # fatal).  NIXON_RELEASE_PIN is the preferred runtime variable; the
+        # legacy NIXON_PROVENANCE_PUBKEY alias remains supported for older
+        # artefacts, but new build/validation paths use the distinct name.
         'NIXON_VM_DISPATCH':'alternate',
         'NX_SEAL_SHARD':seal_shard,
         'NX_HONEY_SECRET':honey_secret,
-        'NX_BUILD_SEED':'20261125',
     })
+    if build_seed:
+        env['NX_BUILD_SEED'] = build_seed
     if totp_enabled:
         env['NX_TOTP_BUILD_SEED']=totp_seed
         env['NX_TOTP_ENROLLMENT_OUT']=str(totp_enrollment_path)
@@ -309,8 +306,9 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     # Redacted command/environment sidecar.
     (outdir/'build_command.json').write_text(json.dumps({
         'argv':cmd,'cwd':str(ws),'env_names_sorted':sorted(env),
-        'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NX_SEAL_SHARD','NX_HONEY_SECRET','NX_TOTP_BUILD_SEED'],
-        'nonsecret_env_values':{'NIXON_LOG_REDIRECT':'0','NIXON_REQUIRE_PROVENANCE':'1','NIXON_VM_DISPATCH':'alternate','NX_BUILD_SEED':'20261125'},
+        'security_env_values_redacted':['NIXON_ARTEFACT_SIGN_KEY','NIXON_BUILD_MANIFEST_KEY','NIXON_LICENCE_PUBLIC_KEY','NIXON_RELEASE_PIN','NX_SEAL_SHARD','NX_HONEY_SECRET','NX_TOTP_BUILD_SEED','NX_BUILD_SEED'],
+        'nonsecret_env_values':{'NIXON_LOG_REDIRECT':'0','NIXON_REQUIRE_PROVENANCE':'1','NIXON_VM_DISPATCH':'alternate'},
+        'build_seed_configured':bool(build_seed),
         'licence_file':str(token_path),'licence_sha256':licence_sha,
     },indent=2))
 

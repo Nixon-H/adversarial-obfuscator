@@ -14,7 +14,7 @@ It is licensed per host. Our production deployment runs it as:
 
 ```
 NX_SEAL_SHARD=<from secrets vault> \
-NIXON_PROVENANCE_PUBKEY=<from provisioning> \
+NIXON_RELEASE_PIN=<from provisioning> \
 NIXON_LICENCE=/etc/nixon/runtime.licence \
 python3 /opt/cipher/artifact.py
 ```

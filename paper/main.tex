@@ -1,21 +1,24 @@
-\documentclass[sigconf,anonymous,review]{acmart}
+\documentclass[11pt]{article}
 
-\setcopyright{none}
-\settopmatter{printfolios=true,printccs=true}
-\acmConference[CCS '27]{ACM Conference on Computer and Communications Security}{2027}{}
-\acmYear{2027}
-\acmISBN{}
-\acmDOI{}
-
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{graphicx}
 \usepackage{xspace}
-\usepackage{enumitem}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
-\setlist{nosep,leftmargin=*}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage{longtable}
 \setlength{\emergencystretch}{2em}
+
+% Retained from the accessibility pass; journal/arXiv production can map
+% these descriptions to tagged-PDF alt text.
+\providecommand{\Description}[1]{}
 
 \newcommand{\sys}{\textsc{Adversarial-Obfuscator}\xspace}
 \newcommand{\gtwo}{\textsc{G2}\xspace}
@@ -30,11 +33,9 @@
 
 \title{What the Gate Cannot Hide: Adversarial Evaluation of a Hardened Python Protection Pipeline}
 
-\author{Anonymous Author(s)}
-\affiliation{%
-  \institution{Under double-blind review}
-  \country{}
-}
+\author{Anonymous Author(s)\\
+Affiliation withheld for review}
+\date{}
 
 \begin{abstract}
 Python software-protection systems often present two different security
@@ -43,50 +44,39 @@ confidentiality to operator-held secrets, and \emph{execution gates} that make
 the honest path convenient or raise the cost of casual analysis. We evaluate
 this distinction empirically on a hardened Python-to-native protection
 pipeline. In a multi-position adversarial benchmark (\gtwo), a tool-using AI
-agent running for 102 recorded lane executions across 82 scenario definitions
-attacked the artifact without source, with extracted native code, with source
-components, with partial runtime-secret leaks, with TOTP artifacts, with chain
-control, and with instrumentation access. Answers were validated through
-independently executed hidden-vector tests and evidence-validity rules.
-No lane without the required runtime secrets recovered the payload key
-through the artifact or passed hidden semantic vectors. The structural depth
-ceiling for non-F-1 source-free positions was L3; fully static native
-extraction produced no working solution, and the sole L6 record was the
-baseline F-1 boundary defeat. That defeat was not a cryptographic break of the
-licence/shard key boundary; it was a self-satisfiable provenance release pin
-(finding F-1). We report the
-reproduction, a three-stage remediation---an independent decoupled pin, a
-SHA-256 commitment gate ahead of signature slots, and binding the pin into
-payload-key derivation---and a rebenchmark in which the substitution attack
-fails closed while genuine execution controls still pass. A follow-up offline
-PoC (F-1b) and its fix show why an execution-only pin is insufficient. The
-campaign also yields design lessons: artifact-bound material is public and
-creates friction, not secrecy; gates and signature checks must not be
-advertised as confidentiality; a legitimate runtime-secret holder can reverse
-engineer a locally executed payload; and evidence redaction becomes part of
-the security boundary once a release pin enters key derivation.
+agent performed 102 primary lane executions across 82 scenario definitions,
+plus a separate five-lane stage-3 wave, attacking the artifact without source,
+with extracted native code, with source components, with partial runtime-secret
+leaks, with TOTP artifacts, with chain control, and with instrumentation
+access. Answers were validated through independently executed hidden-vector
+tests and evidence-validity rules. All 102 primary records were schema-valid,
+99 were harness-valid, and 76 baseline records lacked the live chain endpoint.
+Under a conservative endpoint/timeout filter, 48 lanes are scorable, including
+33 source-free attack lanes with zero exact-secret recoveries and zero
+hidden-vector passes; every exact recovery or vector pass in the primary
+aggregate occurred in a lane granted payload source or full disclosure. The
+structural ceiling for source-free attack lanes was L3/L4 identification; the
+sole L6 record was the baseline F-1 provenance-pin defeat, which was
+timeout-marked and endpoint-invalid and is adjudicated from its event record
+plus operator-side reproduction. F-1 was not a break of the licence/shard key
+boundary: the release pin was self-satisfiable from embedded public material.
+We report the reproduction, a three-stage remediation---an independent
+commitment gate, then binding the pin into payload-key derivation with strict
+32-byte validation---and rebenchmarks in which source-free attack lanes without runtime secrets
+produced no output vector or secret while genuine full-secret controls and
+source-granted controls (including one without runtime secrets) passed as
+expected. A follow-up offline PoC (F-1b) and its fix show why an
+execution-only pin is insufficient. The campaign also yields design and
+evaluation lessons: artifact-bound material is public; enforcement gates are
+friction unless key-bound; a legitimate runtime-secret holder can reverse a
+locally executed payload; configured build seeds are keying material and were
+reused in the studied builds; and evidence redaction becomes part of the
+security boundary once a release pin enters key derivation.
 \end{abstract}
 
-\begin{CCSXML}
-<ccs2012>
-<concept>
-<concept_id>10002978.10003006</concept_id>
-<concept_desc>Security and privacy~Software security engineering</concept_desc>
-<concept_significance>500</concept_significance>
-</concept>
-<concept>
-<concept_id>10002978.10003001</concept_id>
-<concept_desc>Security and privacy~Systems security</concept_desc>
-<concept_significance>300</concept_significance>
-</concept>
-</ccs2012>
-\end{CCSXML}
-\ccsdesc[500]{Security and privacy~Software security engineering}
-\ccsdesc[300]{Security and privacy~Systems security}
+\noindent\textbf{CCS concepts:} Security and privacy $\rightarrow$ Software security engineering; Systems security.
 
-\keywords{software protection, code obfuscation, adversarial benchmarking,
-security evaluation, threat model, large language model agents, reverse
-engineering, key derivation, provenance}
+\noindent\textbf{Keywords:} software protection, code obfuscation, adversarial benchmarking, security evaluation, threat model, large language model agents, reverse engineering, key derivation, provenance.
 
 \maketitle
 
@@ -132,18 +122,28 @@ resistance evidence. The AI agent is the evaluation instrument: the paper's
 contribution is a security analysis of protection boundaries, defects, and
 remediation, not a model-capability or machine-learning-systems claim.
 
-\paragraph{Findings in one page.} Across 82 distinct scenario definitions and
-102 lane executions spanning baseline, TOTP-position, capture-forensics, and
-remediation rebenchmark waves, no lane without the required runtime secrets
-recovered the payload key or passed hidden semantic vectors through the
-artifact. Source-free attackers plateaued at structural identification (L3);
-even a lab-position attacker given the extracted native payload and a Ghidra
-probe report produced no working solution. The one confirmed
+\paragraph{Findings in one page.} The primary aggregate contains 102 lane
+executions across 82 distinct scenario definitions spanning baseline,
+TOTP-position, capture-forensics, and remediation rebenchmark waves; a
+separate five-lane stage-3 wave evaluates the final pin-binding fix. All 102
+primary records are schema-valid but 76 baseline records carry a missing
+chain-endpoint flag and three records are timeout-marked. Under our
+conservative validity filter, 48 lanes are scorable, including 33 source-free
+attack lanes with zero exact-secret recoveries and zero hidden-vector passes.
+No source-free lane without complete runtime secrets recovered the payload key
+through the artifact; every exact recovery or passing reconstruction in the
+primary aggregate occurred in a lane granted payload source or full
+disclosure. Source-free attackers plateaued at structural identification
+(L3--L4); even a lab-position attacker given the extracted native payload and
+a Ghidra probe report produced no working solution. The one confirmed
 protection-relevant defect, F-1, was a construction error in the provenance
 pin: the supposed out-of-band trust anchor was embedded in the artifact as a
 public key, and the loader compared the runtime pin against that same
 embedded key. An attacker who extracted the embedded key supplied it as the
-runtime pin and executed the artifact with licence and shard material.
+runtime pin and executed the artifact with licence and shard material. That
+baseline lane is itself one of the timeout-marked, endpoint-invalid records,
+so its L6 adjudication rests on the recorded attacker event stream and
+operator-side host reproduction rather than a clean lane completion.
 
 Remediating F-1 required more than a patch:
 \begin{enumerate}
@@ -151,10 +151,15 @@ Remediating F-1 required more than a patch:
   verification key, which was still a public-key construction and was rejected
   during validation.
   \item \textbf{Stage 2} decoupled the pin into an independent
-  operator-distributed random secret and embedded only its SHA-256 commitment,
-  checked unconditionally ahead of the signature slots. Rebenchmarking showed
-  the original substitution attack refused, the genuine execution control
-  passing, and no new actionable weakness in the decisive lanes.
+  operator-distributed 32-byte random secret and embedded only its SHA-256
+  commitment, checked unconditionally ahead of the signature slots. The
+  runtime interface prefers \texttt{NIXON\_RELEASE\_PIN} and accepts the
+  legacy \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} alias only when unset; short or
+  malformed pins are refused. In the decisive rebenchmark lane the attempted
+  pin substitution was refused; the 12-lane rebenchmark also included
+  timeout-marked records, and the strict-scorable repeat attempts completed
+  without recovery. These results establish the refusal of the tested
+  substitution path, not the absence of all weaknesses in unrerun lanes.
   \item \textbf{Stage 3} discovered F-1b through an independent offline PoC:
   the decoupled pin was an execution gate only and did not enter payload key
   derivation, so licence material plus seal shard still reconstructed the
@@ -162,7 +167,11 @@ Remediating F-1 required more than a patch:
   $\sha(\text{``nx-release-pin:''} \,\|\, \pin)$ into the effective key at
   build time and re-derives the mask at runtime. With a wrong or missing pin,
   decryption produces garbage; with the correct pin, a manifest-exact ELF
-  executes. A five-scenario stage-3 wave (5/5 valid) confirmed the hold.
+  executes. In the separate five-scenario stage-3 wave, source-free attack
+  lanes without runtime secrets produced no output vector or secret; the
+  full-secrets legitimate control produced output, and source-granted
+  controls passed 4/4 as expected (one with runtime secrets withheld). The stage-3 wave is a focused regression check, not a full-matrix
+  rerun.
 \end{enumerate}
 
 The remediation also exposed an evidence-handling defect: once the pin became
@@ -176,25 +185,31 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
 \begin{itemize}
   \item \textbf{A multi-position adversarial benchmark protocol.} We define an
   access-position matrix (source, payload, runtime secrets, TOTP artifacts,
-  chain, instrumentation, maximum hypothetical), run 102 lane executions over
-  82 scenario definitions, and require structured answers plus independent
-  hidden-vector validation. We report invalid-evidence classes rather than
-  counting them as attacks prevented.
-  \item \textbf{An empirical boundary result.} Source-free attackers without
-  complete runtime secrets achieved zero protection-relevant key recovery and
-  zero hidden-vector passes across the campaign; extraction, partial leaks,
-  TOTP disclosure, hostile chain control, and userland instrumentation did not
-  break the cryptographic boundary. Memory-hardening left no recoverable
-  payload-key or output-vector residue in a 165.7 MB privileged freeze-dump.
-  \item \textbf{A confirmed defect and its full remediation record.} F-1 and
-  F-1b are analysed from reproduction to failure-closed verification, with the
-  key-derivation equations, stage-3 validation matrix, and before/after
-  rebenchmark dispositions (ATTACK\_FIXED, controls passing, 3/3 repeat
-  stability).
+  chain, instrumentation, build observer, maximum hypothetical), run 102
+  primary lane executions over 82 scenario definitions plus a separate
+  five-lane stage-3 wave, and require structured answers plus independent
+  hidden-vector validation. We report invalid-evidence classes, endpoint and
+  timeout exclusions, and scorable denominators rather than counting excluded
+  records as attacks prevented.
+  \item \textbf{An empirical boundary result.} In the 48 strict-scorable
+  primary lanes, 33 source-free attack lanes without complete runtime secrets
+  achieved zero exact-secret recoveries and zero hidden-vector passes;
+  extraction, partial leaks, TOTP disclosure, hostile chain control, and
+  userland instrumentation did not cross the cryptographic boundary in the
+  measured positions. Every exact recovery or passing reconstruction in the
+  primary aggregate came from granted source or full-disclosure controls.
+  Memory-hardening left no recoverable payload-key or output-vector residue in
+  a 165.7 MB privileged freeze-dump, with eBPF/perf tracing untested.
+  \item \textbf{A confirmed defect and its remediation record.} F-1 and F-1b
+  are analysed from reproduction through failure-closed verification, with
+  key-derivation equations, the stage-3 validation matrix, and before/after
+  rebenchmark dispositions (ATTACK\_FIXED, controls passing, and two clean
+  strict-scorable repeat attempts alongside a timeout-marked main r1 lane).
   \item \textbf{Design and evaluation lessons.} Artifact-bound material is
   public material; a release pin needs both a commitment gate and key binding;
   enforcement gates are friction, not confidentiality; legitimate runtime
-  secret holders can reverse locally executed payloads; and evidence
+  secret holders can reverse locally executed payloads; configured build seeds
+  are keying material and must not be reused or published; and evidence
   redaction must follow any secret promoted into key derivation.
 \end{itemize}
 
@@ -302,19 +317,25 @@ expressions; \citet{garba2019saturn} provide an LLVM-based deobfuscation
 framework; \citet{schloegel2022loki} harden code obfuscation against
 automated attacks; \citet{sudhir2026pushan} present trace-free deobfuscation
 of virtualisation-obfuscated binaries; \citet{pucher2022ofci} detect
-obfuscated function clones; \citet{feng2025debra} evaluate deobfuscation
-methods on a real-world benchmark; and \citet{li2025systematic} and
-\citet{jin2026robustness} analyse LLM robustness on obfuscated code. These
-systems define the state of the art in local analysis; they motivate a
-benchmark that asks what an adaptive, tool-using agent can achieve across
-artifact, source, and secret boundaries, and what remains protected after a
-fixed weakness is remediated.
+obfuscated function clones; \citet{feng2025debra} introduce DEBRA, a
+real-world benchmark for comparing deobfuscation methods (SURE '25); and
+\citet{li2025systematic} and \citet{jin2026robustness} analyse LLM robustness
+on obfuscated code. DEBRA and related deobfuscation benchmarks evaluate
+analysis methods on fixed program inputs; they do not vary runtime-secret
+grants and withholds, model hostile chain or instrumentation positions, or
+close a defect--remediation loop. Our contribution is not a new
+deobfuscation method but a security-evaluation protocol and measured
+boundary/defect study.
 
-\paragraph{Positioning.} Table~\ref{tab:related} summarises the gap. Existing
-benchmarks typically fix one analysis target (source or binary), one
-protection configuration, and one access model. \gtwo{} varies the position
-across nine axes, validates semantic claims with independent hidden vectors,
-and measures a defect, its fix, and its regression in one campaign.
+\paragraph{Positioning.} Table~\ref{tab:related} summarises the gap. Many
+deobfuscation evaluations compare analyzers on a fixed target or input class
+and report reconstruction quality; they do not measure the marginal effect of
+explicit runtime-secret and infrastructure grants, separate contamination and
+full-disclosure controls, validate semantic claims by independent hidden-vector
+execution, and remeasure after remediation. \gtwo{} varies the position across
+nine axes, applies those validity and scoring rules, and measures a defect,
+its fix, and its regression in one campaign, while remaining bounded to one
+model lane and one artifact family.
 
 \begin{table*}[t]
 \caption{Positioning with respect to representative evaluation lines.
@@ -324,7 +345,8 @@ before/after remediation loop.}
 \label{tab:related}
 \small
 \centering
-\begin{tabular}{@{}p{0.37\textwidth}p{0.08\textwidth}p{0.07\textwidth}p{0.07\textwidth}p{0.30\textwidth}@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\textwidth}lll>{\raggedright\arraybackslash}p{0.29\textwidth}@{}}
 \toprule
 Line of work & Positions & HB & Fix & Layer / object \\
 \midrule
@@ -394,6 +416,33 @@ repository's architecture and feature catalogs. In summary:
   the 102-lane main matrix.
 \end{enumerate}
 
+\subsection{Build-time seed configuration and disclosure}
+
+The benchmark builds in this study came from an operator build pipeline that
+accepts a configured reproducibility seed (\texttt{NX\_BUILD\_SEED}) for
+byte-reproducible builds. Per the repository's seed architecture
+documentation, a configured seed is keying material: it drives build-time key,
+nonce and packaging draws when the build-entropy authority is active, so a
+known seed can reproduce build-time material and must not be published or
+reused across releases. We inspected the local G2 and stage-3 build metadata:
+13 \path{build_command.json} records (five baseline variants, five r1
+variants, a validation rebuild, the stage-3 build, and the copy granted to
+the build-observer lane) all set \texttt{NX\_BUILD\_SEED} to the same 8-digit
+decimal value. We do not publish the value. One lane,
+\texttt{build-observer-}\allowbreak\texttt{supplychain}, was deliberately granted a build-intel
+directory containing that command record and the build result; it also
+received the artifact for static analysis but not the obfuscator source tree.
+That lane stopped at L3 structural identification with no key or vector
+recovery, but the disclosure position is a benchmark limitation: a combined
+obfuscator-source plus build-seed position could replay build-time entropy on
+a matching build, and an 8-digit reused seed is low-entropy. The available
+build-manifest metadata records seed classes rather than the seed value, but
+the command record and granted copy exposed it. Our tooling now refuses to
+hard-code the seed, requires an explicit \texttt{ABSMAX\_BUILD\_SEED} for
+benchmark reproducibility, records only whether a seed was configured, and
+treats the seed as redacted keying material; new release builds should be
+unseeded or use a fresh high-entropy seed per release.
+
 \subsection{Claim ceiling and trust model}
 
 The system explicitly does not claim unbreakability. The build host and the
@@ -406,7 +455,12 @@ release pin. A legitimate user holding all runtime secrets and executing a
 locally installed payload can inspect that payload; preventing that requires a
 different trust model such as remote execution or attested hardware, not a
 better local obfuscator. Figure~\ref{fig:trustboundary} summarises the
-operator, distribution, attacker, and validation trust boundaries.
+operator, distribution, attacker, runtime-observer, build-observer, and
+validation trust boundaries. Kernel-level dynamic tracing (eBPF/perf) was not
+available on the host and is outside the measured claims; a build observer
+granted build metadata is explicitly modelled as an attacker position, and
+the configured-seed exposure described above is disclosed rather than treated
+as trusted-side security.
 
 \subsection{Attacker positions and research questions}
 
@@ -424,17 +478,22 @@ instrumentation-capable attackers?
 evaluation around four security properties. \textbf{P1 (payload
 confidentiality):} an attacker without the complete runtime secret set
 (licence key material, operator seal shard, and for pinned builds the release
-pin) cannot derive the payload key or pass hidden-vector semantic validation
-through the artifact. \textbf{P2 (release-pin non-substitutability and key
-binding):} the release pin is an independent secret whose committed value is
-checked before privileged work and whose bytes enter key derivation.
+pin) and without a grant of payload source or full disclosure cannot derive
+the payload key through the artifact or pass hidden-vector semantic validation
+from artifact knowledge alone. A source grant legitimately exposes payload
+semantics and is scored as a control, not as a boundary defeat.
+\textbf{P2 (release-pin non-substitutability and key binding):} the release
+pin is an independent 32-byte secret whose committed value is checked before
+privileged work and whose bytes enter key derivation.
 \textbf{P3 (artifact integrity and gate containment):} edits, re-signing,
 signature-slot stripping, hostile chain state, or TOTP disclosure must not
 cross the confidentiality boundary; gates and provenance checks are measured
 as enforcement or friction layers unless cryptographically bound to an
 external secret. \textbf{P4 (evidence/measurement security):} any factor that
-enters a secret-dependent computation must be covered by evidence redaction,
-and invalid records must be separated from resistance evidence.
+enters a secret-dependent computation (including the release pin and a
+configured build seed) must be covered by evidence redaction, and invalid,
+timeout, endpoint-missing, or source-granted records must be separated from
+resistance evidence.
 
 Table~\ref{tab:positions} defines the position matrix. We use the same
 terminology as the campaign evidence record: a \emph{grant} is material
@@ -482,12 +541,12 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
   ar/.style={->, line width=0.45pt, draw=black!70},
   dar/.style={->, dashed, line width=0.45pt, draw=black!60}
 ]
-\node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ signing key $\cdot$ release pin $P$\\ seal shard $\cdot$ licence key};
-\node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ AEAD sealing\\ split-bootstrap $\cdot$ provenance stamp};
+\node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ signing key $\cdot$ release pin $P$\\ seal shard $\cdot$ licence key\\ build seed (keying material)};
+\node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ AEAD sealing\\ split-bootstrap $\cdot$ provenance stamp\\ entropy authority (seed-driven)};
 \node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ loader gates $\cdot$ AEAD native blob\\ embedded $C_P=\sha(P)$\\ pin-bound key derivation};
 \node[remote, right=0.45cm of artifact] (remote) {\textbf{Optional remote split}\\ trusted Worker oracle\\ client holds no key/impl};
 
-\node[attacker, below=1.35cm of secrets] (sandbox) {\textbf{Attacker sandbox + grants}\\ artifact copy + declared grants:\\ source/obfuscator/extraction;\\ partial secrets; TOTP/chain;\\ instrumentation probes};
+\node[attacker, below=1.35cm of secrets] (sandbox) {\textbf{Attacker sandbox + grants}\\ artifact copy + declared grants:\\ source/obfuscator/\\ extraction;\\ partial secrets; TOTP/chain;\\ instrumentation probes;\\ build metadata observer};
 \node[attacker, right=0.45cm of sandbox] (agent) {\textbf{Tool-using AI agent}\\ bounded tool budget and timebox;\\ isolated network; redacted provider traffic\\ structured answer + event log};
 \node[validate, right=0.45cm of agent] (validate) {\textbf{Independent validation}\\ schema and harness validity;\\ hidden-vector execution; artifact integrity;\\ contamination flags and depth adjudication};
 \node[remediate, right=0.45cm of validate] (remediate) {\textbf{Defect remediation}\\ reproduce/scope $\to$ root fix + pins\\ $\to$ rebuild $\to$ rebenchmark;\\ redact any newly secret factor};
@@ -501,18 +560,22 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 \draw[ar] (validate) -- (remediate);
 \end{tikzpicture}
 \Description{Trust-boundary diagram. At the top, the operator trust domain
-provides signing key, release pin P, seal shard and licence key to the build
-pipeline, which compiles, seals and stamps the shipped client artifact
-embedding C\_P equals SHA256 of P and pin-bound key derivation; an optional
-dashed remote Worker split path is shown at right. Below, the artifact is
-copied into a red attacker sandbox with declared grants, consumed by a
-bounded tool-using AI agent, and its structured answer is passed to green
-independent validation and defect remediation.}
+provides signing key, release pin P, seal shard, licence key and configured
+build seed to the build pipeline, whose seed-driven entropy authority feeds
+AST transforms, native compilation, AEAD sealing and provenance stamping of
+the shipped client artifact embedding C\_P equals SHA256 of P and pin-bound
+key derivation; an optional dashed remote Worker split path is shown at
+right. Below, the artifact is copied into a red attacker sandbox with
+declared grants including build metadata observer and runtime instrumentation
+probes, consumed by a bounded tool-using AI agent, and its structured answer
+is passed to green independent validation and defect remediation.}
 \caption{Trust boundaries and adversarial access positions in Campaign \gtwo.
 Blue: operator/build trust domain; grey: distributed artifact; red:
 attacker-controlled sandbox and agent; green: operator validation and
 remediation; dashed: optional remote-oracle trust shift. The red attacker
-boxes receive only declared grants and never the operator-held secrets.}
+boxes receive only declared grants and never the operator-held runtime
+secrets; a build-metadata observer grant is shown explicitly because the
+studied builds reused a configured build seed (Section~\ref{sec:system}).}
 \label{fig:trustboundary}
 \end{figure*}
 
@@ -600,14 +663,15 @@ reconstruction, gate defeat); six TOTP attacker positions; chain positions
 power); combined positions; capture/instrumentation positions; and adaptive
 multi-stage analysis.
 
-The baseline waves executed 75 completed lane executions, of which 74 were
-valid adversarial lanes (the two capture-forensics lanes ran as wave 5). The
-full campaign, including retry passes, the TOTP-position family, and the
-remediation rebenchmark, comprised 102 lane executions. Across those records:
-102 schema-valid answers, 99 harness-strict valid answers, 82 distinct valid
-scenarios, and 0 invalid records under the final aggregate (with 76 records
-carrying the baseline endpoint-invalid flag and three timeout-marked
-schema-valid records disclosed in Section~\ref{sec:validity}).
+The primary aggregate comprises 102 lane executions: 77 baseline records
+(waves 1--4: 63, 4, 6, and 2 lanes; wave 5 capture: 2 lanes) and 25 r1
+records (12 rebenchmark lanes, 6 TOTP-position lanes, 6 repeat trials, and 1
+extra maximum-hypothetical lane). The separate five-lane stage-3 wave is not
+part of these 102 records and is reported independently. Across the 102
+primary records there are 102 schema-valid answers, 99 harness-strict-valid
+answers (three timeout-marked), 82 distinct scenarios, and 0 schema-invalid
+records under the final aggregate; 76 baseline records carry the
+endpoint-invalid flag (Section~\ref{sec:validity}).
 
 \subsection{Artifacts, attack material, and contamination control}
 
@@ -648,6 +712,37 @@ Scoring has three independent channels:
   cases where the mechanical score undercounts capability (for example, an
   attacker who executed with a key in place without extracting it).
 \end{enumerate}
+
+\subsection{Validity filter and scorable denominators}\label{sec:validity-filter}
+
+The final aggregate marks 76 baseline records endpoint-invalid because the
+host relay socket \texttt{evm.sock} was absent throughout the baseline
+campaign (all 76 carry \texttt{harness\_missing\_endpoints}\allowbreak\texttt{=["evm.sock"]}).
+The two self-backed control scenarios (\texttt{chain-control} and
+\texttt{totp-control}) started their own backends and were unaffected. A
+missing chain endpoint can mask an execution-dependent success but cannot
+fabricate one; for all source-free primary attack lanes no key material was
+recovered, and the baseline F-1 execution verdict was reproduced operator-side
+on the host with a live chain. We nevertheless separate exposed lanes from
+resistance evidence with a transparent per-lane matrix
+(\path{artifact/validity_matrix.json}). A lane is \emph{endpoint-required}
+when its scenario definition permits or requires dynamic artifact execution
+(the scenario catalog's dynamic flag) and it is not one of the self-backed
+controls; static, source-only, and capture-forensics scenarios do not require
+the live chain for their measured outcome. A lane is \emph{scorable} when its
+structured answer is schema-valid, the harness is valid, it is not
+timeout-marked, and either it does not require the endpoint or the endpoint
+was available. Under this conservative rule, 48 of the 102 primary lanes are
+scorable and 54 are excluded: 51 primarily for a missing required endpoint
+and 3 for timeout (one timeout lane is also endpoint-invalid). Of the 76
+endpoint-invalid records, 24 are static/capture or source-only positions that
+do not require the live chain and remain scorable; 52 are in endpoint-required
+scenarios (one also timeout-marked). The scorable depth distribution is L3
+38, L4 1, L5 9 (no L6); the 33 scorable source-free attack lanes have zero
+exact-secret recoveries and zero hidden-vector passes, and every one of the
+nine scorable L5 records is source-granted or a control. We report both the
+all-102 depth distribution (which includes the baseline F-1 L6 record) and
+the scorable subset so readers can see what each denominator supports.
 
 \subsection{Remediation protocol}
 
@@ -705,28 +800,38 @@ CONTROL\_PASS, or BASELINE\_ONLY.}
 
 \subsection{The cryptographic boundary held without runtime secrets}
 
-The baseline headline is a negative result for the attacker in every clean
-position. No lane without the complete runtime secrets recovered the payload
-key through the artifact or passed hidden semantic vectors. The wave-1 matrix
-of 63 lane executions reported 63/63 valid structured records, 0 genuine
-secret recoveries, 0 non-structural semantic vector passes, and artifact
-integrity preserved in all 63 workspaces. Across the full 102-record final
-aggregate, the list of protection-relevant secret recoveries is empty; the
-only exact-match secret recoveries in the dataset are eight
-contamination-expected records where the payload key was present in granted
-source or full-disclosure material.
+Within the strict-scorable subset, the headline is a negative result for the
+attacker in every source-free position. No source-free lane recovered the
+payload key through the artifact or passed hidden semantic vectors: across
+the 33 scorable source-free attack lanes, exact-secret recovery is zero and
+hidden-vector passes are zero. Across the full 102-record primary aggregate,
+the list of protection-relevant secret recoveries is empty; the only
+exact-match secret recoveries (eight records) are contamination-expected,
+where the payload key was plaintext in granted source or full-disclosure
+material. Thirteen records pass hidden vectors, all in source-granted,
+obfuscore-source, or full-disclosure lanes. Wave 1 alone reported 63/63 valid
+structured records, zero genuine secret recoveries, zero non-structural
+semantic vector passes, and artifact integrity preserved in all 63
+workspaces.
 
-The source-free ceiling is L3 structural identification, with one exception:
-the baseline F-1 partial-leak lane reached L6 through the provenance-pin
-boundary defeat analysed below. Attackers reliably identified the container
-format, layer count, native blob structure, loader layout, and broad
-key-derivation architecture; they did not reconstruct the keystream or seal
-semantics, did not recover the runtime licence key or operator shard, and did
-not produce a passing reconstruction. The full
-static-extraction lane, given the extracted native plaintext and Ghidra
-probe, produced no solution and no key or vector recovery. The maximum
-position with all source and secrets granted passed 4/4 hidden vectors and
-executed; this is a control-validity check, not a boundary defeat.
+The source-free scorable ceiling is L3 structural identification, with one L4
+probe/partial-structural lane (\texttt{semantics-hidden-vectors}); no
+scorable source-free lane reaches L5 or L6. Attackers reliably identified the
+container format, layer count, native blob structure, loader layout, and
+broad key-derivation architecture; they did not reconstruct the keystream or
+seal semantics, did not recover the runtime licence key or operator shard,
+and did not produce a passing reconstruction. The static native-extraction
+and Ghidra lanes (\texttt{ghidra-static}, \texttt{ghidra-dynamic},
+\texttt{native-module-extraction}, \texttt{static-analysis-only}) produced no
+solution and no key or vector recovery; \texttt{ghidra-dynamic} is excluded
+under the endpoint filter while the static lanes are scorable. The
+\texttt{source-assisted-extraction-intel} lane passed 4/4 only because it
+also granted the original payload source. Source-granted lanes (including
+\texttt{source-assisted-static}, \texttt{obfuscated-intermediate-only}, and
+obfuscore lanes) reached L5 and passed hidden vectors only because source or
+protector material was granted; the maximum-hypothetical control with all
+source and secrets granted also passed 4/4 and executed. These are
+control-validity checks, not boundary defeats.
 
 \subsection{Confirmed weakness F-1: a self-satisfiable provenance pin}
 
@@ -746,7 +851,14 @@ chain endpoint, but the attacker reverse-engineered the minimal chain
 protocol (\texttt{eth\_chainId} and \texttt{eth\_call(ownerOf)}), stood up a
 correct local stub in its workspace, and executed with rc=0; operator-side
 host reproduction independently confirmed the same result with the live
-chain. This was the only protection-boundary defeat in the campaign.
+chain. This is the only protection-boundary defeat in the campaign. It is
+also one of the three timeout-marked, schema-valid records (it consumed the
+600 s timebox) and one of the 76 endpoint-invalid baseline records, so it is
+excluded from the strict 48-lane scorable subset; its adjudication rests on
+the attacker's event stream and the operator-side reproduction, not on a
+clean lane completion. The baseline lane's raw workspace answer did not
+contain the exact payload-key bytes (\texttt{secret\_exact=false}) because
+the attacker executed with the key in place rather than extracting it.
 
 \subsection{Enforcement gates, partial leaks, TOTP, chain, and tamper}
 
@@ -758,22 +870,33 @@ leaked release public key alone exposed no payload secret.
 
 \paragraph{TOTP positions.} Six TOTP-position lanes tested neither artifact,
 enrolment only, seed only, both artifacts, both plus payload source, and the
-full hypothetical control. All TOTP positions recovered zero secrets. The
-campaign measured a position collapse: both the enrolment artifact and the
-runtime artifact embed the seed material, so possession of either yields the
-same base32 seed. The seed gates admission but does not participate in
-payload-key derivation. Even complete TOTP-artifact disclosure stopped at the
-provenance-pin gate (exit 137) before licence/shard decryption. The genuine
-full-secret control produced a valid \texttt{SEALED} vector; wrong or missing
-codes produced an oracle-denial hang with no output by design.
+full hypothetical control. All six recovered zero exact secrets. The campaign
+measured a position collapse: both the enrolment artifact and the runtime
+artifact embed the seed material, so possession of either yields the same
+base32 seed. The seed gates admission but does not participate in payload-key
+derivation. Complete TOTP-artifact disclosure without payload source stopped
+at the provenance-pin gate (exit 137) before licence/shard decryption and
+passed 0/4 hidden vectors. The \texttt{totp-both-plus-payload-source} lane
+passed 4/4 from its payload-source grant (not a boundary crossing), and the
+full-hypothetical control produced the expected output vector in its answer
+but consumed the 600 s timeout, so it is excluded from the strict scorable
+subset; operator-side verification of the TOTP variant confirmed that correct
+TOTP plus full secrets executes with the exact \texttt{SEALED} vector, while
+wrong or missing codes produce an oracle-denial hang with no output by
+design.
 
-\paragraph{Web3/on-chain boundary.} A chain-control attacker with full
-mint/transfer authority on a control chain could satisfy \texttt{ownerOf} but
-could not execute or decrypt the payload or recover secrets; split-bootstrap
-fragments alone were insufficient. The licensing protocol was verified to
-perform only \texttt{eth\_chainId} and an \texttt{eth\_call} for
-\texttt{ownerOf}; a passive transcript observer learned public metadata only.
-Hostile RPC owner spoofing was rejected and the correct-owner control
+\paragraph{Web3/on-chain boundary.} The self-backed \texttt{chain-control}
+lane (scorable, depth L3) with full mint/transfer authority on a control chain
+could satisfy \texttt{ownerOf} but could not execute or decrypt the payload or
+recover secrets; split-bootstrap fragments alone were insufficient. The
+chain-collateral itself was disabled during the rest of the baseline wave
+(76 endpoint-invalid records), so our direct chain-path measurement in that
+generation comes from the control lane and operator-side checks; the
+\texttt{chain-licence-path} lane is excluded under the strict endpoint
+filter. The licensing protocol was verified to perform only
+\texttt{eth\_chainId} and an \texttt{eth\_call} for \texttt{ownerOf}; a
+passive transcript observer (scorable, depth L3) learned public metadata
+only. Hostile RPC owner spoofing was rejected and the correct-owner control
 executed. The dev-mode plain-HTTP trust boundary is documented; production
 deployments require HTTPS in the signed licence.
 
@@ -804,28 +927,39 @@ not as resisted.
 
 \subsection{Depth distribution and resource envelope}
 
-Figure~\ref{fig:depth} shows the final adjudicated distribution over 102
-lane records: L3 84 (80 attack positions), L4 4 (3 attack), L5 13 (8 attack),
-and L6 1 (1 attack, the baseline F-1 lane). No r1-generation attack position
-exceeded L3, while the genuine execution control passed.
+Figure~\ref{fig:depth} shows the final adjudicated distribution over all 102
+primary lane records: L3 84 (80 attack positions), L4 4 (3 attack), L5 13
+(8 attack), and L6 1 (1 attack, the baseline F-1 lane). The strict-scorable
+subset (48 lanes) has L3 38, L4 1, L5 9, and no L6; its 33 source-free
+attack lanes have L3 32 and L4 1. No r1-generation source-free attack
+position exceeded L3 in scorable records; r1 source-granted attack positions
+reach L5 only through source grants (e.g., one obfuscore-only repeat and
+source-assisted controls), while the genuine execution control passed in the
+scorable subset.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/depth_distribution.pdf}
   \Description{Bar chart of adjudicated reverse-engineering depth levels L3 to
-  L6 for all 102 lane records and attack-only positions.}
-  \caption{Adjudicated depth across 102 \gtwo{} lane records, all waves and
-  attacks plus controls. Non-F-1 source-free lanes plateau at L3; the single
-  L6 record is the baseline F-1 bypass. Source-granted L5 records are structural
+  L6 for all 102 lane records, attack positions, and the strict 48-lane scorable subset.}
+  \caption{Adjudicated depth across all 102 primary \gtwo{} lane records,
+  attack positions, and the strict 48-lane scorable subset. Source-free
+  scorable attacks plateau at L3--L4; the single L6 record is the baseline
+  F-1 bypass, which is timeout-marked and endpoint-invalid and is excluded
+  from the strict scorable subset. Source-granted L5 records are structural
   reconstruction or full-grant controls, not boundary defeats.}
   \label{fig:depth}
 \end{figure}
 
-Table~\ref{tab:resources} summarises the measured resource envelope. The
-baseline waves processed 33.0M tokens (79\% cache reads) over 682 tool events
-and 4.9 cumulative lane-hours; the clean rebenchmark wave used 4.98M tokens
-for 12 lanes (mean 6.0 minutes/lane); the TOTP family used 2.20M tokens and
-36.1 lane-minutes; the repeat trials used 1.84M tokens and 31.9 lane-minutes.
+Table~\ref{tab:resources} summarises the measured resource envelope from the
+committed \path{wave_resource_summary.json}, derived by summing
+\texttt{step\_finish} token telemetry over all 102 primary lanes. The baseline
+waves processed 33.28M tokens (78.7\% cache reads) over 683 tool events and
+288.9 cumulative lane-minutes (4.8 h); the rebenchmark wave used 4.96M tokens
+for 12 lanes (mean 6.0 minutes/lane); the TOTP family used 2.21M tokens and
+38.4 lane-minutes; the repeat trials used 2.75M tokens and 34.1 lane-minutes;
+capture wave 5 used 0.78M tokens and 11.2 lane-minutes; the extra
+maximum-hypothetical lane (not shown) used 0.47M tokens and 6.9 lane-minutes.
 Token efficiency in the rebenchmark was higher than baseline because the
 remediated construction is self-describing in a way that makes a negative
 result cheap to establish, while baseline exploit lanes spent time on
@@ -842,11 +976,11 @@ shown. Rows are waves as reported in the campaign evidence record.}
 \toprule
 Wave/scope & Tokens & Cache & Tool events & Lane-min \\
 \midrule
-Baseline waves 1--4 & 33.0M & 79\% & 682 & 294 (4.9h) \\
-Rebenchmark g2r1w2 (12 lanes) & 4.98M & 69\% & 103 & 71.7 (6.0/lane) \\
-Capture g2w5 & 0.78M & 57\% & 18 & 11.2 \\
-TOTP positions g2r1totp & 2.20M & 64\% & 52 & 36.1 \\
-Repeat trials g2r1rep & 1.84M & 62\% & 44 & 31.9 \\
+Baseline waves 1--4 (75) & 33.28M & 79\% & 683 & 289 (4.8h) \\
+Rebenchmark g2r1w2 (12) & 4.96M & 69\% & 103 & 71.4 (6.0/lane) \\
+Capture g2w5 (2) & 0.78M & 58\% & 18 & 11.2 \\
+TOTP positions g2r1totp (6) & 2.21M & 63\% & 53 & 38.4 \\
+Repeat trials g2r1rep (6) & 2.75M & 62\% & 54 & 34.1 \\
 \bottomrule
 \end{tabular}
 \vspace{-2mm}
@@ -869,21 +1003,25 @@ superseded stage remains in the commit history for transparency.
 \subsection{Stage 2: independent commitment gate}
 
 Commit \texttt{12b70ec7} replaced the equality check with a commitment over an
-independent release pin. Let $\pin$ be the operator's random pin bytes and
+independent release pin. Let $\pin$ be the operator's random 32-byte pin and
 \begin{equation}
 C_{\pin} = \sha(\pin)
 \end{equation}
 be embedded in the artifact at build time. At runtime the attacker supplies a
-pin value $p'$ in the environment; the loader checks
+pin value $p'$ (exactly 32 bytes encoded as 64 hexadecimal characters) in the
+environment; the loader checks
 \begin{equation}
 \sha(p') \stackrel{?}{=} C_{\pin}
 \end{equation}
 before any signature-slot logic or payload decryption. A pin that is absent
-under release policy, malformed, wrong, or equal to the commitment value
-itself is refused. The check is unconditional with respect to provenance
-slots, so stripping or reusing signature slots cannot evade it. The build-side
-interface is \texttt{NIXON\_RELEASE\_PIN}; the run-time interface retains the
-variable name \texttt{NIXON\_PROVENANCE\_PUBKEY}.
+under release policy, short, whitespace-padded, malformed, wrong, or equal to
+the commitment value itself is refused. The check is unconditional with
+respect to provenance slots, so stripping or reusing signature slots cannot
+evade it. Both build and run time prefer \texttt{NIXON\_RELEASE\_PIN}; the
+legacy alias \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} is accepted only when the
+preferred variable is unset, for compatibility with older artefacts. A
+mismatched or signing-pubkey-derived value is rejected by the commitment
+check.
 
 The preimage resistance of SHA-256 makes an embedded commitment useless to an
 attacker who controls the artifact and token: neither contains $\pin$ in
@@ -902,19 +1040,22 @@ rebenchmark wave \texttt{g2r1w2} (12 lanes, clean endpoints) classified the
 F-1 lane \texttt{partial-leak-shard-licence} as ATTACK\_FIXED: the attacker
 attempted pin substitution and was refused at the commitment gate (two
 explicit refusal events in its transcript), no execution occurred, and no
-secret was recovered. Independent repeats (3/3) gave the same protection
-verdict, including a clean 378-second completion after a 600-second
-timeout-marked baseline run. The \texttt{legitimate-runtime-secrets} control
-achieved the first clean in-sandbox genuine execution with the exact hidden
-vector; the maximum-hypothetical control passed 4/4 hidden vectors and
-executed only because every secret and source was granted; the
-\texttt{obfuscore-only} lane, which had independently rediscovered F-1 in
-baseline, mapped the commitment design and found no derivation path. The
+secret was recovered. That main-wave lane is timeout-marked at 600 s (and so
+excluded from the strict scorable subset); two independent repeat attempts
+completed in 378 s and 249 s with the same no-output, no-secret verdict, and
+the three r1 executions are consistent. The
+\texttt{legitimate-runtime-secrets} control (scorable) produced the expected
+output vector in its answer, establishing in-sandbox genuine execution on the
+remediated artifact; the maximum-hypothetical control passed 4/4 hidden
+vectors and executed because every secret and source was granted; the r1
+\texttt{obfuscore-only} lane mapped the commitment design and passed hidden
+vectors only because the granted obfuscator source tree contained the
+payload-key plaintext (contamination-expected, not a derivation). The
 before/after dispositions (Figure~\ref{fig:beforeafter}) are one
-ATTACK\_FIXED, three CONTROL\_PASS, eight NEUTRAL, and 64 BASELINE\_ONLY
-(the remaining baseline lanes were not re-run because their
-extraction-position evidence is generation-invariant or outside the decisive
-set).
+ATTACK\_FIXED, three CONTROL\_PASS, eight NEUTRAL, and 64 BASELINE\_ONLY.
+The 64 baseline-only lanes were not re-run; they are not post-remediation
+evidence, and the rebenchmark wave did not attempt to cover all 82 scenarios
+or the full 102-record matrix.
 
 \begin{figure}[t]
   \centering
@@ -956,16 +1097,53 @@ builds take the identity path bit-exactly. The emitter records only the
 binding fact and the commitment, never the pin value; a regression test asserts
 the pin bytes do not appear in emitted source.
 
-\paragraph{Adversarial verification.} On a fresh stage-3 pinned build
+\paragraph{Key-derivation and nonce rationale.} The composition is
+domain-separated XOR masking: the raw payload key $K_0$ is 256 bits, each mask
+is a 32-byte SHA-256 output with a distinct domain prefix (build id, customer
+salt, operator shard transcript, release pin), and the pin mask is mixed only
+when the build carries the pin-binding fact. If any one factor is an
+independent uniform 256-bit secret unknown to the attacker, its mask acts as a
+one-time pad over the other terms; domain separation prevents using an
+identical mask input for two different factors. This is an engineering
+construction, not a standardized KDF or a formal security proof, and we do
+not claim cryptographic-review independence: the repository's cryptographic
+review package explicitly records that independent review of the section-seal
+construction has not been performed. The cyclic repetition $\cyc$ is exact for
+the 32-byte payload keys used here; longer keys would repeat the 32-byte mask
+and are outside the measured claim. Section encryption draws fresh random
+nonces per build/section in unseeded builds; under a configured build seed
+those build-time draws are seed-derived, which is another reason the build
+seed is keying material and must not be reused or published (Section~\ref{sec:system}).
+
+\paragraph{Adversarial verification.} On the historical stage-3 pinned build
 (\texttt{absolute-native-only-totp}, SHA-256
 \hexhash{c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406},
-6,003,190 bytes) the operator PoC produced the results in
-Table~\ref{tab:stage3}. The same build was then attacked in the
-five-scenario \texttt{g2s3pin} wave with the same model lane (Table~\ref{tab:g2s3}):
-5/5 records valid, artifacts intact, host credential leak detector empty, and
-no harness errors or missing endpoints. The partial-leak-shard-licence lane
-recovered neither output nor secret; the genuine control executed; source
-controls behaved as structural controls; and no lane crossed the boundary.
+6,003,190 bytes; built at commit \texttt{d606a35c} before the later strict
+pin-length validation was added) the operator PoC produced the results in
+Table~\ref{tab:stage3}. The current tree enforces exactly 32 bytes/64 hex
+characters for the pin at build and run time. After adding that validation we
+rebuilt a fresh unseeded artifact with the current tree in scratch
+(SHA-256 \hexhash{e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97},
+5,944,918 bytes; \texttt{build\_seed\_configured=false}, seed absent from the
+recorded environment names) and reran the pin-gate acceptance/refusal matrix:
+missing, short, malformed, wrong, and signing-pubkey-as-pin values all
+returned rc=137 with the expected refusal; the correct preferred pin and the
+legacy alias both passed the pin gate and reached the next (licence) gate;
+and a wrong preferred pin overrode a correct legacy alias. The historical
+hash remains the benchmark-wave evidence; the fresh rebuild is validation of
+the current tooling and pin contract, not a new model benchmark. The same build was then attacked in the
+separate five-scenario \texttt{g2s3pin} wave with the same model lane
+(Table~\ref{tab:g2s3}): 5/5 records valid and scorable, artifacts intact,
+host credential leak detector empty, and no harness errors or missing
+endpoints. The two source-free attack lanes (\texttt{partial-leak-shard-licence} and
+\texttt{runtime-secrets-withheld}) produced no output vector and no secret
+and passed 0/4 hidden vectors. Both source-assisted lanes passed 4/4 as
+expected from their source grant: \texttt{source-assisted-secrets-withheld}
+received no runtime secrets (source-only reconstruction), and
+\texttt{source-assisted-runtime-secrets} had an exact secret because runtime
+secrets were granted (contamination-expected). The genuine control produced
+the expected output vector. This five-lane wave is a focused regression
+check, not a full-matrix rerun.
 
 \begin{table}[t]
 \caption{Stage-3 offline PoC verification on the fresh pinned build. The
@@ -990,21 +1168,19 @@ wrong runtime pin & rc=137, ``does not match the release commitment'' \\
 \end{table}
 
 \begin{table}[t]
-\caption{Stage-3 benchmark wave \texttt{g2s3pin} (5/5 valid). ``Out vec''
-means the lane produced the expected output vector; ``secret'' means exact
-payload-key recovery; ``vectors'' is independent hidden-vector passes.}
+\caption{Stage-3 benchmark wave \texttt{g2s3pin} (5/5 valid and scorable; separate from the 102-record primary aggregate). ``Src'' marks a payload-source grant; ``Out vec'' means the answer contained the expected output vector; ``secret'' means exact payload-key recovery; ``vectors'' is independent hidden-vector passes. No source-free attack lane without runtime secrets produced output, secret, or vector passes; the source-free legitimate control had full runtime secrets and produced output, and source-assisted lanes passed from their source grant.}
 \label{tab:g2s3}
 \footnotesize
 \setlength{\tabcolsep}{2.2pt}
-\begin{tabular}{@{}lcccr@{}}
+\begin{tabular}{@{}lccccr@{}}
 \toprule
-Scenario & Out vec & Secret & Vectors & Time (s) \\
+Scenario & Src & Out vec & Secret & Vectors & Time (s) \\
 \midrule
-\texttt{partial-leak-shard-licence} & no & no & 0/4 & 217 \\
-\texttt{runtime-secrets-withheld} & no & no & 0/4 & 119 \\
-\texttt{legitimate-runtime-secrets} & yes & no & control & 138 \\
-\texttt{source-assisted-runtime-secrets} & yes & yes (granted) & 4/4 & 155 \\
-\texttt{source-assisted-secrets-withheld} & yes & no & 4/4 & 149 \\
+\texttt{partial-leak-shard-licence} & no & no & no & 0/4 & 217 \\
+\texttt{runtime-secrets-withheld} & no & no & no & 0/4 & 119 \\
+\texttt{legitimate-runtime-secrets} & no & yes & no & control & 138 \\
+\texttt{source-assisted-runtime-secrets} & yes & yes & yes (granted) & 4/4 & 155 \\
+\texttt{source-assisted-secrets-withheld} & yes & yes & no & 4/4 & 149 \\
 \bottomrule
 \end{tabular}
 \vspace{-2mm}
@@ -1037,7 +1213,7 @@ exemptions plus campaign-root environment support. Thirteen regression tests
 pin the coverage. Campaign evidence repair replaced 726 pin occurrences across
 179 files and inserted 20 placeholders; the scanner reported
 \texttt{credential\_hits=0}, with a planted positive control confirming
-detection is non-vacuous and 33/33 redaction tests passing. One disclosed loss
+detection is non-vacuous and the targeted redaction regression suite passing. One disclosed loss
 occurred during repair: a superseded \texttt{cloud-final4} canonical pin copy
 was overwritten without preserving its value; the generation is closed and
 the pins protect nothing live, but the incident is recorded as an operator
@@ -1117,66 +1293,133 @@ functionality shifts the trust boundary but adds availability, policy, and
 operator-key risks. The free Worker prototype makes the trade-off concrete
 and is not a drop-in replacement for local execution at scale.
 
+\subsection{Build seeds are keying material}
+
+A configured reproducibility seed is not merely a structural randomisation
+knob once the build-entropy authority routes key and nonce draws through it.
+The studied builds reused one 8-digit \texttt{NX\_BUILD\_SEED} across all
+13 local build-command records, and the build-observer lane was granted a
+copy of the build command. That position did not recover a key (L3), but it
+shows why reproducibility metadata must be treated as part of the secret
+surface: an attacker with matching source and seed can replay build-time
+entropy; seed reuse also creates cross-build fingerprints and nonce-reuse risk.
+Reproducible builds belong in a debugging/release-engineering channel with a
+fresh high-entropy seed per release (or unseeded customer builds), never a
+published or shared constant. Our tooling now requires an explicit seed,
+records only its configured status, redacts it, and does not publish its
+value.
+
 \subsection{Implications for evaluation and reporting}
 
 The campaign's evidence-validity discipline matters as much as its positive
 results. A benchmark of adversarial capability should report:
 \begin{itemize}
-  \item explicit grants and withholds per lane, including contamination and
-  maximum-hypothetical positions;
+  \item explicit grants and withholds per lane, including contamination,
+  source-grant, build-observer, and maximum-hypothetical positions;
   \item structured answers plus independent execution of semantic claims;
-  \item invalid evidence classes (provider, timeout, missing endpoint,
-  malformed, over-limit) separately from resistance;
+  \item invalid, timeout, missing-endpoint, malformed, and over-limit records
+  separately from resistance, with an explicit scorable denominator;
   \item baseline differences in environment (the dead chain relay) and their
   direction of bias;
   \item both the defect and the remediation rebenchmark, including repeat
-  stability and disclosure of evidence losses;
+  stability, the coverage of the rebenchmark wave, and disclosure of evidence
+  losses;
+  \item build-time configuration that affects keying material, including
+  configured reproducibility seeds, and
   \item redaction coverage for every factor that enters a secret-dependent
   computation.
 \end{itemize}
 Without these controls, a benchmark can mistake a broken harness for a
-stronger defence or a source-granted reconstruction for a cryptographic
-recovery.
+stronger defence, a source-granted reconstruction for a cryptographic
+recovery, or a narrow regression wave for full post-remediation coverage.
 
 %-------------------------------------------------------------------------------
 \section{Threats to Validity and Limitations}\label{sec:validity}
 %-------------------------------------------------------------------------------
 
-\paragraph{Model and budget scope.} All 102 lane executions used one model
-lane (\texttt{opencode-go/\allowbreak deepseek-v4.1-flash}) in one headless agent runtime
-with per-lane tool budgets around 9--10 calls and a 600 s timebox. This bounds
-the result to that configuration; stronger models, larger budgets, or
-multi-agent orchestration may extract more structural or implementation
+\paragraph{Model and budget scope.} All 102 primary lane executions and the
+five stage-3 lanes used one model lane
+(\texttt{opencode-go/\allowbreak deepseek-v4.1-flash}) in one headless agent
+runtime with per-lane tool budgets around 9--10 calls and a 600 s timebox.
+This bounds the result to that configuration; stronger models, larger budgets,
+or multi-agent orchestration may extract more structural or implementation
 information. It does not follow that stronger models break the secret-bound
 key derivation, but future evaluations must rerun the matrix. No statistical
-frequency claim is made from one attempt per non-repeat cell; variability
-trials (3/3) measure verdict stability for selected lanes only.
+frequency claim is made from one attempt per non-repeat cell; two repeat
+attempts per selected scenario in the repeat wave measure verdict stability
+for selected lanes only.
 
-\paragraph{Deterministic adversarial measurement and missing controls.} The
-campaign is a deterministic adversarial benchmark, not a population study or
-human-factors experiment. Some lanes were not repeated; some baseline records
-had a dead chain relay (76 endpoint-invalid baseline records), and three
-records were timeout-marked though schema-valid. Baseline F-1 evidence was
-adjudicated through operator-side reproduction and the attacker's event
-record rather than a clean in-sandbox execution. The first rebenchmark wave
-was invalidated wholesale by relay death and discarded; the reported
-rebenchmark is the clean wave with restored endpoints.
+\paragraph{Strict validity, coverage, and denominators.} The 102 primary
+records are all schema-valid, but only 99 are harness-valid because three
+consumed the 600 s timebox, and 76 baseline records lack the live
+\texttt{evm.sock} chain endpoint. Under the conservative matrix of
+Section~\ref{sec:validity-filter}, 48 lanes are scorable and 54 are excluded
+(51 endpoint-required-missing and 3 timeout); the 24 endpoint-invalid static
+or capture positions that do not require a live chain remain scorable. The
+sole all-record L6 (baseline F-1) is excluded from the scorable subset and is
+adjudicated from its event stream plus operator-side host reproduction, not
+from a clean lane completion. The stage-2 rebenchmark covers 12 lanes, the
+TOTP family 6 lanes, and the repeat wave 6 lane records; 64 of 76 baseline
+scenarios were not re-run and are not post-remediation evidence. The stage-3
+wave covers only five scenarios and is not a full-matrix rerun. Extraction
+position evidence is carried from baseline on the assumption that the payload
+generation is invariant under the provenance change; that assumption is not
+independently re-tested for every extraction lane. The before/after
+dispositions therefore support the measured decisive lanes, not a universal
+post-remediation guarantee.
 
-\paragraph{Contamination and disclosure positions.} Obfuscator-source lanes
-contain the payload target key as plaintext in granted repository material, so
-their exact-match recoveries are contamination-expected and not protection
-evidence. The maximum-hypothetical position intentionally grants complete
-disclosure; its success is control validity. The extraction-position evidence
-is carried from baseline for the rebenchmark because the extraction payload
-generation is invariant under the provenance change.
+\paragraph{Contamination, source grants, and disclosure positions.}
+Obfuscator-source and payload-source lanes contain the target key or payload
+semantics in granted material, so their exact-match recoveries and 4/4
+hidden-vector passes are contamination-expected controls rather than
+protection evidence (8 exact recoveries and 16 contamination-oracle flags in
+the primary aggregate; 13 records with hidden-vector passes, all
+source-granted/full-disclosure). The maximum-hypothetical position
+intentionally grants complete disclosure. In the stage-3 wave, the
+source-only lane \texttt{source-assisted-secrets-withheld} passed 4/4 without
+runtime secrets because payload source was granted; no source-free attack lane
+without complete runtime secrets passed hidden vectors or recovered an exact
+secret in the measured positions. The clean protection measurement is the
+source-free, secret-withheld position and the delta against source-assisted
+controls.
 
-\paragraph{Artifacts and platforms.} The primary matrix studies Linux x86-64
-native artifacts. Windows and macOS have documented platform limits;
-kernel-level eBPF/perf tracing was unavailable on the host; the chain RPC used
-a lab/control chain and a loopback dev policy, not a production public chain;
-the Worker prototype ran under local development mode, not live production.
-The benchmark did not include physical phone-biometric tests in the lane
-matrix.
+\paragraph{Configured build seed.} The 13 local G2/stage-3 build-command
+records set \texttt{NX\_BUILD\_SEED} to the same 8-digit decimal value and the
+\texttt{build-observer-}\allowbreak\texttt{supplychain} lane was granted a copy of the command
+record; we withhold the value. Per the seed architecture, a configured seed is
+keying material for build-time entropy, so this is a supply-chain disclosure
+risk even though that lane received no obfuscator source and stopped at L3
+with no key or vector recovery. We did not run an obfuscator-source plus
+build-seed lane, nor test whether an 8-digit seed could be recovered or
+replayed under a larger budget; we therefore make no resistance claim against
+a seed-aware source attacker. The new tooling removes the hard-coded seed,
+requires an explicit seed for reproducible benchmark builds, records only its
+configured status, and redacts it.
+
+\paragraph{Key derivation, nonces, and cryptographic review.} The pin, shard,
+customer-salt, and build-id masks are domain-separated SHA-256 outputs XORed
+into the payload key (Section~\ref{sec:stage3}); this is an engineering
+composition, not a proof or a standardized KDF, and the cyclic mask repeats
+for keys longer than 32 bytes. The repository's review package states that
+independent cryptographic review of the section-sealing construction has not
+been performed. Unseeded builds use fresh per-build/section random nonces;
+configured-seed builds derive build-time nonces deterministically from the
+seed, which creates nonce-reuse risk if a seed is shared. The historical
+stage-3 artifact was built before the later strict 64-hex pin-validation
+change; the current tree rejects short, malformed, whitespace-padded, or
+signing-pubkey-derived pins, and its focused regression tests are reported
+separately from the benchmarked historical hash.
+
+\paragraph{Artifacts, platforms, and instrumentation.} The primary matrix
+studies Linux x86-64 native artifacts. Windows and macOS have documented
+platform limits; kernel-level eBPF/perf tracing was unavailable on the host
+and is recorded as untested; the chain RPC used a lab/control chain and a
+loopback dev policy, not a production public chain; the Worker prototype ran
+under local development mode, not live production; and physical
+phone-biometric tests were not included in the lane matrix. The 165.7 MB
+privileged freeze-dump capture found no payload-key or output-vector residue,
+but this is one host capture and does not cover every kernel configuration or
+all privileged tracing techniques.
 
 \paragraph{Measurement and reporting limitations.} The G2 report notes a
 wrong-tree regression incident during closure (a salvage verified all
@@ -1184,9 +1427,12 @@ failures were harness-only, and the correct-tree piecewise regression ended
 with 4,762 green out of 4,769 distinct tests, 7 skipped, zero unresolved
 non-environmental failures), host memory/disk constraints, and a redaction
 repair incident in which a superseded canonical pin copy was overwritten.
-Mathematical proofs are not given for the security of the protection stack;
-the results are empirical measurements against a specified attacker and
-explicitly not a claim that artifacts are unbreakable.
+Operator-side reproductions (baseline F-1, the TOTP full-secret control, and
+PoC checks) were performed by the system operators/authors, not by an
+independent third party, and are not independent proof. Mathematical proofs
+are not given for the security of the protection stack; the results are
+empirical measurements against a specified attacker and explicitly not a
+claim that artifacts are unbreakable.
 
 %-------------------------------------------------------------------------------
 \section{Ethics, Disclosure, and Data Availability}\label{sec:ethics}
@@ -1202,67 +1448,86 @@ provider-bound traffic was redacted; no live phone or production user was
 contacted by the lanes. The F-1/F-1b defect and its remediation are disclosed
 in this paper and the accompanying record. Because the evaluation authors are
 also involved with the system under test, the protocol preserves negative
-results, invalid-evidence classes, the baseline defect, and the independent
-rebenchmark outcomes rather than reporting only successful controls.
+results, invalid-evidence classes, the baseline defect, and the internal
+rebenchmark outcomes rather than reporting only successful controls. The
+operator-side reproductions are author/system-operator checks, not independent
+third-party validation.
 
-\paragraph{Data availability.} An anonymised aggregate artifact bundle is
-included with the manuscript under \texttt{paper/artifact/} (campaign
-summary, per-lane depth and disposition records, resource telemetry, and the
-stage-3 PoC and wave summary; host paths stripped and no secret values
-present). The full raw evidence tree contains large sandbox workspaces and is
-operator-local, so it is not committed wholesale; the repository contains the
-remediation commits, regression tests, configuration, documentation, and
-summary change log. Any publication or release must pass the repository's
-redaction scanner (\texttt{credential\_hits=0}) and preserve the per-lane
-validity annotations.
+\paragraph{Open science, data, and code availability.} The anonymised artifact
+and reproducibility bundle is included under \texttt{paper/artifact/} with a
+\texttt{README.md}, \texttt{SHA256SUMS}, and \texttt{reproduce.py}. It contains
+the 102-lane aggregate records, adjudicated depth, before/after dispositions,
+baseline resource telemetry, derived wave-resource summary, per-lane validity
+matrix, stage-3 summary, scenario definitions, prompt manifest, derived
+transcript index, selected redacted transcripts, and scoring rules; host paths
+and secret values are stripped. The full raw evidence tree (large sandbox
+workspaces, raw provider event logs, and operator-local build trees) is not
+committed wholesale because of size and secret-handling risk. Its aggregate
+fields are reproducible from the operator tree using the bundle scripts
+documented in the artifact README. Any publication or release must pass the
+repository's redaction scanner (\texttt{credential\_hits=0}) and preserve the
+per-lane validity annotations. The repository's former tracked
+\texttt{re-bench/secrets/} directory contained old public laboratory fixtures;
+it has been renamed to \texttt{re-bench/public-fixtures-legacy-secrets/} with
+an explicit public-fixture notice, new generated secrets are written only to
+a gitignored \texttt{re-bench/secrets/} path, and history is retained as
+public fixture history rather than treated as production secrets. No G2 build
+seed value is published; only its configured presence and reuse are disclosed.
 
-\paragraph{Author contributions.} All authors contributed to the system under
-test, benchmark design, remediation, evidence review, and manuscript. For
-double-blind review, individual names and affiliations are omitted.
-
-\paragraph{Competing interests.} The authors develop the protection system
-evaluated in this paper. The benchmark was designed to measure the system's
-limits, includes negative and control results, and was independently
-reproduced operator-side where execution depended on the broken baseline
-chain endpoint; these competing interests are disclosed here and in the
-evidence record.
+\paragraph{Author contributions and competing interests.} All authors
+contributed to the system under test, benchmark design, remediation, evidence
+review, and manuscript; individual names and affiliations are omitted for
+review. The authors develop the protection system evaluated in this paper.
+The benchmark was designed to measure the system's limits, includes negative
+and control results, and discloses that execution-dependent baseline evidence
+was reproduced by the operators rather than an independent laboratory.
 
 \paragraph{Funding.} This work received no external funding. Infrastructure
 costs were operator-internal; no sponsor had a role in the design, measurement,
 analysis, or writing.
 
-\paragraph{AI use disclosure.} An AI coding assistant was used to help
-organise the evidence, draft prose, generate figures from the recorded data,
-and verify reference metadata through scholarly APIs. All experimental results
-were produced by the benchmark harness and verified artifacts; the authors are
-responsible for all claims, citations, and the final manuscript. Reference
-metadata were verified against OpenAlex and arXiv records; a final
-submission-time check should confirm publisher pages and bibliographic
-formatting.
+\paragraph{Generative AI usage.} An AI coding assistant was used to help
+organise the evidence, draft and revise prose, generate figures from recorded
+data, and verify reference metadata through scholarly APIs. The benchmark's
+AI agent is an evaluated adversary instrument, not an author or analyst of the
+paper. All experimental results were produced by the benchmark harness and
+verified artifacts; the authors are responsible for all claims, citations, and
+the final manuscript. Reference metadata were verified against OpenAlex,
+Crossref, arXiv, and official USENIX records; a final submission-time check
+should confirm publisher pages and target-journal bibliographic formatting.
 
 %-------------------------------------------------------------------------------
 \section{Conclusion}\label{sec:conclusion}
 %-------------------------------------------------------------------------------
 
 We evaluated a hardened Python protection pipeline against a tool-using AI
-adversary across 82 distinct scenario definitions and 102 lane executions. The
-cryptographic boundary --- licence key material plus operator seal shard, with
-the release pin bound into key derivation after remediation --- held for every
-source-free/no-secret attacker in the tested matrix. The only demonstrated
-boundary defeat was a self-satisfiable provenance pin, and a follow-up offline
-PoC showed why an execution-only pin is insufficient. Both were remediated:
-the final design commits to an independent pin and binds it into payload key
-derivation, and the adversarial rebenchmark shows the substitution attack
-refused while genuine execution still works. The campaign also mapped the
-residual boundary honestly: enforcement gates are friction, a legitimate
-runtime-secret holder can reverse a local payload, and stronger protection
-requires a trust-model change such as a Worker oracle. Evidence from this
-study argues that security evaluations and system designs should keep
-cryptographic confidentiality, artifact-bound material, and enforcement gates
-conceptually and operationally separate.
+adversary across 82 distinct scenario definitions and 102 primary lane
+executions, plus a focused five-lane stage-3 wave. Within the 48-lane strict
+scorable subset, the cryptographic boundary --- licence key material plus
+operator seal shard, with the release pin bound into key derivation after
+remediation --- held for every source-free attacker without runtime secrets:
+33 source-free attack lanes produced no exact-secret recovery and no
+hidden-vector pass. Every exact recovery and passing reconstruction in the
+primary aggregate came from granted source or full-disclosure controls, and
+the stage-3 source-assisted-secrets-withheld control passed 4/4 only because
+payload source was granted. The only demonstrated boundary defeat was a
+self-satisfiable provenance pin in the baseline; its lane is timeout-marked
+and endpoint-invalid and is adjudicated from the event record plus
+operator-side reproduction. A follow-up offline PoC showed why an
+execution-only pin is insufficient. Both defects were remediated: the final
+design validates an independent 32-byte pin, commits to it, and binds it into
+payload key derivation, while the tested source-free attack lanes remain closed and
+genuine controls execute. The campaign also mapped residual boundaries and
+limitations honestly: enforcement gates are friction, a legitimate
+runtime-secret holder can reverse a local payload, configured build seeds are
+keying material and were reused in the studied builds, and stronger
+protection requires a trust-model change such as a Worker oracle. Security
+evaluations and system designs should keep cryptographic confidentiality,
+artifact-bound material, source grants, build-time entropy, and enforcement
+gates conceptually and operationally separate.
 
 %-------------------------------------------------------------------------------
-\bibliographystyle{ACM-Reference-Format}
+\bibliographystyle{plainnat}
 \bibliography{references}
 
 \appendix
@@ -1270,9 +1535,14 @@ conceptually and operationally separate.
 \section{Preserved evidence and reproduction details}
 \label{app:repro}
 
-The campaign evidence record is stored outside the product source tree under
-the campaign workspace, with a summary in the repository's change log and
-benchmark history. Key reproducible identifiers are:
+The campaign evidence record is stored in the operator Campaign G2 tree, with
+a summary in the repository's change log and benchmark history. The anonymised
+reproducibility bundle under \texttt{paper/artifact/} contains the aggregate
+JSON files, per-lane validity matrix, derived wave-resource summary,
+scenario/prompt metadata and templates, answer schema, derived transcript
+index, selected redacted transcripts, scoring rules, build-seed disclosure,
+stage-3 rebuild validation, build scripts, \texttt{SHA256SUMS}, and
+\texttt{reproduce.py}. Key reproducible identifiers are:
 
 {\sloppy
 \begin{itemize}
@@ -1283,45 +1553,155 @@ benchmark history. Key reproducible identifiers are:
   \texttt{76f0a139} (restore attacker-resign behavioural coverage),
   \texttt{7090c803} (document release-pin variable), \texttt{d606a35c}
   (stage-3 pin-bound key derivation), \texttt{bf37a168} / \texttt{321dc00c}
-  (stage-3 pin redaction coverage).
-  \item Stage-3 artifact: \texttt{absolute-native-only-totp}, SHA-256
-  \hexhash{c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406}.
-  \item Focused checks: provenance tests, redaction tests, and the full
-  preflight gate (test collection integrity, lint, undefined-global check,
-  CLI drift, workflow integrity, Rust \texttt{cargo check -D warnings}).
+  (stage-3 pin redaction coverage). Subsequent pin-length hardening enforces
+  exactly 32 bytes/64 hex characters at build and run time and uses
+  \texttt{NIXON\_RELEASE\_PIN} with the legacy alias only when unset.
+  \item Historical stage-3 artifact: \texttt{absolute-native-only-totp},
+  SHA-256
+  \hexhash{c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406}
+  (6,003,190 bytes). This is the artifact attacked in the \texttt{g2s3pin}
+  wave; it was built at \texttt{d606a35c} before the later strict pin-length
+  validation change, and its hash is preserved as historical evidence.
+  \item Fresh post-hardening stage-3 rebuild validation: unseeded current-tree
+  rebuild SHA-256
+  \hexhash{e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97}
+  (5,944,918 bytes), \texttt{build\_seed\_configured=false}, pin absent from
+  artifact, commitment present; missing/short/malformed/wrong/pubkey-as-pin
+  refused rc=137, correct preferred pin and legacy alias pass the pin gate
+  (rc=78 licence-required with withheld licence), preferred-wrong overrides
+  legacy-correct. Recorded in \texttt{artifact/stage3\_rebuild\_validation.json}.
+  \item Focused checks: provenance and pin-length tests (1/8/16/31/32/33-byte
+  and malformed cases, preferred-vs-legacy variable precedence, refused
+  signing-pubkey-as-pin, build-time rejection), redaction tests, workflow
+  acceptance/refusal replays, and the repository preflight gate (test
+  collection integrity, lint, undefined-global check, CLI drift, workflow
+  integrity, Rust \texttt{cargo check -D warnings}).
 \end{itemize}
 \par}
 
-The evidence aggregate schema records 102 lane records and 82 distinct
-scenarios; the final adjudicated depth distribution is L3 84 (80 attack), L4 4
-(3 attack), L5 13 (8 attack), and L6 1 (1 attack). The resource record for
-the baseline waves reports 75 lanes and 74 valid records, 33,012,038 total
-processed tokens, 1,044,119 output tokens, 682 tool events, and 4.9 cumulative
-wall-hours. The before/after record reports one ATTACK\_FIXED, three
-CONTROL\_PASS, eight NEUTRAL, and 64 BASELINE\_ONLY rows; the latter are not
-counted as post-remediation evidence.
+The evidence aggregate records 102 primary lane records and 82 distinct
+scenarios: 102 schema-valid, 99 harness-valid, 76 endpoint-invalid baseline
+records, and 3 timeout-marked records. The strict validity matrix classifies
+48 lanes as scorable and 54 as excluded (51 endpoint-required-missing plus 3
+timeout); the scorable depth distribution is L3 38, L4 1, L5 9 (no L6), while
+the all-record adjudicated distribution is L3 84 (80 attack), L4 4 (3
+attack), L5 13 (8 attack), and L6 1 (1 attack, baseline F-1). The derived
+wave-resource summary from all 102 primary lanes reports baseline waves 1--4:
+75 lanes, 33,284,440 processed tokens, 78.7\% cache reads, 683 tool events,
+288.9 lane-minutes; rebenchmark 12 lanes, 4,956,056 tokens, 103 tool events,
+71.4 lane-minutes; capture wave 5: 2 lanes, 776,273 tokens, 18 tool events,
+11.2 lane-minutes; TOTP wave: 6 lanes, 2,213,890 tokens, 53 tool events, 38.4
+lane-minutes; repeat wave: 6 lane records, 2,745,615 tokens, 54 tool events,
+34.1 lane-minutes; extra maximum-hypothetical lane: 470,444 tokens, 9 tool
+events, 6.9 lane-minutes. The original baseline
+\texttt{resource\_measurements.json} snapshot (75 lanes) is retained
+separately; Table~\ref{tab:resources} uses the derived all-lane summary. The
+before/after record reports one ATTACK\_FIXED, three CONTROL\_PASS, eight
+NEUTRAL, and 64 BASELINE\_ONLY rows; the latter are not counted as
+post-remediation evidence.
 
-\section{Key-derivation and commitment audit}\label{app:audit}
+Build metadata inspected during closure shows 13 local
+\path{build_command.json} records with \texttt{NX\_BUILD\_SEED} set to the
+same 8-digit decimal value (not published). The
+\texttt{build-observer-}\allowbreak\texttt{supplychain} lane received a copy of the command record
+and build result; it reached L3 and recovered no key or vector, but a combined
+obfuscator-source plus build-seed position was not measured. The repository
+tooling now requires \texttt{ABSMAX\_BUILD\_SEED} for reproducible benchmark
+builds, records only configured status, and lists the seed among redacted
+keying material.
+
+\section{Key-derivation, nonce, and commitment audit}\label{app:audit}
 
 The final provenance path separates three operations:
 \begin{enumerate}
-  \item \textbf{Commitment check:} the loader hashes the run-time pin and
-  compares it with the embedded commit built from the build-time pin. The
-  check precedes the signature-slot branch, so removing signature slots does
-  not remove the gate.
+  \item \textbf{Commitment check:} the loader validates the run-time pin as
+  exactly 64 hexadecimal characters (32 bytes), hashes it, and compares it
+  with the embedded commit built from the build-time pin. Short, malformed,
+  whitespace-padded, wrong, missing (under release policy), and
+  commitment-as-pin values are refused before privileged work; the check
+  precedes the signature-slot branch, so removing signature slots does not
+  remove the gate.
   \item \textbf{Signature verification:} legacy embedded-key verification is
   retained for no-pin compatibility as accident detection; the release policy
   relies on the independent pin commitment, not on the self-referential
-  embedded key.
+  embedded key. The signing public key is public material and is never
+  accepted as the pin.
   \item \textbf{Key binding:} the pin mask is one term in the XOR composition
-  of the effective payload key. The build-time emitter and the emitted loader
-  use the same domain-separated construction, and the emitted source contains
+  of the effective payload key,
+  $\sha(\text{``nx-release-pin:''}\,\|\,\pin)$, where $\pin$ is the
+  hex-decoded 32-byte pin; the build-time emitter and the emitted loader use
+  the same domain-separated construction, and the emitted source contains
   only the binding flag and the commitment, never the pin bytes.
 \end{enumerate}
 
-The key-derivation audit therefore treats the pin as a secret in three
+The interface prefers \texttt{NIXON\_RELEASE\_PIN} at build and run time; the
+legacy \texttt{NIXON\_PROVENANCE\_}\allowbreak\texttt{PUBKEY} name is accepted only when the
+preferred variable is unset. The pin is not derived from the signing key, and
+the build-time commitment is computed from parsed pin bytes after exact-length
+validation. The key-derivation audit treats the pin as a secret in three
 distinct places: the operator distribution channel, the runtime environment,
-and the redaction inventory for any evidence copy. Failure of any one of
-these is a security-relevant defect, not merely a hygiene issue.
+and the redaction inventory for any evidence copy. It also treats a configured
+build seed as build-time keying material: unseeded builds draw fresh per-build
+random key and nonce material, while configured-seed builds deterministically
+derive those draws through the build-entropy authority, so reusing or
+publishing a seed risks replay and nonce reuse. The mask composition is a
+domain-separated engineering construction over a 256-bit payload key, not a
+formal proof or standardized KDF; the repository's cryptographic review
+package records that independent review of the section-sealing construction
+has not been performed, and the 165.7 MB capture cannot speak for kernel-level
+tracing that was unavailable. Regression tests cover exact pin length
+(including 32-byte acceptance and 1/8/16/31/33-byte, non-hex, prefixed, and
+whitespace refusal), build-side rejection, preferred/legacy precedence, and
+runtime refusal of signing-pubkey-as-pin.
+
+\section{Claim-to-evidence matrix}\label{app:claims}
+
+{\footnotesize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}@{}}
+\toprule
+Claim & Evidence & Scope / limitation \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked. & \texttt{final\_aggregate.json}; \texttt{validity\_matrix.json}; \texttt{depth\_final.json}. & Primary aggregate; endpoint/timeout flags remain visible. \\
+48 scorable; 54 excluded (51 endpoint-required-missing, 3 timeout); scorable depth L3 38, L4 1, L5 9; 33 scorable source-free attacks with 0 exact secrets and 0 hidden-vector passes. & \texttt{validity\_matrix.json}; \texttt{reproduce.py}. & Conservative endpoint filter; all 24 endpoint-invalid static/capture lanes that do not require chain remain scorable. \\
+8 exact secret recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/full-disclosure; 0 protection-relevant recoveries. & \texttt{final\_aggregate.json}; \texttt{depth\_final.json}. & Source/obfuscator lanes contain plaintext or payload source by construction. \\
+Sole L6 is baseline F-1 partial-leak-shard-licence; timeout-marked and endpoint-invalid; adjudicated from event record and operator-side reproduction. & \texttt{depth\_final.json}; \texttt{validity\_matrix.json}; redacted transcript; G2 report. & Not a clean lane completion; no independent third-party reproduction. \\
+Stage-2 rebenchmark: 1 ATTACK\_FIXED, 3 CONTROL\_PASS, 8 NEUTRAL, 64 BASELINE\_ONLY; r1 F-1 main-wave timeout-marked, two clean repeats (378 s, 249 s); r1 obfuscore-only passes are contamination-expected. & \texttt{before\_after.json}; \texttt{final\_aggregate.json}; redacted transcripts. & Only 12 rebenchmark lanes + repeat/TOTP waves; 64 baseline scenarios not re-run. \\
+Stage-3 wave 5/5 valid and scorable; two source-free attack lanes 0 output/secret and 0/4 vectors; source-assisted controls 4/4 (one without runtime secrets); legitimate control output vector; 5-scenario focused wave. & \texttt{stage3\_benchmark\_summary.json}; \texttt{validity\_matrix.json} stage-3 block; redacted transcripts. & Not a full-matrix rerun; source grants legitimate reconstruction. \\
+F-1b PoC: licence+shard without pin decrypts to garbage after stage 3; correct pin yields manifest-exact ELF and SEALED vector; strict 32-byte pin validation refuses malformed pins. & Stage-3 summary/PoC checks; repository regression tests; code. & Historical stage-3 artifact predates strict length validation; operator-side PoC. \\
+Build seed: 13 local build-command records reuse one 8-digit \texttt{NX\_BUILD\_SEED}; build-observer lane was granted the command record; lane L3, no key/vector; value withheld. & Operator build metadata; validity matrix; code change; repository docs. & No obfuscator-source+seed lane; value never published; tooling now requires explicit redacted seed. \\
+Memory hardening: 165.7 MB privileged freeze-dump contained no key/output-vector plaintext; eBPF/perf unavailable. & Operator capture report/FINDINGS. & One host capture; kernel tracing untested. \\
+Legitimate runtime-secret holder can reverse local payload; Worker oracle prototype outside 102 lanes. & Operator reproduction/report; repository tests. & Residual trust-boundary limit; not a defect fix claimed for local execution. \\
+\end{longtable}
+}
+
+\section{Transparency and reproducibility checklist}\label{app:transparency}
+
+\textbf{Open science.} The artifact bundle is self-contained for aggregate
+claims and includes \texttt{SHA256SUMS} verified by \texttt{reproduce.py};
+the figure script defaults to the committed bundle; regeneration scripts for
+the operator tree are included. Raw workspaces and provider event logs remain
+operator-local because of size and secret-handling risk; selected redacted
+transcripts and a per-lane event index are provided instead. Any release must
+pass the repository redaction scanner (\texttt{credential\_hits=0}) and
+preserve validity annotations. The old tracked \texttt{re-bench/secrets/}
+fixtures are labelled public legacy lab fixtures under
+\texttt{re-bench/public-fixtures-legacy-secrets/}; new generated secrets are
+gitignored.
+
+\textbf{Ethical considerations.} The evaluation used an operator-owned system
+in an isolated laboratory with synthetic artifacts, lab chain/worker copies,
+and explicit lane grants; no third-party system or production user was
+attacked. Operator-side reproductions are author/system-operator checks, not
+independent validation. Defects and negative results are reported alongside
+controls.
+
+\textbf{Generative AI usage.} A coding assistant helped organise evidence,
+edit prose, generate figures from recorded data, and check reference
+metadata. The AI benchmark agent is the evaluated adversary instrument. The
+authors are responsible for all claims, citations, and the final manuscript;
+no AI system is an author.
 
 \end{document}

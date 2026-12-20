@@ -149,25 +149,51 @@ without the full runtime secrets + pin.
 - **Remediation stages:** stage 1 pin-keyed signature verification
   (superseded mid-validation); **stage 2** (`12b70ec7`) independent
   operator-distributed release pin with `sha256(pin)` commitment gate
-  ahead of signature slots (`NIXON_RELEASE_PIN` build / retained
-  `NIXON_PROVENANCE_PUBKEY` run-time name); **stage 3** (`d606a35c`) pin
+  ahead of signature slots (`NIXON_RELEASE_PIN` at build and run, with legacy
+  run-time alias `NIXON_PROVENANCE_PUBKEY`); **stage 3** (`d606a35c`) pin
   mixed into effective payload key derivation (`sha256("nx-release-pin:" +
   pin)`), closing the independent offline licence+shard PoC (no/wrong pin →
   garbage; correct pin → manifest-exact ELF / `SEALED` vector).
 - **Rebenchmark (r1/w2 + repeats + TOTP variant):** F-1 substitution attack
-  attempted and refused at the commitment gate across independent repeats;
-  first in-sandbox genuine execution control (`legitimate-runtime-secrets`)
-  passed; maximum-hypothetical control passed only with full granted
-  secrets; no attacker without the required runtime secrets recovered the
-  payload key. Variability verdicts stable (3/3).
-- **Stage-3 wave (`g2s3pin`, 5/5 valid):** `partial-leak-shard-licence`
-  output false; `runtime-secrets-withheld` 0/4 vectors; genuine execution
-  control pass; source-assisted control arms as expected; all artifacts
-  intact, no host credential leaks.
+  attempted and refused at the commitment gate; the r1 main-wave F-1 lane is
+  timeout-marked at 600 s (two clean repeat attempts completed in 378 s and
+  249 s with no output/secret); the genuine `legitimate-runtime-secrets`
+  control produced the expected output vector; maximum-hypothetical control
+  passed 4/4 only with full granted secrets; r1 `obfuscore-only` 4/4/exact
+  key results are contamination-expected from the granted source tree. The
+  before/after dispositions are 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL,
+  64 BASELINE_ONLY (the 64 were not re-run).
+- **Strict validity (post-audit):** 102 primary records: 102 schema-valid,
+  99 harness-valid, 76 baseline endpoint-invalid (`harness_missing_endpoints=
+  ["evm.sock"]`), 3 timeout-marked. Conservative matrix: 48 scorable, 54
+  excluded (51 endpoint-required-missing + 3 timeout); 24 endpoint-invalid
+  static/capture lanes remain scorable. Scorable depth L3=38, L4=1, L5=9;
+  33 scorable source-free attacks have 0 exact secrets and 0 hidden-vector
+  passes; every exact recovery/vector pass in the primary aggregate is a
+  source-granted/full-disclosure control. Baseline F-1 L6 is timeout-marked
+  and endpoint-invalid, adjudicated from the event record plus operator-side
+  reproduction.
+- **Stage-3 wave (`g2s3pin`, 5/5 valid and scorable):** separate five-lane
+  focused regression wave on historical artifact `c538040a...` (pre strict
+  pin-length validation); source-free attack lanes `partial-leak-shard-licence`
+  and `runtime-secrets-withheld` produced no output/secret and 0/4 vectors;
+  `source-assisted-secrets-withheld` passed 4/4 from a payload-source grant
+  (no runtime secrets); `source-assisted-runtime-secrets` passed 4/4 with
+  granted exact secret; genuine control produced output; all artifacts intact,
+  no host credential leaks. A fresh unseeded rebuild with current pin
+  validation (`e725d81b...`) passed the pin acceptance/refusal matrix
+  (`artifact/stage3_rebuild_validation.json`).
+- **Build seed disclosure:** 13 local G2/stage-3 `build_command.json` records
+  set `NX_BUILD_SEED` to the same 8-digit value (not published); the
+  `build-observer-supplychain` lane was granted the command record and reached
+  L3 with no key/vector. Configured seeds are keying material; tooling now
+  requires explicit `ABSMAX_BUILD_SEED`, records only configured status, and
+  redacts it. Combined obfuscator-source+seed position untested.
 - **Honest boundary:** a legitimate runtime-secret holder can reverse
   engineer the local payload (key holder + executable code); the benchmark
   budget does not turn that into a protection claim. Residual-risk and
-  model-lane limits are listed in the G2 report §20.
+  model-lane limits are listed in the G2 report §20 and the paper's
+  validity/limitations section.
 - **Evidence:** `/home/nixon/absmax-bench-g2/AI_REVERSE_ENGINEERING_BENCHMARK_REPORT.md`,
   `FINDINGS.md`, `CONTINUITY.md`, `s3/benchmark-summary.json`,
   `/home/nixon/absmax-tmp/stage3-val/`, and the redaction-fix harness commit

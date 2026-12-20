@@ -22,6 +22,36 @@ import base64
 import hashlib
 import os
 
+RELEASE_PIN_BYTES = 32
+RELEASE_PIN_HEX_CHARS = 64
+
+
+def parse_release_pin_hex(pin_hex: str, *, allow_empty: bool = False) -> bytes | None:
+    """Validate and decode the independent release secret.
+
+    The release pin (F-1 stage 2/3) is a 256-bit independent operator secret
+    encoded as exactly 64 ASCII hexadecimal characters.  Empty input is
+    accepted only for legacy/unbound builds when ``allow_empty=True``; any
+    other value that is short, long, prefixed, padded, or non-hex is refused.
+    """
+    if not isinstance(pin_hex, str):
+        raise ValueError("release pin must be a 64-character hexadecimal string")
+    if pin_hex == "":
+        if allow_empty:
+            return None
+        raise ValueError("release pin must be exactly 64 hexadecimal characters (32 bytes)")
+    if len(pin_hex) != RELEASE_PIN_HEX_CHARS:
+        raise ValueError("release pin must be exactly 64 hexadecimal characters (32 bytes)")
+    if any(ch not in "0123456789abcdefABCDEF" for ch in pin_hex):
+        raise ValueError("release pin must contain only hexadecimal characters")
+    try:
+        pin_bytes = bytes.fromhex(pin_hex)
+    except ValueError:
+        raise ValueError("release pin must be hex-encoded bytes")
+    if len(pin_bytes) != RELEASE_PIN_BYTES:
+        raise ValueError("release pin must be exactly 32 bytes")
+    return pin_bytes
+
 
 def _keystream(seed: bytes, length: int) -> bytes:
     """Deterministic SHA-256-CTR stream (stdlib only)."""
@@ -140,15 +170,14 @@ def apply_pin_key_mask(key: bytes, pin_hex: str | None = None) -> bytes:
     """
     if not isinstance(key, (bytes, bytearray)) or len(key) == 0:
         raise ValueError("key must be non-empty bytes")
-    pin = str(os.environ.get("NIXON_RELEASE_PIN", "") if pin_hex is None else pin_hex or "").strip()
-    if not pin:
+    pin = os.environ.get("NIXON_RELEASE_PIN", "") if pin_hex is None else pin_hex
+    if pin is None:
+        pin = ""
+    if any(ch.isspace() for ch in pin):
+        raise ValueError("release pin must be exactly 64 hexadecimal characters (32 bytes), without whitespace")
+    pin_bytes = parse_release_pin_hex(pin, allow_empty=True)
+    if pin_bytes is None:
         return bytes(key)
-    try:
-        pin_bytes = bytes.fromhex(pin)
-    except ValueError:
-        raise ValueError("release pin must be hex-encoded bytes")
-    if not pin_bytes:
-        raise ValueError("release pin must be non-empty")
     mask = hashlib.sha256(b"nx-release-pin:" + pin_bytes).digest()
     return bytes(b ^ mask[i % len(mask)] for i, b in enumerate(bytes(key)))
 

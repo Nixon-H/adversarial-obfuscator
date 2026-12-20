@@ -85,15 +85,24 @@ The repository carries two bounded adversarial records: the November
 maximum-loader probe (deterministic string/identifier probes, one no-tool LLM
 pass, one full-tool Kern Qwen run) in
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §7 and the layer benchmark, and
-the December **Campaign G2** adversarial benchmark (baseline 63 lanes,
-remediation rebenchmark, TOTP-variant and stage-3 waves; model lane
-`opencode-go/deepseek-v4.1-flash`, tool-budgeted). G2 found one confirmed
+the December **Campaign G2** adversarial benchmark (102 primary lane
+executions across 82 scenarios, plus a separate five-lane stage-3 wave; model
+lane `opencode-go/deepseek-v4.1-flash`, tool-budgeted). G2 found one confirmed
 construction weakness (F-1 provenance pin), remediated in three stages and
-rebenchmarked to dead; no genuine payload-key recovery occurred in any
-source-free/no-secret lane without the full runtime secrets. Neither record
-is a frontier study or a universal resistance proof: they are single-model,
-budget-bounded, and the G2 reopening covers decisive lanes rather than a full
-70+ matrix rerun. The honest boundary remains — a legitimate holder of all
+rebenchmarked to dead. Validity accounting is strict: all 102 primary records
+are schema-valid, 99 harness-valid, 76 baseline records lack the live chain
+endpoint, and 3 are timeout-marked; 48 lanes are scorable (54 excluded: 51
+endpoint-required-missing + 3 timeout), with 33 scorable source-free attack
+lanes at zero exact-secret recoveries and zero hidden-vector passes. Every
+exact recovery or passing reconstruction in the primary aggregate is from a
+source-granted or full-disclosure control; the baseline F-1 L6 lane is
+timeout-marked and endpoint-invalid and is adjudicated from its event record
+plus operator-side reproduction. Configured build seed reuse (13 local records,
+value withheld) and the `build-observer-supplychain` grant are disclosed as
+benchmark limitations; no obfuscator-source-plus-seed lane was measured.
+Neither record is a frontier study or a universal resistance proof: they are
+single-model, budget-bounded, operator-reproduced (not independent), and the
+G2 reopening covers decisive lanes rather than a full 82-scenario rerun. The honest boundary remains — a legitimate holder of all
 runtime secrets can reverse engineer a locally executed payload (key holder
 plus executable code); obfuscation/gates do not prevent that. See
 [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8 and

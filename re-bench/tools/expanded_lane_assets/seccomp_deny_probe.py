@@ -97,7 +97,7 @@ def selftest():
 
 def main():
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     # The filter must be installed in the CHILD before exec, so re-exec this
     # script in filter-then-exec mode.

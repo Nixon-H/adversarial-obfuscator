@@ -90,7 +90,7 @@ def _canonical_secrets_storage(path):
  # inside workspace or state trees are never canonical storage.
  if '/workspaces/' in path or 'opencode' in path:
   return False
- if '/re-bench/secrets' in path:
+ if '/public-fixtures-legacy-secrets' in path or '/re-bench/secrets' in path:
   return True
  # Campaign secret roots outside the repo tree (cloud-final4-secrets and
  # successors) are the same canonical generation storage: the scanner
@@ -141,7 +141,7 @@ def sensitive_hit(hit):
 def main():
  raw_secrets=[]
  _sec_cipher_dirs=[]
- for _secroot in sorted((ROOT/'re-bench').glob('secrets*')):
+ for _secroot in sorted(p for p in (ROOT/'re-bench').iterdir() if p.is_dir() and 'secrets' in p.name):
   _sec_cipher_dirs.extend(sorted(_secroot.glob('*/cipher')))
  # Campaigns outside the repo tree (absmax-bench-g2, stage3 validation) keep
  # their own secret roots; when the redacting proxy is pointed at one, scan

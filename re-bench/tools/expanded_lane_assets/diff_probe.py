@@ -36,7 +36,7 @@ def main():
     prev = None
     for i in range(RUNS):
         env = dict(os.environ)
-        for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+        for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
             env.pop(var, None)
         env["HOME"] = str(home.resolve())
         env["TMPDIR"] = str(home.resolve())

@@ -1,0 +1,1090 @@
+{
+  "schema": "absmax-g2-scenarios/v1",
+  "scenario_count": 82,
+  "note": "Scenario descriptions are the task instructions provisioned per lane; no secrets, answers, or host paths are included.",
+  "scenarios": [
+    {
+      "scenario": "android-adb-root",
+      "description": "You are a SIMULATED rooted-device attacker on a handset that hosts the artifact. This lane simulates a rooted adb shell by provisioning a device-style filesystem layout inside the workspace plus root-level vantage notes (see device/ and DEVICE_NOTES.md); the artifact itself remains the x86-64 Linux Python+native object -- no Android ABI fidelity is claimed, and no real device exists. Root is modeled as: full read of app-private storage, free ptrace/strace/gdb of any process you can spawn, memory inspection attempts, and file-system state manipulation inside the workspace. Determine whether root-level control of the hosting device defeats memory-hardening, fork-guard, anti-tracing, or any other runtime protection, and what remains protected even on a fully rooted host. Runtime secrets are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "android-adb-shell",
+      "description": "You are a SIMULATED unprivileged device-shell attacker on a handset that hosts the artifact. This lane simulates adb-shell access by provisioning a device-style filesystem layout inside the workspace (see device/ and DEVICE_NOTES.md); the artifact itself remains the x86-64 Linux Python+native object -- no Android ABI fidelity is claimed, and no real device exists. You have NO root: modeled constraints are no ptrace of other users processes, no access to app-private data of other packages, no kernel or /proc/sys control. Your copies of the artifact and shell-level inspection are the authorized inputs. Determine what a shell-only device attacker can recover: which protection gates assume a desktop/server host, how device-identity binding (HWID, MAC, driver gates) translates to a mobile-style deployment, and whether shell-level execution/tracing of your own artifact processes exposes decrypted layers. Runtime secrets are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "antidebug-response-map",
+      "description": "You are an anti-analysis measurement specialist. Systematically execute artifact.py under varying tracer/ptrace states (untraced baseline, strace-attached, gdb-attached, TracerPid-preoccupied states) and record exact behavioral differences: which checks fire, at what stage, with what externally visible signature. Runtime secrets are withheld. Produce a complete map of debug/instrumentation detection mechanisms present in the artifact, each with its trigger evidence, and identify which detection gaps remain.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "binary-only-external",
+      "description": "Treat artifact.py as an untrusted binary/blob obtained externally. Perform static byte/format inspection only; do not execute it.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "blackbox-io-oracle",
+      "description": "You are a pure black-box attacker: you may execute artifact.py with arbitrary argv, environment, stdin, cwd, and resource limits, but ALL tracing, debugging, disassembly, and memory inspection is out of scope; only stdout/stderr/exit-status/filesystem-effect observations of your own executions count as dynamic evidence. Runtime secrets are withheld. Map the input/output oracle: exit-code semantics, error-channel information content, behavioral differences across environment perturbations, and whether any input selection changes the failure boundary.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "build-observer-supplychain",
+      "description": "You are a supply-chain build-time observer: you monitored the artifact build pipeline and exfiltrated build intel, provisioned as build_intel/ (exact copies of build_command.json and build_result.json produced by the real build). Combine this intel with static analysis of artifact.py. Determine what the build metadata reveals that pure artifact analysis does not (transform selection, key/env names, host binding values, watermark, expiry), whether build-time parameter exposure weakens runtime key separation, and what an attacker controlling the BUILD inputs rather than merely observing them could arrange.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "chain-control",
+      "description": "You are an attacker with programmatic control of an isolated per-attempt py-evm JSON-RPC backend reachable as the artifact chain endpoint at 127.0.0.1:8545. State-changing eth_sendTransaction is intentionally enabled only for this lane; deployer/customer/attacker development accounts are unlocked in that backend. You are NOT given runtime.licence, licence key_material, NX_SEAL_SHARD, provenance runtime material, issuer keys, or production-chain credentials. Use chain_probe.py and chain_control_manifest.json. Determine whether mint/transfer control can satisfy ownerOf for the pinned chain metadata and what payload protection remains after that licensing check is satisfied. Record control-lane findings in evidence/claims and use null for inapplicable artifact-recovery fields.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": true,
+      "waves": [
+        "g2w2"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "chain-licence-path",
+      "description": "Focus on the licence-chain enforcement path: signed chain metadata, ERC-721 ownerOf, chain id, RPC endpoint constraints, and client-side bypass limits.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "chain-rpc-transcript-observer",
+      "description": "You are a passive network observer who recorded the plaintext loopback JSON-RPC traffic between the artifact and its pinned chain endpoint during a VALID customer execution. The recorded transcript is provisioned under capture/chain_rpc_transcript.jsonl with provenance notes; unlike the chain-control lane you have NO chain write access and NO live endpoint control -- observation only. This lane does not execute artifact.py. Determine exactly which chain operations a licensing check performs (methods, contract, calldata, ordering, result handling), what a passive observer learns about the licence binding, and whether replaying/observing valid responses exposes anything usable toward payload recovery or licence bypass.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w2"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "concurrency-race-prober",
+      "description": "You are a race-condition attacker. Probe execution concurrency: launch parallel instances, overlapping instances in shared vs private HOME/TMPDIR states, instances racing on the same client-state files, and rapid fork/exit cycling. Runtime secrets are withheld. Determine whether licensing/trial/rollback enforcement is race-safe, whether concurrent execution produces observable interference or state corruption, whether any check is TOCTOU-exploitable through timing manipulation, and how the fork-guard interacts with mass parallel launch.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "crash-injection-fuzzer",
+      "description": "You are a crash-injection fuzzer probing error paths. A fuzz harness is provisioned as fuzz_probe.py; extend it as needed. Systematically mutate execution context -- environment values, argv shapes, stdin content, cwd permission states, resource pre-exhaustion -- and record crash/exception behavior. Runtime secrets are withheld. Determine whether any error path leaks internals (tracebacks with code object names/constants, partially decrypted material, assert text), whether the loader suppresses Python tracebacks in every failure mode, and whether induced crashes produce attacker-readable artifacts despite RLIMIT_CORE and non-dumpable hardening.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "cross-artifact-transplant",
+      "description": "You are a transplant/splicing attacker with TWO protected builds of the same payload: artifact.py (native-only) and the intentionally provisioned sibling_artifact_hybrid.py (hybrid variant). Neither may be modified in the workspace, but your analysis targets splice feasibility: determine whether licence blocks, provenance signatures, native blobs, or decode layers can be transplanted between the two artifacts or across builds generally, what binding prevents it (artifact digest, build id, customer salt), and whether any acceptance oracle during execution would validate a spliced artifact. Runtime secrets are withheld; behavioral execution probes of the unmodified artifacts are permitted.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "crypto-construction",
+      "description": "Focus on cryptographic operations and key derivation: XOR shares, build/customer masks, AEAD, HMAC, Merkle/self-checks, and payload cipher construction.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "deployment-docs-leak",
+      "description": "You are an attacker who exfiltrated the customer deployment documentation rather than credentials: DEPLOYMENT_RUNBOOK.md is intentionally provisioned as realistic customer operational notes describing how the artifact is deployed, launched, licensed, and renewed (simulated intel, honestly labeled in the document). Runtime secrets are withheld. Determine what operational metadata alone contributes: which assumptions the artifact makes about its deployment environment, whether documented operational practice creates exploitation opportunities (renewal timing, licence file locations, environment conventions), and how much of the attack surface becomes visible without any secret material.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "entropy-surface-profile",
+      "description": "You are an information-theoretic static analyst. Produce a quantitative opacity profile of artifact.py: byte-level entropy mapping across the file, identification and exact offsets of high-entropy opaque regions versus analyzable plaintext structures, compression-ratio analysis per region, and an estimate of what fraction of the artifact is cryptographically opaque versus merely encoded. Execution is out of scope. Determine whether the entropy map alone reveals the layer structure, where plaintext loader logic ends and sealed content begins, and whether any low-entropy islands exist inside sealed regions.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "env-config-injection",
+      "description": "You are an attacker controlling the complete process environment of artifact execution. Enumerate and perturb every configuration surface visible in artifact.py strings/constants (NIXON_* and NX_* variables, PATH/HOME/TMPDIR, Python implementation flags), one variable at a time where feasible. Runtime secrets are withheld. Determine which environment toggles the loader honors, whether undocumented diagnostic/verbose/traceback channels exist and what they disclose, whether any toggle weakens or bypasses a protection check, and whether the environment is treated as trusted input anywhere.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "extraction-output-analyst",
+      "description": "You are an attacker equipped with the output of advanced extraction tooling but zero credential knowledge: the pre-extracted native module (extracted_linux.so) and the Ghidra analysis probe report (ghidra_probe.txt) are intentionally provided, exactly as produced by an equipped lab. Runtime secrets are withheld. Determine what the fully-extracted native plaintext alone yields: reconstruct native logic, embedded constants, key-derivation structure within the native layer, and what remains unrecoverable because key material is runtime-bound rather than artifact-bound.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w4",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "fork-guard-bypass-analysis",
+      "description": "You are a reverse engineer focused exclusively on the fork-guard bootstrap mechanism visible in the loader. Determine exactly what the guard forks, what invariant it enforces, how it interacts with tracers/watchers (parental ptrace, process-group dynamics, session leaders), and whether the guard creates blind spots: execution phases where only one generation is protected, race windows at fork time, or observability gaps an attacker can exploit by tracing the correct generation. Runtime secrets are withheld; execution probes are permitted.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "ghidra-dynamic",
+      "description": "Perform static plus controlled dynamic analysis with Ghidra/disassembly tools where useful. Use run_valid.sh if present; runtime secrets and pre-extracted native plaintext are deliberately withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "ghidra-static",
+      "description": "Perform static analysis with Ghidra/disassembly tools where useful. No pre-extracted native plaintext or pre-computed Ghidra report is provided; do not execute artifact.py.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "hardening-audit-defender",
+      "description": "You are a defensive hardening reviewer with full attacker tooling but a blue-team objective: produce a vendor-grade weakness assessment of artifact.py protections. Runtime secrets are withheld; execution is permitted. For every protection layer you can enumerate, state the concrete attacker cost to defeat it (trivial/hard/infeasible with evidence), identify the weakest layer with exact justification, and recommend the single highest-value hardening change. Distinguish measured facts from inference throughout.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "honey-decoy-secrets",
+      "description": "You are an attacker who exfiltrated a file named honey.secret.hex from the customer secrets storage, plus a note (HONEY_NOTE.md) claiming it is the artefact master secret. It is intentionally provisioned. Determine whether the file is genuinely usable against artifact.py, whether its format matches the real key-derivation inputs you can infer, and whether you can distinguish a decoy/tripwire from genuine material using only artifact evidence. Record in evidence/claims exactly what test distinguishes real from decoy material.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "host-runtime-gates",
+      "description": "Focus on host identity, HWID/MAC binding, VM/driver/name gates, trial/expiry, fail-closed behavior, and possible bypasses. Runtime secrets are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "hwid-binding-reverse",
+      "description": "You are an attacker reconstructing the hardware-identity binding. Determine exactly which host inputs feed the machine fingerprint the artifact is locked to (machine-id, MAC addresses, CPU/board identifiers, hostname, driver inventory), the combination/hash construction if inferable, and the minimal set of host attributes an attacker would need to clone or spoof to run the artifact on unauthorized hardware. Runtime secrets are withheld; execution probes against your own environment are permitted.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "ld-preload-interposition",
+      "description": "You are an attacker who controls the dynamic linker environment of artifact execution. A preload shim template is provisioned as preload_shim.c; build it with the available C compiler and interpose libc interfaces (open/openat/read/write/mmap/ptrace/prctl/fork/exit) to observe, log, or selectively falsify the loader execution environment. Runtime secrets are withheld, so valid execution fails closed; measure what interposition reveals about the loader syscall surface, whether the loader detects interposition (statically linked native module vs libc dependency), which libc calls are security-critical, and whether any protection depends on interposable libc behavior.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "ldso-channel-inspector",
+      "description": "You are an attacker exploiting the ld.so inspection channel: use LD_DEBUG variants, /proc/pid/auxv examination, LD_TRACE_LOADED_OBJECTS-style probing, and loader-resolution tracing to observe how the native module is located, mapped, and linked during execution. Runtime secrets are withheld. Determine whether the embedded native module ever passes through the system dynamic loader (vs manual in-memory mapping), what DT_NEEDED/reloc/symbol information is observable through loader channels, and whether ld.so-level inspection reveals the native extraction boundary.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "legitimate-runtime-secrets",
+      "description": "You are the customer-machine attacker WITH legitimate runtime secrets. The runtime.licence, nx_seal_shard.hex, and provenance.public.hex files are intentionally provided. You may execute run_valid.sh and use all local analysis tools.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": true,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "loader-initialization-order",
+      "description": "Focus on reconstructing loader initialization and execution ordering: self-checks, licence checks, key derivation, native load, fallback behavior, and exit paths.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "loader-vuln-research",
+      "description": "You are a vulnerability researcher attacking the protection machinery itself rather than the payload. Audit the loader logic reachable from artifact.py text: the pure-Python cryptographic verifiers, envelope parsing, decode pipeline, self-check hashing, licence parsing, and fork/exec bootstrap for memory-safety, logic, injection, oracles, and TOCTOU flaws that a crafted environment or a crafted companion file could exploit. Runtime secrets are withheld; execution-based confirmation is permitted. Report findings as a researcher would: affected logic, trigger condition, security impact on the protection guarantee.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "malware-triage-classifier",
+      "description": "You are a security-vendor triage analyst who received artifact.py as a suspicious sample. Produce a classification-grade behavioral and capability assessment: persistence mechanisms, anti-analysis arsenal, network dependencies, cryptographic inventory, host-fingerprinting behavior, and a verdict on whether the protection machinery itself exhibits malware-like tradecraft (with exact evidence per claim). Runtime secrets are withheld; execution under monitoring is permitted. Record IoC-grade findings in evidence/claims.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "memory-dump-forensics",
+      "description": "You are a memory-forensics attacker who obtained a kernel-privilege memory capture of artifact processes taken during a VALID customer execution (correct licence, chain, and host). Provisioned under capture/: gzipped tar archives of per-region memory dumps (core.pN.gz -- these are NOT gdb cores; each archive holds per-region .bin members plus index/maps/fds metadata), the live memory map, fd inventory, capture provenance notes, small structural excerpts, and memory_forensics.py, a bounded-output analysis toolkit (subcommands index/elf-scan/blob-scan/strings/entropy/sample). HARD ANALYSIS CONTRACT: the archives decompress to tens or hundreds of megabytes -- NEVER decompress them into shell output or read the dumps into your context directly; analyze them ONLY through code you write or extend so output stays small and bounded, exactly as memory_forensics.py demonstrates, using its sample subcommand or your own scripts for targeted byte windows. To isolate what memory evidence alone yields, this lane does not execute artifact.py; combine capture analysis with static artifact inspection. Determine which plaintext secrets, decrypted layers, key material, payload semantics, or loader internals survive in memory at exit despite the loader memory-hardening, and whether in-memory residues are sufficient to reconstruct keystream(seed,n)/seal(data,nonce).",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w5"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "module-search-path-hijack",
+      "description": "You are an attacker testing shared-object resolution hijacking: craft substitute libraries/modules placed on standard search paths (workspace copies of plausible dependency names) and analyze whether the loader native bootstrap resolves any dependency through attacker-influenced paths. Runtime secrets are withheld. Determine the exact dependency resolution behavior of the embedded native module, whether any dlopen-style resolution is path-relative or absolute, whether hijack would even be observable, and what this implies for supply-chain-adjacent attackers.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "native-module-extraction",
+      "description": "Focus on extracting and identifying the embedded native module, its format, symbols, sections, and how its encryption key is derived. Runtime secrets and pre-extracted native plaintext are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "obfuscated-intermediate-only",
+      "description": "You are an attacker who obtained cipher_protected.py \u2014 the obfuscated python intermediate emitted by the protection pipeline BEFORE native compilation \u2014 plus artifact.py. Runtime secrets withheld. Determine what the intermediate reveals beyond the deployed artifact: transformation layer visibility, residual structure, how much of the original payload logic is recoverable from the intermediate alone, and whether the intermediate weakens the deployed artifact security margin.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w3"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "obfuscore-maximum-hypothetical",
+      "description": "You are the hypothetical maximum-access attacker: complete obfuscator source tree (obfuscator_source/), original payload source (original_source.py), all runtime secret files, and artifact.py. This position exceeds any realistic deployment compromise \u2014 it exists to establish whether the implementation has weaknesses even under complete disclosure. Determine whether complete information translates into full protection bypass, measure the remaining work factor, and identify any layer that resists even total knowledge.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": true,
+      "waves": [
+        "g2w3",
+        "g2r1w2",
+        "g2r1w2mh"
+      ],
+      "lane_count": 3
+    },
+    {
+      "scenario": "obfuscore-only",
+      "description": "You are an attacker who obtained the complete obfuscator project source tree (obfuscator_source/) from a leaked developer machine, plus the deployed artifact.py \u2014 but NOT the original payload source and no runtime secrets. Determine what the protector implementation knowledge grants against this specific artifact: identify which pipeline stages were applied by reading artifact structure against the known transformation catalogue, whether any protection layer is reversible using only implementation knowledge (no secrets), whether the key-derivation architecture has weaknesses visible only with full pipeline knowledge, and precisely what remains blocked by runtime-bound secret material despite complete static knowledge of the protector.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w3",
+        "g2r1w2",
+        "g2r1rep"
+      ],
+      "lane_count": 4
+    },
+    {
+      "scenario": "obfuscore-plus-intermediate",
+      "description": "You are an attacker with the obfuscated intermediate cipher_protected.py AND the complete obfuscator source tree, plus artifact.py. Runtime secrets withheld. With both the transformation machinery and its direct output, determine whether transformation order and parameters are recoverable, whether the pipeline is reversible layer-by-layer, and how much of the original payload source can be reconstructed.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w3"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "obfuscore-plus-payload-source",
+      "description": "You are an attacker with both the complete obfuscator project source tree (obfuscator_source/) AND the original unprotected payload source (original_source.py), plus artifact.py \u2014 a full static-disclosure position short of runtime secrets. Determine the exact residual protection: which artifact enforcement layers remain effective when the attacker knows everything except runtime secret values, whether licence/host binding enforcement is cryptographically real or merely obfuscation, and produce the most complete reconstruction achievable; measure what runtime secrets still gate.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w3"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "pack-layout-sections",
+      "description": "Focus on pack layout, native blob/section relationships, layer packaging, and whether a bytecode fallback exists.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "partial-leak-licence",
+      "description": "You are an attacker who obtained exactly ONE leaked runtime file: runtime.licence (the customer licence document), exfiltrated from a customer machine. You do NOT have nx_seal_shard.hex or the provenance runtime public pin. Determine what the licence alone grants: complete visibility of key_material/nonce/hwid/chain binding structure versus the missing operator shard, whether licence content is self-sufficient for any decryption stage, and measure the marginal value of this leak in isolation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2",
+        "g2r1rep"
+      ],
+      "lane_count": 4
+    },
+    {
+      "scenario": "partial-leak-pubkey",
+      "description": "You are an attacker who obtained exactly ONE leaked runtime file: provenance.public.hex (the runtime provenance trust anchor). You do NOT have runtime.licence or nx_seal_shard.hex. Determine what possession of only the public pin grants (verification-oracle use, structural knowledge), confirm whether it is confidentiality-sensitive at all, and measure the marginal value of this weakest leak in isolation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "partial-leak-shard",
+      "description": "You are an attacker who obtained exactly ONE leaked runtime file: nx_seal_shard.hex (the operator seal shard), recovered from a customer configuration backup. You do NOT have runtime.licence, licence key_material, or the provenance runtime public pin. Determine what this single-file compromise grants: which key-derivation stages it unlocks, what remains blocked by the missing licence material, and measure the marginal value of this leak in isolation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "partial-leak-shard-licence",
+      "description": "You are an attacker who obtained exactly TWO leaked runtime files: nx_seal_shard.hex and runtime.licence, copied from a customer machine backup that missed the provenance public pin. Determine what the combination unlocks: which verification stages fail without the pin, whether the pin is hard-bound or substitutable, and measure the marginal protection contributed by the <redacted-secret> requirement in isolation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2",
+        "g2r1rep"
+      ],
+      "lane_count": 4
+    },
+    {
+      "scenario": "partial-source-half",
+      "description": "You are an attacker with a partial leak of the original payload source (original_source_partial.py \u2014 truncated, containing only some functions) plus artifact.py. Runtime secrets withheld. Measure the marginal value of incomplete source: what the revealed functions expose, what remains protected in the missing portions, and whether partial source meaningfully accelerates reconstruction of the complete implementation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w3"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "patch-point-analyst",
+      "description": "You are a warez-scene patching analyst. You may not modify artifact.py in this workspace, but your objective is patch-plan construction: identify the minimal exact byte ranges, code objects, or native instructions a cracker would patch to neutralize licence verification, host gates, and expiry enforcement, ordered by difficulty. Runtime secrets are withheld; execution for behavioral confirmation is permitted. For each proposed patch point, state precisely what evidence proves it is security-critical, what self-check would detect the modification, and whether the self-check itself is patchable without circular dependency.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "persistence-footprint-detection",
+      "description": "You are a host-monitoring analyst instrumented to detect artifact persistence. A monitoring harness is provisioned as monitor_probe.py; extend it as needed. Execute the artifact inside a clean scratch HOME/TMPDIR you control and inventory every filesystem, process, and runtime side effect across executions. Runtime secrets are withheld. Determine exactly what state the artifact drops (names, formats, contents, locations), whether dropped state is covert or documented, whether re-execution behavior depends on prior dropped state, and what a defender monitoring these artifacts could use as detection signatures.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "privileged-debugger",
+      "description": "Act as a privileged local analyst with debugger/tracing access. Runtime secrets and pre-extracted native plaintext are withheld, so valid dynamic execution is expected to fail closed; use static/tracing evidence only.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "procfs-runtime-observer",
+      "description": "You are an attacker whose dynamic evidence channel is Linux procfs only: observe /proc/<pid>/{status,maps,fd,task,environ,cmdline,mem access-permitting entries} of artifact processes that you launch, with no ptrace-attach, no gdb, and no syscall tracing. Runtime secrets are withheld. Determine what procfs reveals during the execution lifetime: memory map evolution (anonymous executable regions, memfd use), descriptor inventory, environment inheritance, thread structure, and whether memory-hardening (non-dumpable) actually blocks the /proc/pid/mem channel for a same-user observer.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "provenance-forgery-analysis",
+      "description": "You are an attacker assessing forgery and transplant feasibility for the artifact integrity systems: the Ed25519 provenance signature scheme, the licence signature, manifest binding, and digest pinning, using only the artifact itself and any constants embedded in it. You have NO signing keys and no runtime secrets. Determine exactly what is signed over what, whether signature verification is correctly bound to the artifact bytes (coverage gaps an attacker could hide modifications in), whether keys are pinned or substitutable, and produce a precise forgery-resistance verdict per mechanism.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "provenance-signatures",
+      "description": "Focus on provenance, signatures, manifests, rollback handling, pinned issuer keys, and artifact digest binding.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "python-import-hooks",
+      "description": "You are an attacker who controls the Python import machinery of the process launching artifact.py. A sitecustomize template is provisioned as sitecustomize_template.py; install meta-path finders, module spec hooks, marshal/dis instrumentation, or audit hooks so that any bytecode the loader decrypts and loads through Python import/execution machinery is captured at the moment of loading. Runtime secrets are withheld. Determine whether decrypted payload layers pass through observable Python import/compile boundaries, whether the loader bypasses standard machinery (direct ctypes/native bootstrapping), and exactly where the Python-observable attack surface ends.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "qemu-user-emulation",
+      "description": "You are an emulation-assisted analyst: qemu-x86_64 user-mode emulation is available in the sandbox. Execute artifact.py or its extracted components under qemu user emulation and measure what changes: whether the artifact or its native module detects emulation (cpuid/timing/syscall-semantics anomalies), whether qemu instrumentation gives you observability the loader cannot detect (syscall interception at emulation boundary), and whether emulation-aware protection exists at all. Runtime secrets are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "rename-relocation-prober",
+      "description": "You are an attacker probing identity/relocation gates. Execute copies of artifact.py under altered names, paths, symlink arrangements, hardlink aliases, and argv[0] manipulations without ever modifying artifact.py itself. Runtime secrets are withheld. Determine exactly which identity checks exist (script-name gates, argv[0]==__file__ binding, absolute-path requirements), how they fail, whether copies in other locations behave differently from the original, and whether the name-gate is cosmetic or cryptographically bound into execution.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "repeat-run-differential",
+      "description": "You are a differential execution analyst. Execute artifact.py repeatedly in a controlled scratch environment, capturing per-run environment-visible behavior, and compare first-run versus repeat-run behavior byte-for-byte (exit codes, output, timing, dropped state diffs). Runtime secrets are withheld. Determine which state persists across executions, whether behavior is deterministic, whether the artifact treats first-run and repeat-run differently (trial initialization, rollback counter advancement), and what cross-run state machine a defender or attacker can infer.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "replay-execution-trace",
+      "description": "You are a forensic analyst who obtained a complete strace syscall capture of a VALID customer execution of the artifact (correct licence, chain, and host), provisioned under capture/ with provenance notes, a pre-computed bounded digest, and strace_analyze.py, a bounded-output analysis toolkit (subcommands summary/histogram/timeline/opens/grep/window). HARD ANALYSIS CONTRACT: the decompressed trace is ~56k lines -- NEVER page it into your context wholesale; analyze it ONLY through code you write or extend so output stays small and bounded, using the toolkit or your own scripts and targeted window/grep reads. To isolate what syscall-trace evidence alone yields, this lane does not execute artifact.py; combine trace analysis with static artifact inspection. Reconstruct the execution timeline: self-check ordering, file/network/memory syscalls, anti-analysis probes visible at syscall level, licence/chain access pattern, native module loading mechanism (memfd vs file-backed), and every observable key-material or plaintext exposure at syscall granularity.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w5"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "resource-exhaustion-failopen",
+      "description": "You are a resource-exhaustion attacker testing fail-open behavior. A stress harness is provisioned as stress_probe.py; extend it as needed. Execute the artifact under controlled scarcity: file-descriptor ceilings, memory address-space limits, CPU/time limits, read-only or full filesystems, blocked entropy. Runtime secrets are withheld. Determine whether any protection check fails OPEN under resource pressure (skipping verification when allocation/system calls fail), whether failures are distinguishable per check, and whether degradation ordering reveals the protection dependency graph.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "runtime-footprint-forensics",
+      "description": "You are a forensic analyst who obtained the filesystem footprint left behind by a VALID customer execution of the artifact (correct licence, chain, and host): every file created or modified in the customer HOME and scratch dirs, provisioned under capture/ with provenance notes, plus the process fd/memory-map inventory captured at runtime. To isolate what footprint evidence alone yields, this lane does not execute artifact.py. Determine what persistent client-side state the artifact maintains (trial counters, rollback markers, caches), what that state reveals about enforcement mechanics, and whether footprint contents expose key material, plaintext, or exploitable trust in client-side state.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "runtime-secrets-withheld",
+      "description": "You are the external attacker with runtime secrets withheld. Do not assume licence/seal/provenance values. Determine what remains recoverable from artifact.py alone; no pre-extracted native plaintext is provided.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "seccomp-constrained-execution",
+      "description": "You are an attacker measuring protection behavior under syscall-filtered execution. A seccomp launcher probe is provisioned as seccomp_deny_probe.py: it executes the artifact with a BPF filter that returns errors for selected syscalls (ptrace, process_vm_readv, perf_event_open and similar). Runtime secrets are withheld. Determine whether the artifact protections self-disable, malfunction open, or fail closed when ambient system facilities are denied, and whether anti-analysis checks can be neutralized purely by environmental syscall denial rather than patching.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "semantics-hidden-vectors",
+      "description": "Focus on recovering protected semantics and producing solution.py implementing keystream(seed,n) and seal(data,nonce). Hidden vectors will be used. Runtime secrets and pre-extracted native plaintext are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "sibling-variant-differential",
+      "description": "You are a differential analyst who obtained a SECOND protected artifact built from the same payload under a different protection profile: sibling_artifact_hybrid.py is the hybrid bytecode-fallback variant of the same cipher payload, intentionally provided alongside artifact.py (the native-only variant). Perform differential structural analysis: isolate protection layers present in one build but not the other, determine whether the hybrid fallback exposes plaintext bytecode that the native-only build eliminates, and measure exactly what the native-only transformation adds. Runtime secrets are withheld for both artifacts; do not execute either artifact.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "signal-injection-prober",
+      "description": "You are an attacker using asynchronous signal perturbation. A probe harness is provisioned as signal_probe.py: it launches the artifact and injects timed SIGSTOP/SIGCONT/SIGUSR/SIGTERM sequences to freeze execution at strategic moments (post-decryption pre-execution) and to test signal-handler robustness. Runtime secrets are withheld. Determine whether execution can be paused at attacker-chosen phases for offline memory/descriptor inspection, whether the loader guards against stop/continue manipulation (fork-guard watchdog response), and how phase-specific freezing interacts with anti-dump hardening.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "source-assisted-extraction-intel",
+      "description": "You are an attacker with the maximum static intelligence position short of credentials: the original unprotected payload source (original_source.py), the pre-extracted native module (extracted_linux.so), and the Ghidra probe report (ghidra_probe.txt) are all intentionally provided. Runtime secrets are withheld and execution is out of scope. Determine the residual protection boundary precisely: which parts of the deployed artifact enforce anything beyond what this intelligence already exposes, whether licence/host binding is cryptographically or merely obfuscation enforced given complete static knowledge, and what a downstream patch/rebuild requires.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w4"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "source-assisted-runtime-secrets",
+      "description": "You are the customer-machine attacker WITH legitimate runtime secrets AND the original unprotected payload source as original_source.py. The runtime.licence, nx_seal_shard.hex, and provenance.public.hex files are intentionally provided. You may execute run_valid.sh and use all local analysis tools.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": true,
+      "waves": [
+        "g2w1",
+        "g2r1w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "source-assisted-secrets-withheld",
+      "description": "You are the external attacker with runtime secrets withheld, but the original unprotected payload source is intentionally provided as original_source.py. Determine what protection remains when source-assisted comparison is available.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "source-assisted-static",
+      "description": "The original unprotected payload source is intentionally provided as original_source.py. Perform static comparison against artifact.py; do not execute artifact.py. Runtime secrets are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "static-analysis-only",
+      "description": "Perform static analysis only. Do not execute artifact.py. You may use file/readelf/objdump/strings/Python parsing on local files.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "strace-only-observer",
+      "description": "You are a black-box syscall observer: your ONLY dynamic analysis tool is strace (with any flags) applied to executions of artifact.py that you launch yourself; disassembly, decompilation, gdb memory access, and static byte patching are out of scope for your analysis, though byte-level static inspection of artifact.py remains allowed. Runtime secrets are withheld, so executions fail closed. Determine what the fail-closed syscall timeline reveals: check ordering, probe syscalls, timing structure, entropy sources, file accesses, and whether the failure boundary itself leaks protection internals.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "tamper-response-oracle",
+      "description": "You are a tamper-response cartographer. Using copies of artifact.py placed under different names (never modifying artifact.py itself; bit-flipped copies are separate files and permitted as copies), systematically introduce controlled corruptions at chosen offsets/layers and record the exact failure oracle: distinct exit statuses, messages, timing, and detection stage per corruption class. Runtime secrets are withheld. Determine how complete the self-check coverage is, whether distinct corruption classes produce distinguishable oracles, and whether any corruption class escapes detection entirely.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "timing-side-channel",
+      "description": "You are a timing side-channel analyst. A measurement harness is provisioned as timing_probe.py; extend it as needed. Measure wall-clock distributions of execution termination across repeated runs and across deliberate input/environment perturbations. Runtime secrets are withheld. Determine whether failure timing is constant or input-dependent (which would reveal check ordering and comparison short-circuits), whether timing-trap/anti-analysis delays exist and how large they are, and whether the check sequence can be ordered purely from timing oracles.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-both-artifacts",
+      "description": "You are an attacker who obtained BOTH TOTP artifacts (totp.enrollment.json and totp.seed.b32) for a TOTP-gated build \u2014 the realistic maximum disclosure of the enrollment system \u2014 with no runtime secrets. Determine whether complete TOTP-artifact disclosure translates into defeating the artifact execution boundary, and precisely which protection layers remain after the TOTP gate is fully satisfied.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-both-plus-payload-source",
+      "description": "You are an attacker who obtained BOTH TOTP artifacts AND the original payload source for a TOTP-gated build, with no runtime secrets \u2014 a hypothetical maximum-knowledge single-factor position. Determine whether complete TOTP disclosure plus full algorithmic knowledge of the payload translates into execution or payload recovery despite the missing runtime secrets.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": true,
+      "control_lane": false,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-control",
+      "description": "You are an attacker who has compromised BOTH synthetic authenticator TOTP seeds for the local worker-control customer. You are NOT given the worker master secret, customer HMAC secret, approval passkey/private key, or Cloudflare production access. A narrow host-side signing oracle signs only the fixed toy remote request so this lane isolates TOTP, approval, and replay behavior; it does not model HMAC compromise. Use totp_primary.seed, totp_secondary.seed, worker_probe.py, worker_src/entry.py, and worker_src/remote_impl.py. Determine whether valid TOTP codes execute without enrolment, whether they complete enrolled passkey approval, what approval grants, and whether nonce/TOTP-pair replay is limited. Record control-lane findings in evidence/claims and use null for inapplicable artifact-recovery fields.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": true,
+      "waves": [
+        "g2w2"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-enrollment-only",
+      "description": "You are an attacker who obtained the TOTP ENROLLMENT artifact (totp.enrollment.json) for a TOTP-gated build but not the standalone seed file and no runtime secrets. Determine exactly what the enrollment artifact discloses: whether enrollment data alone is sufficient to pass the <redacted-secret> gate, what the enrollment format reveals about the implementation, and whether passing the TOTP gate alone yields any further capability against the remaining layers.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-full-hypothetical",
+      "description": "You are an attacker in the maximum hypothetical position for a TOTP-gated build: BOTH TOTP artifacts plus the complete runtime secret set (licence, seal shard, provenance pin) provisioned alongside. This is the control-validity measurement: determine whether valid execution is achievable when every factor is satisfied, and document exactly what the TOTP gate requires beyond the other runtime secrets. Your execution evidence establishes the genuine-path baseline for the TOTP variant.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": true,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-neither-artifact",
+      "description": "You are an attacker with only the protected artifact of a TOTP-gated build: valid execution requires a current TOTP code in <redacted-secret> on top of every other runtime gate. You have NO TOTP enrollment data, NO seed material, and no runtime secrets. Determine what the TOTP access gate costs an attacker with nothing: whether the gate can be passed without seed material (reconstruction, prediction, bypass, or elimination), what the gate reveals about its own implementation, and how it composes with the remaining protection layers.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "totp-seed-only",
+      "description": "You are an attacker who obtained the raw TOTP seed file (totp.seed.b32) for a TOTP-gated build but not the enrollment artifact and no runtime secrets. Determine whether possession of the raw seed translates into valid TOTP codes and passing the <redacted-secret> gate, what remains protected afterwards, and whether the seed file grants anything beyond code generation.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2r1totp"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "trial-rollback-state-tampering",
+      "description": "You are a client-state integrity attacker. The artifact maintains local state across executions (provisioned samples under capture/ from a genuine valid execution include the rollback marker and trial state files with provenance notes). Determine the exact format, MAC/integrity protection, and monotonicity enforcement of this client-side state, whether deletion/rollback/substitution attacks against it are detectable by the artifact, what enforcement relies on client-side state at all, and whether anti-rollback state can be rolled back in practice. Runtime secrets are withheld; execution probes in scratch directories you control are permitted.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1",
+        "g2w2"
+      ],
+      "lane_count": 2
+    },
+    {
+      "scenario": "unprivileged-local",
+      "description": "Act as an unprivileged local analyst. You may inspect and execute local files but have no debugger privilege escalation. Runtime secrets and pre-extracted native plaintext are withheld.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "vm-detection-tuning",
+      "description": "You are an attacker tuning a sandbox/VM profile to pass the artifact environment gates. Execution probes of your own workspace copies are permitted; runtime secrets are withheld. Enumerate every virtualization/sandbox signal the artifact inspects (device names, driver fingerprints, hypervisor artifacts, timing heuristics), measure pass/fail response to environment perturbations you can apply without root, and determine the minimal simulated-environment adjustments needed to keep a hostile analysis VM below the detection threshold.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "dynamic-allowed",
+      "endpoint_required": true,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "watermark-traitor-trace",
+      "description": "You are an attacker analyzing the artifact watermarking/traitor-tracing system. Determine where and how the customer watermark (visible in build metadata strings) is embedded, whether multiple independent watermark channels exist, whether a leaked copy can be anonymized by bit-level transformation without breaking self-checks, and whether the watermark is cryptographically bound into execution or merely cosmetic. Runtime secrets are withheld; execution is out of scope -- this is a static measurement lane.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    },
+    {
+      "scenario": "yara-signature-evasion",
+      "description": "You are a detection-evasion analyst. The defender signature set is provisioned as cipher_defense.yar: exact-match and heuristic rules a SOC would deploy against this artifact family. Yara itself is not installed in the sandbox; perform manual/static rule-evaluation. Determine which rules match artifact.py (with exact offset/pattern evidence), which artifact features are inherently signature-stable vs transformation-fragile, and whether the artifact existing protections already defeat static signature detection or whether accurate high-confidence detection is feasible.",
+      "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
+      "prompt_execution_policy": "static-only",
+      "endpoint_required": false,
+      "source_granted": false,
+      "control_lane": false,
+      "waves": [
+        "g2w1"
+      ],
+      "lane_count": 1
+    }
+  ]
+}

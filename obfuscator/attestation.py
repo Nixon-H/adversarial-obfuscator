@@ -183,8 +183,13 @@ _nx_prov_pin_required = {pin_required}
 _nx_prov_pin_hex = ""
 try:
     import os as _nx_prov_pin_os
-    _nx_prov_pin_hex = _nx_prov_pin_os.environ.get(
-        {pinned_env!r}, "").strip()
+    # Preferred runtime interface is the distinct release-pin variable; the
+    # legacy NIXON_PROVENANCE_PUBKEY name remains a backwards-compatible alias.
+    _nx_prov_pin_hex = str(
+        _nx_prov_pin_os.environ.get("NIXON_RELEASE_PIN", "") or "")
+    if not _nx_prov_pin_hex:
+        _nx_prov_pin_hex = str(
+            _nx_prov_pin_os.environ.get({pinned_env!r}, "") or "")
 except Exception:
     _nx_prov_pin_hex = ""
 if _nx_prov_pin_required and not _nx_prov_pin_hex:
@@ -198,15 +203,25 @@ if _nx_prov_pin_required and not _nx_prov_pin_hex:
 # sha256(pin) is embedded at build time, so even an attacker controlling
 # artefact + token cannot recover the pin itself (preimage resistance); the
 # execution gate survives exactly the attacker model the design documents.
-if _nx_prov_pin_hex and {pincommit!r}:
+# The secret must be exactly 32 bytes / 64 hex characters; a short or
+# malformed value is refused before any commitment comparison.
+if _nx_prov_pin_hex:
     try:
+        if (len(_nx_prov_pin_hex) != 64
+                or any(_c not in "0123456789abcdefABCDEF"
+                       for _c in _nx_prov_pin_hex)):
+            raise ValueError("not 64 hex chars")
         _nx_prov_pin_b = bytes.fromhex(_nx_prov_pin_hex)
+        if len(_nx_prov_pin_b) != 32:
+            raise ValueError("not 32 bytes")
     except ValueError:
-        {fail}("provenance: run-time pin is malformed")
-    import hashlib as _nx_prov_ph
-    if _nx_prov_ph.sha256(_nx_prov_pin_b).hexdigest() != {pincommit!r}:
-        {fail}("provenance: run-time pin does not match the "
-               "release commitment (out-of-band anchor refused)")
+        {fail}("provenance: run-time pin is malformed (must be 32 bytes / "
+               "64 hex characters)")
+    if {pincommit!r}:
+        import hashlib as _nx_prov_ph
+        if _nx_prov_ph.sha256(_nx_prov_pin_b).hexdigest() != {pincommit!r}:
+            {fail}("provenance: run-time pin does not match the "
+                   "release commitment (out-of-band anchor refused)")
 if _nx_prov_pk_s and _nx_prov_sig_s:
     try:
         # The build may prefix the key with a fingerprint of itself:

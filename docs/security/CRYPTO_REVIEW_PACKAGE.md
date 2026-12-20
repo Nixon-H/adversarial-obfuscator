@@ -358,7 +358,7 @@ export NIXON_REQUIRE_PROVENANCE=1
 # F-1 stages 2–3: the release pin is an independent secret (NOT derived from
 # the signing key); only sha256(pin) ships as a commitment and stage 3 mixes
 # a pin-derived mask into payload key derivation. Supply the same value at
-# run time as NIXON_PROVENANCE_PUBKEY (legacy name).
+# run time as NIXON_RELEASE_PIN (legacy alias NIXON_PROVENANCE_PUBKEY).
 export NIXON_RELEASE_PIN=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 
 python3 -m obfuscator.core.pipeline build tests/fixtures/payload_probe.py \

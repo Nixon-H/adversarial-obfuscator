@@ -451,9 +451,9 @@ and cannot substitute for one another:
    and `obfuscator/build_manifest.py::verify_manifest` define the signed build
    manifest; `obfuscator/attestation.py::sign_artefact` and
    `obfuscator/attestation.py::stamp_artefact` provide artifact provenance
-   signatures/stamps. The release pin (`NIXON_RELEASE_PIN` at build,
-   `NIXON_PROVENANCE_PUBKEY` at run; independent random secret, only
-   `sha256(pin)` embedded) is an unconditional commitment gate and, since
+   signatures/stamps. The release pin (`NIXON_RELEASE_PIN` at build and run;
+   legacy run-time alias `NIXON_PROVENANCE_PUBKEY`; independent 32-byte
+   random secret, only `sha256(pin)` embedded) is an unconditional commitment gate and, since
    F-1 stage 3 (`d606a35c`), also enters payload key derivation through
    `obfuscator/key_emit.py::apply_pin_key_mask`; licence+shard without the
    pin cannot decrypt. This layer answers "what artifact and inputs are we

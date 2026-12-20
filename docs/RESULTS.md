@@ -32,15 +32,24 @@ validation campaign whose evidence lives in `re-bench/`:
   for the anomaly, approval, browser, hardening, passkey, TOTP and
   remote-split lanes as JSON evidence in `re-bench/`.
 - **Campaign G2 — adversarial rebenchmark and F-1 remediation
-  (2026-12-09 → 2026-12-19).** Baseline 63 lanes confirmed one protection
-  finding (F-1 provenance pin self-satisfiable) and no genuine payload-key
-  recovery; stages 2–3 replaced the pin with an independent committed
-  secret bound into payload key derivation (`d606a35c`); r1 rebenchmark and
-  stage-3 wave `g2s3pin` (5/5 valid) show the substitution attack refused
-  and no protection-relevant recovery without the runtime secrets. Full
-  detail: [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8 and
-  [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md); raw evidence lives under
-  `/home/nixon/absmax-bench-g2/` (redaction-verified).
+  (2026-12-09 → 2026-12-19; post-audit validity revision 2026-12-20).**
+  102 primary lane executions across 82 scenarios plus a separate five-lane
+  stage-3 wave; the baseline found one protection finding (F-1 provenance pin
+  self-satisfiable) and no source-free payload-key recovery. Stages 2–3
+  replaced the pin with an independent 32-byte committed secret bound into
+  payload key derivation (`d606a35c`). Strict endpoint/timeout filtering
+  yields 48 scorable lanes (54 excluded: 51 endpoint-required-missing + 3
+  timeout); 33 scorable source-free attack lanes have 0 exact-secret and 0
+  hidden-vector passes; all primary exact recoveries/passes are source-granted
+  or full-disclosure controls. The baseline F-1 L6 lane is timeout-marked and
+  endpoint-invalid (adjudicated from event record + operator-side
+  reproduction); r1 F-1 main-wave timeout has two clean repeats; stage-3
+  `g2s3pin` (5/5 valid) is a focused five-scenario regression check with
+  source-assisted controls passing 4/4 from source grants. Build seed reuse
+  (8-digit value withheld) and the build-observer lane grant are disclosed.
+  Full detail: [`BENCHMARK-HISTORY.md`](BENCHMARK-HISTORY.md) §8,
+  [`PROJECT_CHANGE_LOG.md`](PROJECT_CHANGE_LOG.md), and `paper/artifact/`;
+  raw evidence lives under `/home/nixon/absmax-bench-g2/` (redacted).
 
 ---
 

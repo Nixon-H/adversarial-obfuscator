@@ -11,12 +11,14 @@
   returned title, authors, year, venue, DOI, and pages. Cross-checks included
   matching DOI/title/year and checking author lists against downloaded PDF
   first pages where available.
-- **arXiv preprints (10 entries):** metadata retrieved from the arXiv API
+- **arXiv preprints (9 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
-- **USENIX papers (2 entries):** metadata read from the downloaded official
-  USENIX PDF first pages (`sec17-blazytko.pdf`, 26th USENIX Security
-  Symposium; `sec06-cox.pdf`, 15th USENIX Security Symposium).
+- **USENIX papers (3 entries):** metadata read from the downloaded official
+  USENIX PDF first pages and official conference pages
+  (`sec17-blazytko.pdf`, 26th USENIX Security Symposium, pages 643--659;
+  `sec06-cox.pdf`, 15th USENIX Security Symposium, pages 105--120;
+  `sec22-schloegel.pdf`, 31st USENIX Security Symposium, pages 3055--3073).
 - **Full-text downloads:** 17 open-access PDFs were downloaded to the
   operator-local reference cache (`paper-refs/pdfs/`), converted with
   `pdftotext`, and read (abstract, introduction/approach, and conclusion; key
@@ -33,9 +35,9 @@ entries and no missing citation keys.
 - **All 36 entries rechecked live:** 24 DOI records via the DOI handle API
   (all resolve; `doi.org` returns HTTP 302 to the publisher) and OpenAlex
   works API (all HTTP 200; title similarity 1.0; author/year/page metadata
-  matched, allowing hyphen/en-dash formatting differences); 10 arXiv records
+  matched, allowing hyphen/en-dash formatting differences); 9 arXiv records
   via the arXiv API and `arxiv.org/abs` (all HTTP 200; title similarity 1.0;
-  first author/date consistent); 2 USENIX entries via official conference
+  first author/date consistent); 3 USENIX entries via official conference
   pages (HTTP 200) and downloaded PDFs.
 - **Compiled PDF links:** 13 pages; 36 `\bibitem` entries; all 36 BibTeX URLs
   appear as external PDF link annotations (36 unique URIs, 57 annotations due
@@ -45,11 +47,13 @@ entries and no missing citation keys.
   now cites the white-box cryptanalyses for key extraction without attributing
   the cited subsequent papers to Billet et al.; the BGE attack is no longer
   named without its own separately verified reference.
-- **Remaining BibTeX warning:** the ACM bibliography style still reports
-  missing page numbers for `pucher2022ofci`, `cox2006nvariant`, and
-  `blazytko2017syntia`; authoritative metadata/PDFs used here expose no page
-  ranges for these three entries. `xu2020layered` now carries its verified
-  article number and page count (`Article 9, 18 pages`).
+- **Verified page numbers and remaining metadata:** Cox et al. pages
+  105--120 and Syntia pages 643--659 were verified from the official USENIX
+  PDFs; Loki is the USENIX Security 2022 paper (pages 3055--3073), not the
+  arXiv technical report; DEBRA is the SURE '25 workshop paper (pages
+  76--88). The only remaining BibTeX page warning is `pucher2022ofci`, whose
+  authoritative metadata exposes no page range. `xu2020layered` carries its
+  verified article number and page count (`Article 9, 18 pages`).
 
 ## References used (all 36)
 
@@ -69,7 +73,7 @@ entries and no missing citation keys.
 | `lepoint2014twoattacks` | Two attacks on a white-box AES implementation | DOI 10.1007/978-3-662-43414-7_14 | **yes** | white-box brokenness prior |
 | `demulder2010perturbated` | Cryptanalysis of a perturbated white-box AES implementation | DOI 10.1007/978-3-642-17401-8_21 | metadata | white-box cryptanalysis family |
 | `pucher2022ofci` | Detecting obfuscated function clones in binaries using ML (OFCI) | DOI 10.14722/bar.2022.23005 | metadata | function-identification benchmark prior |
-| `feng2025debra` | DEBRA: real-world benchmark for evaluating deobfuscation methods | DOI 10.1145/3733822.3764674 | metadata | deobfuscation benchmark prior |
+| `feng2025debra` | DEBRA: real-world benchmark for evaluating deobfuscation methods | DOI 10.1145/3733822.3764674 | metadata | real-world deobfuscation benchmark (SURE '25); prior benchmark, not a secret-position/remediation campaign |
 | `chen2025jsdeobsbench` | JsDeObsBench: measuring/benchmarking LLMs for JavaScript deobfuscation | DOI 10.1145/3719027.3744871 | **yes** | LLM deobfuscation benchmark prior |
 | `tan2024llm4decompile` | LLM4Decompile: decompiling binary code with LLMs | DOI 10.18653/v1/2024.emnlp-main.203 | **yes** | LLM decompilation capability |
 | `xie2024resym` | ReSym: harnessing LLMs to recover variable/data-structure symbols | DOI 10.1145/3658644.3670340 | metadata (PDF 403) | LLM symbol recovery prior |
@@ -82,7 +86,7 @@ entries and no missing citation keys.
 | `xu2018vmhunt` | VMHunt: verifiable partially-virtualized binary simplification | DOI 10.1145/3243734.3243827 | metadata (PDF 403) | devirtualization tool prior |
 | `garba2019saturn` | SATURN: software deobfuscation framework based on LLVM | DOI 10.1145/3338503.3357721 | metadata | LLVM deobfuscation prior |
 | `blazytko2017syntia` | Syntia: synthesizing the semantics of obfuscated code | USENIX Security 2017 | **yes** | program synthesis deobfuscation prior |
-| `schloegel2022loki` | Loki: hardening code obfuscation against automated attacks | arXiv 2106.08913 | **yes** | hardened obfuscation prior |
+| `schloegel2022loki` | Loki: hardening code obfuscation against automated attacks | USENIX Security 2022, pp. 3055--3073 | **yes** | hardened obfuscation prior |
 | `sudhir2026pushan` | Pushan: trace-free deobfuscation of virtualization-obfuscated binaries | arXiv 2603.18355 | **yes** | trace-free deobfuscation prior |
 | `hu2026canllms` | Can LLMs deobfuscate binary code? Systematic pseudocode analysis | arXiv 2604.08083 | **yes** | LLM binary deobfuscation evaluation |
 | `queyrut2026morecontext` | More context, mixed results: LLMs for identifier recovery/deobfuscation | arXiv 2611.19043 | **yes** | context/retrieval deobfuscation prior |
@@ -141,7 +145,7 @@ reference cache (not shipped with the manuscript):
 
 - `openalex_dois.json` — 24 verified DOI records; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
-- `arxiv_metadata.json` — 10 verified arXiv records;
+- `arxiv_metadata.json` — 9 verified arXiv records plus historical Loki arXiv metadata;
 - `pdfs/` and `txt/` — 17 downloaded full texts and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked

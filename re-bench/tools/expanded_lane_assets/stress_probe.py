@@ -28,7 +28,7 @@ def _limits(fd=None, mem_bytes=None, cpu=None):
 
 def run_case(label, preexec=None, env_extra=None):
     env = dict(os.environ)
-    for var in ("NX_SEAL_SHARD", "NIXON_PROVENANCE_PUBKEY", "NIXON_LICENCE"):
+    for var in ("NX_SEAL_SHARD", "NIXON_RELEASE_PIN", "NIXON_LICENCE"):
         env.pop(var, None)
     if env_extra:
         env.update(env_extra)
