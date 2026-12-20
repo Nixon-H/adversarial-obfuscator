@@ -79,7 +79,7 @@ def test_builder_records_policy_without_publishing_seed_value():
     assert "str(build_seed)" not in policy_block
 
 
-def test_seeded_build_entropy_replays_keys_and_nonces_but_operator_secret_still_required():
+def test_two_seeded_releases_replay_build_material_but_operator_secret_still_required():
     from obfuscator.build_entropy import build_bytes, configure_seed
     from obfuscator.core.artifact_aead import (
         open_core_envelope_pure, seal_core_payload_pure,
@@ -97,9 +97,11 @@ def test_seeded_build_entropy_replays_keys_and_nonces_but_operator_secret_still_
     plaintext = b"seed-aware replay payload"
 
     def build_once(seed, pin, shard):
+        # Use the actual pipeline build-entropy purposes so this pins the
+        # build-time key/nonce material a source+seed attacker could derive.
         configure_seed(seed)
-        raw = build_bytes("test.c05.core-key", 32)
-        nonce = build_bytes("test.c05.core-nonce", 12)
+        raw = build_bytes("pipeline.pack.core-key", 32)
+        nonce = build_bytes("pipeline.pack.core-nonce", 12)
         key = apply_operator_key_mask(apply_pin_key_mask(raw, pin), shard, "")
         envelope = seal_core_payload_pure(key, nonce, plaintext)
         return raw, nonce, key, envelope
@@ -107,8 +109,9 @@ def test_seeded_build_entropy_replays_keys_and_nonces_but_operator_secret_still_
     try:
         raw_a1, nonce_a1, key_a1, env_a1 = build_once(seed_a, pin_a, seal_shard)
         raw_a2, nonce_a2, key_a2, env_a2 = build_once(seed_a, pin_a, seal_shard)
-        # Deterministic replay: same seed and same operator secrets give exact
-        # key, nonce, and AEAD envelope bytes.
+        # Cross-release prediction: two independently configured releases with
+        # the same seed and same operator secrets give exact key, nonce, and
+        # AEAD envelope bytes (the predicted same-seed relationship).
         assert raw_a1 == raw_a2
         assert nonce_a1 == nonce_a2
         assert key_a1 == key_a2

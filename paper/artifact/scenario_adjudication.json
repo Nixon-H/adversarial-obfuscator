@@ -20,7 +20,8 @@
     "endpoint_required": 57,
     "static_or_capture_not_endpoint_required": 23,
     "source_granted": 11,
-    "source_free": 71
+    "source_free": 71,
+    "canonical_control_lane_scenarios": 6
   },
   "source_granted_scenarios": {
     "obfuscated-intermediate-only": "obfuscated_payload_intermediate",
@@ -39,7 +40,16 @@
     "Classifications were cross-checked against the canonical SCENARIOS tuples, the scenario provisioner dispatch in re-bench/tools/ai_bench.py, and all 107 lane rows in validity_matrix.json; zero lane-level mismatches were found.",
     "Source-granted lanes are retained for control/contamination analysis but excluded from the source-free attack denominator.",
     "The two self-backed controls are dynamic_allowed but do not require the live licence-chain endpoint; all other dynamic scenarios remain endpoint-required.",
-    "No per-lane overrides or exceptions to the canonical classification are currently recorded."
+    "No per-lane overrides or exceptions to the canonical classification are currently recorded.",
+    "Canonical control_lane classification covers six scenarios (two self-backed controls plus four full-grant controls) and is cross-checked against depth_final per lane."
   ],
-  "exceptions": []
+  "exceptions": [],
+  "canonical_control_lane_scenarios": [
+    "chain-control",
+    "legitimate-runtime-secrets",
+    "obfuscore-maximum-hypothetical",
+    "source-assisted-runtime-secrets",
+    "totp-control",
+    "totp-full-hypothetical"
+  ]
 }

@@ -63,7 +63,7 @@ def recompute_row(lane, meta, depth_row):
         "exclusion_reason": reasons[0] if reasons else "",
         "exclusion_reasons": reasons,
         "source_granted": bool(meta["source_granted"]),
-        "control_lane": bool(depth_row.get("control_lane")),
+        "control_lane": bool(meta["control_lane"]),
         "secret_exact": bool(lane.get("secret_exact")),
         "vectors_passed": lane.get("vectors_passed"),
         "vectors_total": lane.get("vectors_total"),
@@ -105,6 +105,8 @@ def main():
             failures.append("lane %d unknown scenario %s" % (index, scenario))
             continue
         depth_row = df["lanes"].get(published.get("depth_key"), {})
+        if depth_row and bool(depth_row.get("control_lane")) != bool(metadata[scenario]["control_lane"]):
+            failures.append("lane %d control_lane metadata/depth mismatch" % index)
         expected = recompute_row(lane, metadata[scenario], depth_row)
         for field, value in expected.items():
             if published.get(field) != value:
@@ -147,6 +149,27 @@ def main():
     if scorable_depth != vm["summary"]["scorable_depth_distribution"]:
         failures.append("scorable depth distribution mismatch: %r vs %r"
                         % (scorable_depth, vm["summary"]["scorable_depth_distribution"]))
+    # Resource-table arithmetic: table_rows must equal sums of wave rows.
+    wr = load("wave_resource_summary.json")
+    waves = wr["waves"]
+    fields = ("lanes", "input_tokens", "cache_read_tokens", "output_tokens",
+              "reasoning_tokens", "tool_events", "elapsed_seconds")
+    total_lanes = 0
+    for row in wr["table_rows"]:
+        for field in fields:
+            expected_sum = round(sum(waves[m][field] for m in row["matrices"]), 1)
+            published_sum = row[field]
+            if abs(published_sum - expected_sum) > 0.11:
+                failures.append("resource row %s field %s mismatch: %r vs %r"
+                                % (row["name"], field, published_sum, expected_sum))
+        total_lanes += row["lanes"]
+    if total_lanes != 102 or wr["primary_lane_count"] != 102:
+        failures.append("resource table does not cover 102 primary lanes")
+    total_tools = sum(row["tool_events"] for row in wr["table_rows"])
+    total_seconds = sum(row["elapsed_seconds"] for row in wr["table_rows"])
+    if total_tools != 920 or abs(total_seconds - 27055.0) > 1.0:
+        failures.append("resource totals changed: tools=%r seconds=%r"
+                        % (total_tools, total_seconds))
     # Stage-3 rows: independent classification check.
     for row in vm.get("stage3_wave", []):
         meta = metadata[row["scenario"]]
@@ -165,7 +188,7 @@ def main():
     probe = {"valid": True, "harness_valid": True, "timeout": False,
              "endpoint_invalid": True, "secret_exact": True}
     probe_meta = {"endpoint_required": True, "self_backed_control": False,
-                  "source_granted": False}
+                  "source_granted": False, "control_lane": False}
     bad = recompute_row(probe, probe_meta, {"control_lane": False})
     if bad["scorable"] or bad["exclusion_reason"] != "endpoint-required-missing":
         failures.append("negative control failed: endpoint-missing lane should be excluded")
@@ -182,6 +205,7 @@ def main():
              summary["scorable_source_free_attack_exact_secret"],
              summary["scorable_source_free_attack_hidden_vector_passes"]))
     print("PASS: depth distribution and scorable-depth arithmetic")
+    print("PASS: resource table rows/totals recomputed over 102 lanes")
     print("PASS: stage-3 classification and answer-schema contract (%d required keys)" % required_count)
     print("PASS: negative-control exclusion path")
     print("scenario_metadata_sha256:", digest)

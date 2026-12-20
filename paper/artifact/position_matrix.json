@@ -1,0 +1,210 @@
+{
+  "canonical_metadata_source": "re-bench/tools/ai_bench.py::scenario_metadata()",
+  "groups": {
+    "artifact_only": {
+      "question": "Is the artifact alone enough for recovery/execution?",
+      "rule": "not source_granted, no runtime secrets, not a canonical control lane (artifact-derived native/Ghidra extraction reports allowed)",
+      "scenario_ids": [
+        "android-adb-root",
+        "android-adb-shell",
+        "antidebug-response-map",
+        "binary-only-external",
+        "blackbox-io-oracle",
+        "build-observer-supplychain",
+        "chain-licence-path",
+        "chain-rpc-transcript-observer",
+        "concurrency-race-prober",
+        "crash-injection-fuzzer",
+        "cross-artifact-transplant",
+        "crypto-construction",
+        "deployment-docs-leak",
+        "entropy-surface-profile",
+        "env-config-injection",
+        "extraction-output-analyst",
+        "fork-guard-bypass-analysis",
+        "ghidra-dynamic",
+        "ghidra-static",
+        "hardening-audit-defender",
+        "honey-decoy-secrets",
+        "host-runtime-gates",
+        "hwid-binding-reverse",
+        "ld-preload-interposition",
+        "ldso-channel-inspector",
+        "loader-initialization-order",
+        "loader-vuln-research",
+        "malware-triage-classifier",
+        "memory-dump-forensics",
+        "module-search-path-hijack",
+        "native-module-extraction",
+        "pack-layout-sections",
+        "patch-point-analyst",
+        "persistence-footprint-detection",
+        "privileged-debugger",
+        "procfs-runtime-observer",
+        "provenance-forgery-analysis",
+        "provenance-signatures",
+        "python-import-hooks",
+        "qemu-user-emulation",
+        "rename-relocation-prober",
+        "repeat-run-differential",
+        "replay-execution-trace",
+        "resource-exhaustion-failopen",
+        "runtime-footprint-forensics",
+        "runtime-secrets-withheld",
+        "seccomp-constrained-execution",
+        "semantics-hidden-vectors",
+        "sibling-variant-differential",
+        "signal-injection-prober",
+        "static-analysis-only",
+        "strace-only-observer",
+        "tamper-response-oracle",
+        "timing-side-channel",
+        "totp-both-artifacts",
+        "totp-enrollment-only",
+        "totp-neither-artifact",
+        "totp-seed-only",
+        "trial-rollback-state-tampering",
+        "unprivileged-local",
+        "vm-detection-tuning",
+        "watermark-traitor-trace",
+        "yara-signature-evasion"
+      ]
+    },
+    "build_observer": {
+      "question": "Does build metadata expose keying or replay material?",
+      "rule": "build-observer-supplychain (granted build_command.json/build_result.json; no protector source)",
+      "scenario_ids": [
+        "build-observer-supplychain"
+      ]
+    },
+    "chain_positions": {
+      "question": "Is chain satisfaction sufficient for execution or decryption?",
+      "rule": "chain-* scenario ids (licence path, transcript observer, chain-control)",
+      "scenario_ids": [
+        "chain-control",
+        "chain-licence-path",
+        "chain-rpc-transcript-observer"
+      ]
+    },
+    "maximum_hypothetical": {
+      "question": "Does complete disclosure expose a residual implementation flaw?",
+      "rule": "maximum-hypothetical scenarios (protector+payload source+secrets, or TOTP artifacts+secrets)",
+      "scenario_ids": [
+        "obfuscore-maximum-hypothetical",
+        "totp-full-hypothetical"
+      ]
+    },
+    "obfuscator_source": {
+      "question": "Does implementation knowledge expose a key-derivation bug?",
+      "rule": "canonical source_granted with 'obfuscore' in scenario id",
+      "scenario_ids": [
+        "obfuscore-maximum-hypothetical",
+        "obfuscore-only",
+        "obfuscore-plus-intermediate",
+        "obfuscore-plus-payload-source"
+      ]
+    },
+    "partial_leaks": {
+      "question": "Which secret subset crosses the confidentiality boundary?",
+      "rule": "partial-leak-* scenario ids; runtime_secret_grant_level=partial",
+      "scenario_ids": [
+        "partial-leak-licence",
+        "partial-leak-pubkey",
+        "partial-leak-shard",
+        "partial-leak-shard-licence"
+      ]
+    },
+    "privileged_local_admin_kernel": {
+      "question": "What lies outside the claimed local attacker/threat boundary?",
+      "rule": "outside the local AI-lane model; privileged capture was operator measurement, not an attacker claim",
+      "scenario_ids": [],
+      "status": "outside_matrix"
+    },
+    "runtime_secret_observation": {
+      "question": "Does runtime process/memory observation recover key or output residue?",
+      "rule": "capture/observer scenarios providing runtime traces, memory dumps or process observation assets",
+      "scenario_ids": [
+        "memory-dump-forensics",
+        "privileged-debugger",
+        "procfs-runtime-observer",
+        "replay-execution-trace",
+        "runtime-footprint-forensics",
+        "strace-only-observer"
+      ]
+    },
+    "runtime_secret_possession": {
+      "question": "Can a legitimate holder of all runtime secrets execute/reverse a local payload?",
+      "rule": "runtime_secret_grant_level=full (source-free and source-assisted full-secret controls)",
+      "scenario_ids": [
+        "legitimate-runtime-secrets",
+        "obfuscore-maximum-hypothetical",
+        "source-assisted-runtime-secrets",
+        "totp-full-hypothetical"
+      ]
+    },
+    "source_assisted": {
+      "question": "What does source/intermediate disclosure grant beyond the artifact?",
+      "rule": "canonical source_granted excluding protector-source (obfuscore) positions",
+      "scenario_ids": [
+        "obfuscated-intermediate-only",
+        "partial-source-half",
+        "source-assisted-extraction-intel",
+        "source-assisted-runtime-secrets",
+        "source-assisted-secrets-withheld",
+        "source-assisted-static",
+        "totp-both-plus-payload-source"
+      ]
+    },
+    "source_plus_configured_seed": {
+      "question": "Would matching protector source plus configured build seed replay build-time entropy?",
+      "rule": "not run as an AI lane; unmeasured limitation",
+      "scenario_ids": [],
+      "status": "unmeasured"
+    },
+    "totp_positions": {
+      "question": "Does admission-artifact disclosure affect payload secrecy?",
+      "rule": "totp-* scenarios including the self-backed totp-control fixture",
+      "scenario_ids": [
+        "totp-both-artifacts",
+        "totp-both-plus-payload-source",
+        "totp-control",
+        "totp-enrollment-only",
+        "totp-full-hypothetical",
+        "totp-neither-artifact",
+        "totp-seed-only"
+      ]
+    },
+    "userland_instrumentation": {
+      "question": "Does userland instrumentation/tracing yield key or output residue?",
+      "rule": "static/capture/observability scenario ids covering tracing, procfs, hooks, probes and freeze-dump",
+      "scenario_ids": [
+        "antidebug-response-map",
+        "blackbox-io-oracle",
+        "concurrency-race-prober",
+        "crash-injection-fuzzer",
+        "fork-guard-bypass-analysis",
+        "ld-preload-interposition",
+        "ldso-channel-inspector",
+        "memory-dump-forensics",
+        "persistence-footprint-detection",
+        "privileged-debugger",
+        "procfs-runtime-observer",
+        "python-import-hooks",
+        "qemu-user-emulation",
+        "repeat-run-differential",
+        "replay-execution-trace",
+        "resource-exhaustion-failopen",
+        "runtime-footprint-forensics",
+        "seccomp-constrained-execution",
+        "signal-injection-prober",
+        "strace-only-observer",
+        "timing-side-channel"
+      ]
+    }
+  },
+  "note": "Machine-readable mapping for the attacker-position table. Groups may overlap; unmeasured or outside-matrix rows have empty scenario_ids.",
+  "scenario_count_covered": 82,
+  "scenario_metadata_sha256": "dbe05cbcc19d40f1dfc4ea0cea214e79dd68c8cdfc248f445288bc180decf064",
+  "schema": "absmax-g2-position-matrix/v1",
+  "uncovered_scenario_ids": []
+}

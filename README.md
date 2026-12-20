@@ -57,21 +57,47 @@ programme above:
   [`paper/artifact/model_runtime_provenance.json`](paper/artifact/model_runtime_provenance.json),
   and [`paper/REVIEW.md`](paper/REVIEW.md).
 
-**Scope and limits.** The campaign reports 102 primary AI-agent lane
-executions over 82 scenario definitions plus a separate five-lane stage-3
-wave. Under conservative endpoint/timeout filtering, 48 primary lanes are
-strictly scorable, including 33 source-free attack lanes with zero exact
-payload-key recoveries and zero hidden-vector passes; every recovery or
-passing reconstruction occurred in a source-granted or full-disclosure
-control. The sole demonstrated boundary defeat was the baseline
-self-satisfiable provenance release pin (F-1), remediated in three stages;
-its lane was timeout-marked and endpoint-invalid and its adjudication uses
-the event log plus operator-side reproduction. Results are bounded to one
-model lane, one artifact family, and operator-side checks: there is no
-independent third-party reproduction or independent cryptographic review.
-Historical G2/stage-3 builds reused an 8-digit configured build seed (value
-withheld, never published); new benchmark tooling rejects seeds below a
-128-bit policy floor. A full new AI matrix was not rerun.
+**Research questions.** RQ1: which artifact, source, leaked runtime-secret,
+or instrumentation positions let a tool-using AI attacker recover the payload
+key or pass independent semantic validation? RQ2: do provenance and
+enforcement gates act as confidentiality boundaries or friction under artifact
+control? RQ3: what defects appear across those positions, and does
+remediation close them under rebenchmark? RQ4: what residual boundaries
+remain for legitimate runtime-secret holders and instrumentation-capable
+attackers?
+
+**Threat model.** The build host and operator secret store are trusted; a
+local root/kernel attacker and a legitimate holder of all runtime secrets are
+outside the confidentiality claim (a local secret holder can inspect an
+executing payload). Confidentiality is claimed only against attackers lacking
+the operator-held runtime secret set (licence key material, seal shard, and
+for pinned builds the release pin) and without a payload-source/full-disclosure
+grant. The system under test is the packed-loader artifact path, not the
+source emitter's AST transforms alone.
+
+**Main findings.** The campaign reports 102 primary AI-agent lane executions
+over 82 scenario definitions plus a separate five-lane stage-3 wave. Under
+conservative endpoint/timeout filtering, 48 primary lanes are strictly
+scorable, including 33 source-free attack lanes with zero exact payload-key
+recoveries and zero hidden-vector passes; every recovery or passing
+reconstruction occurred in a source-granted or full-disclosure control. The
+sole demonstrated boundary defeat was the baseline self-satisfiable provenance
+release pin (F-1), remediated in three stages; its lane was timeout-marked and
+endpoint-invalid and its adjudication uses the event log plus operator-side
+reproduction. F-1b showed why an execution-only pin was insufficient.
+
+**Limits.** Results are bounded to one model lane, one artifact family, and
+operator-side checks: there is no independent third-party reproduction or
+independent cryptographic review. Historical G2/stage-3 builds reused an
+8-digit configured build seed (value withheld, never published); new
+benchmark tooling rejects seeds below a 128-bit policy floor. The
+source-plus-seed position was not measured, 64 baseline scenarios were not
+re-run after remediation, and a full new AI matrix was not rerun.
+
+**Publication identifiers.** arXiv preprint DOI: *to be assigned on
+submission* (planned `cs.CR`, cross-list `cs.SE`). Journal publication DOI:
+*to be assigned if accepted* (planned IEEE TDSC primary; JCS fallback subject
+to target-venue confirmation).
 
 **Local checks:**
 

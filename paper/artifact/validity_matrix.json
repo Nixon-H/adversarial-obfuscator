@@ -3,7 +3,7 @@
   "scenario_catalog": {
     "canonical_source": "live re-bench/tools/ai_bench.py::scenario_metadata()",
     "scenario_count": 82,
-    "metadata_sha256": "c570145b2e91ae96ba568466ddf49ad1f6007545dccf4f90adb215976e7034a3",
+    "metadata_sha256": "dbe05cbcc19d40f1dfc4ea0cea214e79dd68c8cdfc248f445288bc180decf064",
     "classification_mode": "derived per scenario from canonical metadata; no manual lane overrides",
     "human_adjudication": "scenario_adjudication.json"
   },

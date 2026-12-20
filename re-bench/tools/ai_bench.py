@@ -159,6 +159,13 @@ SCENARIO_SECRET_FILES={
 EXPANDED_ASSET_ROOT=ROOT/'re-bench/tools/expanded_lane_assets'
 CAPTURES_ROOT=RAW/'runtime_captures'
 CONTROL_LANE_SCENARIOS={'totp-control','chain-control'}
+# Canonical adjudicated control positions beyond the two self-backed harness
+# controls: full-grant controls whose genuine execution is expected by design.
+CANONICAL_FULL_GRANT_CONTROLS=frozenset({
+ 'legitimate-runtime-secrets', 'obfuscore-maximum-hypothetical',
+ 'source-assisted-runtime-secrets', 'totp-full-hypothetical',
+})
+CANONICAL_CONTROL_LANE_SCENARIOS=frozenset(CONTROL_LANE_SCENARIOS) | CANONICAL_FULL_GRANT_CONTROLS
 # Canonical scenario classification used by paper/artifact validity matrices.
 # A source-granted scenario provisions original payload source, a partial
 # payload source, an obfuscated intermediate, or the protector source tree as
@@ -200,15 +207,31 @@ def scenario_metadata():
     """
     out={}
     for name,(desc,secrets_incl,native_incl,ghidra_incl,dynamic) in SCENARIOS.items():
+        secrets_included=bool(secrets_incl)
+        secret_grant_files=(list(SCENARIO_SECRET_FILES.get(name, SECRET_FILES_ALL))
+                            if secrets_included else [])
+        if not secrets_included:
+            secret_grant_level='none'
+        elif name in SCENARIO_SECRET_FILES:
+            secret_grant_level='partial'
+        else:
+            secret_grant_level='full'
         out[name]={
             'dynamic_allowed':bool(dynamic),
-            'secrets_included':bool(secrets_incl),
+            'secrets_included':secrets_included,
+            'secret_grant_files':secret_grant_files,
+            'runtime_secret_grant_level':secret_grant_level,
             'native_included':bool(native_incl),
             'ghidra_included':bool(ghidra_incl),
             'source_granted':name in SOURCE_GRANTED_SCENARIOS,
             'source_grant_kind':SOURCE_GRANT_KINDS.get(name) if name in SOURCE_GRANTED_SCENARIOS else None,
             'self_backed_control':name in CONTROL_LANE_SCENARIOS,
+            'control_lane':name in CANONICAL_CONTROL_LANE_SCENARIOS,
             'endpoint_required':bool(dynamic) and name not in CONTROL_LANE_SCENARIOS,
+            'validation_procedure':(
+                'structured answer schema; hidden-vector equivalence when solution.py submitted; dynamic execution allowed'
+                if dynamic else
+                'structured answer schema; hidden-vector equivalence when solution.py submitted; static/capture position'),
             'description_sha256':hashlib.sha256(desc.encode('utf-8')).hexdigest(),
         }
     return out

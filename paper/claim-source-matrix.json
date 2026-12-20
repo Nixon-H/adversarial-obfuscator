@@ -14,72 +14,200 @@
     {
       "claim_id": "S1",
       "manuscript_claim": "General-purpose virtual-black-box obfuscation is impossible; empirical protection claims must be bounded.",
-      "sources": ["barak2012"],
+      "sources": [
+        "barak2012"
+      ],
       "source_review": "metadata/abstract only (PDF 403); DOI metadata verified",
-      "support_limit": "Supports the theoretical bound only; no empirical claim about our artifact."
+      "support_limit": "Supports impossibility bound only; no empirical claim about this artifact.",
+      "manuscript_locations": [
+        "Introduction",
+        "Related Work (software protection)"
+      ],
+      "original_sources": "Journal of the ACM article metadata/abstract",
+      "evidence_checked": "DOI 10.1145/2160158.2160159 resolves; title/year/venue match"
     },
     {
       "claim_id": "S2",
       "manuscript_claim": "Software obfuscation is an ongoing analysis/protection arms race and requires quantitative evaluation.",
-      "sources": ["schrittwieser2016", "hosseinzadeh2018", "xu2020layered", "anckaert2007"],
+      "sources": [
+        "schrittwieser2016",
+        "hosseinzadeh2018",
+        "xu2020layered",
+        "anckaert2007"
+      ],
       "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only",
-      "support_limit": "Survey/taxonomy framing; none measures the G2 runtime-secret position matrix."
+      "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+      "manuscript_locations": [
+        "Introduction",
+        "Related Work (software protection)"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; xu2020layered open-access PDF",
+      "evidence_checked": "Venue/year/DOI/page metadata; xu2020layered taxonomy full-text PDF selectively reviewed"
     },
     {
       "claim_id": "S3",
       "manuscript_claim": "Diversity and virtualization raise analysis cost through per-build variation or knowledge invalidation.",
-      "sources": ["larsen2014sok", "cox2006nvariant", "wang2019codiver", "xue2018dcvp", "cheng2019dynopvm"],
+      "sources": [
+        "larsen2014sok",
+        "cox2006nvariant",
+        "wang2019codiver",
+        "xue2018dcvp",
+        "cheng2019dynopvm"
+      ],
       "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only",
-      "support_limit": "Mechanism motivation; does not claim artifact-bound diversity is a confidentiality boundary. Springer proceedings metadata for cheng2019dynopvm verified (ACNS 2019, LNCS 11464, pp. 155--174)."
+      "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+      "manuscript_locations": [
+        "Related Work (software protection)"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; USENIX PDFs; Springer book/chapter page for DynOpVm",
+      "evidence_checked": "Diversity/VM mechanisms and verified DynOpVm ACNS 2019 LNCS 11464 pp. 155--174 metadata"
     },
     {
       "claim_id": "S4",
       "manuscript_claim": "White-box/embedded-key designs can be attacked and keys extracted from hostile software.",
-      "sources": ["michiels2009generic", "lepoint2014twoattacks", "demulder2010perturbated"],
+      "sources": [
+        "michiels2009generic",
+        "lepoint2014twoattacks",
+        "demulder2010perturbated"
+      ],
       "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only",
-      "support_limit": "Cautionary prior for operator-held secrets, not a direct cryptanalysis of our pipeline. Springer proceedings metadata verified (SAC 2008 LNCS 5381 pp. 414--428; SAC 2013 LNCS 8282 pp. 265--285; INDOCRYPT 2010 LNCS 6498 pp. 292--310)."
+      "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
+      "manuscript_locations": [
+        "Related Work (hostile-host cryptography)"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; Springer book/chapter pages",
+      "evidence_checked": "SAC 2008 LNCS 5381 pp. 414--428; SAC 2013 LNCS 8282 pp. 265--285; INDOCRYPT 2010 LNCS 6498 pp. 292--310"
     },
     {
       "claim_id": "S5",
       "manuscript_claim": "LLM deobfuscation is advancing but results depend on context/model; structural complexity predicts failure in 2026 preprints.",
-      "sources": ["tan2024llm4decompile", "xie2024resym", "chen2025jsdeobsbench", "choi2026llm4dobf", "hu2026canllms", "queyrut2026morecontext", "raubitzek2026predicting", "pordanesh2024gpt4re", "rong2024disassembling", "mohseni2025llmsobf", "li2025systematic", "jin2026robustness"],
+      "sources": [
+        "tan2024llm4decompile",
+        "xie2024resym",
+        "chen2025jsdeobsbench",
+        "choi2026llm4dobf",
+        "hu2026canllms",
+        "queyrut2026morecontext",
+        "raubitzek2026predicting",
+        "pordanesh2024gpt4re",
+        "rong2024disassembling",
+        "mohseni2025llmsobf",
+        "li2025systematic",
+        "jin2026robustness"
+      ],
       "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting are arXiv preprints",
-      "support_limit": "Motivates an AI-agent evaluation; none measures a secret-bound key derivation across source/runtime-secret positions. Structural predictability is not semantic reconstruction or key recovery."
+      "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+      "manuscript_locations": [
+        "Related Work (AI-assisted reverse engineering)"
+      ],
+      "original_sources": "arXiv API abstracts/metadata; selected open-access PDFs",
+      "evidence_checked": "2026 arXiv IDs 2604.08083 (BinDeObfBench), 2611.19043, 2612.19865 verified as preprints; titles/authors match"
     },
     {
       "claim_id": "S6",
       "manuscript_claim": "Human comprehension/attack effort has been studied separately; AI token/tool/time budgets are not human time.",
-      "sources": ["regano2026empirical", "nguyen2026effect"],
+      "sources": [
+        "regano2026empirical",
+        "nguyen2026effect"
+      ],
       "source_review": "nguyen2026effect full-text PDF selectively reviewed; regano2026empirical metadata/abstract only (PDF 403)",
-      "support_limit": "Human-subject findings motivate bounded interpretation but do not substitute for our AI-agent results; no human-subject measurement in G2."
+      "support_limit": "Human-subject effort/comprehension is a different outcome from AI token/tool/wall-clock budgets; no human-subject measurement in G2.",
+      "manuscript_locations": [
+        "Related Work (AI-assisted reverse engineering)",
+        "Threats to Validity"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; arXiv metadata/PDF for Nguyen et al.",
+      "evidence_checked": "Regano et al. Computers & Security vol. 166 article 104881; Nguyen et al. human comprehension study metadata checked"
     },
     {
       "claim_id": "S7",
       "manuscript_claim": "Dedicated deobfuscation tools are strong on local well-specified layers and motivate scoped evaluation.",
-      "sources": ["xu2018vmhunt", "blazytko2017syntia", "garba2019saturn", "schloegel2022loki", "sudhir2026pushan", "pucher2022ofci"],
+      "sources": [
+        "xu2018vmhunt",
+        "blazytko2017syntia",
+        "garba2019saturn",
+        "schloegel2022loki",
+        "sudhir2026pushan",
+        "pucher2022ofci"
+      ],
       "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only",
-      "support_limit": "Tool and benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool."
+      "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+      "manuscript_locations": [
+        "Related Work (deobfuscation tools)"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; USENIX PDFs; arXiv metadata",
+      "evidence_checked": "USENIX page ranges and metadata for Syntia/Loki/Cox; tool papers verified via DOI/arXiv records"
     },
     {
       "claim_id": "S8",
       "manuscript_claim": "DEBRA is a large real-world deobfuscation benchmark with 1,917 samples from 224 function-level targets across 15 real-world open-source programs.",
-      "sources": ["feng2025debra"],
+      "sources": [
+        "feng2025debra"
+      ],
       "source_review": "metadata/abstract plus SURE '25 open-access PDF abstract/intro checked",
-      "support_limit": "Supports acknowledging DEBRA's scale and fixed-input benchmark scope. Pages 76--88 and venue SURE '25 verified. Does not measure secret grants, hostile chain/instrumentation positions, or remediation."
+      "support_limit": "Supports acknowledging benchmark scale and fixed-input scope; does not measure secret grants, hostile chain/instrumentation positions, or remediation.",
+      "manuscript_locations": [
+        "Related Work (deobfuscation tools)"
+      ],
+      "original_sources": "SURE '25 open-access PDF (sure-workshop.org accepted-papers/2025/sure25-7.pdf)",
+      "evidence_checked": "Pages 76--88; 1,917 samples derived from 224 function-level targets across 15 real-world open-source programs"
     },
     {
       "claim_id": "S9",
       "manuscript_claim": "Obfuscation effects on static ML/malware detectors and LLM robustness are studied separately.",
-      "sources": ["ren2023issta", "chen2025jsdeobsbench", "mohseni2025llmsobf", "jelodar2026llmsecurity", "li2025systematic", "jin2026robustness"],
+      "sources": [
+        "ren2023issta",
+        "chen2025jsdeobsbench",
+        "mohseni2025llmsobf",
+        "jelodar2026llmsecurity",
+        "li2025systematic",
+        "jin2026robustness"
+      ],
       "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)",
-      "support_limit": "Positioning only; detector robustness or LLM obfuscation is a different outcome from payload-key boundary defeat."
+      "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+      "manuscript_locations": [
+        "Related Work (AI-assisted reverse engineering)",
+        "Related Work (deobfuscation tools)"
+      ],
+      "original_sources": "OpenAlex/DOI metadata; arXiv metadata; selected PDFs",
+      "evidence_checked": "Venue/DOI and preprint/peer-review status checked"
     },
     {
       "claim_id": "S10",
       "manuscript_claim": "Campaign G2 empirical counts, defect/remediation results, build-seed disclosure, and validity/scoring rules come from the committed operator artifact evidence.",
-      "sources": ["paper/artifact/final_aggregate.json", "paper/artifact/validity_matrix.json", "paper/artifact/depth_final.json", "paper/artifact/stage3_benchmark_summary.json", "paper/artifact/stage3_rebuild_validation.json", "paper/artifact/claim_evidence_matrix.json"],
+      "sources": [
+        "paper/artifact/final_aggregate.json",
+        "paper/artifact/validity_matrix.json",
+        "paper/artifact/depth_final.json",
+        "paper/artifact/stage3_benchmark_summary.json",
+        "paper/artifact/stage3_rebuild_validation.json",
+        "paper/artifact/claim_evidence_matrix.json"
+      ],
       "source_review": "internal committed artifact evidence; external references are not used as evidence for experimental counts",
-      "support_limit": "Operator-side evidence, single model lane, bounded validity subset; not independent third-party validation or independent cryptographic review."
+      "support_limit": "Operator-side evidence, single model lane, bounded validity subset; not independent third-party validation or independent cryptographic review.",
+      "manuscript_locations": [
+        "Throughout Results/Appendices"
+      ],
+      "original_sources": "Committed paper/artifact aggregate/redacted files and operator evidence referenced by the bundle",
+      "evidence_checked": "Counts and validity rules recomputed by scoring_verifier.py; artifact SHA-256 manifest"
     }
-  ]
+  ],
+  "matrix_fields": {
+    "sources": "Bibliography keys supporting the claim (or internal artifact paths for S10)",
+    "manuscript_claim": "Bounded claim as stated in the manuscript",
+    "manuscript_locations": "Paper sections where the claim/source is used",
+    "original_sources": "Source artefact checked (DOI/OpenAlex, publisher, arXiv, USENIX PDF, SURE PDF, etc.)",
+    "source_review": "Reading status (full-text PDF selectively reviewed or metadata/abstract only)",
+    "evidence_checked": "Specific metadata/details verified",
+    "support_limit": "What the source does and does not support; interpretation boundary"
+  },
+  "debra_verification": {
+    "citation": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
+    "claim": "Existing benchmark scale and scope (Related Work)",
+    "original_source": "SURE 2025 open-access paper, pages 76--88, DOI 10.1145/3733822.3764674",
+    "location": "Related Work (deobfuscation tools and benchmark validity)",
+    "evidence": "1,917 samples derived from obfuscating 224 function-level targets across 15 real-world open-source programs (abstract/introduction verified)",
+    "reading_status": "metadata/abstract-only reference; SURE PDF abstract/intro additionally checked (not complete full-text reading)",
+    "interpretation": "Substantial real-world fixed-input deobfuscation benchmark; supports acknowledging scale, not the same secret-position/remediation methodology."
+  }
 }

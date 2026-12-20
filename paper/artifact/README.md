@@ -17,6 +17,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scenarios.json` | 82 scenario definitions (task descriptions, execution policy, endpoint/source/control classification) |
 | `scenario_metadata.json` | Canonical per-scenario metadata exported from `re-bench/tools/ai_bench.py::scenario_metadata()` (flags, source-grant kind, description hash) with SHA-256 digest |
 | `scenario_adjudication.json` | Human adjudication record for scenario classifications, counts, source-grant kinds, and exceptions (none) |
+| `position_matrix.json` | Machine-readable mapping of attacker-position groups (Table 2) to canonical scenario IDs, rules, and unmeasured/outside-matrix status |
 | `prompt_manifest.json` | Per-lane prompt version/hash/execution-policy metadata |
 | `transcript_index.json` | Derived per-lane event/tool/validation index for all 102 primary lanes |
 | `redacted_transcripts/` | Selected decisive-lane transcripts (baseline F-1, r1 ATTACK_FIXED, genuine control, obfuscore, source-assisted control, TOTP disclosure, capture, stage-3 lanes); exact secret literals and their hex/base64/encoded forms, build seed, long hex/base64 tokens and operator/tmp paths replaced; tool inputs/text truncated |
@@ -30,6 +31,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash and pin-gate acceptance/refusal matrix (historical benchmark hash preserved separately) |
 | `make_artifact_bundle.py` | Rebuilds the core aggregate JSON files from `G2_EVIDENCE_ROOT` |
 | `make_scenario_metadata.py` | Exports canonical `scenario_metadata.json` from `re-bench/tools/ai_bench.py` (set `ABSMAX_REPO_ROOT` if copied outside the repo) |
+| `make_position_matrix.py` | Derives `position_matrix.json` from canonical scenario metadata |
 | `make_validity_matrix.py` | Rebuilds `validity_matrix.json` from operator aggregates using canonical scenario metadata (no manually maintained endpoint/source sets) |
 | `make_wave_resources.py` | Rebuilds `wave_resource_summary.json` from operator event logs |
 | `make_repro_package.py` | Rebuilds scenario/prompt/transcript metadata and redacted transcripts |
@@ -49,6 +51,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 export G2_EVIDENCE_ROOT=<path-to-operator-G2-evidence-tree>
 python3 make_artifact_bundle.py
 python3 make_scenario_metadata.py
+python3 make_position_matrix.py
 python3 make_validity_matrix.py
 python3 make_wave_resources.py
 python3 make_synthetic_vectors.py
@@ -71,6 +74,35 @@ python3 ../figures/make_figures.py
 
 Set `G2_EVIDENCE_ROOT` to rebuild from an operator tree after regenerating the
 bundle.
+
+## Reproducibility levels
+
+- **Level 1 — public verification (implemented):** aggregate JSON records,
+  per-lane validity matrix, canonical scenario metadata/adjudication,
+  scenario/prompt manifests, scoring rules, checksums, redacted transcripts,
+  and `reproduce.py` integrity/aggregate-consistency checks.
+- **Level 2 — independent evaluation (implemented):** `scoring_verifier.py`
+  recomputes validity/scoring classifications and summaries with a separate
+  implementation; `hidden_vector_evaluator.py` demonstrates the public
+  evaluation interface by executing a candidate module in a fresh subprocess
+  per vector against deterministic synthetic vectors generated from
+  `synthetic_payload.py`; `make_figures.py` regenerates figures from committed
+  inputs; `model_runtime_provenance.json` records the model/runtime and its
+  provenance limits. `hidden_vector_evaluator.py --demo` runs the reference
+  synthetic payload; a wrong candidate fails.
+- **Level 3 — experiment replication (not established):** raw model
+  executions require live provider credentials and an operator-authorised
+  runtime whose hosted model has no immutable snapshot; raw workspaces/provider
+  logs and historical operator build records are not included. Local fresh
+  artifact rebuild validation is recorded in `stage3_rebuild_validation.json`
+  and repository build instructions, but a full rerun of the 102 AI lanes was
+  not performed here.
+
+Hidden-vector evaluator contract: the submitted module must expose
+`keystream(seed, n)` and `seal(data, nonce)` returning bytes; each vector is
+evaluated in a fresh `python -I` subprocess with a timeout and compared using
+constant-time equality. The public vectors use a synthetic non-target key and
+are not the private campaign target key.
 
 ## Key evidence qualifications
 

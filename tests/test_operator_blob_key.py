@@ -22,6 +22,7 @@ from obfuscator.core.utils import fast_xor_bytes, stream_xor_open
 from obfuscator.key_emit import (
     apply_operator_key_mask,
     derive_effective_key,
+    parse_operator_shard_hex,
 )
 
 _BLANKS = {"windows": "", "linux": "", "darwin": ""}
@@ -76,6 +77,15 @@ def test_operator_mask_distinguishes_both_and_single_shards():
     assert len({both, seal_only, table_only, swapped, _RAW_KEY}) == 5
     # Hex case is canonicalized: both spellings are the same secret.
     assert apply_operator_key_mask(_RAW_KEY, _SEAL.upper(), _TABLE.upper()) == both
+
+
+def test_operator_shard_empty_semantics_are_explicit():
+    assert parse_operator_shard_hex("", allow_empty=True) is None
+    assert parse_operator_shard_hex(None, allow_empty=True) is None
+    with pytest.raises(ValueError):
+        parse_operator_shard_hex("", allow_empty=False)
+    with pytest.raises(ValueError):
+        parse_operator_shard_hex(None, allow_empty=False)
 
 
 def test_operator_mask_rejects_malformed_or_low_entropy_shards():

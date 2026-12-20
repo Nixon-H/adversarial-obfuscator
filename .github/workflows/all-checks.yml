@@ -26,7 +26,7 @@ name: All checks
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, remediation-pin-anchor]
   # EVENT COVERAGE (review register, FIFTH pass, item 3): PRs and merge
   # queues must run the complete checks too — a merge-queue required check
   # has to listen for merge_group or its status check is never triggered.

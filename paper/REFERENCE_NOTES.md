@@ -45,7 +45,7 @@ entries and no missing citation keys.
   pages (HTTP 200) and downloaded PDFs.
 - **Compiled PDF links:** 36 pages; 36 `\bibitem` entries; all 36 BibTeX URLs
   appear as external PDF link annotations (36 unique URIs, 46 annotations due
-  wrapped URLs) with no missing or unexpected URI; 182 internal links; no
+  wrapped URLs) with no missing or unexpected URI; 186 internal links; no
   unresolved citation/reference markers or `??`, no overfull boxes.
 - **Proceedings metadata correction:** the four Springer entries now use the
   verified proceedings titles, LNCS volumes, editors, and page ranges from the

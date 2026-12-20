@@ -82,6 +82,7 @@ def main():
                   'answer_schema.json', 'transcript_index.json', 'scoring_rules.md',
                   'build_seed_disclosure.json', 'wave_resource_summary.json',
                   'scenario_metadata.json', 'scenario_adjudication.json',
+                  'position_matrix.json',
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
                   'synthetic_payload.py', 'synthetic_vectors.json'):
@@ -95,6 +96,16 @@ def main():
     adj = load('scenario_adjudication.json')
     ok &= check(adj['exceptions'] == [] and adj['counts']['scenarios_total'] == 82,
                 'scenario adjudication record present with no exceptions')
+    pm = load('position_matrix.json')
+    listed_groups = set(pm['groups'])
+    covered = set()
+    for group in pm['groups'].values():
+        covered.update(group['scenario_ids'])
+    ok &= check(pm['scenario_metadata_sha256'] == sm['metadata_sha256']
+                and pm['uncovered_scenario_ids'] == []
+                and covered == set(sm['scenarios'])
+                and len(listed_groups) >= 10,
+                'position matrix maps all 82 scenarios to canonical groups')
     ce = load('claim_evidence_matrix.json')
     ok &= check(len(ce['claims']) >= 10
                 and all(c.get('evidence_paths') and c.get('evidence_class') for c in ce['claims']),

@@ -43,10 +43,14 @@ earlier ACM `sigconf` output.
 
 ## Page/overlength and fee checks (must be completed before submission)
 
-The publisher pages for JCS/IOS Press and IEEE CSDL returned HTTP 403 to this
-environment's automated check, so fees were **not** independently confirmed
-here. Before submitting, the corresponding author must check the current
-journal pages for:
+The publisher pages for JCS/Sage and IEEE CSDL returned HTTP 403 to this
+environment's automated check. The current external audit reports that the
+official JCS/Sage instructions state: subscription access, preprints accepted,
+no submission or publication fees, optional paid open-access publishing, and
+no updated preprint posting while the manuscript is under peer review; these
+statements still require confirmation against the live journal page at
+submission time. Before submitting, the corresponding author must check the
+current journal pages for:
 
 - article processing charges (APC), submission fees, and open-access options;
 - mandatory overlength/page charges and the page/word limits for the target

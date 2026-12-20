@@ -53,6 +53,30 @@ the limitation is stated rather than papered over.
 | W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to 182 words (150–200 JCS range); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
 | Reproducibility Level 2 and publication readiness. | Renamed/described `reproduce.py` as integrity/aggregate-consistency verifier; added `scoring_verifier.py` (independent recomputation + negative control), `hidden_vector_evaluator.py` + `synthetic_payload.py`/`synthetic_vectors.json` demo, `model_runtime_provenance.json`, paper-critical CI job, canonical metadata/exception tests, root README Campaign G2 section, and `paper/JOURNAL_SUBMISSION.md` (JCS 150–200 word abstract, frozen preprint, anonymity/title page, fee-check checklist). Publisher fee pages returned HTTP 403 here; fee/overlength verification remains an explicit pre-submission owner check. |
 
+## 1c. Follow-up audit refinements (2026-12-20, post-`2d301149`)
+
+The external audit was written against `cc76d782` and partially overlapped the
+`2d301149` fixes. The remaining genuine items were re-checked against the
+current tree and resolved or explicitly classified as external blockers:
+
+| Follow-up item | Current resolution |
+|---|---|
+| C-01 explanation of unprefixed build-id input | Manuscript now explains the legacy build-identifier input is a plain string while customer/shard/pin inputs use fixed ASCII prefixes plus encoded transcripts; this is legacy-compatible input separation, not a formal domain-separation proof. Historical derivation/artifact hashes preserved. |
+| C-03 empty/mandatory shard semantics | Added explicit `parse_operator_shard_hex("", allow_empty=False)`/None refusal test alongside short/malformed/low-diversity build and runtime tests; docs state both shards are independently optional, empty means absent, and supplied shards need exact 64-hex/32-byte plus byte diversity. |
+| C-05 cross-release seed replay | `tests/test_build_seed_policy.py` now uses the actual `pipeline.pack.core-key`/`core-nonce` entropy purposes, shows two independently configured releases with the same seed reproduce exact key/nonce/AEAD bytes while a different seed differs, and shows wrong/missing pin or shard still cannot decrypt. Historical source+seed attacker remains unmeasured/withheld. |
+| Figure 1 role distinction | Added coloured role markers `[B]` build-time signing key, `[R]` runtime release pin, `[K]` keying inputs (seal shard/licence key/build seed) plus caption/Description explanation. |
+| Figure 2 flow | Renamed stages to explicit Provision and Execute, and Stage 4 shows validate environment -> adjudicate -> score with the validity gate outlined in red. |
+| Table 1 criteria | Caption now defines `HB` as fresh-subprocess hidden-vector semantic validation (not prose/key recovery) and `Fix` as before/after remediation remeasurement of the same position, with coarse binary marks vs detailed comparison noted. |
+| Table 2 / canonical grant mapping | Added Runtime-secret possession row; renamed runtime-secret observation/memory-capture and privileged local administrator/kernel rows; added `position_matrix.json` + `make_position_matrix.py` mapping all 82 canonical scenarios to position groups, with no uncovered scenarios. |
+| Canonical scenario definition | Extended `ai_bench.scenario_metadata()` with secret grant files/level, canonical control_lane (six controls), validation procedure, and existing flags; validity matrix and depth control_lane are cross-checked per lane; adjudication record updated. |
+| Table 3 independent recomputation | `scoring_verifier.py` now independently recomputes every resource table row from wave rows and checks 102 lanes/920 tools/27,055 seconds; Table 3 caption separates new input/cache-read/output/reasoning/tools/wall/lanes. |
+| R-03 field-complete claim-source matrix | `claim-source-matrix.json` now includes `manuscript_locations`, `original_sources`, `source_review`, `evidence_checked`, `support_limit`, and a dedicated DEBRA verification object with citation/claim/source/location/evidence/reading status/interpretation (1,917/224/15). Tests enforce fields. |
+| R-05 BinDeObfBench/preprint discussion | Related work identifies Hu et al.'s BinDeObfBench and explicitly marks 2026 arXiv works as preprints; Discussion distinguishes structural predictability/LLM failure from a secret-bound boundary measurement. |
+| Reproducibility levels/guide | Artifact README now has explicit Level 1 public verification, Level 2 independent evaluation (implemented), and Level 3 experiment replication (not established), plus hidden-vector evaluator API/timeout contract and synthetic non-target vectors. |
+| Root README discoverability | Campaign G2 section now states research questions, threat model, main findings, limits, artifact, publication DOI placeholders, and separation from the earlier measurement programme. |
+| CI on branch | Added `remediation-pin-anchor` to `all-checks.yml` push branches so the paper-critical `ci.yml` `paper-artifact` job runs on this branch; latest run status is checked via GitHub Actions (not claimed until observed). |
+| Journal compliance | `JOURNAL_SUBMISSION.md` records JCS/Sage audit-reported no-submission/publication-fee, optional-paid-OA and frozen-preprint constraints, while retaining the owner pre-submission fee/overlength check because live journal pages returned HTTP 403 here. |
+
 ## 2. Evidence and claim audit (updated)
 
 | Claim in manuscript | Evidence | Verdict / scope |
@@ -95,27 +119,27 @@ the limitation is stated rather than papered over.
 
 ## 4. Verification performed for this revision
 
-- **Focused pytest:** 714 passed, 3 skipped across crypto/AEAD, operator-shard
-  validation, build-seed policy, provenance pin, scenario lanes, benchmark
-  harness/integrity, canonical metadata/artifact consistency, docs/flag
-  consistency, attestation, provenance and CI workflow tests; plus 456 passed
-  in a second batch covering build harness, pin/redaction, string-key env,
-  workflow and CI hygiene tests. `scripts/verify/preflight.py --quick` passed
-  all gates (collection, ruff, undefined globals, facade currency, CLI drift,
-  workflow YAML, Rust checks).
-- **Artifact:** `reproduce.py` PASS over 43-file `SHA256SUMS` with aggregate
+- **Focused pytest:** 1,166 passed, 3 skipped across crypto/AEAD,
+  operator-shard validation, build-seed policy, provenance pin, scenario lanes,
+  benchmark harness/integrity, canonical metadata/position-matrix/artifact
+  consistency, docs/flag consistency, attestation, provenance, build harness,
+  pin/redaction, string-key env and CI workflow tests.
+  `scripts/verify/preflight.py --quick` passed all gates (collection, ruff,
+  undefined globals, facade currency, CLI drift, workflow YAML, Rust checks).
+- **Artifact:** `reproduce.py` PASS over 45-file `SHA256SUMS` with aggregate
   consistency; `scoring_verifier.py` independently recomputes 102 primary
-  classifications/summaries and passes a non-vacuous negative control;
-  `hidden_vector_evaluator.py --demo` passes 4/4 synthetic vectors and fails a
-  tampered candidate. A scratch regeneration from `G2_EVIDENCE_ROOT` with all
-  bundle scripts reproduced the committed artifact files byte-for-byte
-  (including canonical `scenario_metadata.json` digest
-  `c570145b...7034a3`). No secret value, build seed, raw/encoded secret form,
-  or operator host path appears in tracked paper deliverables (a scan
-  false-positive on a redaction-manifest label `"provenance-pin"` was
-  identified as a non-secret field; tracked text/PDF scans return no host
-  paths). `paper/main.log` is ignored build output and excluded from
-  deliverable scans.
+  classifications/summaries, depth arithmetic, resource-table rows/totals, and
+  passes a non-vacuous negative control; `hidden_vector_evaluator.py --demo`
+  passes 4/4 synthetic vectors and fails a tampered candidate. A scratch
+  regeneration from `G2_EVIDENCE_ROOT` with all bundle scripts reproduced the
+  committed artifact files byte-for-byte (including canonical
+  `scenario_metadata.json` digest `dbe05cbc...cf064` and
+  `position_matrix.json` covering all 82 scenarios). No secret value, build
+  seed, raw/encoded secret form, or operator host path appears in tracked paper
+  deliverables (a scan false-positive on a redaction-manifest label
+  `"provenance-pin"` was identified as a non-secret field; tracked text/PDF
+  scans return no host paths). `paper/main.log` is ignored build output and
+  excluded from deliverable scans.
 - **Fresh stage-3 rebuild:** historical benchmark hash `c538040a...c64406`
   preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97` and pin
   acceptance/refusal matrix remain recorded in
@@ -123,7 +147,7 @@ the limitation is stated rather than papered over.
 - **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 36 pages, 36
   bibliography entries, 4 figures, 7 numbered tables, no undefined
   references/citations, no overfull boxes; 36 unique external URIs / 46
-  annotations. Abstract is 182 words.
+  annotations and 186 internal links. Abstract is 182 words.
 - **Claims and limitations:** independent cryptographic review of the custom
   pure-Python ChaCha20-Poly1305 implementation and key schedule has not been
   performed; no independent third-party reproduction; no full new AI matrix

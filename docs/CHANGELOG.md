@@ -43,7 +43,12 @@ checks they agree).
   exact 64-hex/32-byte plus diversity validation; custom pure-Python
   ChaCha20-Poly1305 independent-review checklist; and artifact Level-2 checks
   (`scoring_verifier.py`, synthetic hidden-vector evaluator, model/runtime
-  provenance, paper-critical CI job). Earlier pass: converted from ACM `sigconf` to a
+  provenance, paper-critical CI job); follow-up audit pass added canonical
+  secret/control/validation fields to scenario metadata, full-scenario
+  `position_matrix.json`, resource-table recomputation, Figure 1 role markers,
+  Figure 2 Provision/Execute/Validate/Adjudicate/Score flow, field-complete
+  claim-source matrix, root README RQs/threat model/DOI placeholders, and
+  branch-triggered CI. Earlier pass: converted from ACM `sigconf` to a
   generic single-column `article` preprint (arXiv cs.CR first, journal-first
   IEEE TDSC / JCS fallback; no conference attendance); added strict
   validity-matrix denominators (48 scorable / 54 excluded; 33 scorable

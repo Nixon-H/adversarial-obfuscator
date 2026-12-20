@@ -283,8 +283,10 @@ obfuscators; \citet{ren2023issta} measure obfuscation effects on static ML
 detectors; and \citet{jelodar2026llmsecurity} survey LLM software security
 including reverse engineering. Several 2026 arXiv works in this area are
 preprints rather than archival publications: among them, Hu et al.
-\cite{hu2026canllms} and Queyrut et al. \cite{queyrut2026morecontext} report
-mixed, context-dependent deobfuscation results, while Raubitzek et al.
+\cite{hu2026canllms} introduce BinDeObfBench and report a systematic
+pseudocode-deobfuscation evaluation; Queyrut et al.
+\cite{queyrut2026morecontext} report mixed, context-dependent identifier/
+deobfuscation results; while Raubitzek et al.
 \cite{raubitzek2026predicting} predict LLM deobfuscation failure from
 structural code complexity. Those findings are consistent with our structural
 plateau (L3) but address a different question: predicting or measuring
@@ -344,8 +346,12 @@ model lane and one artifact family.
 \begin{table*}[t]
 \caption{Positioning with respect to representative evaluation lines.
 ``Positions'' means explicit source/secret/TOTP/chain/instrumentation access
-levels; ``HB'' means hidden-vector execution validation; ``Fix'' means a
-before/after remediation loop.}
+levels; ``HB'' means hidden-vector semantic validation (a submitted
+reconstruction is executed in a fresh subprocess against independently
+generated inputs; not merely prose or exact key recovery); ``Fix'' means
+before/after remediation remeasurement of the same position, not merely a
+code patch. Binary marks are coarse qualitative indicators; Section~2.4 gives
+the detailed comparison.}
 \label{tab:related}
 \small
 \centering
@@ -495,7 +501,10 @@ contamination-expected rather than a boundary defeat. A \emph{strictly
 scorable lane} satisfies the validity predicate in
 Section~\ref{sec:validity-filter}. The unit of analysis is a lane execution:
 102 primary lanes cover 82 scenario definitions because some scenarios have
-multiple waves or repeat attempts. Repeats measure verdict stability for the
+multiple waves or repeat attempts; the per-lane campaign matrix is
+\texttt{validity\_matrix.json} (matrix, scenario, attempt, validity,
+endpoint, scorable, depth, and recovery fields), with the machine-readable
+position grouping in \texttt{position\_matrix.json}. Repeats measure verdict stability for the
 selected lane, not independent samples of models or attackers; the benchmark,
 system under test, and operator reproductions are author/operator-side, not
 an independent laboratory.
@@ -542,8 +551,10 @@ attacker obtains everything.
 
 \begin{table}[t]
 \caption{Attacker positions. Each lane combines one or more rows; all
-material is declared in the per-lane provisioning manifest. ``Keys'' means
-payload/derived key material; ``src'' means original payload source.}
+material is declared in the per-lane provisioning manifest, and the
+machine-readable scenario-to-grant mapping is \texttt{position\_matrix.json}
+(derived from canonical scenario metadata). ``Keys'' means payload/derived
+key material; ``src'' means original payload source.}
 \label{tab:positions}
 \small
 \setlength{\tabcolsep}{3pt}
@@ -555,13 +566,14 @@ Artifact-only & artifact (optionally full static extraction and Ghidra report) &
 Source-assisted & artifact + original payload source (or obfuscated intermediate) & What does source grant beyond the artifact? \\
 Obfuscator-source & artifact + protection source tree (with contamination control) & Does implementation knowledge expose a key-derivation bug? \\
 Partial leaks & licence only; shard only; licence+shard; release pin only & Which secret subset crosses the confidentiality boundary? \\
-TOTP positions & neither / enrolment / seed / both / both+source / full hypothetical & Does admission-artifact disclosure affect payload secrecy? \\
+Runtime-secret possession & licence + seal shard + release pin (legitimate holder); no source & Can a legitimate holder execute and reverse a locally executing payload? (residual trust-boundary limit, not a defect) \\
+TOTP positions & neither / enrolment / seed / both / both+source / full hypothetical / control & Does admission-artifact disclosure affect payload secrecy? \\
 Chain positions & hostile RPC, observer, chain-control with mint/transfer power & Is chain satisfaction sufficient for execution or decryption? \\
 Userland instrumentation & traced launch, ptrace attach, freeze-dump + \texttt{/proc/pid/mem}, syscall trace & Does memory/syscall acquisition yield key or output residue? \\
 Build observer & build metadata (\texttt{build\_command.json}, \texttt{build\_result.json}); in studied builds the granted copy contained the reused seed value & Does build metadata expose keying or replay material? (measured lane L3; source+seed not measured) \\
 Source + configured seed & not run: protector source plus matching build seed & Would matching source+seed replay build-time entropy? (unmeasured limitation) \\
-Runtime observation & userland \texttt{strace}/\texttt{gdb}, late ptrace, privileged freeze-dump (165.7 MB); eBPF/perf unavailable & Does runtime observation recover key or output residue? (no plaintext in one capture; kernel tracing untested) \\
-Privileged admin / kernel & full local root or kernel control (outside the local attacker model; privileged capture used only as an operator measurement) & What lies outside the claimed boundary? (a local process/key holder can recover the executing payload; not claimed resistant) \\
+Runtime-secret observation / memory capture & userland \texttt{strace}/\texttt{gdb}, late ptrace, privileged freeze-dump (165.7 MB); eBPF/perf unavailable & Does runtime observation recover key or output residue? (no plaintext in one capture; kernel tracing untested) \\
+Privileged local administrator / kernel & full local root or kernel control (outside the local attacker model; privileged capture used only as an operator measurement) & What lies outside the claimed boundary? (a local process/key holder can recover the executing payload; not claimed resistant) \\
 Maximum hypothetical & obfuscator source + original payload source + all runtime secrets & Does complete disclosure expose a residual implementation flaw? \\
 \bottomrule
 \end{tabular}
@@ -583,7 +595,7 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
   ar/.style={->, line width=0.45pt, draw=black!70},
   dar/.style={->, dashed, line width=0.45pt, draw=black!60}
 ]
-\node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ artifact signing key (build-time)\\ release pin $P$ (independent runtime secret)\\ seal shard $\cdot$ licence key\\ build seed (keying input; reused in studied builds)};
+\node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ \textcolor{blue!60!black}{\textbf{[B]}} artifact signing key (build-time)\\ \textcolor{red!70!black}{\textbf{[R]}} release pin $P$ (independent runtime secret)\\ \textcolor{orange!85!black}{\textbf{[K]}} seal shard $\cdot$ licence key $\cdot$ build seed (keying input; reused in studied builds)};
 \node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ AEAD sealing\\ split-bootstrap $\cdot$ provenance stamp\\ seed-driven entropy authority};
 \node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ loader gates $\cdot$ AEAD native blob\\ embedded signing pubkey + $C_P=\sha(P)$\\ pin-bound key derivation\\ no release pin or build seed embedded};
 \node[remote, right=0.45cm of artifact] (remote) {\textbf{Optional remote split}\\ trusted Worker oracle\\ client holds no key/impl};
@@ -617,11 +629,12 @@ and defect remediation.}
 \caption{Trust boundaries and adversarial access positions in Campaign \gtwo.
 Blue: operator/build trust domain; grey: distributed artifact; red:
 attacker-controlled sandbox and agent; green: operator validation and
-remediation; dashed: optional remote-oracle trust shift. The operator domain
-distinguishes the build-time artifact signing key, the independent runtime
-release pin $P$, and the configured build seed (keying input, reused across
-the studied builds, value withheld); the client artifact embeds only public
-verification material and the pin commitment. The red attacker boxes receive
+remediation; dashed: optional remote-oracle trust shift. The operator domain uses coloured role markers: [B]
+for the build-time artifact signing key, [R] for the independent runtime
+release pin $P$, and [K] for keying inputs (seal shard, licence key, and the
+configured build seed reused across the studied builds, value withheld); the
+client artifact embeds only public verification material and the pin
+commitment. The red attacker boxes receive
 only declared grants and never the operator-held runtime secrets.}
 \label{fig:trustboundary}
 \end{figure*}
@@ -832,9 +845,9 @@ any secret whose confidentiality role changed.
   dar/.style={->, dashed, line width=0.45pt, draw=black!60}
 ]
 \node[evidencestep] (s1) at (0,0) {\textbf{1. Position definition}\\ scenario id; grants and withholds; contamination rules};
-\node[evidencestep, right=0.35cm of s1] (s2) {\textbf{2. Isolated provisioning}\\ workspace manifests; per-lane secret redaction; controlled chain/worker assets};
-\node[attackstep, right=0.35cm of s2] (s3) {\textbf{3. Tool-using AI attacker}\\ bounded tool budget and timebox; isolated network; redacted provider proxy};
-\node[validitygate, right=0.35cm of s3] (s4) {\textbf{4. ANSWER + VALIDITY GATE}\\ schema/harness checks; endpoint and timeout flags; \textbf{strict scorable denominator}};
+\node[evidencestep, right=0.35cm of s1] (s2) {\textbf{2. Provision}\\ isolated workspace manifests; per-lane secret redaction; controlled chain/worker assets};
+\node[attackstep, right=0.35cm of s2] (s3) {\textbf{3. Execute}\\ tool-using AI attacker; bounded tool budget and timebox; isolated network; redacted provider proxy};
+\node[validitygate, right=0.35cm of s3] (s4) {\textbf{4. ANSWER + VALIDITY GATE}\\ validate environment $\rightarrow$ adjudicate $\rightarrow$ score\\ schema/harness; endpoint/timeout; \textbf{strict scorable denominator}};
 \node[resultstep, right=0.35cm of s4] (s5) {\textbf{5. Independent validation}\\ hidden-vector execution; artifact integrity; contamination labels; depth adjudication};
 \draw[ar] (s1) -- (s2);
 \draw[ar] (s2) -- (s3);
@@ -1180,7 +1193,10 @@ The customer-salt, operator-shard, and release-pin inputs carry explicit ASCII
 domain prefixes (\texttt{nx-customer:}, \texttt{nx-operator-blob:},
 \texttt{nx-release-pin:}); the legacy build-id mask is
 $\sha(\operatorname{str}(\mathit{build\_id}))$ with no prefix, retained to
-preserve historical artifact hashes. The pin mask is mixed only when the build
+preserve historical artifact hashes. The unprefixed build-id input is a plain
+build identifier string, whereas the other three inputs use fixed ASCII
+prefixes followed by their encoded transcripts; this is legacy-compatible
+input separation, not a formal domain-separation proof. The pin mask is mixed only when the build
 carries the pin-binding fact. If a factor is an independent uniform 256-bit
 secret unknown to the attacker, its SHA-256-derived mask is intended to behave
 like a fresh pad over the other terms, but this is a heuristic
@@ -1441,6 +1457,11 @@ results. A benchmark of adversarial capability should report:
 Without these controls, a benchmark can mistake a broken harness for a
 stronger defence, a source-granted reconstruction for a cryptographic
 recovery, or a narrow regression wave for full post-remediation coverage.
+Likewise, structural predictability or LLM failure measured on one code
+corpus is not by itself a security measurement: the relevant question is
+whether an unauthorized party crosses a defined confidentiality or
+authorization boundary, which is why our evidence is split into key recovery,
+secret recovery, execution, and semantic reconstruction.
 
 %-------------------------------------------------------------------------------
 \section{Threats to Validity and Limitations}\label{sec:validity}
@@ -1458,9 +1479,12 @@ larger budgets, multi-agent orchestration, human subjects, or other
 protection pipelines may behave differently. It does not follow that stronger
 models break a secret-bound key derivation, but future evaluations must rerun
 the matrix. Token counts and wall time measure the AI-agent harness budget,
-not human comprehension or attack effort. No statistical frequency claim is
-made from one attempt per non-repeat cell; two repeat attempts per selected
-scenario in the repeat wave measure verdict stability for those lanes only.
+not human comprehension or attack effort; human-subject studies such as
+\citet{regano2026empirical} and \citet{nguyen2026effect} measure different
+effort outcomes and do not substitute for this campaign. No statistical
+frequency claim is made from one attempt per non-repeat cell; two repeat
+attempts per selected scenario in the repeat wave measure verdict stability
+for those lanes only.
 
 \paragraph{Experimental unit, operator authorship, and independence.} The
 unit of analysis is a lane execution (matrix/scenario/attempt), not a
@@ -1789,10 +1813,11 @@ random key and nonce material, while configured-seed builds deterministically
 derive those draws through the build-entropy authority, so reusing or
 publishing a seed risks replay and nonce reuse. The mask composition is an
 engineering construction over a 256-bit payload key with explicit domain
-prefixes on the customer, shard, and release-pin inputs (the legacy build-id
-input is unprefixed); it is not a formal proof, one-time-pad guarantee, or
-standardized KDF, and a standard KDF such as HKDF should be preferred beyond
-this prototype. Independent cryptographic review has not been performed. The
+prefixes on the customer, shard, and release-pin inputs; the legacy build-id
+input is an unprefixed build-identifier string, a legacy-compatible input
+separation rather than a formal domain-separation proof. It is not a formal
+proof, one-time-pad guarantee, or standardized KDF, and a standard KDF such
+as HKDF should be preferred beyond this prototype. Independent cryptographic review has not been performed. The
 current artifact-core AEAD is a custom stdlib-only pure-Python
 ChaCha20-Poly1305 implementation in \texttt{obfuscator/core/artifact\_aead.py};
 \texttt{docs/CRYPTO\_REVIEW.md} and

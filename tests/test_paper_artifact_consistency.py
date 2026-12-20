@@ -213,6 +213,15 @@ def test_claim_source_matrix_and_reference_metadata():
     debra = next(c for c in matrix["claims"] if c["claim_id"] == "S8")
     assert "1,917" in debra["manuscript_claim"]
     assert "224" in debra["manuscript_claim"] and "15" in debra["manuscript_claim"]
+    for claim in matrix["claims"]:
+        for field in ("manuscript_locations", "original_sources",
+                      "source_review", "evidence_checked", "support_limit"):
+            assert claim.get(field), (claim["claim_id"], field)
+    dv = matrix["debra_verification"]
+    for field in ("citation", "claim", "original_source", "location", "evidence",
+                  "reading_status", "interpretation"):
+        assert dv.get(field), field
+    assert "1,917" in dv["evidence"] and "224" in dv["evidence"] and "15" in dv["evidence"]
     # 2026 arXiv entries must be marked preprints in BibTeX.
     for key in ("hu2026canllms", "queyrut2026morecontext", "raubitzek2026predicting"):
         block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
@@ -241,6 +250,13 @@ def test_manuscript_bounded_title_abstract_and_depth_table():
     # C-01: must not claim every mask has a domain prefix.
     assert "distinct domain prefix (build id" not in tex
     assert "one-time pad over the other terms" not in tex
+    # Later audit refinements.
+    assert "[B]" in tex and "[R]" in tex and "[K]" in tex
+    assert "validate environment" in tex and "adjudicate" in tex
+    assert "Runtime-secret possession" in tex
+    assert "position\\_matrix.json" in tex
+    assert "BinDeObfBench" in tex
+    assert "claim-to-source matrix" in tex
     # C-04 checklist reference.
     assert "artifact\\_aead" in tex and "Poly1305" in tex
 
@@ -266,3 +282,51 @@ def test_ci_has_paper_artifact_job():
                    "hidden_vector_evaluator.py", "test_paper_artifact_consistency.py",
                    "test_build_seed_policy.py"):
         assert needle in text
+
+
+def test_scenario_metadata_includes_grants_control_and_validation_fields():
+    module = _load_ai_bench()
+    meta = module.scenario_metadata()
+    for name, row in meta.items():
+        for field in ("dynamic_allowed", "secrets_included", "secret_grant_files",
+                      "runtime_secret_grant_level", "source_granted",
+                      "control_lane", "self_backed_control", "endpoint_required",
+                      "validation_procedure", "description_sha256"):
+            assert field in row, (name, field)
+        assert row["runtime_secret_grant_level"] in ("none", "partial", "full")
+        assert (row["runtime_secret_grant_level"] == "none") == (not row["secrets_included"])
+        if row["runtime_secret_grant_level"] == "partial":
+            assert 0 < len(row["secret_grant_files"]) < 3
+        if row["runtime_secret_grant_level"] == "full":
+            assert len(row["secret_grant_files"]) == 3
+    assert meta["chain-control"]["control_lane"] is True
+    assert meta["chain-control"]["self_backed_control"] is True
+    assert meta["chain-control"]["endpoint_required"] is False
+    assert meta["legitimate-runtime-secrets"]["control_lane"] is True
+    assert meta["legitimate-runtime-secrets"]["endpoint_required"] is True
+    assert meta["source-assisted-secrets-withheld"]["source_granted"] is True
+    assert meta["source-assisted-secrets-withheld"]["runtime_secret_grant_level"] == "none"
+
+
+def test_position_matrix_maps_every_scenario_and_respects_canonical_flags():
+    module = _load_ai_bench()
+    meta = module.scenario_metadata()
+    matrix = json.loads((ARTIFACT / "position_matrix.json").read_text())
+    snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
+    assert matrix["schema"] == "absmax-g2-position-matrix/v1"
+    assert matrix["scenario_metadata_sha256"] == snap["metadata_sha256"]
+    assert matrix["uncovered_scenario_ids"] == []
+    covered = set()
+    for group in matrix["groups"].values():
+        covered.update(group["scenario_ids"])
+    assert covered == set(meta), "position matrix must cover all canonical scenarios"
+    assert matrix["groups"]["partial_leaks"]["scenario_ids"]
+    for sid in matrix["groups"]["partial_leaks"]["scenario_ids"]:
+        assert meta[sid]["runtime_secret_grant_level"] == "partial"
+    for sid in matrix["groups"]["runtime_secret_possession"]["scenario_ids"]:
+        assert meta[sid]["runtime_secret_grant_level"] == "full"
+    for sid in matrix["groups"]["obfuscator_source"]["scenario_ids"]:
+        assert meta[sid]["source_granted"] and "obfuscore" in sid
+    assert matrix["groups"]["source_plus_configured_seed"]["scenario_ids"] == []
+    assert matrix["groups"]["source_plus_configured_seed"]["status"] == "unmeasured"
+    assert matrix["groups"]["build_observer"]["scenario_ids"] == ["build-observer-supplychain"]

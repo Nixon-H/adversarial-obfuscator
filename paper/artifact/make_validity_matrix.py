@@ -117,6 +117,10 @@ def main():
         timeout = bool(lane.get('timeout'))
         endpoint_invalid = bool(lane.get('endpoint_invalid'))
         meta = scenario_row_meta(scenario)
+        if d and bool(d.get('control_lane')) != bool(meta['control_lane']):
+            raise SystemExit(
+                "control_lane adjudication mismatch for %s: depth_final=%r canonical=%r"
+                % (depth_key, bool(d.get('control_lane')), bool(meta['control_lane'])))
         endpoint_required = bool(meta['endpoint_required'])
         endpoint_available = (not endpoint_invalid) or bool(meta['self_backed_control'])
         scorable = (schema_valid and harness_valid and not timeout
@@ -151,7 +155,7 @@ def main():
             'exclusion_reason': reasons[0] if reasons else '',
             'exclusion_reasons': reasons,
             'final_adjudicated_depth': d.get('final_level') if d else None,
-            'control_lane': bool(d.get('control_lane')) if d else False,
+            'control_lane': bool(meta['control_lane']),
             'source_granted': source_granted,
             'secret_exact': bool(lane.get('secret_exact')),
             'vectors_passed': lane.get('vectors_passed'),
