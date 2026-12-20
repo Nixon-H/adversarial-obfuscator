@@ -851,8 +851,11 @@ version payloads REFUSED (code-object fields drift per minor version);
 supported 3.10–3.14 with 3.14 PEP 649/750 notes verified by golden tests.
 
 ### `obfuscator/section_split.py` — section-split sealed streaming
-Wired unconditionally, with `--section-count` selecting the section count: the payload travels as N independently sealed sections instead of
-one blob, so the full encrypted payload is never resident in a single buffer
+Wired for sectioned/hybrid profiles, with `--section-count` selecting the section count: the payload travels as N independently sealed sections instead of
+one blob, so the full encrypted payload is never resident in a single buffer.
+`_wants_sections` excludes `native_only`, so section splitting is **inactive in
+the Campaign G2 `absolute-native-only` profile** (which uses the NXS1 stream
+envelope); see `paper/main.tex` Table 2.
 and a partial dump yields no complete code object. Same effective key the
 loader already derives — no second key introduced. Wire format per section:
 `{i, n, salt, nonce, data}`, data = XOR-stream over sha256(plaintext)+plaintext

@@ -3,7 +3,7 @@
 
 This is an integrity/consistency verifier, NOT an experiment reproducer: raw
 provider workspaces/logs remain operator-local and no model is invoked here.
-Independent validity/scoring recomputation lives in scoring_verifier.py, and
+Separately implemented internal validity/scoring recomputation lives in scoring_verifier.py (not third-party validation), and
 the synthetic hidden-vector evaluator demo lives in hidden_vector_evaluator.py.
 """
 import hashlib

@@ -89,12 +89,21 @@ the keystream is `SHA256(key || nonce || counter_be64(i))`. `stream_xor_open`
 checks only the magic and length, reconstructs the stream, and XORs; it has
 **no authentication tag or MAC**. Ciphertext is malleable: modified ciphertext
 yields correspondingly modified plaintext without an authentication failure.
+Context derives the encryption nonce but is not verified on decryption:
+`stream_xor_open` takes no expected context and does not recompute the nonce
+from plaintext, so an envelope can be transplanted between slots sharing the
+same effective key. Same key + context + plaintext repeats the ciphertext
+(deterministic equality leakage); different plaintexts under the same key get
+distinct nonces, and distinct 32-byte effective keys change the nonce input
+entirely (barring a hash collision), so the 12-build distinct-key audit found
+no same-key NXS1 nonce reuse.
 
 A reviewer should independently check: the NXS1 block/nonce construction and
 domain separation; fixed 32-byte key enforcement and short-envelope refusal;
-deterministic-nonce/key-reuse risks under configured seeds or repeated
-plaintext/context/key; malleability, truncation/empty ciphertext, and
-cross-context ciphertext substitution; whether the outer
+context-as-associated-data binding (or its documented absence); deterministic
+equality vs distinct-key nonce derivation under configured seeds;
+malleability, truncation/empty ciphertext, and explicit cross-context
+ciphertext substitution; whether the outer
 provenance/integrity/loader path provides any exact NXS1-ciphertext integrity
 beyond a self-referential embedded-key signature, patchable host checks, and a
 stage-2 commitment gate that an artifact-editing attacker can replace (stage-3

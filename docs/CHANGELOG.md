@@ -12,6 +12,46 @@ checks they agree).
 
 ## Unreleased
 
+### Comprehensive research audit remediation (2026-12-21)
+
+- **Manuscript profile/denominator accuracy:** Introduction now distinguishes
+  full product catalogue from evaluated `absolute-native-only` profile (active
+  NXS1 unauthenticated stream, not AEAD; section split, fallback, Unicode ids,
+  native bait inactive; Table 2 and Figure 1 explicitly label inactive rows).
+  Abstract denominator wording now separates 65-lane validity-filtered
+  scorable set = 20 source-granted/control + 45 source-free attack lanes;
+  grants/contamination classify controls, not exclusions (abstract 199 words).
+  Table 1 explicitly labelled qualitative scope comparison, not head-to-head
+  performance evaluation.
+- **NXS1 context/nonce precision:** added cross-context substitution and
+  deterministic-equality/distinct-key regression tests; documented context
+  changes encryption nonce but is not verified as associated data on open;
+  reconciled seeded-build wording with digest-derived nonce and the 12-build
+  12-distinct-effective-key audit (no same-key NXS1 nonce reuse detected;
+  deterministic equality remains a limitation). Added exact NXS1 equations and
+  RFC 5116 AEAD-interface citation.
+- **Documentation scope reconciliation:** added profile scope to
+  `docs/ARCHITECTURE.md`/`THREAT_MODEL.md`/`docs/EMITTER_PIPELINE.md`; scoped
+  section_split/pack_state/artifact_aead module rows and pass order; fixed
+  remaining "unconditional/no disable path" section-splitting claims in
+  `docs/TRANSFORMS.md`, `docs/MODULE_REFERENCE.md`, and
+  `docs/SECURITY_FEATURES.md`; `docs/research/security-benchmark-paper-draft.md`
+  pointer counts updated; fixed
+  THREAT_MODEL nonce row and dependency coverage counts (now 3 UNIMPLEMENTED,
+  1 IMPLEMENTED, 7 TESTED, 11 ADVERSARIAL_TESTED, 1 ENVIRONMENT_VALIDATED).
+- **References and submission instructions:** corrected Jelodar author to Ali
+  Ghorbani; added Collberg et al. 1997 taxonomy (TR 148), Collberg &
+  Thomborson IEEE TSE 2002, Schmidt et al. arXiv:2612.05213, RFC 5116 (51
+  references total), extended `reference-verification.json` to complete
+  standardized fields for all entries; corrected JCS separate title-page /
+  anonymized-manuscript and separate arXiv/TDSC/JCS build instructions.
+- **Artifact/honesty clarifications:** Figure 3 annotation/caption states all
+  13 strict-scorable L5 records are source-granted/control; Table 5 resource
+  snapshot provenance and Table 6 gate-not-execution limits clarified;
+  scoring verifier/README/manuscript terminology changed to separately
+  implemented internal verification, not third-party validation. Regenerated
+  figures/PDF (43 pages, 51 entries, 199-word abstract) and bundle checksums.
+
 ### Adjudication verification remediation (2026-12-21)
 
 - **Build-time pin alias collision fixed:** init wizard exports the artifact
@@ -65,8 +105,8 @@ checks they agree).
   signing-pubkey-as-pin case to `stage3_rebuild_validation.json`; extended
   `f1_public_poc.py` to cross-check actual `key_emit`/`attestation` modules;
   brace-protected acronyms in `references.bib`; corrected full-text PDF count
-  and README/REVIEW/PDF counts (41 pages, 187-word abstract, 8 numbered
-  tables, 47 references, 51-file artifact `SHA256SUMS`).
+  and README/REVIEW/PDF counts at that pass (41 pages, 187-word abstract, 8
+  numbered tables, 47 references, 51-file artifact `SHA256SUMS`).
 
 ### Post-audit paper, pin-contract, seed and evidence fixes (2026-12-20)
 

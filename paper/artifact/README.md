@@ -42,7 +42,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `make_repro_package.py` | Rebuilds scenario/prompt/transcript metadata and redacted transcripts |
 | `make_evidence_metadata.py` | Rebuilds `build_seed_disclosure.json`, `answer_schema.json`, and `prompt_templates.json` |
 | `reproduce.py` | Artifact integrity/aggregate-consistency verifier (not an experiment rerun): checks `SHA256SUMS`, aggregate/validity/depth/disposition/resource/metadata counts, and no home paths |
-| `scoring_verifier.py` | Independent validity/scoring recomputation from aggregate + canonical metadata, depth arithmetic, stage-3 classification, answer-schema contract, and non-vacuous negative control |
+| `scoring_verifier.py` | Separately implemented internal validity/scoring recomputation from aggregate + canonical metadata, depth arithmetic, stage-3 classification, answer-schema contract, and non-vacuous negative control; separate code is not third-party validation |
 | `make_synthetic_vectors.py` | Deterministically generates `synthetic_vectors.json` from `synthetic_payload.py` |
 | `synthetic_payload.py` | Public synthetic replacement payload (same `keystream`/`seal` API, synthetic non-target key) |
 | `f1_public_poc.py` | Reproducible synthetic public F-1/F-1b check-logic PoC: legacy embedded-key equality accepted, current independent commitment and stage-3 pin mask reject attacker/wrong pins; executes the compiled `attestation.emit_snippet` commitment gate for missing/malformed/wrong/correct/alias pins and cross-checks actual `obfuscator.key_emit` parser/mask; uses synthetic constants only and does not touch historical target secrets/artifacts |
@@ -93,9 +93,9 @@ bundle.
   per-lane validity matrix, canonical scenario metadata/adjudication,
   scenario/prompt manifests, scoring rules, checksums, redacted transcripts,
   and `reproduce.py` integrity/aggregate-consistency checks.
-- **Level 2 — independent evaluation (implemented):** `scoring_verifier.py`
+- **Level 2 — separately implemented internal verification (implemented):** `scoring_verifier.py`
   recomputes validity/scoring classifications and summaries with a separate
-  implementation; `hidden_vector_evaluator.py` demonstrates the public
+  implementation (internal code consistency, not independent third-party validation); `hidden_vector_evaluator.py` demonstrates the public
   evaluation interface by executing a candidate module in a fresh subprocess
   per vector against deterministic synthetic vectors generated from
   `synthetic_payload.py`; `make_figures.py` regenerates figures from committed
@@ -166,8 +166,8 @@ are not the private campaign target key.
   publishing the value.
 - **Verification levels.** `reproduce.py` checks bundle integrity and
   aggregate consistency (not an experiment rerun); `scoring_verifier.py`
-  independently recomputes validity classifications, per-lane depth
-  consistency and aggregate/resource arithmetic, and validates the JSON Schema
+  recomputes validity classifications, per-lane depth
+  consistency and aggregate/resource arithmetic with a separate implementation, and validates the JSON Schema
   with real `jsonschema` fixtures (it does not derive depth adjudications or
   rerun hidden-vector outcomes; public verification trusts recorded harness
   `schema_valid` flags because per-lane answer files are not published);
@@ -180,13 +180,18 @@ are not the private campaign target key.
   `absolute-native-only` artifact uses the custom NXS1 SHA-256 counter-mode
   keyed stream envelope (`obfuscator/core/utils.py`: `magic || nonce ||
   ciphertext`), which has **no authentication tag or MAC** and is malleable
-  (ciphertext modification opens as modified plaintext). It is a custom
-  packing/confidentiality transform, not an AEAD; the repository's
-  ChaCha20-Poly1305 `artifact_aead.py` path is inactive in this profile and is
-  not evidence of AEAD protection in G2. The provenance signature covers the
-  artifact text including the NXS1 blob but uses an embedded public key and is
-  not an NXS1 authentication tag; independent review of NXS1, the key
-  derivation, and the inactive AEAD has **not** been performed.
+  (ciphertext modification opens as modified plaintext). Context controls the
+  encryption nonce but is **not verified on open**, so an envelope can be
+  transplanted between slots sharing the same effective key; same
+  key/context/plaintext repeats ciphertext (deterministic equality leakage),
+  while distinct effective keys give distinct nonces and the 12-build audit
+  detected no same-key NXS1 nonce reuse. It is a custom packing/confidentiality
+  transform, not an AEAD; the repository's ChaCha20-Poly1305 `artifact_aead.py`
+  path is inactive in this profile and is not evidence of AEAD protection in
+  G2. The provenance signature covers the artifact text including the NXS1
+  blob but uses an embedded public key and is not an NXS1 authentication tag;
+  independent review of NXS1, the key derivation, and the inactive AEAD has
+  **not** been performed.
 - **Policy C and self-backed controls.** `endpoint_sensitivity.json` policy C
   uses the published `observed_execution_attempt` field; that field is
   operator-recorded from event-log shell-command inspection and is not

@@ -21,20 +21,23 @@ earlier ACM `sigconf` output.
 ## JCS-specific constraints
 
 - **Abstract length:** JCS requires a 150–200 word abstract. The current
-  manuscript abstract is **187 words** (verified by the repository test
+  manuscript abstract is **199 words** (verified by the repository test
   `tests/test_paper_artifact_consistency.py::test_manuscript_bounded_title_abstract_and_depth_table`).
 - **Frozen arXiv preprint during review:** freeze the arXiv manuscript while
   JCS peer review is active; do not post a revised version to arXiv during
   review. Record the exact frozen arXiv identifier/version in the cover letter
   and submission system, and check the current JCS preprint policy at
   submission time.
-- **Single-anonymous / title page:** In single-anonymous review, reviewers
-  are anonymous to authors, but **author identities are visible to reviewers**.
-  Prepare the JCS submission with actual author names and affiliations per its
-  instructions (do not prepare it as double-blind); include a title page with
-  corresponding author, ORCIDs, acknowledgements, funding, competing interests,
-  and data/software availability. Replace the anonymous placeholder before
-  submission. (This corrects the earlier reversed explanation.)
+- **Anonymity / separate title page:** The publisher page uses ambiguous
+  "single-anonymous" terminology, but its explicit file-submission instructions
+  say to remove identifying information from the manuscript and provide a
+  separate title page that is not sent to reviewers. Do not confidently assert
+  that reviewers see author identities without editorial-office clarification.
+  Prepare the JCS submission as an anonymized main manuscript plus a separate
+  title page with author names, affiliations, corresponding author, ORCIDs,
+  acknowledgements, funding, competing interests, and data/software
+  availability; confirm the terminology with the editorial office. For arXiv,
+  compile a separate version containing actual owner-provided author metadata.
 - **Cover letter:** state the research question, bounded single-model-lane
   scope, F-1/F-1b defect and remediation, 102/82 and 65/45 primary denominators (plus 48/33 and 77/58 endpoint-policy sensitivity), the
   artifact reproducibility bundle, and all limitations (operator-side
@@ -62,7 +65,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 41 pages in generic
+open-access APC of $2,800. Because the manuscript is 43 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.
@@ -72,12 +75,16 @@ charges.
 
 ## Formatting checklist
 
-- [ ] Replace anonymous author block/title page metadata with owner-provided
-      names, affiliations, corresponding author, and ORCIDs.
-- [ ] Apply the chosen venue's LaTeX template only when submitting to that
-      venue (keep this generic `article` preprint for arXiv).
-- [ ] Verify abstract is 150–200 words (currently 187).
-- [ ] Verify references/URLs and apply the venue bibliography style.
+- [ ] Build separate submission versions: arXiv with owner-provided real
+      author metadata; JCS anonymized main manuscript plus a separate title
+      page not sent to reviewers (confirm terminology with editorial office);
+      TDSC with IEEE journal formatting.
+- [ ] Apply the chosen venue's LaTeX template and bibliography style only
+      when submitting to that venue: IEEE format for TDSC; Sage Vancouver
+      referencing/template for JCS; keep the generic `article` preprint for
+      arXiv.
+- [ ] Verify abstract is 150–200 words (currently 199).
+- [ ] Verify references/URLs (51 entries) and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.
 - [ ] Include AI-use/ethics/competing-interest statements as required by the

@@ -4,6 +4,17 @@
 disagree, the code wins; where it and a dated design record disagree, this
 document wins.
 
+**Profile scope (2026-12-21).** Statements below describe the full product
+unless marked otherwise. Campaign G2 evaluates the narrower
+`absolute-native-only` profile: native compilation, VM dispatch,
+licence/shard/release-pin key binding, runtime gates and memory hardening are
+active; bytecode fallback, section splitting/moving decryption, Unicode
+identifiers and counter-REA bait on the native blob are inactive; the native
+payload uses the custom NXS1 stream envelope (unauthenticated, no tag/MAC,
+malleable; not AEAD), while the artifact-core ChaCha20-Poly1305 AEAD path and
+section-splitting modules apply to other profiles. See the G2 profile activation
+table in `paper/main.tex` and `docs/CRYPTO_REVIEW.md` §2.11.
+
 Related: [`EMITTER_PIPELINE.md`](EMITTER_PIPELINE.md) (pass order inside the
 packed emitter), [`contracts.md`](contracts.md) (overlapping subsystems),
 [`../irgen/SPEC.md`](../irgen/SPEC.md) (IR), [`ROADMAP.md`](ROADMAP.md)
@@ -44,7 +55,7 @@ There are two entry points, and they are not variants of one thing.
 | Output | `build/<name>_obfuscated.py` | `<dirname(source)>/dist-staging/<name>-<epoch>/<name>_protected.py` (+ `_dbg`) by default (`dist/` with `--in-place`), `nixon_core.so` |
 | Payload form | transformed Python source | loader + encrypted payload blob |
 | Payload key | none | per-build blob key |
-| Applies | AST ladder, lowering, IR/LLVM/encrypt, packaging, native backends | shared AST/lowering subset + counter-REA shields, loader gates, licensing, attestation; section splitting only for non-native-only profiles |
+| Applies | AST ladder, lowering, IR/LLVM/encrypt, packaging, native backends | shared AST/lowering subset + counter-REA shields, loader gates, licensing, attestation; section splitting and artifact-core AEAD only for profiles that enable them (inactive in G2 `absolute-native-only`; NXS1 stream envelope is unauthenticated, not AEAD) |
 | Licensing flags | refused (no key to bind) | accepted |
 
 The distinction is load-bearing. The source emitter has no encrypted payload,
@@ -83,10 +94,12 @@ flowchart LR
 ```
 
 The distinction matters operationally: only the packed emitter produces an
-artefact with a loader, so licensing, trial, HWID, watermark, section
-splitting, the memory-protection chain, and the kill ladder exist only on
-that path (§2). The source emitter is the right tool when the consumer
-needs inspectable transformed source rather than a sealed artefact.
+artefact with a loader, so licensing, trial, HWID, watermark, the
+memory-protection chain, and the kill ladder exist only on that path (§2);
+section splitting and artifact-core AEAD are profile-dependent (inactive in
+G2 `absolute-native-only`, which uses unauthenticated NXS1). The source emitter
+is the right tool when the consumer needs inspectable transformed source rather
+than a sealed artefact.
 
 **Profile-specific exclusions (packed native-only).** The shared native AST
 configuration is `native_ast_options()` in `obfuscator/core/pipeline.py`
@@ -271,7 +284,7 @@ sequenceDiagram
     Note over S0: stage-0 now ONLY waits; never sees plaintext
     WK->>WK: 3. (born non-dumpable by inheritance) fork-guard returns True (~151)
     WK->>WK: 4. key reconstruction: shares combine, customer mask, effective key (~894)
-    WK->>WK: 5. blob decode: zip sections, AEAD verify, fallback XOR chain
+    WK->>WK: 5. blob decode: section/artifact-core profiles: zip sections, AEAD verify; G2 native-only: NXS1 stream open (no tag)
     WK->>WK: 6. Linux native blob written to memfd_create inode (no directory entry)
     WK->>NB: 7. dlopen + nx_apply_protections() (~1489) before PyInit
     NB-->>WK: protections bitmask (redundant on Linux, primary on macOS)
@@ -694,13 +707,13 @@ product feature would be a false claim.
 | `obfuscator/hook_detector.py` | Site-packages audit-hook plant detector, timing-kill | plant detector unconditional; timing-kill armed by `NIXON_AUDIT_TIMING` (opt-in strengthening) |
 | `obfuscator/kill_ladder.py` | `_nx_kill` uncatchable exits; silent unless `NIXON_LADDER_DEBUG=1` | wired |
 | `obfuscator/rollback.py` | Rollback support for artefact update failure | wired |
-| `obfuscator/core/artifact_aead.py` | ChaCha20-Poly1305 seal for the artefact core blob; build fails rather than downgrading; loader-side pure-Python verifier authenticates before releasing plaintext | wired, automatic |
+| `obfuscator/core/artifact_aead.py` | ChaCha20-Poly1305 seal for the artefact core blob; build fails rather than downgrading; loader-side pure-Python verifier authenticates before releasing plaintext | wired for other/non-hybrid packaging profiles; **inactive** in measured G2 `absolute-native-only` (NXS1 stream envelope, no tag/MAC) |
 | `obfuscator/chacha20.py` | Pure-Python RFC 8439 ChaCha20 + HMAC-SHA256 AEAD primitive used by string encryption | library |
 | `obfuscator/string_crypto.py` | ChaCha20 string encryption with allowlist | wired via `--transforms` |
-| `obfuscator/section_split.py` | Section-split sealed streaming: independently-keyed sections, moving decryption (`stream_join`) | unconditional — no disable path exists |
+| `obfuscator/section_split.py` | Section-split sealed streaming: independently-keyed sections, moving decryption (`stream_join`) | wired for sectioned/hybrid profiles; `_wants_sections` excludes `native_only`, so **inactive** in G2 `absolute-native-only` |
 | `obfuscator/split_bootstrap.py` | Shamir n=3,k=2 bootstrap-key split with fragmented decoder (GF(251) hex bridge; derive parity with `key_emit.derive_effective_key`) | unconditional — no disable path exists |
 | `obfuscator/trial_bind.py` | Trial deadline MAC-binding, clock-rollback detection, symlink-hardened state | wired via `--access trial=` |
-| `obfuscator/pack_state.py` | Runtime state-validation snippet for section packs | wired |
+| `obfuscator/pack_state.py` | Runtime state-validation snippet for section packs | wired for sectioned profiles; inactive in G2 native-only (no section packs) |
 | `obfuscator/honeypayload.py` | Plausible decoy payload sealed alongside the real one | wired, automatic |
 | `obfuscator/hostguard.py` | Bind-once host dict + HMAC builtin check + isolated exec | opt-in gate |
 | `obfuscator/clock_bias.py` | Clock-interrupt-bias timing side-channel detector | wired |

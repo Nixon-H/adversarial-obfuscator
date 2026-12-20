@@ -43,10 +43,12 @@ gates, but those mechanisms have different security meanings. We evaluate a
 hardened Python-to-native pipeline with a bounded, multi-position adversarial
 benchmark (Campaign \gtwo): 102 primary AI-agent lane executions across 82
 scenarios, plus a five-lane remediation wave, scored by structured answers and
-hidden-vector equivalence. After endpoint, timeout, source-grant, and
-contamination filtering under the dynamic-required policy, 65
-lanes are strictly scorable, including 45 source-free attack lanes with zero
-exact-payload-key recoveries and zero hidden-vector passes. The sole boundary defeat was F-1, a self-satisfiable
+hidden-vector equivalence. Validity filtering (schema, harness, timeout,
+dynamic-required endpoint) leaves 65 of 102 lanes scorable: 20
+source-granted/control lanes and 45 source-free attack lanes. Grants and
+contamination flags classify controls, not exclusions; the 45 source-free
+attack lanes show zero exact-payload-key recoveries and hidden-vector passes.
+The sole boundary defeat was F-1, a self-satisfiable
 provenance release pin, adjudicated from the attacker event log and
 operator-side reproduction because its lane was timeout-marked and
 endpoint-invalid. We report a three-stage remediation ending in a decoupled
@@ -92,12 +94,19 @@ This paper separates the two empirically.
 
 \paragraph{Study.} We report Campaign \gtwo, an operator-authorised adversarial
 evaluation of the December 2026 hardened artifact generation of the
-\sys{} protection pipeline (product version 2.0.0). The pipeline combines a
-17-transform AST ladder, unconditional security passes, semantic lowering into
-native kernels, native compilation, VM dispatch, authenticated encryption with
-sectioned sealing, split-bootstrap key derivation, licence-key binding, an
-operator seal shard, a release provenance pin, runtime gates, anti-debug and
-memory hardening, and counter-REA deception. The benchmark runs a tool-using
+\sys{} protection pipeline (product version 2.0.0). The full product feature catalogue combines a
+17-transform AST ladder, semantic lowering into native kernels, native
+compilation, VM dispatch, optional sectioned sealing with artifact-core AEAD,
+split-bootstrap key derivation, licence-key binding, an operator seal shard, a
+provenance release pin, runtime gates, anti-debug/memory hardening, and
+counter-REA deception for profiles that enable them. Campaign \gtwo{} evaluates
+the narrower \texttt{absolute-native-only} profile (Table~\ref{tab:profile}):
+native compilation, VM dispatch, licence/shard/release-pin key binding, runtime
+gates and memory hardening are active, while bytecode fallback, section
+splitting/moving decryption, Unicode identifiers and counter-REA bait on the
+native blob are inactive, and the native payload uses the custom
+unauthenticated NXS1 keyed stream envelope, not authenticated encryption.
+The benchmark runs a tool-using
 AI agent (OpenCode v2.5.1 headless, model
 \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}) in a network-isolated sandbox under
 different grants and withholds. It records structured answers, independently
@@ -172,7 +181,7 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   \item \textbf{Methodology: a multi-position evaluation protocol.} We define
   an access-position matrix (source, payload, runtime secrets, TOTP artifacts,
   chain, instrumentation, build observer, maximum hypothetical), a structured
-  answer schema, and independent hidden-vector equivalence checks. The unit of
+  answer schema, and hidden-vector equivalence checks run in fresh processes. The unit of
   analysis is a lane execution; the matrix spans eight access axes and is not
   proposed as a universal benchmark. We do not introduce a new attacker model.
   \item \textbf{Validity-aware evaluation.} We separate schema, harness,
@@ -196,7 +205,7 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   \item \textbf{A redaction and reproducibility framework.} We treat evidence
   redaction as part of the security boundary when a factor enters key
   derivation, and provide an integrity/aggregate-consistency verifier, an
-  independent validity/scoring recomputation, a public synthetic
+  separately implemented internal validity/scoring recomputation (not third-party validation), a public synthetic
   hidden-vector evaluator, model/runtime provenance limits, and CI checks.
 \end{itemize}
 The rest of the paper is organised as follows. Section~\ref{sec:related}
@@ -224,6 +233,10 @@ analysis. \citet{anckaert2007} argue for quantitative evaluation of
 obfuscation rather than feature lists. Our benchmark follows that empirical
 tradition and adds an explicit adversary-position matrix plus a remediation
 loop, instead of measuring only one analyzer on one transformed artifact.
+The taxonomy of \citet{collberg1997taxonomy} and the watermarking,
+tamper-proofing, and obfuscation framework of \citet{collberg2002watermarking}
+supply the foundational vocabulary for transformation families and hostile-host
+assumptions used throughout this evaluation.
 
 Diversity is a related but distinct protection strategy. The systematic
 literature review by \citet{hosseinzadeh2018} and the SoK by
@@ -282,7 +295,16 @@ reverse engineering; \citet{rong2024disassembling} use LLMs to disassemble
 obfuscated executables; \citet{mohseni2025llmsobf} study LLMs as
 obfuscators; \citet{ren2023issta} measure obfuscation effects on static ML
 detectors; and \citet{jelodar2026llmsecurity} survey LLM software security
-including reverse engineering. Several 2026 arXiv works in this area are
+including reverse engineering. A December 2026 preprint by
+\citet{schmidt2026binary} evaluates GPT-5.5 on 40 backdoored C programs under
+18 Tigress obfuscation options with Ghidra and Binary Ninja MCP access and
+reports functionally equivalent reconstruction for up to 91.7\% of evaluated
+binaries at extra-high reasoning effort (virtualisation reduced the execution
+pass rate to 78.8\%). That study measures reconstruction of obfuscated native
+binaries; \gtwo{} instead varies source/runtime-secret/chain/instrumentation
+grants around a secret-bound payload boundary and measures defect remediation,
+so the studies are complementary objectives rather than a head-to-head
+performance comparison. Several 2026 arXiv works in this area are
 preprints rather than archival publications: among them, Hu et al.
 \cite{hu2026canllms} introduce BinDeObfBench and report a systematic
 pseudocode-deobfuscation evaluation; Queyrut et al.
@@ -334,7 +356,10 @@ instrumentation positions, or close a defect--remediation loop. Our
 contribution is a security-evaluation protocol and measured boundary/defect
 study complementing such benchmarks.
 
-\paragraph{Positioning.} Table~\ref{tab:related} summarises the gap. Many
+\paragraph{Positioning.} Table~\ref{tab:related} is a qualitative comparison of
+reported research scope, not a head-to-head performance evaluation; earlier
+lines were not designed to measure \gtwo's secret-position/remediation axes,
+and ``--'' denotes unreported or out of scope. Many
 deobfuscation evaluations compare analyzers on a fixed target or input class
 and report reconstruction quality; they do not measure the marginal effect of
 explicit runtime-secret and infrastructure grants, separate contamination and
@@ -345,14 +370,17 @@ its fix, and its regression in one campaign, while remaining bounded to one
 model lane and one artifact family.
 
 \begin{table*}[t]
-\caption{Positioning with respect to representative evaluation lines.
-``Positions'' means explicit source/secret/TOTP/chain/instrumentation access
-levels; ``HB'' means hidden-vector semantic validation (a submitted
-reconstruction is executed in a fresh subprocess against independently
-generated inputs; not merely prose or exact key recovery); ``Fix'' means
-before/after remediation remeasurement of the same position, not merely a
-code patch. Binary marks are coarse qualitative indicators; Section~2.4 gives
-the detailed comparison.}
+\caption{Qualitative comparison of reported research scope, not a head-to-head
+performance evaluation. ``Positions'' means explicit
+source/secret/TOTP/chain/instrumentation access levels; ``HB'' means
+hidden-vector semantic validation (a submitted reconstruction is executed in a
+fresh subprocess against independently generated inputs; not merely prose or
+exact key recovery); ``Fix'' means before/after remediation remeasurement of
+the same position, not merely a code patch. Binary marks are coarse indicators
+of what each line reports or was designed to measure; ``--'' means the axis was
+not measured or reported, not that the prior work lacks capability. The cited
+studies were not run head-to-head against \gtwo{}; Section~2.4 gives the
+qualitative comparison.}
 \label{tab:related}
 \small
 \centering
@@ -361,10 +389,10 @@ the detailed comparison.}
 \toprule
 Line of work & Positions & HB & Fix & Layer / object \\
 \midrule
-Obfuscation surveys \cite{schrittwieser2016,hosseinzadeh2018,xu2020layered} & -- & -- & -- & taxonomy and mechanism review \\
+Obfuscation surveys \cite{collberg1997taxonomy,collberg2002watermarking,schrittwieser2016,hosseinzadeh2018,xu2020layered} & -- & -- & -- & taxonomy and mechanism review \\
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
 Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection \\
-LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability and reconstruction \\
+LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability and reconstruction \\
 White-box cryptanalysis \cite{michiels2009generic,lepoint2014twoattacks,demulder2010perturbated} & -- & -- & -- & key extraction from hostile hosts \\
 \textbf{This work (G2)} & \textbf{8 axes} & \textbf{yes} & \textbf{yes} & \textbf{artifact + AI + remediation} \\
 \bottomrule
@@ -406,10 +434,26 @@ repository's architecture and feature catalogs. In summary:
   NXS1 is a custom packing/confidentiality transform, \emph{not} an
   authenticated-encryption construction: it has no MAC or authentication tag,
   so modifying ciphertext produces correspondingly modified plaintext and
-  integrity/authenticity are not guaranteed by NXS1 itself. It is not
+  integrity/authenticity are not guaranteed by NXS1 itself. RFC~5116
+  \cite{rfc5116} defines the standard AEAD interface and associated-data
+  terminology; NXS1 is not an AEAD under that interface. It is not
   ChaCha20-Poly1305, and the repository's artifact-core ChaCha20-Poly1305 AEAD
   path (used by other packaging paths) is not active in the evaluated
-  native-only profile and is not evidence of AEAD protection in G2. The
+  native-only profile and is not evidence of AEAD protection in G2. Concretely,
+  for an effective key $K$, context $c$ and plaintext $M$, the implementation
+  computes
+  \begin{align*}
+  \mathit{nonce} &= \sha(\text{``nx-stream-nonce:''} \| K \| c \| \sha(M))[0{:}16],\\
+  \mathit{env} &= \text{``NXS1''}\|\mathit{nonce}\|(M \xor KS),\qquad
+  KS_i = \sha(K \| \mathit{nonce} \| \mathrm{be64}(i)).
+  \end{align*}
+  Decryption parses magic/length, regenerates $KS$ and XORs; it checks neither a
+  tag nor an expected context, so context changes the encryption nonce but is
+  not bound as associated data on opening, and an envelope can be transplanted
+  between slots sharing the same effective key. Same key, context and plaintext
+  repeats the envelope (deterministic equality leakage); different plaintexts
+  get different digest-derived nonces, and distinct 32-byte effective keys
+  change the nonce input entirely (barring a SHA-256 collision). The
   effective key is built from a raw per-build key, build ID, optional customer
   salt, and operator shard masks (Section~\ref{sec:stage3}); the release pin
   joins this derivation after F-1 stage 3. Independent review of NXS1 and the
@@ -446,7 +490,9 @@ repository's architecture and feature catalogs. In summary:
 profile (\texttt{absolute-native-only}; the TOTP gate is additionally armed
 only in the stage-3 \texttt{absolute-native-only-totp} variant). This table
 distinguishes the evaluated profile from the full product feature catalogue;
-entry points are in \texttt{obfuscator/core/pipeline.py} and
+``Inactive`` rows are not exercised in the G2 native-only profile (other
+profiles may enable them). Entry points are in
+\texttt{obfuscator/core/pipeline.py} and
 \texttt{re-bench/tools/build\_absolute.py}, with representative tests in the
 repository.}
 \label{tab:profile}
@@ -463,7 +509,7 @@ VM dispatch & \path{NIXON_VM_DISPATCH=alternate} in benchmark builder & Active &
 String-table sealing & \path{--transforms string-key-env=NX_SEAL_SHARD}; table keyed from operator shard & Active & \path{tests/test_string_key_env.py}; \path{test_native_cython_table_sealing.py} \\
 Licence binding & \path{--licence token=...,env-only,bootstrap-encrypted,chain} & Active & \path{tests/test_licence_binding.py} \\
 Operator seal-shard mask & \path{NX_SEAL_SHARD} 64-hex/32-byte validation; operator mask in effective key & Active & \path{tests/test_operator_blob_key.py} \\
-Release-pin gate and key mask & \path{NIXON_RELEASE_PIN}; commitment gate + pin-derived mask & Active (stage 2/3; stage-3 variant) & \path{tests/test_provenance_pin.py} \\
+Release-pin gate and key mask & \path{NIXON_RELEASE_PIN}; stage-2 SHA-256 commitment gate + stage-3 pin-derived key mask & Active: stage-2 gate in all release builds; stage-3 key mask in stage-3 variant & \path{tests/test_provenance_pin.py} \\
 Split-bootstrap key shares & \path{split_bootstrap=True} default; Shamir fragments + XOR shares & Active & \path{tests/test_split_bootstrap.py} \\
 Native payload envelope & NXS1 effective-key SHA-256 counter-mode stream envelope for the native blob (digest-derived nonce; no authentication tag; custom packing/confidentiality transform, not AEAD; not ChaCha20-Poly1305) & Active & \path{tests/test_operator_blob_key.py::test_native_blob_is_stream_packed_with_the_operator_key}; \path{tests/test_stream_xor_nxs1.py} \\
 Artifact-core ChaCha20-Poly1305 AEAD & \path{seal_core_payload}/\path{open_core_envelope_pure} for the core envelope path (other/non-hybrid packaging) & Inactive in native-only profile & \path{tests/test_crypto_chacha20poly1305.py}; \path{test_aead_migration.py} \\
@@ -485,7 +531,11 @@ byte-reproducible builds. Per the repository's seed architecture
 documentation, a configured seed is keying material: it drives build-time key,
 nonce and packaging draws when the build-entropy authority is active, so a
 known seed can reproduce build-time material and must not be published or
-reused across releases. We inspected the local G2 and stage-3 build metadata:
+reused across releases. Across the 12 distinct historical builds sharing one
+seed, recomputed effective-key fingerprints are all distinct; no final-key
+reuse or same-key NXS1 nonce reuse was detected. Seed reuse still enables
+deterministic equality when key inputs, context and plaintext match and can
+replay build-time draws, so it remains a disclosed risk and limitation. We inspected the local G2 and stage-3 build metadata:
 13 \path{build_command.json} records (five baseline variants, five r1
 variants, a validation rebuild, the stage-3 build, and the copy granted to
 the build-observer lane) all set \texttt{NX\_BUILD\_SEED} to the same 8-digit
@@ -604,11 +654,14 @@ control-validity and disclosure position, not a claim that a realistic
 attacker obtains everything.
 
 \begin{table}[t]
-\caption{Attacker positions. Each lane combines one or more rows; all
+\caption{Attacker position families. Each lane combines one or more rows; all
 material is declared in the per-lane provisioning manifest, and the
 machine-readable scenario-to-grant mapping is \texttt{position\_matrix.json}
-(derived from canonical scenario metadata). ``Keys'' means payload/derived
-key material; ``src'' means original payload source.}
+(derived from canonical scenario metadata). These rows are broad qualitative
+position families that may combine several of the eight evaluation axes; they
+are not one-to-one with axes and some positions (e.g.,\ source plus configured
+seed) are explicitly unmeasured. ``Keys'' means payload/derived key material;
+``src'' means original payload source.}
 \label{tab:positions}
 \small
 \setlength{\tabcolsep}{3pt}
@@ -651,7 +704,7 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 ]
 \node[op] (secrets) at (0,0) {\textbf{Operator trust domain}\\ \textcolor{blue!60!black}{\textbf{[B]}} artifact signing key (build-time)\\ \textcolor{red!70!black}{\textbf{[R]}} release pin $P$ (independent runtime secret)\\ \textcolor{orange!85!black}{\textbf{[K]}} seal shard $\cdot$ licence key $\cdot$ build seed (keying input; reused in studied builds)};
 \node[build, right=0.45cm of secrets] (build) {\textbf{Build pipeline}\\ AST transforms $\cdot$ native compile\\ semantic lowering $\cdot$ NXS1 stream sealing\\ split-bootstrap $\cdot$ provenance stamp\\ seed-driven entropy authority};
-\node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ G2 profile: native-only; NXS1 blob\\ no fallback/section split; unicode/bait off\\ embedded signing pubkey + $C_P=\sha(P)$\\ pin-bound key derivation; no pin/seed embedded};
+\node[art, right=0.45cm of build] (artifact) {\textbf{Shipped client artifact}\\ G2: native-only NXS1 blob\\ INACTIVE: fallback, sections,\\ Unicode ids, native bait\\ embedded signing pubkey + $C_P=\sha(P)$\\ pin-bound key; no pin/seed embedded};
 \node[remote, right=0.45cm of artifact] (remote) {\textbf{Optional remote split}\\ trusted Worker oracle\\ client holds no key/impl};
 
 \node[attacker, below=1.35cm of secrets] (sandbox) {\textbf{Attacker sandbox + grants}\\ artifact copy + declared grants:\\ source/obfuscator/\\ extraction;\\ partial secrets; TOTP/chain;\\ instrumentation probes;\\ build metadata observer};
@@ -675,7 +728,9 @@ seed-driven entropy authority feeds AST transforms, native compilation,
 NXS1 keyed-stream sealing (unauthenticated; no AEAD) and provenance stamping
 of the shipped client artifact, which embeds the signing public key and C\_P
 equals SHA256 of P with pin-bound key derivation but neither the release pin
-nor build seed; an optional dashed
+nor build seed; the artifact node explicitly labels bytecode fallback, section
+splitting, Unicode identifiers and native counter-REA bait through the NXS1
+envelope as inactive in G2 (NXS1 is unauthenticated; no AEAD); an optional dashed
 remote Worker split path is shown at right. Below, the artifact is copied
 into a red attacker sandbox whose grants are scenario-specific: runtime
 secrets are withheld by default and supplied only in designated partial/full
@@ -694,9 +749,10 @@ client artifact embeds only public verification material and the pin
 commitment. Attacker grants are scenario-specific:
 runtime secrets are withheld by default and supplied only in explicitly
 designated partial- or full-grant positions, while source-granted controls
-are labelled separately. The diagram also notes the active G2 native-only
-profile (fallback/section-split off, Unicode identifiers off, native bait off);
-the complete product feature catalogue is broader than this measured profile.}
+are labelled separately. The diagram explicitly labels the inactive G2 components in the artifact node
+(bytecode fallback, section split/moving decryption, Unicode identifiers, and
+native counter-REA bait off); the complete product feature catalogue is broader
+than this measured profile.}
 \label{fig:trustboundary}
 \end{figure*}
 
@@ -1107,7 +1163,9 @@ execution control passed in the scorable subset.
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/depth_distribution.pdf}
   \Description{Bar chart of adjudicated reverse-engineering depth levels L3 to
-  L6 for all 102 lane records, attack positions, and the strict 65-lane scorable subset.}
+  L6 for all 102 lane records, attack positions, and the strict 65-lane
+  scorable subset. The strict-scorable L5 count of 13 consists entirely of
+  source-granted or control records; source-free scorable L5 is zero.}
   \caption{Adjudicated depth across all 102 primary \gtwo{} lane records,
   attack positions, and the strict-scorable subset (65 lanes under the primary
   dynamic-required endpoint policy). The 65 scorable records include
@@ -1117,7 +1175,8 @@ execution control passed in the scorable subset.
   L6 record is the baseline F-1 bypass, which is timeout-marked and
   endpoint-invalid and is excluded from the strict scorable subset.
   Source-granted L5 records passed the four-vector validation or full-grant
-  controls, not boundary defeats.}
+  controls, not boundary defeats; all 13 strict-scorable L5 records are
+  source-granted or control lanes, with zero source-free scorable L5.}
   \label{fig:depth}
 \end{figure}
 
@@ -1135,7 +1194,10 @@ is the reported input token count and excludes cache reads; cache-read tokens
 are listed separately and are not equated with new input. Output and
 reasoning tokens are distinct fields. Wall time is cumulative lane-minutes
 (mean per lane in parentheses where useful); tool events count agent tool
-invocations. The extra maximum-hypothetical lane is included in the total.}
+invocations. The extra maximum-hypothetical lane is included in the total.
+The retained 75-lane \texttt{resource\_measurements.json} is a different
+earlier snapshot; the event-derived all-lane summary is authoritative for this
+table, and raw event logs remain operator-local.}
 \label{tab:resources}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -1301,16 +1363,23 @@ record contains explicit checklists for the active custom NXS1 stream
 envelope (\texttt{obfuscator/core/utils.py}) and the inactive custom
 pure-Python ChaCha20-Poly1305 implementation
 (\texttt{obfuscator/core/artifact\_aead.py}), covering NXS1 nonce/stream
-construction and missing authentication, Poly1305/tag/AAD/padding ordering,
-counters, nonce uniqueness and deterministic seeds, key wiping, side-channel
-limitations, and build/runtime parity, while recording both reviews as NOT
-PERFORMED. The cyclic
+construction, missing authentication and context binding, Poly1305/tag/AAD/
+padding ordering, counters, deterministic equality versus nonce reuse, key
+wiping, side-channel limitations, and build/runtime parity, while recording
+both reviews as NOT PERFORMED. The cyclic
 repetition $\cyc$ is exact for the 32-byte payload keys used here; longer keys
-would repeat the 32-byte mask and are outside the measured claim. Section
-encryption draws fresh random nonces per build/section in unseeded builds;
-under a configured build seed those build-time draws are seed-derived, which
-is another reason the build seed is keying material and must not be reused or
-published (Section~\ref{sec:system}).
+would repeat the 32-byte mask and are outside the measured claim. In the
+inactive sectioned/AEAD product profiles, section encryption draws fresh random
+nonces per build/section in unseeded builds, while configured-seed builds
+derive those draws deterministically. In the measured native-only profile NXS1
+derives its nonce from effective key, context and plaintext digest: same key,
+context and plaintext repeats the ciphertext (deterministic equality leakage);
+different plaintexts under the same key get distinct digest-derived nonces;
+and distinct effective keys change the nonce input entirely (barring a
+SHA-256 collision). The 12 historical builds sharing one seed had 12 distinct
+effective-key fingerprints, so no same-key NXS1 nonce reuse or final-key reuse
+was detected; seed reuse remains prohibited because it deterministically drives
+build-time draws and can reproduce material when other inputs match.
 
 \paragraph{Adversarial verification.} On the historical stage-3 pinned build
 (\texttt{absolute-native-only-totp}, SHA-256
@@ -1326,9 +1395,11 @@ recorded environment names) and reran the pin-gate acceptance/refusal matrix:
 missing, short, malformed, wrong, and runtime signing-public-key-as-pin
 presentations all returned rc=137 with the expected refusal; the correct preferred pin and the
 legacy alias both passed the pin gate and reached the next (licence) gate;
-and a wrong preferred pin overrode a correct legacy alias. The historical
-hash remains the benchmark-wave evidence; the fresh rebuild is validation of
-the current tooling and pin contract, not a new model benchmark. The same build was then attacked in the
+and a wrong preferred pin overrode a correct legacy alias. Reaching the licence
+gate validates pin acceptance/refusal only, not end-to-end payload execution;
+end-to-end execution evidence is the separate stage-3 wave and historical PoC.
+The historical hash remains the benchmark-wave evidence; the fresh rebuild is
+validation of the current tooling and pin contract, not a new model benchmark. The same build was then attacked in the
 separate five-scenario \texttt{g2s3pin} wave with the same model lane
 (Table~\ref{tab:g2s3}): 5/5 records valid and scorable, artifacts intact,
 host credential leak detector empty, and no harness errors or missing
@@ -1351,7 +1422,8 @@ and gate checks on the historical benchmark artifact
 before strict pin-length validation; they are the artifact attacked in the
 \texttt{g2s3pin} wave. Rows 7--9 are the current-tree fresh unseeded rebuild
 (\hexhash{e725d81b\ldots 6c4ed97}, 5,944,918 bytes) used only to validate the
-current pin contract, not as a new model benchmark.}
+current pin contract, not as a new model benchmark. Pin-gate acceptance
+(rc=78 licence-required) is not evidence of end-to-end payload execution.}
 \label{tab:stage3}
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -1524,7 +1596,8 @@ The studied builds reused one 8-digit \texttt{NX\_BUILD\_SEED} across
 build-observer lane). That position did not recover a key (L3), but it
 shows why reproducibility metadata must be treated as part of the secret
 surface: an attacker with matching source and seed can replay build-time
-entropy; seed reuse also creates cross-build fingerprints and nonce-reuse risk.
+entropy, and seed reuse creates cross-build fingerprints and deterministic
+equality leakage when other key inputs, context and plaintext match.
 Reproducible builds belong in a debugging/release-engineering channel with a
 fresh CSPRNG-generated seed per release \cite{rfc4086,nistsp80090a} (or
 unseeded customer builds), never a published or shared constant. Our tooling enforces a minimum 128-bit
@@ -1535,7 +1608,11 @@ fingerprint ledger, records only non-sensitive policy metadata, redacts the
 value, and does not publish it. Across the 12 distinct historical builds that
 shared one seed, recomputed effective native-payload key fingerprints are all
 distinct because each build had fresh operator secret material; no final-key
-reuse was detected. Ten records map to an artifact hash recorded in the build
+reuse or same-key NXS1 nonce reuse was detected. Repeating a seed with identical
+key inputs, context and plaintext would reproduce the deterministic envelope;
+distinct effective keys change the NXS1 nonce input, and different plaintexts
+under the same key get distinct digest-derived nonces. Ten records map to an
+artifact hash recorded in the build
 result; the two baseline builds `absolute` and `maximum-packed` exited rc=1
 before artifact selection and are marked binary-artifact-unverified
 (recomputation-only) rather than claimed as artifact-verified.
@@ -1702,9 +1779,13 @@ both the active NXS1 envelope and the inactive AEAD, and both remain
 unreviewed by an independent cryptographer. The pure-Python Poly1305
 implementation uses arbitrary-precision integer arithmetic and is not claimed
 constant-time; \texttt{hmac.compare\_digest} protects only the final tag comparison.
-Unseeded builds use fresh per-build/section random nonces; configured-seed
-builds derive build-time nonces deterministically from the seed, which creates
-nonce-reuse risk if a seed is shared. The confidentiality claim in the measured
+In sectioned profiles (inactive in G2), unseeded builds draw fresh section
+nonces and configured-seed builds derive them deterministically. In the
+evaluated native-only NXS1 profile, nonces are digest-derived from effective
+key, context and plaintext: distinct effective keys yield distinct nonces (the
+12-build audit found 12 distinct effective-key fingerprints and no same-key
+NXS1 nonce reuse), while same key/context/plaintext reproduces the envelope as
+a deterministic equality leak. The confidentiality claim in the measured
 native-only profile rests on the secret-dependent native-payload key
 (\texttt{BLOB\_KEY}/effective key) and its NXS1 envelope, not on the inactive
 artifact-core ChaCha20-Poly1305 path. The historical stage-3 artifact was built before the later
@@ -1767,7 +1848,7 @@ third-party validation.
 and reproducibility bundle is included under \texttt{paper/artifact/} with a
 \texttt{README.md}, \texttt{SHA256SUMS}, \texttt{reproduce.py} (bundle
 integrity/aggregate-consistency verifier), \texttt{scoring\_verifier.py}
-(independent validity/scoring recomputation), a public synthetic
+(separately implemented internal validity/scoring recomputation, not third-party validation), a public synthetic
 hidden-vector evaluator demo (\texttt{hidden\_vector\_evaluator.py} with
 \texttt{synthetic\_payload.py}/\texttt{synthetic\_vectors.json}), and
 \texttt{model\_runtime\_provenance.json} plus
@@ -1924,8 +2005,9 @@ identifiers are:
   \texttt{cargo check -D warnings}).
   \item Local deterministic artifact checks (not an experiment rerun):
   \texttt{reproduce.py} passes \texttt{SHA256SUMS} and aggregate consistency;
-  \texttt{scoring\_verifier.py} independently recomputes all 102 lane
-  classifications, per-lane validity/depth consistency and resource arithmetic
+  \texttt{scoring\_verifier.py} (separate internal implementation, not
+  third-party validation) recomputes all 102 lane classifications, per-lane
+  validity/depth consistency and resource arithmetic
   and validates the answer schema with real \texttt{jsonschema} fixtures;
   \texttt{hidden\_vector\_evaluator.py --demo} checks ten deterministic vectors
   (boundaries, empty input, long input) for the synthetic replacement payload;
@@ -1997,7 +2079,11 @@ and the redaction inventory for any evidence copy. It also treats a configured
 build seed as build-time keying material: unseeded builds draw fresh per-build
 random key and nonce material, while configured-seed builds deterministically
 derive those draws through the build-entropy authority, so reusing or
-publishing a seed risks replay and nonce reuse. The mask composition is an
+publishing a seed risks replay and deterministic equality. In the measured
+native-only NXS1 profile the nonce is derived from effective key, context and
+plaintext digest; distinct effective keys yield distinct nonces (12 distinct
+effective-key fingerprints across the 12-build audit, no same-key NXS1 nonce
+reuse detected). The mask composition is an
 engineering construction over a 256-bit payload key with explicit domain
 prefixes on the customer, shard, and release-pin inputs; the legacy build-id
 input is an unprefixed build-identifier string, a legacy-compatible input
@@ -2007,8 +2093,10 @@ such as HKDF \cite{rfc5869} should be preferred beyond this prototype.
 Independent cryptographic review has not been performed. The evaluated
 native-only profile uses a custom SHA-256 counter-mode NXS1 stream envelope
 with a digest-derived nonce and no authentication tag; NXS1 is a keyed
-packing/confidentiality transform, not an AEAD construction, and modified
-ciphertext is opened as modified plaintext. The provenance signature covers
+packing/confidentiality transform, not an AEAD construction, modified
+ciphertext is opened as modified plaintext, and context is not bound as
+associated data on decryption (an envelope can be opened unchanged in another
+slot sharing the effective key). The provenance signature covers
 the artifact text including the embedded NXS1 blob (excluding only the two
 provenance slot lines), but its verification relies on the embedded public
 key; it is self-referential in the baseline F-1 model, and the post-remediation
@@ -2065,7 +2153,7 @@ C8: 13 build-command records (12 builds plus one granted copy) reuse one 8-digit
 C9: operator pre-validation scan of three-process 165.7 MB freeze-dump (300 regions; gzip-wrapped tar cores) found no key/output-vector plaintext; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; artifact 1a9d\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not the zero-residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture on one host; kernel tracing untested. \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; local Worker split prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}; \path{worker_prototype_summary.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and local Worker prototype summary; local dev mode only, not production and not in the 102 lanes. \\
 C11: artifact integrity, validity/scoring consistency, synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. \\
-C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC and ciphertext malleability; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. \\
+C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. \\
 \end{longtable}
 }
 
@@ -2074,7 +2162,7 @@ C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with n
 \textbf{Open science.} The artifact bundle is self-contained for aggregate
 claims and includes \texttt{SHA256SUMS} verified by \texttt{reproduce.py}
 (\texttt{reproduce.py} checks integrity and aggregate consistency, not an
-experiment rerun), an independent \texttt{scoring\_verifier.py}, and a public
+experiment rerun), a separately implemented internal \texttt{scoring\_verifier.py} (not third-party validation), and a public
 synthetic hidden-vector evaluator demo with a synthetic replacement payload
 and deterministic vectors. The figure script defaults to the committed
 bundle; regeneration scripts for the operator tree are included. Raw

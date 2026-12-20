@@ -228,7 +228,7 @@
       ],
       "evidence_class": "operator build metadata plus one lane; value withheld",
       "independence": "operator metadata; no independent audit",
-      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata.; 2/12 historical builds lack binary artifact hash linkage (build returned rc=1 before artifact selection)."
+      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata; 2/12 historical builds lack binary artifact hash linkage (build returned rc=1 before artifact selection); 12 distinct effective-key fingerprints mean no same-key NXS1 nonce reuse detected, but seed reuse still permits deterministic equality when key inputs/context/plaintext match."
     },
     {
       "claim_id": "C9",
@@ -306,7 +306,7 @@
     },
     {
       "claim_id": "C12",
-      "claim": "The evaluated native-only profile uses a custom NXS1 keyed stream envelope with no authentication tag/MAC and ciphertext malleability; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag.",
+      "claim": "The evaluated native-only profile uses a custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on decryption (cross-context substitution); artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag.",
       "evidence_paths": [
         "obfuscator/core/utils.py",
         "tests/test_stream_xor_nxs1.py",
@@ -314,7 +314,7 @@
       ],
       "evidence_class": "implementation and deterministic unit tests",
       "independence": "first-party; independent cryptographic review NOT PERFORMED",
-      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; host controller can patch checks.",
+      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; context affects the encryption nonce but is not verified on open; same key/context/plaintext repeats ciphertext (deterministic equality leak), while distinct effective keys give distinct nonces (no same-key reuse detected in the 12-build audit); host controller can patch checks.",
       "lane_ids": [
         "Evaluated native-only artifact 1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
       ],
@@ -324,7 +324,7 @@
       "transcript_ids": [],
       "scoring_rules": [
         "README.md (NXS1 scope and provenance limits)",
-        "tests/test_stream_xor_nxs1.py (malleability/provenance scope)"
+        "tests/test_stream_xor_nxs1.py (malleability, context substitution, deterministic equality/distinct-key nonces)"
       ]
     }
   ]

@@ -87,6 +87,49 @@ def test_nxs1_rejects_magic_and_truncation_but_not_tampering():
     assert stream_xor_open(bytes(nonce_tampered), KEY) != plaintext
 
 
+def test_nxs1_context_changes_nonce_but_is_not_verified_on_open():
+    """Context derives the nonce but is not bound as associated data.
+
+    Encryption under two contexts produces distinct nonces/envelopes, but
+    ``stream_xor_open`` takes no expected context and does not recompute the
+    nonce from the decrypted plaintext.  An envelope produced for one slot is
+    therefore accepted unchanged when transplanted into another slot that
+    shares the same effective key: this is a role-binding gap, not a claim
+    that an attacker can choose arbitrary plaintext.
+    """
+    plaintext = b"context-role-payload" * 4
+    env_a = stream_xor_envelope(plaintext, KEY, context=b"native:linux")
+    env_b = stream_xor_envelope(plaintext, KEY, context=b"native:windows")
+    assert env_a != env_b
+    assert env_a[4:4 + STREAM_XOR_NONCE_BYTES] != env_b[4:4 + STREAM_XOR_NONCE_BYTES]
+    # No expected-context parameter exists; both open to the original
+    # plaintext under the shared key, i.e. cross-context substitution works.
+    assert stream_xor_open(env_a, KEY) == plaintext
+    assert stream_xor_open(env_b, KEY) == plaintext
+    assert stream_xor_open(env_a, KEY) == stream_xor_open(env_b, KEY)
+
+
+def test_nxs1_deterministic_equality_and_distinct_key_nonces():
+    """Same key/context/plaintext repeats ciphertext; distinct keys differ.
+
+    Deterministic equality leakage is not the same as same-key nonce reuse
+    across different plaintexts: the nonce includes SHA-256(plaintext), and a
+    different effective key changes the nonce input entirely.
+    """
+    plaintext = b"deterministic-equality-check"
+    env = stream_xor_envelope(plaintext, KEY, context=CTX)
+    assert stream_xor_envelope(plaintext, KEY, context=CTX) == env
+    # Different plaintext under the same key gets a different digest-derived nonce.
+    env_other = stream_xor_envelope(b"different-plaintext", KEY, context=CTX)
+    assert env_other[4:4 + STREAM_XOR_NONCE_BYTES] != env[4:4 + STREAM_XOR_NONCE_BYTES]
+    # A distinct 32-byte effective key changes the nonce input and ciphertext.
+    other_key = b"K" * 32
+    env_key = stream_xor_envelope(plaintext, other_key, context=CTX)
+    assert env_key[4:4 + STREAM_XOR_NONCE_BYTES] != env[4:4 + STREAM_XOR_NONCE_BYTES]
+    assert stream_xor_open(env_key, other_key) == plaintext
+    assert stream_xor_open(env, other_key) != plaintext
+
+
 def test_provenance_signature_covers_embedded_nxs1_ciphertext():
     from obfuscator.attestation import signed_content
 

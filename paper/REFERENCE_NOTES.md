@@ -5,13 +5,13 @@
 
 ## Verification method
 
-- **DOI journal/conference articles (24 entries):** metadata retrieved
+- **DOI journal/conference articles (25 entries):** metadata retrieved
   programmatically from the OpenAlex works API (`openalex_dois.json` in the
   working reference cache) after resolving each DOI; BibTeX generated from the
   returned title, authors, year, venue, DOI, and pages. Cross-checks included
   matching DOI/title/year and checking author lists against downloaded PDF
   first pages where available.
-- **arXiv preprints (9 entries):** metadata retrieved from the arXiv API
+- **arXiv preprints (10 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
 - **USENIX papers (4 entries):** metadata read from the downloaded official
@@ -20,59 +20,75 @@
   `sec06-cox.pdf`, 15th USENIX Security Symposium, pages 105--120;
   `sec22-schloegel.pdf`, 31st USENIX Security Symposium, pages 3055--3073;
   `sec19-torres-arias.pdf`, 28th USENIX Security Symposium, pages 1393--1410).
-- **Standards and framework documents (10 entries):** five RFCs (RFC 8439,
-  RFC 5869, RFC 6238, RFC 4226, RFC 4086) verified from RFC Editor
+- **Standards and framework documents (11 entries):** six RFCs (RFC 8439,
+  RFC 5869, RFC 6238, RFC 4226, RFC 4086, RFC 5116) verified from RFC Editor
   metadata/DOIs; three NIST Special Publications (SP 800-57 Part 1 Rev. 5;
   SP 800-218; SP 800-90A Rev. 1) verified from NIST CSRC metadata/DOIs; and
   two specification/project pages (SLSA v1.0 specification; in-toto project
   documentation) verified from their official pages. These are
   metadata/standard-page checks rather than downloaded PDFs.
+- **Technical report (1 entry):** the 1997 Collberg et al. taxonomy is a
+  metadata-verified University of Auckland technical report (Report 148;
+  handle 2292/3491; OpenAlex record).
 - **Full-text PDFs:** 18 open-access PDFs were downloaded to the
   operator-local reference cache (`paper-refs/pdfs/`), converted with
   `pdftotext`, and selectively reviewed (abstract, introduction/approach, and
   conclusion; key claims extracted to `reading_notes.json`); these are
   described as **18 full-text PDFs selectively reviewed**, not as complete
-  line-by-line readings. The other **19 metadata/abstract-only references**
-  were retained only with verified metadata/abstracts (the DEBRA abstract/
-  introduction was additionally checked from its open-access SURE '25 PDF)
-  and are cited with bounded positioning rather than precise unverified
-  technical claims. In addition, the **10 standards/specification entries**
-  above were verified from official metadata/pages (not downloaded PDFs).
+  line-by-line readings. The other **22 metadata/abstract-only references**
+  (including the 1 technical report) were retained only with verified
+  metadata/abstracts (the DEBRA abstract/
+  introduction was additionally checked from its open-access SURE '25 PDF;
+  the December 2026 Schmidt et al. study was checked from the arXiv API
+  abstract) and are cited with bounded positioning rather than precise
+  unverified technical claims. In addition, the **11 standards/specification
+  entries** above were verified from official metadata/pages (not downloaded
+  PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 47 entries in
-`paper/references.bib` (24 journal/conference DOI articles, 9 arXiv preprints,
-4 USENIX entries, 5 RFCs, 3 NIST Special Publications, 2 specification/project
-pages); `main.bbl` contains 47 bibliography items; no uncited entries and no
-missing citation keys.
+**Coverage check:** `paper/main.tex` cites all 51 entries in
+`paper/references.bib` (25 journal/conference DOI articles, 10 arXiv preprints,
+4 USENIX entries, 6 RFCs, 3 NIST Special Publications, 2 specification/project
+pages, 1 university technical report); `main.bbl` contains 51 bibliography
+items; no uncited entries and no missing citation keys.
 
 ## Live link and metadata audit (2026-12-21)
 
-- **All 47 entries rechecked live:** 32 DOI records -- 24 journal/conference
-  via the DOI handle API (all resolve; `doi.org` returns HTTP 302 to the
-  publisher) and OpenAlex works API (all HTTP 200; title similarity 1.0;
-  author/year/page metadata matched, allowing hyphen/en-dash formatting
-  differences), plus 5 RFCs and 3 NIST Special Publications via DOI metadata
-  and official RFC Editor/NIST CSRC pages; 9 arXiv records via the arXiv API
-  and `arxiv.org/abs` (all HTTP 200; title similarity 1.0; first author/date
-  consistent); 4 USENIX entries via official conference pages (HTTP 200) and
+- **All 51 entries rechecked/live metadata checked:** 34 DOI records -- 25
+  journal/conference via the DOI handle API/OpenAlex/Crossref metadata, plus
+  6 RFCs and 3 NIST Special Publications via DOI metadata and official RFC
+  Editor/NIST CSRC pages; 10 arXiv records via the arXiv API and
+  `arxiv.org/abs`; 4 USENIX entries via official conference pages and
   downloaded PDFs; 2 specification/project pages (SLSA v1.0, in-toto) via
-  their official pages.
+  their official pages; 1 technical report via OpenAlex and the University of
+  Auckland ResearchSpace handle 2292/3491. New December 2026 checks: arXiv
+  2612.05213v1 (title, authors, cs.CR, date, abstract); all 10 arXiv
+  primary categories rechecked via the arXiv API (five are cs.SE, five cs.CR);
+  Collberg et al. Technical Report 148; Collberg/Thomborson IEEE TSE
+  28(8):735--746 DOI
+  10.1109/TSE.2002.1027797; RFC 5116; and correction of the Jelodar et al.
+  author name to Ali Ghorbani against the Crossref publisher record.
 - **RFC status and author-order correction:** RFC 5869 is an Informational
   RFC, not Internet Standards Track, and is described in the manuscript as a
   well-specified KDF rather than a standardised one. RFC 6238's author order
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 41 pages; 47 `\bibitem` entries; all 47 BibTeX URLs
-  appear as external PDF link annotations (47 unique URIs, 60 annotations due
-  wrapped URLs) with no missing or unexpected URI;
-  no unresolved citation/reference markers or `??`, no overfull boxes.
+- **Compiled PDF links:** 43 pages; 51 `\bibitem` entries; all 51 BibTeX URLs
+  appear as external PDF link annotations (51 unique URIs, 64 external
+  annotations due wrapped URLs) with no missing or unexpected URI; no
+  unresolved citation/reference markers or `??`, no overfull boxes.
 - **Proceedings metadata correction:** the four Springer entries now use the
   verified proceedings titles, LNCS volumes, editors, and page ranges from the
   Springer book/chapter pages: DynOpVm ACNS 2019 (LNCS 11464, pp. 155--174);
   Lepoint et al. SAC 2013 (LNCS 8282, pp. 265--285); Michiels et al. SAC 2008
   (LNCS 5381, pp. 414--428); De Mulder et al. INDOCRYPT 2010 (LNCS 6498,
   pp. 292--310). DOIs and page ranges are preserved.
+- **Machine-readable verification metadata:** `reference-verification.json`
+  now records all 51 entries with standardized `authors`, `title`, `venue`,
+  `year`, `volume`, `issue`, `pages`, `doi`, `url`, `verified_via`,
+  `verification_date`, plus `claim_ids`/`claim_support` linking each reference
+  to its claim-source-matrix claim, manuscript locations, review depth and
+  support limit; non-applicable fields are explicitly `null`.
 - **Preprint status:** all 2026 arXiv entries (and the older arXiv entries)
   are marked as arXiv preprints in BibTeX and in `reference-verification.json`;
   they are not treated as archival peer-reviewed publications.
@@ -96,7 +112,7 @@ missing citation keys.
   authoritative metadata exposes no page range. `xu2020layered` carries its
   verified article number and page count (`Article 9, 18 pages`).
 
-## References used (all 47)
+## References used (all 51)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -123,7 +139,10 @@ missing citation keys.
 | `nguyen2026effect` | The effect of code obfuscation on human program comprehension | arXiv 2603.07668 | full-text PDF selectively reviewed | human comprehension study prior |
 | `ren2023issta` | Effects of obfuscation on static ML-based malicious JS detectors | DOI 10.1145/3597926.3598146 | metadata/abstract only (PDF 403) | obfuscation/detector measurement prior |
 | `mohseni2025llmsobf` | Can LLMs obfuscate code? Systematic analysis into assembly obfuscation | DOI 10.1609/aaai.v39i23.34672 | metadata/abstract only (publisher HTML) | LLM obfuscation/dual use |
-| `jelodar2026llmsecurity` | LLM for software security: code/malware analysis and reverse engineering | DOI 10.1016/j.jisa.2026.104390 | metadata/abstract only | survey positioning |
+| `jelodar2026llmsecurity` | LLM for software security: code/malware analysis and reverse engineering | DOI 10.1016/j.jisa.2026.104390 (author corrected: Ali Ghorbani) | metadata/abstract only | survey positioning |
+| `collberg1997taxonomy` | A Taxonomy of Obfuscating Transformations | Technical Report 148, University of Auckland; handle 2292/3491 | metadata only (OpenAlex/ResearchSpace) | foundational obfuscation taxonomy |
+| `collberg2002watermarking` | Watermarking, tamper-proofing, and obfuscation - tools for software protection | DOI 10.1109/TSE.2002.1027797 | metadata/abstract only | foundational hostile-host/watermarking framing |
+| `schmidt2026binary` | From Binary to Source Code: Measuring LLMs Reverse Engineering Capabilities on Obfuscated Binaries | arXiv 2612.05213 (cs.CR) | metadata/abstract only (arXiv API) | recent LLM binary reconstruction study; complementary objective, not a head-to-head comparison |
 | `xu2018vmhunt` | VMHunt: verifiable partially-virtualized binary simplification | DOI 10.1145/3243734.3243827 | metadata/abstract only (PDF 403) | devirtualization tool prior |
 | `garba2019saturn` | SATURN: software deobfuscation framework based on LLVM | DOI 10.1145/3338503.3357721 | metadata/abstract only | LLVM deobfuscation prior |
 | `blazytko2017syntia` | Syntia: synthesizing the semantics of obfuscated code | USENIX Security 2017 | full-text PDF selectively reviewed | program synthesis deobfuscation prior |
@@ -146,6 +165,7 @@ missing citation keys.
 | `intoto` | in-toto Contributors, in-toto framework documentation | https://in-toto.io/ | official project page | software supply-chain integrity framework |
 | `intoto2019` | Torres-Arias et al., in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes | USENIX Security 2019, pp. 1393--1410 | full-text PDF selectively reviewed | original peer-reviewed in-toto supply-chain integrity research |
 | `rfc4086` | Eastlake, Schiller & Crocker, Randomness Requirements for Security | RFC 4086 (BCP 106); DOI 10.17487/RFC4086 | official RFC metadata | randomness/CSPRNG requirement guidance for seed policy |
+| `rfc5116` | McGrew, An Interface and Algorithms for Authenticated Encryption | RFC 5116 (Standards Track); DOI 10.17487/RFC5116 | official RFC metadata | AEAD interface/associated-data terminology; NXS1 is not an AEAD under it |
 | `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG/CSPRNG guidance for seed policy |
 
 ## What the downloaded papers showed (reading notes)

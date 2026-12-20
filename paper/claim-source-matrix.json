@@ -1,19 +1,20 @@
 {
   "schema": "absmax-g2-claim-source-matrix/v1",
-  "date": "2026-12-20",
+  "date": "2026-12-21",
   "purpose": "Map external background/positioning claims in the manuscript to verified sources, review depth, and scope limits so citations are not overread as support for the experimental campaign.",
   "reading_depth_summary": {
-    "doi_journal_or_conference_records": 24,
-    "arxiv_preprints": 9,
+    "doi_journal_or_conference_records": 25,
+    "arxiv_preprints": 10,
     "usenix_pdf_verified": 4,
-    "rfc_standard_records": 5,
+    "rfc_standard_records": 6,
     "nist_special_publication_records": 3,
     "specification_or_project_pages": 2,
-    "total_references": 47,
+    "total_references": 51,
     "full_text_pdfs_selectively_reviewed": 18,
-    "metadata_or_abstract_only_references": 19,
-    "standards_and_specification_metadata_entries": 10,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints, including all 2026 arXiv works. The 10 standards/framework entries are 5 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs."
+    "metadata_or_abstract_only_references": 22,
+    "standards_and_specification_metadata_entries": 11,
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491.",
+    "technical_reports_metadata": 1
   },
   "claims": [
     {
@@ -38,16 +39,18 @@
         "schrittwieser2016",
         "hosseinzadeh2018",
         "xu2020layered",
-        "anckaert2007"
+        "anckaert2007",
+        "collberg1997taxonomy",
+        "collberg2002watermarking"
       ],
-      "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only",
+      "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only",
       "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
       "manuscript_locations": [
         "Introduction",
         "Related Work (software protection)"
       ],
-      "original_sources": "OpenAlex/DOI metadata; xu2020layered open-access PDF",
-      "evidence_checked": "Venue/year/DOI/page metadata; xu2020layered taxonomy full-text PDF selectively reviewed"
+      "original_sources": "OpenAlex/DOI metadata; xu2020layered open-access PDF; OpenAlex/ResearchSpace handle 2292/3491 and IEEE TSE Crossref DOI",
+      "evidence_checked": "Venue/year/DOI/page metadata; xu2020layered taxonomy full-text PDF selectively reviewed; Collberg et al. 1997 Technical Report 148 metadata and Collberg/Thomborson IEEE TSE 28(8):735--746 (2002) DOI verified"
     },
     {
       "claim_id": "S3",
@@ -98,15 +101,16 @@
         "rong2024disassembling",
         "mohseni2025llmsobf",
         "li2025systematic",
-        "jin2026robustness"
+        "jin2026robustness",
+        "schmidt2026binary"
       ],
-      "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting are arXiv preprints",
+      "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints",
       "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
       "manuscript_locations": [
         "Related Work (AI-assisted reverse engineering)"
       ],
-      "original_sources": "arXiv API abstracts/metadata; selected open-access PDFs",
-      "evidence_checked": "2026 arXiv IDs 2604.08083 (BinDeObfBench), 2611.19043, 2612.19865 verified as preprints; titles/authors match"
+      "original_sources": "arXiv API abstracts/metadata; selected open-access PDFs; arXiv 2612.05213v1 metadata/abstract",
+      "evidence_checked": "arXiv IDs 2604.08083 (BinDeObfBench), 2611.19043, 2612.19865, 2612.05213 (schmidt2026binary; cs.CR) verified as preprints; titles/authors match"
     },
     {
       "claim_id": "S6",
@@ -210,17 +214,18 @@
         "intoto",
         "intoto2019",
         "rfc4086",
-        "nistsp80090a"
+        "nistsp80090a",
+        "rfc5116"
       ],
-      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs",
+      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata",
       "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
       "manuscript_locations": [
         "System design",
         "Key-derivation, nonce, and commitment audit",
         "Limitations"
       ],
-      "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation, USENIX Security 2019 proceedings",
-      "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226/4086 and NIST SP 800-57/800-218/800-90A; official SLSA v1.0 and in-toto pages; USENIX pages 1393--1410 for in-toto 2019"
+      "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation, USENIX Security 2019 proceedings; RFC Editor RFC 5116",
+      "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226/4086 and NIST SP 800-57/800-218/800-90A; official SLSA v1.0 and in-toto pages; USENIX pages 1393--1410 for in-toto 2019; RFC 5116 (Standards Track, January 2008) metadata checked"
     }
   ],
   "matrix_fields": {

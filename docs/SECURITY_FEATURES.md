@@ -169,9 +169,10 @@ them.
 
 There is no strictness or fast-path flag on either CLI: strict detection
 enforcement is unconditional since 2026-12-02, and the reduced-noise warn-only
-path was removed with it. Section splitting is default-on in the loader with
-no opt-out spelling; `--section-count` only tunes the section count (default
-4).
+path was removed with it. Section splitting is default-on for sectioned loader
+profiles with no opt-out spelling; `--section-count` only tunes the section
+count (default 4), and it is skipped under `--package native-only` (the
+Campaign G2 `absolute-native-only` profile uses NXS1 without section splitting).
 
 **Wiring.** Frozen-stdlib snapshot, stdlib audit, audit-hook detector and
 traceback suppression are on by default in the loader.

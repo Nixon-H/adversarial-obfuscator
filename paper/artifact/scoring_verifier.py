@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Independent validity classification and aggregate depth consistency verification.
+"""Separately implemented internal validity classification and aggregate depth consistency verification.
 
-This is a separate implementation from make_validity_matrix.py. It recomputes
+This is separate code from make_validity_matrix.py (internal consistency
+verification, not independent third-party validation or an external review). It recomputes
 every per-lane validity field from the committed aggregate plus canonical
 scenario metadata, compares per-lane adjudicated depth against depth_final.json,
 checks aggregate summary/depth/resource arithmetic and endpoint-policy
@@ -342,7 +343,7 @@ def main():
             print("FAIL:", failure)
         print("RESULT: FAIL (%d failures)" % len(failures))
         return 1
-    print("PASS: independent validity classification + per-lane depth consistency matches %d lanes" % len(vm["lanes"]))
+    print("PASS: separate-implementation internal validity classification + per-lane depth consistency matches %d lanes" % len(vm["lanes"]))
     print("PASS: summary scorable=%d excluded=%d source-free=%d exact=%d vector-pass=%d"
           % (summary["scorable"], summary["excluded"],
              summary["scorable_source_free_attack_lanes"],

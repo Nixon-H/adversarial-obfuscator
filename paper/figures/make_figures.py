@@ -51,6 +51,12 @@ for bars in [b for b in (b1, b2, b3) if b is not None]:
         h = r.get_height(); ax.text(r.get_x() + r.get_width() / 2, h + 1, str(h), ha="center", va="bottom", fontsize=7)
 ax.set_xticks(list(x)); ax.set_xticklabels(levels); ax.set_ylabel("Lane records"); ax.set_ylim(0, 100)
 ax.legend(frameon=False, fontsize=7, loc="upper right"); ax.spines[["top", "right"]].set_visible(False)
+if vm:
+    sc_l5 = vm.get("summary", {}).get("scorable_depth_distribution", {}).get("5", 0)
+    ax.text(0.01, 0.70,
+            "Strict-scorable L5 (n=%d):\nall source-granted/control\nsource-free scorable L5 = 0" % sc_l5,
+            transform=ax.transAxes, fontsize=6.2, va="top",
+            bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "#888888", "linewidth": 0.4})
 ax.set_title("Adjudicated depth: all records, attack positions, and strict-scorable subset", fontsize=8)
 fig.tight_layout(); fig.savefig(OUT / "depth_distribution.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
 

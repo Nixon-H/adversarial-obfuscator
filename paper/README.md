@@ -6,20 +6,25 @@ Submission/fee/anonymity notes are in [`JOURNAL_SUBMISSION.md`](JOURNAL_SUBMISSI
 The manuscript is suitable for an arXiv `cs.CR` submission (cross-list
 `cs.SE`) and subsequent journal submission (primary target IEEE TDSC;
 zero-fee fallback Journal of Computer Security); no conference attendance is
-planned. Replace the anonymous author block with real names/affiliations and
-apply the target journal's template only when submitting to that journal.
+planned. Keep separate submission builds: (1) an arXiv version with actual
+owner-provided author names/affiliations; (2) for JCS, an anonymized main
+manuscript with identifying information removed plus a separate title page not
+sent to reviewers, following the publisher's explicit file-submission
+instructions and confirming ambiguous anonymity terminology with the editorial
+office; (3) apply the chosen journal template (IEEE for TDSC; Sage Vancouver
+referencing/template for JCS) only when submitting to that journal.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 41 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 47 bibliography entries, no undefined references or overfull boxes |
-| `references.bib` | 47 verified BibTeX entries (all cited) |
+| `main.pdf` | Compiled output: 43 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
-| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only references, plus 10 standards/specification metadata entries |
+| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
 | `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default (override with `G2_EVIDENCE_ROOT` for an operator tree) |
 | `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strict 65-lane scorable subset (primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
@@ -47,7 +52,7 @@ retained as no-op source markup for later tagged-PDF production.
 ```bash
 cd paper/artifact
 python3 reproduce.py          # integrity + aggregate consistency (not an experiment rerun)
-python3 scoring_verifier.py   # independent validity/scoring recomputation
+python3 scoring_verifier.py   # separately implemented internal validity/scoring recomputation (not third-party validation)
 python3 hidden_vector_evaluator.py --demo  # synthetic replacement-payload demo
 cd ../figures
 python3 make_figures.py       # defaults to paper/artifact/*.json
@@ -109,14 +114,16 @@ python3 reproduce.py
   fingerprints (no final-key reuse). The source-plus-seed position remains
   unmeasured; full new AI matrix runs require credentials/operator
   authorization and were not performed.
-- All 47 references are cited and metadata verified (32 DOI records: 24
-  journal/conference, 5 RFCs, 3 NIST Special Publications; 9 arXiv preprints;
+- All 51 references are cited and metadata verified (34 DOI records: 25
+  journal/conference, 6 RFCs, 3 NIST Special Publications; 10 arXiv preprints;
   4 USENIX entries including the original in-toto Security 2019 paper; 2
-  specification/project pages for SLSA and in-toto; 18 full-text PDFs
-  selectively reviewed, 19 metadata/abstract-only references, plus 10
-  standards/specification metadata entries). Springer proceedings
-  volumes/editors and DEBRA details are verified; 2026 arXiv works are marked
-  preprints. See `REFERENCE_NOTES.md` and `claim-source-matrix.json`.
+  specification/project pages for SLSA and in-toto; 1 University of Auckland
+  technical report; 18 full-text PDFs selectively reviewed, 22
+  metadata/abstract-only references, plus 11 standards/specification metadata
+  entries and 1 technical report). Springer proceedings volumes/editors and
+  DEBRA details are verified; 2026 arXiv works are marked preprints, and all
+  10 arXiv primary categories were rechecked via the arXiv API. See `REFERENCE_NOTES.md`
+  and `claim-source-matrix.json`.
 - Cryptographic scope: the measured native-only artifact uses the custom NXS1
   stream envelope (`obfuscator/core/utils.py`), a keyed packing/confidentiality
   transform with no authentication tag/MAC (ciphertext is malleable). The
@@ -124,7 +131,9 @@ python3 reproduce.py
   evidence of AEAD protection; independent cryptographic review of the active
   NXS1 construction, key derivation, and inactive AEAD has not been performed.
 - Reproducibility checks distinguish bundle integrity/aggregate consistency
-  (`reproduce.py`), independent validity classification, per-lane depth consistency, resource
-  arithmetic and real JSON-Schema fixture validation (`scoring_verifier.py`), and a public synthetic hidden-vector evaluator demo;
+  (`reproduce.py`), separately implemented internal validity classification,
+  per-lane depth consistency, resource arithmetic and real JSON-Schema fixture
+  validation (`scoring_verifier.py`; code independence, not third-party
+  validation), and a public synthetic hidden-vector evaluator demo;
   `model_runtime_provenance.json` records that no immutable provider model
   snapshot exists. A full new AI experiment was not run.

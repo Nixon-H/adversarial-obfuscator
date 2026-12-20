@@ -128,7 +128,7 @@ definition; `scoring_verifier.py` validates it with `jsonschema` and valid plus
 deliberately invalid fixtures. Per-lane answer JSON files are not published, so
 public verification trusts each lane's recorded harness `schema_valid` flag,
 and `scoring_verifier.py` does not independently derive depth adjudications or
-hidden-vector outcomes. It independently recomputes validity classifications,
+hidden-vector outcomes. It recomputes validity classifications with a separate implementation,
 per-lane depth consistency between `validity_matrix.json` and
 `depth_final.json`, aggregate/resource arithmetic, endpoint-policy sensitivity
 from the published classification fields, and the schema contract. In

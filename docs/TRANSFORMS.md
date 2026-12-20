@@ -378,7 +378,7 @@ Structural anti-tamper, all opt-in unless stated:
 | `--research attestation` | Remote attestation | Experimental |
 | `--research challenge-response` | Challenge-response gate | Experimental |
 | `--research crypto-binding` | Fragment binding chain | **Build-time validation only**; nothing decrypts at run time |
-| Section splitting (loader, no flag — unconditional) | Payload shipped as N sealed sections (`--section-count`, default 4) | Implemented, tested; **unconditional** in the packed loader — no disable path exists |
+| Section splitting (loader; default for sectioned profiles, `--section-count` default 4) | Payload shipped as N sealed sections where sectioning is active; skipped under `--package native-only` (`_wants_sections` excludes native_only) | Implemented, tested; no separate CLI disable spelling, but **inactive in `absolute-native-only`** (the Campaign G2 profile); see `paper/main.tex` Table 2 |
 
 The inert and build-time-only flags are documented because a reader who finds
 them in `--help` would otherwise assume they protect something. Their rows in

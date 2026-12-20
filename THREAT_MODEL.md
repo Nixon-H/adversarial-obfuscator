@@ -7,6 +7,21 @@ stdlib-audit, audit-hook plant detector, BYOVD driver gate, kill ladder).
 Out of scope: research/experimental flags (FHE-VM, iO, ZK, GPU/TEE/SGX,
 distributed execution) unless stated.
 
+## Profile scope (2026-12-21 reconciliation)
+
+This table describes the full product pipeline unless a row says otherwise.
+It is **not** a description of every profile. Campaign G2 evaluates the
+`absolute-native-only` profile: bytecode fallback, section splitting/moving
+decryption, Unicode identifiers, and counter-REA bait on the native blob are
+inactive there; the native payload is wrapped in the custom **NXS1** SHA-256
+counter-mode stream envelope (no authentication tag/MAC; ciphertext malleable;
+context controls the encryption nonce but is not verified on decryption). The
+artifact-core ChaCha20-Poly1305 AEAD path applies to other/non-hybrid packaging
+profiles and is inactive in G2. See the profile activation table in
+`paper/main.tex` (Table 2) and `docs/CRYPTO_REVIEW.md` §2.11. Rows below that
+discuss section-split nonces or section packs apply only to profiles where
+`_wants_sections` is enabled (not `native_only`).
+
 ## Build-host trust boundary
 
 **The build host is trusted.** The pipeline reads its build inputs
@@ -77,7 +92,7 @@ schema validation (see "UNVERIFIED cross-check").
 | Env manipulation (`NIXON_*` vars) | Every gate reads env at runtime | `obfuscator/vm_score.py:417` (`NIXON_KOD` default `"0"` = report-only), `obfuscator/kill_ladder.py:247` (`NIXON_LADDER_DEBUG` default `"0"` = silent), `obfuscator/driver_blocklist.py:292` (`NIXON_DRIVER_CHECK` default disarmed), `obfuscator/hook_detector.py:361` (`NIXON_AUDIT_TIMING` default `"0"` = off) | Fail-safe defaults: tamper *detection* gates are unconditional (snapshot, stdlib-audit, audit-hook plant — their env opt-outs were removed on 2026-12-09); *kill-on-detect actions* and diagnostics default OFF, so a scrubbed env degrades to report-only, never to silent-pass-with-kill-disabled on integrity verdicts (verdicts still return `mismatch`/`tampered`) | Low: the gate-disabling opt-outs no longer exist — setting the retired `NIXON_SNAPSHOT_OFF`/`NIXON_STDLIB_AUDIT_OFF`/`NIXON_AUDITHOOK_PLANT_OFF` names has no effect at all, so a hostile env can only arm or disarm *actions* and diagnostics, never weaken a detection verdict. | TESTED | Emitted snippets asserted free of the retired opt-out names (`tests/test_frozen_snapshot.py:103`, `tests/test_stdlib_verify.py:105`); `NIXON_SNAPSHOT_OFF=1` in a subprocess asserted to leave the verdict untouched (`tests/test_frozen_snapshot.py::test_retired_env_var_has_no_effect`); the build-time `snapshot_off` kwarg asserted absent from the loader generator signature (`tests/test_frozen_snapshot.py::test_loader_snapshot_off_kwarg_absent`) — but no test scrubs the whole env and asserts tamper verdicts still return `mismatch`/`tampered`. |
 | Forged telemetry (fake attestations / gate reports) | Gate verdict strings, relay attestation channel | UNVERIFIED for loader gates — verdicts are in-process strings with no authentication envelope; relay attestation uses an incrementing nonce (`relay/src/attestation.rs:35`) | Trial/watermark/snapshot bindings are HMAC-keyed so forgery needs the build key; verdicts feed `_nx_kill` locally, not a remote trust decision | Medium: no consumer should treat a loader's self-report as proof of integrity. | UNIMPLEMENTED | No envelope code for loader verdicts; no test forges one. Relay nonce is transport-level, not a loader-gate authenticator. |
 | Replay — trial last-seen rollback (`date -s`) | Trial state dotfile | Sealed last-seen stamp `seal_last_seen` / `unseal_last_seen` (`obfuscator/trial_bind.py:222`, `obfuscator/trial_bind.py:235`); `now < last_seen - tolerance` → `rollback` (`obfuscator/trial_bind.py:370`); tampered seal → fail-closed (`obfuscator/trial_bind.py:364`) | Rollback detected within 300 s tolerance (`ROLLBACK_TOLERANCE_S`); deleting the dotfile restarts `last_seen` at now (documented, `obfuscator/trial_bind.py:44`) | Low-medium: clock jumps inside tolerance + fresh dotfile extend the window; absolute deadline still bounds it. | ADVERSARIAL_TESTED | Rewound clock → `rollback` (`tests/test_trial_bind.py:149`), emitted-snippet clock rewind → `rollback` (`tests/test_trial_bind.py:228`), tolerance-boundary battery (`tests/test_trial_bind.py:455`), token reuse advances `last_seen` without bypass (`tests/test_adversarial_security.py:418`), cross-machine state transplant → `tampered` (`tests/test_adversarial_security.py:437`). |
-| Replay — nonce reuse (section crypto, proofs) | Split-bootstrap sections, ledger proofs | Per-section fresh `os.urandom(16)` nonce (`obfuscator/section_split.py:69`); distinct HMAC domain separators for trial vs last-seen (`obfuscator/trial_bind.py:60`) — **the section path is wired unconditionally into the hybrid loader (`obfuscator/core/pipeline.py`); every artifact carries the section split** | Nonces never reused across builds/sections; seals are domain-separated | Low. | TESTED | Wired unconditionally into the hybrid loader (`obfuscator/core/pipeline.py`): the payload travels as N independently sealed sections, and a tampered or truncated pack fails closed through the kill ladder (silent, exit 137 — `tests/test_section_split_wiring.py`). Unit-level hostile cases remain at `tests/test_section_split.py:28`/`:42`; no test asserts nonce uniqueness across sections/builds or domain separation, which is this row's actual claim. |
+| Replay — nonce reuse (section crypto, NXS1 proofs) | Sectioned/hybrid profiles; NXS1 native-only profile; ledger proofs | In sectioned profiles, per-section fresh `os.urandom(16)` nonce (`obfuscator/section_split.py:69`) where `_wants_sections` is enabled; G2 `absolute-native-only` has **no section split** and uses NXS1: nonce = `SHA256("nx-stream-nonce:" || effective_key || context || SHA256(plaintext))[:16]` (`obfuscator/core/utils.py`); distinct effective keys yield distinct nonces, same key/context/plaintext repeats ciphertext, and context is not checked on open. Trial/last-seen HMAC domain separators in `obfuscator/trial_bind.py:60`. | For section profiles, fresh random nonces and domain-separated seals; for NXS1, distinct 32-byte effective keys change the nonce input (12 historical builds: 12 distinct effective-key fingerprints; no same-key NXS1 nonce reuse detected). Same key/context/plaintext is intentionally deterministic (equality leak); context is not bound as associated data. | Low for same-key NXS1 reuse under distinct effective keys; role-binding gap and deterministic equality remain documented limits. | TESTED | NXS1: round-trip, key/nonce length validation, deterministic equality vs distinct-key nonces, truncation/malleability, and cross-context substitution tests (`tests/test_stream_xor_nxs1.py`, `tests/test_memory_lifetime.py`). Section wiring: `tests/test_section_split_wiring.py`; unit hostile cases `tests/test_section_split.py:28`/`:42`; no exhaustive uniqueness proof across arbitrary builds. |
 | Corrupted state (truncated/edited dotfiles, torn JSON) | Trial dotfile, config sidecars | `unseal_last_seen` raises `ValueError` on tamper (`obfuscator/trial_bind.py:242`, `obfuscator/trial_bind.py:250`) → verdict `tampered`, never `ok` (`obfuscator/trial_bind.py:254`); torn `config/default.json` refused fail-closed via the schema gate (`scripts/config_schema.py`, `ConfigError` on malformed JSON) | Fail-closed: corrupt state kills instead of passing; corrupt default config aborts the build instead of degrading to empty | Low. Note: vacuous-empty contexts (`files={}` → `"ok"`) are possible only when the build baked nothing — pipeline always bakes a non-empty set. | ADVERSARIAL_TESTED | Forged seal → `tampered` (`tests/test_trial_bind.py:180`), garbage/empty variants → `tampered`/`ok`-first-run (`tests/test_trial_bind.py:504`), garbage state file → `tampered` (`tests/test_adversarial_security.py:206`); torn/poisoned `default.json` → `ConfigError` via loader (`tests/test_config_schema.py`, `tests/test_failure_modes.py::test_corrupted_config_fails_closed`). |
 | Compromised update mechanism | Self-update / auto-download path | No auto-update mechanism found in tree — UNVERIFIED as absent-by-inspection (the `urllib.request.urlopen` calls in `obfuscator/core/pipeline.py:720,865,896,983` are cloud-deploy calls, not self-update; re-confirmed 2026-09-28) | Nothing to exploit if nothing phones home for code; verify before relying | Low-medium: absence-by-inspection is not a control; any future updater must require artifact-signature verification (`scripts/artifact_sign.py:31`) before execution. | UNIMPLEMENTED | Absence cannot be tested by a gate test; no tree-scan test (cf. `test_no_driver_loading_ioctl` pattern) pins the absence. |
 | Frozen-stdlib snapshot tamper (swapped stdlib file on target) | Target `site-packages`/stdlib files hashed at build | Build-time `{module: sha256}` context + runtime re-hash, tag-bound (`obfuscator/frozen_snapshot.py:207`, `obfuscator/frozen_snapshot.py:211`) | Mismatch → `_nx_kill("integrity-snapshot")`; version-gated (tag mismatch = report-only); missing files skipped | Low-medium: version skew degrades enforcement to report-only (tag mismatch). There is no opt-out: the retired `NIXON_SNAPSHOT_OFF` env var and `--exclude integrity.snapshot` spelling were removed on 2026-12-09, so neither the runtime env nor the build CLI can disable the gate. | ADVERSARIAL_TESTED | Swapped file bytes → `mismatch` (`tests/test_frozen_snapshot.py:64`), corrupted expectation + real ladder in subprocess → 137 with `GATE:mismatch` (`tests/test_frozen_snapshot.py:117`), tamper-never-downgrades invariant (`tests/test_security_invariants.py:98`, `tests/test_security_invariants.py:109`). |
@@ -99,16 +114,16 @@ schema validation (see "UNVERIFIED cross-check").
   dependencies are no longer in this list: they landed on 2026-10-20
   (`requirements.lock` + `--require-hashes` in CI).
 
-## Coverage summary (2026-09-28 evidence pass)
+## Coverage summary (reconciled 2026-12-21; rows updated through 2026-12-21)
 
-Counts over 23 rows: `UNIMPLEMENTED` 4 (admin, dependencies,
-forged telemetry, updater) · `IMPLEMENTED` 1 (DLL hijack) ·
+Counts over 23 rows: `UNIMPLEMENTED` 3 (malicious admin, forged telemetry,
+updater) · `IMPLEMENTED` 1 (DLL hijack) ·
 `TESTED` 7 (unprivileged aggregate, TOCTOU-trial, TOCTOU-build,
 symlink-temp, env manipulation, nonce replay, anti-VM) ·
-`ADVERSARIAL_TESTED` 10 (BYOVD, artifact signing, malicious config,
-path traversal,
-symlink-trial, trial replay, corrupted state, snapshot, stdlib-audit,
-audit-hook) · `ENVIRONMENT_VALIDATED` 1 (watermark).
+`ADVERSARIAL_TESTED` 11 (BYOVD, artifact signing, malicious config,
+compromised dependencies, path traversal, symlink-trial, trial replay,
+corrupted state, snapshot, stdlib-audit, audit-hook) ·
+`ENVIRONMENT_VALIDATED` 1 (watermark).
 
 Only the watermark row qualifies for `ENVIRONMENT_VALIDATED`, via the
 hosted real-artifact job (`.github/workflows/security-artifact.yml`):
@@ -147,10 +162,13 @@ reasons:
   (`test_corrupted_config_fails_closed`) pins the loader abort. Now
   `ADVERSARIAL_TESTED` for the `default.json` load path; `relay.json` and
   phase sidecars remain ungated (see row residual).
-- Compromised dependencies: pins without hashes confirmed; the
-  `pip-audit` CI hard gate (`ci.yml:43`) detects known advisories but
-  does not stop silent substitution at install time. Keep
-  `UNIMPLEMENTED` with the partial control noted.
+- Compromised dependencies: promoted 2026-10-20 — `requirements.lock` pins
+  every artefact with SHA-256 and CI installs with `--require-hashes`
+  (`tests/test_dependency_lock.py`, `make lock-verify`), in addition to the
+  `pip-audit` advisory gate; the Rust/C toolchains remain unpinned, as noted in
+  the dependency row. The older 2026-09-28 coverage paragraph had left this
+  row counted as `UNIMPLEMENTED`; it is now counted as `ADVERSARIAL_TESTED`
+  consistently with the row.
 - Forged telemetry: loader verdicts remain unauthenticated in-process
   strings; relay nonce is transport-level. No forgery test exists. Keep
   `UNIMPLEMENTED` for the loader-gate claim.

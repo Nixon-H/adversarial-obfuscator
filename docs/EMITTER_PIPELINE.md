@@ -27,7 +27,10 @@ and carries no counter-REA bait on the native blob, the bytecode fallback is
 disabled, and `_wants_sections` excludes `native_only` (no section splitting
 or moving decryption). The native blob is packed with the NXS1 effective-key
 stream envelope (custom SHA-256 counter-mode XOR; no authentication tag/MAC, malleable, not AEAD); the artifact-core ChaCha20-Poly1305 AEAD path belongs to
-other/non-hybrid packaging and is not active in the native-only artifact.
+other/non-hybrid packaging and is not active in the native-only artifact. The
+authoritative per-component activation matrix for Campaign G2 is Table 2 in
+`paper/main.tex`; statements below about sections, AEAD, or generic hybrid
+sealing apply to profiles that enable those features, not to G2 native-only.
 
 ## Pass order (packed emitter)
 
@@ -67,8 +70,10 @@ The line numbers drift; the order does not.
    insertion rules.
 6. **Table build.** `get_Nixon_Enc_table()` builds the encrypted table and
    its key from `STRING_TABLE_KEYS`.
-7. **Signing and packing.** The self-check anchors are filled, the script
-   is HMAC-signed, and the payload is sealed into sections.
+7. **Signing and packing.** The self-check anchors are filled and the script
+   is HMAC-signed; the payload is sealed into sections only in sectioned
+   profiles (G2 `absolute-native-only` excludes sections and wraps the native
+   blob in the unauthenticated NXS1 stream envelope).
 
 ## Insertion rules
 

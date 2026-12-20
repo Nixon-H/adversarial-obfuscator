@@ -231,14 +231,23 @@ raise), recover the nonce, and XOR the ciphertext with the reconstructed
 stream. They have no authentication tag or MAC and make no ciphertext-integrity
 or authenticity guarantee: flipping ciphertext bits flips the corresponding
 plaintext bits, truncation/empty ciphertext (for a well-formed 20-byte envelope)
-is accepted as correspondingly shortened/empty plaintext, and ciphertext can be
-transplanted across contexts if the key/nonce assumptions are violated under an
-artifact-editing attacker. The deterministic nonce is
-`SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]`, so
-identical plaintext/context/key reuse the same nonce and keystream; seeds and
-key material must not be reused across releases. The confidentiality claim for
-the measured native-only profile therefore rests on the secret-dependent
-effective key, not on ciphertext authentication. The out-of-band provenance
+is accepted as correspondingly shortened/empty plaintext, and **context is not
+bound during decryption**. The encryption nonce is
+`SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]`, but
+`stream_xor_open` accepts no expected context and does not recompute the nonce
+from the decrypted plaintext; an envelope produced for one slot therefore opens
+unchanged in another slot sharing the same effective key (cross-context
+substitution). That is a missing role-binding guarantee, not arbitrary
+plaintext forgery. **Deterministic equality vs nonce reuse:** same effective
+key + context + plaintext repeats the nonce and ciphertext (equality leakage);
+different plaintexts under the same key get distinct digest-derived nonces; and
+distinct 32-byte effective keys change the nonce input entirely. The 12-build
+audit's distinct effective-key fingerprints therefore imply no detected
+same-key NXS1 nonce reuse across those builds (barring a hash collision), not
+that seed reuse is harmless: seeded builds with identical key inputs, context
+and plaintext are deterministic by design. The confidentiality claim for the
+measured native-only profile therefore rests on the secret-dependent effective
+key, not on ciphertext authentication or role binding. The out-of-band provenance
 signature covers the artifact file text including the embedded NXS1 envelope
 bytes (excluding only the two provenance slot lines), but its verification uses
 the embedded public key and is self-referential in the baseline F-1 model;
@@ -261,16 +270,17 @@ the G2 native artifact is AEAD-protected.
    derivation `SHA256(key || nonce || counter_be64)`, nonce length 16 bytes,
    magic/length checks, and the nonce derivation
    `SHA256(b"nx-stream-nonce:" || key || context || SHA256(plaintext))[:16]`.
-   Assess whether the digest-derived deterministic nonce risks keystream reuse
-   for equal plaintexts/contexts under the same key, and whether domain
-   separation between roles/contexts is adequate.
-2. **Missing authentication.** Confirm the construction provides no tag/MAC,
-   ciphertext modification is accepted (malleability), and no separate outer
-   check authenticates the exact NXS1 ciphertext beyond the self-referential
-   artifact provenance/loader integrity path. Recommend either a vetted AEAD
-   in the active profile (with correct nonce management and
-   authentication-before-release) or an explicitly bounded confidentiality-only
-   claim in the manuscript.
+   Assess deterministic equality for equal plaintexts/contexts under the same
+   key, distinct-key nonce derivation, and whether context should be supplied
+   as AEAD associated data in a future profile.
+2. **Missing authentication and context verification.** Confirm the
+   construction provides no tag/MAC, ciphertext modification is accepted
+   (malleability), context is not checked/bound on open (cross-context
+   substitution), and no separate outer check authenticates the exact NXS1
+   ciphertext beyond the self-referential artifact provenance/loader integrity
+   path. Recommend a vetted AEAD with context as associated data in the active
+   profile (with correct nonce management and authentication-before-release) or
+   an explicitly bounded confidentiality-only claim in the manuscript.
 3. **Key derivation binding.** Review the effective-key composition that feeds
    NXS1 (build raw key, legacy build-id mask, customer salt, operator shard
    mask, stage-3 release-pin mask) against the separate key-mask checklist,
@@ -286,10 +296,11 @@ the G2 native artifact is AEAD-protected.
 6. **Parity and tests.** Verify build-time `stream_xor_envelope` and loader-side
    `stream_xor_open`/`_xor_decrypt` match, and that tests cover round-trip,
    magic/truncation refusal, 32-byte key-length refusal, short-envelope refusal
-   in the emitted loader, deterministic nonce derivation, and
-   ciphertext-modification/truncation/context-substitution malleability
-   (`tests/test_stream_xor_nxs1.py`, `tests/test_operator_blob_key.py`,
-   `tests/test_memory_lifetime.py`, `tests/test_native_path_live.py`).
+   in the emitted loader, deterministic equality vs distinct-key nonce
+   derivation, ciphertext modification/truncation, and explicit cross-context
+   substitution (`tests/test_stream_xor_nxs1.py`,
+   `tests/test_operator_blob_key.py`, `tests/test_memory_lifetime.py`,
+   `tests/test_native_path_live.py`).
 7. **Independence decision.** Record whether NXS1 is acceptable only as a
    packing transform under a bounded confidentiality claim, or whether the
    active profile must move to a vetted AEAD before deployment/publication.

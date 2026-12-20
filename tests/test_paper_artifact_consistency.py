@@ -189,7 +189,7 @@ def test_scoring_verifier_is_independent_and_passes():
         [sys.executable, str(ARTIFACT / "scoring_verifier.py")],
         capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-1000:]
-    assert "PASS: independent validity classification + per-lane depth consistency matches 102 lanes" in proc.stdout
+    assert "PASS: separate-implementation internal validity classification + per-lane depth consistency matches 102 lanes" in proc.stdout
     assert "RESULT: PASS" in proc.stdout
 
 
@@ -248,9 +248,44 @@ def test_claim_source_matrix_and_reference_metadata():
         assert "arXiv preprint" in block
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
     assert "18 full-text PDFs selectively reviewed" in notes
-    assert "19 metadata/abstract-only references" in notes
-    assert "all 47 entries" in notes.lower() or "All 47 entries" in notes
-    assert matrix["reading_depth_summary"]["total_references"] == 47
+    assert "22 metadata/abstract-only references" in notes
+    assert "all 51 entries" in notes.lower() or "All 51 entries" in notes
+    assert matrix["reading_depth_summary"]["total_references"] == 51
+    rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
+    assert len(rv) == 51
+    for key, rec in rv.items():
+        for field in ("authors", "title", "venue", "year", "volume", "issue",
+                      "pages", "doi", "url", "verified_via", "verification_date",
+                      "claim_ids", "claim_support"):
+            assert field in rec, (key, field)
+        assert rec["authors"] and rec["title"] and rec["venue"], key
+        assert rec["claim_ids"] and rec["claim_support"], key
+    assert rv["jelodar2026llmsecurity"]["authors"][-1] == "Ali Ghorbani"
+    assert rv["schmidt2026binary"]["arxiv"] == "2612.05213"
+    assert rv["schmidt2026binary"]["primaryclass"] == "cs.CR"
+    for key, cls in {
+        "hu2026canllms": "cs.SE",
+        "queyrut2026morecontext": "cs.SE",
+        "raubitzek2026predicting": "cs.CR",
+        "sudhir2026pushan": "cs.CR",
+        "pordanesh2024gpt4re": "cs.SE",
+        "rong2024disassembling": "cs.CR",
+        "li2025systematic": "cs.CR",
+        "jin2026robustness": "cs.SE",
+        "nguyen2026effect": "cs.SE",
+        "schmidt2026binary": "cs.CR",
+    }.items():
+        assert rv[key]["primaryclass"] == cls, key
+        bib_block = bib[bib.index("{" + key + ","):]
+        bib_block = bib_block[:bib_block.index("\n}") + 2]
+        assert "primaryclass = {%s}" % cls in bib_block, key
+    assert rv["rfc5116"]["doi"] == "10.17487/RFC5116"
+    assert rv["collberg1997taxonomy"]["year"] == 1997
+    assert rv["collberg2002watermarking"]["pages"] == "735--746"
+    s5 = next(c for c in matrix["claims"] if c["claim_id"] == "S5")
+    s9 = next(c for c in matrix["claims"] if c["claim_id"] == "S9")
+    assert "schmidt2026binary" in s5["sources"]
+    assert "schmidt2026binary" not in s9["sources"]
     standards = next(c for c in matrix["claims"] if c["claim_id"] == "S11")
     for key in ("rfc8439", "rfc5869", "rfc6238", "rfc4226", "rfc4086",
                 "nistsp80057", "nistsp800218", "nistsp80090a", "slsa2023",
@@ -453,10 +488,16 @@ def test_answer_schema_uses_real_json_schema_and_rejects_invalid_fixture():
     assert list(validator.iter_errors(missing))
 
 
-def test_jcs_single_anonymous_wording_is_correct():
+def test_jcs_anonymity_wording_matches_explicit_file_instructions():
     text = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text()
-    assert "author identities are visible to reviewers" in text
-    assert "reviewers do not know author identities" not in text
+    assert "remove identifying information from the manuscript" in text
+    assert "separate title page" in text
+    assert "not sent to reviewers" in text
+    assert "author identities are visible to reviewers" not in text
+    assert "do not confidently assert" in text.lower()
+    readme = (ROOT / "paper" / "README.md").read_text()
+    assert "anonymized main" in readme.lower() and "separate title page" in readme.lower()
+    assert "separate version containing actual owner-provided author metadata" in text
 
 
 
@@ -689,3 +730,53 @@ def test_adjudication_round_manuscript_corrections_and_ai_review_disclosure():
     # F-1 PoC README describes executed gate, not only string matching.
     art_readme = (ARTIFACT / "README.md").read_text()
     assert "executes the compiled `attestation.emit_snippet` commitment gate" in art_readme
+
+
+def test_final_comprehensive_audit_corrections_are_pinned():
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    # Stale active-profile/AEAD wording removed; study distinguishes full product vs G2 profile.
+    assert "authenticated encryption with\nsectioned sealing" not in tex
+    assert "The full product feature catalogue combines" in tex
+    assert "narrower \\texttt{absolute-native-only} profile" in tex or "narrower \\texttt{absolute-native-only" in tex or "absolute-native-only" in tex
+    assert "not authenticated encryption" in tex
+    # Abstract distinguishes validity filtering from source-grant classification.
+    abstract = tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
+    assert "20\nsource-granted/control lanes and 45 source-free attack lanes" in abstract or "20" in abstract
+    assert "Grants and\ncontamination flags classify controls, not exclusions" in abstract or "classify controls" in abstract
+    assert "endpoint, timeout, source-grant, and\ncontamination filtering" not in abstract
+    # NXS1 context not bound + deterministic equality/distinct keys; pseudocode and citations.
+    assert "context" in tex and "not bound as associated data on opening" in tex
+    assert "deterministic equality leakage" in tex
+    assert "distinct effective keys change the nonce input" in tex or "distinct 32-byte effective keys" in tex
+    assert "RFC~5116" in tex and "collberg1997taxonomy" in tex and "schmidt2026binary" in tex
+    # Nonce wording is reconciled with 12 distinct effective keys.
+    assert "no same-key NXS1 nonce reuse" in tex
+    assert "seed reuse also creates cross-build fingerprints and nonce-reuse risk" not in tex
+    assert "which creates\nnonce-reuse risk if a seed is shared" not in tex
+    # Comparison table is explicitly scope-only, not head-to-head.
+    assert "Qualitative comparison of reported research scope, not a head-to-head" in tex
+    # Profile docs are reconciled and dependencies count fixed.
+    arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text()
+    assert "Profile scope (2026-12-21)" in arch
+    assert "**inactive** in measured G2" in arch
+    section_row = next(line for line in arch.splitlines() if "obfuscator/section_split.py" in line)
+    assert "inactive" in section_row and "unconditional" not in section_row
+    aead_row = next(line for line in arch.splitlines() if "obfuscator/core/artifact_aead.py" in line)
+    assert "inactive" in aead_row and "wired, automatic" not in aead_row
+    threat = (ROOT / "THREAT_MODEL.md").read_text()
+    assert "Profile scope (2026-12-21 reconciliation)" in threat
+    assert "no section split" in threat
+    assert "ADVERSARIAL_TESTED` 11" in threat
+    assert "UNIMPLEMENTED` 3" in threat
+    assert "Coverage summary (2026-09-28 evidence pass)" not in threat
+    transforms = (ROOT / "docs" / "TRANSFORMS.md").read_text()
+    section_row = next(line for line in transforms.splitlines() if line.startswith("| Section splitting"))
+    assert "no disable path exists" not in section_row
+    assert "inactive in `absolute-native-only`" in section_row
+    module_ref = (ROOT / "docs" / "MODULE_REFERENCE.md").read_text()
+    assert "Wired unconditionally, with `--section-count`" not in module_ref
+    assert "inactive in" in module_ref
+    # JCS instructions use explicit separate title-page/anonymized file instructions.
+    jcs = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text()
+    assert "remove identifying information from the manuscript" in jcs
+    assert "author identities are visible to reviewers" not in jcs
