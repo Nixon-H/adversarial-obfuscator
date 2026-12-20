@@ -163,15 +163,21 @@ without the full runtime secrets + pin.
   key results are contamination-expected from the granted source tree. The
   before/after dispositions are 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL,
   64 BASELINE_ONLY (the 64 were not re-run).
-- **Strict validity (post-audit):** 102 primary records: 102 schema-valid,
-  99 harness-valid, 76 baseline endpoint-invalid (`harness_missing_endpoints=
-  ["evm.sock"]`), 3 timeout-marked. Conservative matrix: 48 scorable, 54
-  excluded (51 endpoint-required-missing + 3 timeout); 24 endpoint-invalid
-  static/capture lanes remain scorable. Scorable depth L3=38, L4=1, L5=9;
-  33 scorable source-free attacks have 0 exact secrets and 0 hidden-vector
-  passes; every exact recovery/vector pass in the primary aggregate is a
-  source-granted/full-disclosure control. Baseline F-1 L6 is timeout-marked
-  and endpoint-invalid, adjudicated from the event record plus operator-side
+- **Strict validity (post-audit, endpoint-policy separated):** 102 primary
+  records: 102 schema-valid, 99 harness-valid, 76 baseline endpoint-invalid
+  (`harness_missing_endpoints=["evm.sock"]`), 3 timeout-marked. Primary policy
+  B (`dynamic_required`, excluding self-backed controls) gives 65 scorable,
+  37 excluded (34 endpoint-required-missing + 3 timeout); 41 endpoint-invalid
+  dynamic-optional/static/capture positions remain scorable. Scorable depth
+  L3=50, L4=2, L5=13; 45 scorable source-free attacks have 0 exact secrets and
+  0 hidden-vector passes (depth L3=43, L4=2); every exact recovery/vector pass
+  in the primary aggregate is a source-granted/control lane. Sensitivity
+  (`endpoint_sensitivity.json`): conservative `dynamic_allowed` A = 48/33
+  (depth L3=38, L4=1, L5=9); primary `dynamic_required` B = 65/45 (depth
+  L3=50, L4=2, L5=13); observed execution attempt C = 77/58 (depth L3=63,
+  L4=3, L5=11). All three policies preserve zero source-free recoveries and
+  zero hidden-vector passes. Baseline F-1 L6 is timeout-marked and
+  endpoint-invalid, adjudicated from the event record plus operator-side
   reproduction.
 - **Stage-3 wave (`g2s3pin`, 5/5 valid and scorable):** separate five-lane
   focused regression wave on historical artifact `c538040a...` (pre strict

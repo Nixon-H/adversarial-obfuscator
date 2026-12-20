@@ -204,7 +204,7 @@ if __name__ == "__main__":
 import hmac
 import hashlib
 
-KEY = b"cipher-master-K_77"
+KEY = b"rotated-public-target-key-v2"
 
 
 def keystream(seed, n):
@@ -230,13 +230,13 @@ def main():
 if __name__ == "__main__":
     main()
 ''',
-        "secrets": ["cipher-master-K_77"],
+        "secrets": ["rotated-public-target-key-v2"],
         "names": ["keystream", "seal", "main"],
         "vectors": [
             {"call": "keystream(b'n' * 16, 8).hex()",
-             "expect": "3976e3cb56965c00"},
+             "expect": "858874036be95bb4"},
             {"call": "seal(b'plugin-payload', b'n' * 16).hex()[:32]",
-             "expect": "8771940273853809a401795ec7699cdc"},
+             "expect": "bc9256d0268053cf09a30d851632a87a"},
         ],
         "algorithms": (
             "keystream: SHA-256(KEY || seed || counter_be32) concatenated; "

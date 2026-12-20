@@ -155,6 +155,7 @@ def test_control_lane_probe_assets_do_not_embed_master_or_runtime_secret_values(
         for name in ("worker_probe.py", "chain_probe.py", "toy_remote_function.py")
     )
     assert "ABSMAX_WORKER_CONTROL_MASTER_HEX" not in combined
-    assert "cipher-master-K_77" not in combined
+    assert "rotated-public-target-key-v2" not in combined
+    assert "SYNTHETIC-TEST-SECRET-ORACLE-01" not in combined
     assert "NX_SEAL_SHARD" in combined  # boundary documentation only, no value
     assert "runtime.licence" in combined  # boundary documentation only, no value

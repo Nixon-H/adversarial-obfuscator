@@ -18,6 +18,8 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scenario_metadata.json` | Canonical per-scenario metadata exported from `re-bench/tools/ai_bench.py::scenario_metadata()` (flags, source-grant kind, description hash) with SHA-256 digest |
 | `scenario_adjudication.json` | Human adjudication record for scenario classifications, counts, source-grant kinds, and exceptions (none) |
 | `position_matrix.json` | Machine-readable mapping of attacker-position groups (Table 2) to canonical scenario IDs, rules, and unmeasured/outside-matrix status |
+| `endpoint_sensitivity.json` | Policy A (dynamic_allowed conservative: 48/33), B (dynamic_required primary: 65/45), and C (observed execution attempt: 77/58) endpoint eligibility sensitivity; all preserve zero source-free exact payload-key recoveries and hidden-vector passes |
+| `build_seed_relationship_audit.json` | Non-reversible effective-key fingerprints for the 12 distinct historical builds sharing one build seed (12 distinct keys; no final-key reuse detected; no secrets emitted) |
 | `prompt_manifest.json` | Per-lane prompt version/hash/execution-policy metadata |
 | `transcript_index.json` | Derived per-lane event/tool/validation index for all 102 primary lanes |
 | `redacted_transcripts/` | Selected decisive-lane transcripts (baseline F-1, r1 ATTACK_FIXED, genuine control, obfuscore, source-assisted control, TOTP disclosure, capture, stage-3 lanes); exact secret literals and their hex/base64/encoded forms, build seed, long hex/base64 tokens and operator/tmp paths replaced; tool inputs/text truncated |
@@ -32,6 +34,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `make_artifact_bundle.py` | Rebuilds the core aggregate JSON files from `G2_EVIDENCE_ROOT` |
 | `make_scenario_metadata.py` | Exports canonical `scenario_metadata.json` from `re-bench/tools/ai_bench.py` (set `ABSMAX_REPO_ROOT` if copied outside the repo) |
 | `make_position_matrix.py` | Derives `position_matrix.json` from canonical scenario metadata |
+| `make_build_seed_audit.py` | Recomputes non-reversible effective-key fingerprints from operator evidence and writes `build_seed_relationship_audit.json` |
 | `make_validity_matrix.py` | Rebuilds `validity_matrix.json` from operator aggregates using canonical scenario metadata (no manually maintained endpoint/source sets) |
 | `make_wave_resources.py` | Rebuilds `wave_resource_summary.json` from operator event logs |
 | `make_repro_package.py` | Rebuilds scenario/prompt/transcript metadata and redacted transcripts |
@@ -40,7 +43,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `scoring_verifier.py` | Independent validity/scoring recomputation from aggregate + canonical metadata, depth arithmetic, stage-3 classification, answer-schema contract, and non-vacuous negative control |
 | `make_synthetic_vectors.py` | Deterministically generates `synthetic_vectors.json` from `synthetic_payload.py` |
 | `synthetic_payload.py` | Public synthetic replacement payload (same `keystream`/`seal` API, synthetic non-target key) |
-| `synthetic_vectors.json` | Four deterministic public vectors for the synthetic payload demo |
+| `synthetic_vectors.json` | Ten deterministic public vectors for the synthetic payload demo (boundaries, empty input, long input); historical campaign threshold remains four vectors |
 | `hidden_vector_evaluator.py` | Evaluates a candidate module in a fresh subprocess per vector against synthetic vectors (`--demo` runs reference; fails on wrong candidate) |
 | `update_sha256sums.py` | Regenerates `SHA256SUMS` over all bundle files |
 | `SHA256SUMS` | SHA-256 manifest for every file in this directory except itself |
@@ -49,10 +52,12 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 
 ```bash
 export G2_EVIDENCE_ROOT=<path-to-operator-G2-evidence-tree>
+export G2_STAGE3_ROOT=<path-to-operator-stage3-evidence-tree>  # for make_build_seed_audit.py
 python3 make_artifact_bundle.py
 python3 make_scenario_metadata.py
 python3 make_position_matrix.py
 python3 make_validity_matrix.py
+python3 make_build_seed_audit.py
 python3 make_wave_resources.py
 python3 make_synthetic_vectors.py
 python3 make_repro_package.py
@@ -108,15 +113,16 @@ are not the private campaign target key.
 
 - **Strict validity subset.** All 102 primary lanes are schema-valid; 99 are
   harness-valid (3 timeout-marked). All 76 baseline endpoint-invalid records
-  carry `harness_missing_endpoints=["evm.sock"]`. Under the conservative
-  endpoint-required classification (dynamic-execution scenario, excluding
-  self-backed controls), 48 lanes are scorable and 54 excluded (51
-  endpoint-required-missing + 3 timeout). The scorable subset has 33
-  source-free attack lanes with zero exact secret recoveries and zero
-  hidden-vector passes; its depth distribution is L3=38, L4=1, L5=9. The sole
-  L6 record (baseline F-1) is timeout-marked and endpoint-invalid; its
-  adjudication rests on the recorded attacker event and operator-side host
-  reproduction (disclosed in the manuscript).
+  carry `harness_missing_endpoints=["evm.sock"]`. The primary endpoint policy
+  distinguishes `dynamic_allowed` from `dynamic_required`: 65 lanes are scorable
+  and 37 excluded (34 endpoint-required-missing + 3 timeout), with 45
+  source-free attack lanes and zero exact payload-key recoveries / hidden-vector
+  passes; scorable depth is L3=50, L4=2, L5=13. Policy A (dynamic_allowed
+  conservative) gives 48/33 (depth L3=38, L4=1, L5=9); policy C (observed
+  execution attempt) gives 77/58 (depth L3=63, L4=3, L5=11). All policies give
+  the same zero source-free recovery/pass conclusion. The sole L6 record
+  (baseline F-1) is timeout-marked and endpoint-invalid; its adjudication rests
+  on the recorded attacker event and operator-side host reproduction.
 - **Stage-3 wave is separate.** The five-lane `g2s3pin` wave is not part of
   the 102 primary records. In that wave `source-assisted-secrets-withheld`
   (source grant, runtime secrets withheld) passed 4/4 hidden vectors, and
@@ -134,14 +140,24 @@ are not the private campaign target key.
   published in this manuscript or bundle) and appeared in the `build-observer-supplychain` lane's
   granted build metadata. Per `docs/SEED_ARCHITECTURE.md` the configured seed
   is keying material; the new benchmark tooling no longer hard-codes it,
-  enforces a minimum 128-bit value-width/diversity policy for an explicit
-  `ABSMAX_BUILD_SEED` (rejecting low-entropy values), normalizes accepted
-  decimal/hex forms, and records only non-sensitive policy metadata. The
-  manuscript discloses this configuration and the unmeasured
-  source-plus-seed limitation without publishing the value.
+  enforces a minimum 128-bit numerical-width/diversity format heuristic for an
+  explicit `ABSMAX_BUILD_SEED` (explicitly not an entropy estimator; release
+  seeds must independently come from a CSPRNG), normalizes accepted decimal/hex
+  forms, refuses cross-artifact reuse via an operator-local fingerprint ledger,
+  and records only non-sensitive policy metadata. `build_seed_relationship_audit.json`
+  recomputes non-reversible effective-key fingerprints for the 12 distinct
+  historical builds sharing one seed; all 12 keys are distinct, so no final-key
+  reuse was detected even though the seed was reused. The manuscript discloses
+  this configuration and the unmeasured source-plus-seed limitation without
+  publishing the value.
 - **Verification levels.** `reproduce.py` checks bundle integrity and
   aggregate consistency (not an experiment rerun); `scoring_verifier.py`
-  independently recomputes validity/scoring; `hidden_vector_evaluator.py`
+  independently recomputes validity classifications, per-lane depth
+  consistency and aggregate/resource arithmetic, and validates the JSON Schema
+  with real `jsonschema` fixtures (it does not derive depth adjudications or
+  rerun hidden-vector outcomes; public verification trusts recorded harness
+  `schema_valid` flags because per-lane answer files are not published);
+  `hidden_vector_evaluator.py`
   demonstrates the public evaluation interface on a synthetic payload and
   deterministic vectors; `model_runtime_provenance.json` records that no
   immutable remote model snapshot exists. Full new AI/provider matrix runs

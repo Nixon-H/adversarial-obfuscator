@@ -54,7 +54,7 @@ def valid_env(home):
         'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
         'NIXON_LOG_REDIRECT': '0', 'NIXON_TRACEBACKS': '1',
         'NX_SEAL_SHARD': (sec / 'nx_seal_shard.hex').read_text().strip(),
-        'NIXON_RELEASE_PIN': (sec / 'provenance.public.hex').read_text().strip(),
+        'NIXON_RELEASE_PIN': ((sec / 'release.pin.hex').read_text().strip() if (sec / 'release.pin.hex').exists() else (sec / 'provenance.public.hex').read_text().strip()),
         'NIXON_LICENCE': str(sec / 'runtime.licence'),
     }
 
@@ -77,8 +77,16 @@ def prepare_run_dir(base, label):
     return rd
 
 
+def _expected_output():
+    """Expected SEALED output comes from the operator-private oracle, not source."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from private_oracle import load_private_oracle
+    return 'SEALED ' + load_private_oracle()['output']
+
+
 def check_valid_run(stdout_text, label):
-    ok = 'SEALED 8771940273853809a401795ec7699cdc' in stdout_text
+    ok = _expected_output() in stdout_text
     return {'label': label, 'valid_output_observed': ok}
 
 
@@ -215,7 +223,7 @@ def capture_memory(base, out, summary):
             ['gdb', '-batch', '-x', str(driver), '--args', sys.executable, 'artifact.py'],
             cwd=rd, env=env, stdout=so, stderr=subprocess.STDOUT, timeout=TIMEOUT + 120)
     session = (rd / 'gdb.session.txt').read_text(errors='replace')
-    valid = 'SEALED 8771940273853809a401795ec7699cdc' in session
+    valid = _expected_output() in session
     rec = {'label': 'memory', 'valid_output_observed': valid, 'rc': proc.returncode,
            'seconds': round(time.time() - t0, 2)}
     (out / 'memory').mkdir(parents=True, exist_ok=True)

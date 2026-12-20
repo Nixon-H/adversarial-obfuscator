@@ -132,7 +132,7 @@ Completed the full chain on the authoritative artifact: static unseal of every
 sealed string via the payload's own ChaCha20 unseal function (KEK = shard-
 derived, customer-possessed). All 8 sealed literals recovered:
 
-  builtins, cipher-master-K_77, big, LAYJKRLY, SIG_4_OK, SEALED,
+  builtins, <retired-target-secret>, big, LAYJKRLY, SIG_4_OK, SEALED,
   plugin-payload, key_350
 
 Recovered payload structure (184-line core):
@@ -198,7 +198,7 @@ customer can compute, the customer-attacker computes too.
   the `_nxk_*` builtin-alias vocabulary (reveals exactly which builtins the
   payload logic uses), `_nx_assert_kek_present`, `_nx_baseline`, scope-struct
   names for every closure/generator, and `payload.c` source references.
-- **What does NOT leak**: every payload needle — `cipher-master-K_77`,
+- **What does NOT leak**: every payload needle — `<retired-target-secret>`,
   `plugin-payload`, `key_350`, `SIG_4_OK`, `LAYJKRLY`, `SEALED` — count **zero**
   in the compiled binary's strings. Sealed-string protection survives
   compilation: secrets stay encrypted constants even in native form. (They

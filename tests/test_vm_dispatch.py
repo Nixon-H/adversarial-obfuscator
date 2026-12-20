@@ -1313,7 +1313,7 @@ def test_cipher_payload_shape_virtualizes_exactly():
         "import hmac\n"
         "import hashlib\n"
         "\n"
-        "KEY = b\"cipher-master-K_77\"\n"
+        "KEY = b\"rotated-public-target-key-v2\"\n"
         "\n"
         "\n"
         "def keystream(seed, n):\n"

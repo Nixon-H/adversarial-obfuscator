@@ -241,7 +241,8 @@ def test_probe_assets_do_not_embed_secret_or_payload_key_material():
     asset_root = ROOT / "re-bench/tools/expanded_lane_assets"
     combined = "\n".join(
         p.read_text(errors="replace") for p in sorted(asset_root.iterdir()) if p.is_file())
-    assert "cipher-master-K_77" not in combined
+    assert "rotated-public-target-key-v2" not in combined
+    assert "SYNTHETIC-TEST-SECRET-ORACLE-01" not in combined
     assert "ABSMAX_WORKER_CONTROL_MASTER_HEX" not in combined
 
 

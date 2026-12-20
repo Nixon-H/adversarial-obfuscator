@@ -28,21 +28,29 @@
       ],
       "evidence_class": "operator-recorded aggregate and derived validity matrix",
       "independence": "operator-side; no independent third-party rerun",
-      "limitations": "Endpoint/timeout flags remain visible; 64 baseline scenarios were not re-run."
+      "limitations": "Endpoint/timeout flags remain visible; 64 baseline scenarios were not re-run.",
+      "machine_readable_metadata": [
+        "scenario_metadata.json",
+        "scenario_adjudication.json",
+        "position_matrix.json",
+        "endpoint_sensitivity.json"
+      ]
     },
     {
       "claim_id": "C2",
-      "claim": "48 scorable lanes, 54 excluded (51 endpoint-required-missing, 3 timeout); scorable depth L3=38, L4=1, L5=9; 33 source-free attack lanes with 0 exact payload-key recoveries and 0 hidden-vector passes.",
+      "claim": "65 scorable, 37 excluded (34 endpoint-required-missing, 3 timeout) under primary dynamic_required policy; scorable depth L3=50, L4=2, L5=13; 45 source-free attacks with 0 exact payload-key recovery and 0 hidden-vector passes; sensitivity A=48/33 and C=77/58 preserve zero source-free recoveries/passes.",
       "evidence_paths": [
         "validity_matrix.json",
         "final_aggregate.json",
         "depth_final.json",
         "scenario_metadata.json",
         "scoring_verifier.py",
-        "reproduce.py"
+        "reproduce.py",
+        "endpoint_sensitivity.json",
+        "build_seed_relationship_audit.json"
       ],
       "lane_ids": [
-        "48 scorable lanes; 33 scorable source-free attack lanes (validity_matrix.json)"
+        "65 scorable lanes; 45 scorable source-free attack lanes (validity_matrix.json; policy B)"
       ],
       "artifact_sha256": [
         "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
@@ -58,7 +66,7 @@
       ],
       "evidence_class": "derived from committed aggregate; independently recomputed by scoring_verifier.py",
       "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
-      "limitations": "Conservative endpoint filter; 24 endpoint-invalid static/capture lanes remain scorable; single model lane."
+      "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; single model lane; per-lane answer files not public so schema flags trusted from harness."
     },
     {
       "claim_id": "C3",

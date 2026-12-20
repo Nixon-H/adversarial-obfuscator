@@ -37,11 +37,15 @@ validation campaign whose evidence lives in `re-bench/`:
   stage-3 wave; the baseline found one protection finding (F-1 provenance pin
   self-satisfiable) and no source-free payload-key recovery. Stages 2–3
   replaced the pin with an independent 32-byte committed secret bound into
-  payload key derivation (`d606a35c`). Strict endpoint/timeout filtering
-  yields 48 scorable lanes (54 excluded: 51 endpoint-required-missing + 3
-  timeout); 33 scorable source-free attack lanes have 0 exact-secret and 0
-  hidden-vector passes; all primary exact recoveries/passes are source-granted
-  or full-disclosure controls. The baseline F-1 L6 lane is timeout-marked and
+  payload key derivation (`d606a35c`). Under the primary dynamic-required
+  endpoint/timeout policy, 65 scorable lanes result (37 excluded: 34
+  endpoint-required-missing + 3 timeout); 45 scorable source-free attack lanes
+  have 0 exact-secret and 0 hidden-vector passes (depth L3=50, L4=2, L5=13;
+  source-free L3=43, L4=2); all primary exact recoveries/passes are
+  source-granted or control lanes. Endpoint sensitivity is published:
+  dynamic-allowed A = 48/33, dynamic-required B = 65/45, observed execution
+  attempt C = 77/58 (scorable/source-free), all with zero source-free exact
+  recoveries or hidden-vector passes. The baseline F-1 L6 lane is timeout-marked and
   endpoint-invalid (adjudicated from event record + operator-side
   reproduction); r1 F-1 main-wave timeout has two clean repeats; stage-3
   `g2s3pin` (5/5 valid) is a focused five-scenario regression check with

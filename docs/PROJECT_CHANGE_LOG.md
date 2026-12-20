@@ -232,8 +232,9 @@ generation; values remain artifact-extractable under F-1 design).
   review/claim-audit record (`paper/REVIEW.md`). The post-audit revision
   converted the manuscript from ACM `sigconf` to a generic single-column
   `article` preprint (arXiv-first, journal-first IEEE TDSC / JCS fallback; no
-  conference plan), added strict validity denominators (48 scorable, 54
-  excluded, 33 scorable source-free attacks), narrowed source-assisted and
+  conference plan), added strict validity denominators (now primary
+  dynamic-required policy 65 scorable / 37 excluded / 45 source-free attacks,
+  with published sensitivity A 48/33, B 65/45, C 77/58), narrowed source-assisted and
   post-remediation claims, disclosed build-seed and key-derivation/nonce
   limits, corrected references, and expanded the artifact bundle with
   validity matrix, scenarios, prompt manifest, transcript index, redacted
@@ -291,7 +292,7 @@ never stronger than its strongest evidence label.
 2. **Live-worker deployment** (not performed during local validation):
    - rebuild the split client from stage-3 `d606a35c` + remote split;
    - add Worker-side on-chain RPC check + cache if required;
-   - use a high-entropy random server key rather than the demo placeholder;
+   - use a CSPRNG-generated random server key rather than the demo placeholder;
    - keep `NIXON_REMOTE_APPROVAL_MODE=required` (passkey approval) on live
      workers;
    - tune approval polling/expiry for the free-tier request quota.
@@ -328,7 +329,8 @@ tree and pushed. The Campaign G2 research paper has been post-audit revised
 to a generic single-column article preprint at
 [`paper/main.tex`](../paper/main.tex) / [`paper/main.pdf`](../paper/main.pdf)
 (arXiv `cs.CR` first, journal-first IEEE TDSC / zero-fee JCS fallback; no
-conference attendance), with 36 verified references, explicit security
+conference attendance), with 44 verified references (including RFC/NIST/SLSA/
+in-toto standards), explicit security
 properties P1--P4, trust-boundary and benchmark/remediation diagrams,
 reproducible data figures driven by the committed artifact bundle,
 `paper/REFERENCE_NOTES.md`, the post-audit record in

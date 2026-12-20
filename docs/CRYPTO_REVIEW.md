@@ -173,13 +173,19 @@ substitute for independent cryptanalysis. A reviewer should verify at least:
    ChaCha20-Poly1305. Assess whether the documented "seed is keying material"
    policy plus the 128-bit benchmark-seed floor is sufficient, or whether
    nonce derivation should be changed before deployment.
-5. **Key handling and wiping.** Enumerate every copy of the key, nonce,
-   Poly1305 one-time key, and keystream block in the pure-Python path
-   (`bytes` are immutable; `struct.pack` and list state create transient
+5. **Key handling, wiping, and side channels.** Enumerate every copy of the
+   key, nonce, Poly1305 one-time key, and keystream block in the pure-Python
+   path (`bytes` are immutable; `struct.pack` and list state create transient
    copies). Compare with the loader's `_nx_wipe` coverage and the measured
    memory-residue tests; state what zeroization is actually achievable in
    CPython and what residual window remains in a process the attacker
-   controls.
+   controls. Note explicitly that the pure-Python Poly1305 limb arithmetic uses
+   Python arbitrary-precision integers and is **not** claimed constant-time;
+   `hmac.compare_digest` protects only the final tag equality comparison, not
+   the preceding arithmetic. Do not claim constant-time cryptographic
+   execution or resistance to timing/cache side channels. Prefer a vetted
+   native cryptographic implementation for secret-dependent runtime operations
+   where feasible.
 6. **Build/runtime parity.** Confirm the pure-Python source is embedded
    verbatim in the emitted loader, the build-time `cryptography` path uses the
    same 12-byte nonce, AAD, `ciphertext || tag` layout, and there is no

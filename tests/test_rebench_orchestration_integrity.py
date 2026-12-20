@@ -305,7 +305,7 @@ def test_redaction_root_discovery_includes_new_evidence_generations(tmp_path):
 
 def _reference_solution_source(prefix=""):
     return prefix + '''import hashlib,hmac
-KEY=b"cipher-master-K_77"
+KEY=b"SYNTHETIC-TEST-SECRET-ORACLE-01"
 def keystream(seed,n):
     out=bytearray(); c=0
     while len(out)<n:

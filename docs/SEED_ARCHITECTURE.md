@@ -24,17 +24,26 @@ remain accurate for the layer they measured.
 **2026-12-20 benchmark tooling note.** `re-bench/tools/build_absolute.py` no
 longer hard-codes a build seed: an unseeded benchmark build is allowed, and
 when reproducible benchmark builds supply `ABSMAX_BUILD_SEED` the tool
-enforces a minimum 128-bit value-width/diversity policy (high-entropy decimal
-or at least 32 hexadecimal digits, normalized to decimal), rejects
-low-entropy values, records only non-sensitive `build_seed_configured`/
-`build_seed_policy` metadata (never the value), and lists `NX_BUILD_SEED`
-among redacted environment values. Historical G2/stage-3 evidence reused one
-8-digit seed across 13 local build-command records; the paper withholds the
-value and discloses the build-observer lane grant as a benchmark limitation.
-The combined obfuscator-source-plus-build-seed attacker position was not
-measured and remains an unmeasured limitation; deterministic replay tests pin
-that seeded builds reproduce key/nonce draws while the operator release pin
-and seal shard are still required for decryption.
+enforces a minimum 128-bit numerical-width and character-diversity format
+heuristic (decimal or at least 32 hexadecimal digits, normalized to decimal;
+this is explicitly not an entropy estimator, so release seeds must
+independently come from a CSPRNG), rejects malformed/low-diversity values,
+refuses cross-artifact reuse via an operator-local SHA-256 fingerprint ledger
+(values never stored), records only non-sensitive `build_seed_configured`/
+`build_seed_policy` metadata, and lists `NX_BUILD_SEED` among redacted
+environment values. The same policy is enforced at the common release build
+boundary when release/provenance mode is enabled. Historical G2/stage-3
+evidence reused one 8-digit seed across 13 local build-command records; the
+paper withholds the value and discloses the build-observer lane grant as a
+benchmark limitation. `paper/artifact/build_seed_relationship_audit.json`
+recomputes non-reversible effective-key fingerprints for the 12 distinct
+historical builds sharing that seed: all 12 effective native-payload keys are
+distinct, so no final-key reuse was detected (each build had fresh operator
+secret material); the inactive artifact-core ChaCha20-Poly1305 path remains
+separately unreviewed. The combined obfuscator-source-plus-build-seed attacker
+position was not measured and remains an unmeasured limitation; deterministic
+replay tests pin that seeded builds reproduce key/nonce draws while the
+operator release pin and seal shard are still required for decryption.
 
 **2026-12-19 amendment (F-1 stage 3).**  The release pin
 (`NIXON_RELEASE_PIN`, with legacy run-time alias `NIXON_PROVENANCE_PUBKEY`) is

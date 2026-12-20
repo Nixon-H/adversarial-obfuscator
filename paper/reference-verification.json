@@ -428,5 +428,77 @@
     "year": "2017",
     "venue": "26th USENIX Security Symposium",
     "pages": "643--659"
+  },
+  "rfc8439": {
+    "type": "misc",
+    "doi": "10.17487/RFC8439",
+    "verified_via": "RFC Editor official page/RFC metadata",
+    "title": "ChaCha20 and Poly1305 for IETF Protocols",
+    "year": 2018,
+    "venue": "RFC 8439",
+    "publication_status": "standard"
+  },
+  "rfc5869": {
+    "type": "misc",
+    "doi": "10.17487/RFC5869",
+    "verified_via": "RFC Editor official page/RFC metadata",
+    "title": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
+    "year": 2010,
+    "venue": "RFC 5869",
+    "publication_status": "standard"
+  },
+  "rfc6238": {
+    "type": "misc",
+    "doi": "10.17487/RFC6238",
+    "verified_via": "RFC Editor official page/RFC metadata",
+    "title": "TOTP: Time-Based One-Time Password Algorithm",
+    "year": 2011,
+    "venue": "RFC 6238",
+    "publication_status": "standard"
+  },
+  "rfc4226": {
+    "type": "misc",
+    "doi": "10.17487/RFC4226",
+    "verified_via": "RFC Editor official page/RFC metadata",
+    "title": "HOTP: An HMAC-Based One-Time Password Algorithm",
+    "year": 2005,
+    "venue": "RFC 4226",
+    "publication_status": "standard"
+  },
+  "nistsp80057": {
+    "type": "techreport",
+    "doi": "10.6028/NIST.SP.800-57pt1r5",
+    "verified_via": "NIST CSRC publication metadata",
+    "title": "Recommendation for Key Management: Part 1 -- General",
+    "year": 2020,
+    "venue": "NIST SP 800-57 Part 1 Rev. 5",
+    "publication_status": "standard"
+  },
+  "nistsp800218": {
+    "type": "techreport",
+    "doi": "10.6028/NIST.SP.800-218",
+    "verified_via": "NIST CSRC publication metadata",
+    "title": "Secure Software Development Framework (SSDF) Version 1.1",
+    "year": 2022,
+    "venue": "NIST SP 800-218",
+    "publication_status": "standard"
+  },
+  "slsa2023": {
+    "type": "misc",
+    "url": "https://slsa.dev/spec/v1.0/",
+    "verified_via": "SLSA specification page",
+    "title": "Supply-chain Levels for Software Artifacts (SLSA), Version 1.0",
+    "year": 2023,
+    "venue": "SLSA specification",
+    "publication_status": "specification"
+  },
+  "intoto": {
+    "type": "misc",
+    "url": "https://in-toto.io/",
+    "verified_via": "official project page",
+    "title": "in-toto: A framework to secure the integrity of the software supply chain",
+    "year": 2023,
+    "venue": "in-toto project",
+    "publication_status": "specification"
   }
 }

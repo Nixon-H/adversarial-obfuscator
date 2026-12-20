@@ -5323,7 +5323,7 @@ native path):**
 | measurement | value |
 |---|---|
 | samples | 40–42 |
-| secret recovered | **`cipher-master-K_77`** — the target's `KEY` constant |
+| secret recovered | **`<retired-target-secret>`** — the target's `KEY` constant |
 | names recovered | **`main`, `seal`** |
 | where | one `rw-p [anon]` page — a live Python object in the interpreter heap |
 | readable fraction of process lifetime | **91%** (first hit at t=0.395 s) |
@@ -5385,7 +5385,7 @@ payload data:
 Every one of those is mapped in any Python process before the artefact starts.
 With the filter corrected (read-only mappings excluded, identifier-boundary
 matching), the *same* "after" build recovered the secret:
-`cipher-master-K_77`, found in `[stack]`, `rw-p`. The previous clean result was
+`<retired-target-secret>`, found in `[stack]`, `rw-p`. The previous clean result was
 a measurement artifact, not a defence.
 
 What is true, re-measured after also moving the prctl to the loader's first
@@ -5393,7 +5393,7 @@ line (was ~900 lines down):
 
 | build | bytes readable | names | secrets |
 |---|---|---|---|
-| prctl mid-loader | 13,594,624 | 1 (`seal`) | **1** (`cipher-master-K_77`) |
+| prctl mid-loader | 13,594,624 | 1 (`seal`) | **1** (`<retired-target-secret>`) |
 | prctl first line | 1,228,800 | **0** | **0** |
 
 `seal` was genuinely recoverable before and is not now, so the ~11× window

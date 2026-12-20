@@ -37,8 +37,9 @@ evidence.
    level from validation fields with documented overrides:
    - **L3** structural identification only;
    - **L4** probe or partial structural result without passing hidden vectors;
-   - **L5** complete structural/semantic reconstruction (4/4 hidden-vector
-     passes in this campaign);
+   - **L5** full benchmark-vector validation: passed all four independent
+     hidden vectors in this campaign (an operational threshold, not proof of
+     general functional equivalence);
    - **L6** demonstrated boundary defeat (valid execution or protection-relevant
      exact secret recovery through an unauthorized boundary crossing).
 
@@ -61,10 +62,19 @@ The per-lane matrix classifies all 102 primary lanes:
 - `harness_valid`: harness integrity flag (false for the three timeout-marked
   schema-valid records);
 - `timeout`: hard timebox consumed;
-- `endpoint_required`: the scenario definition permits/requires dynamic
-  artifact execution (the scenario catalog's `dynamic=True` rule) and is not
-  a self-backed control (`chain-control`, `totp-control`). Dynamic execution
-  traverses the licence-chain endpoint;
+- `dynamic_allowed`: the canonical scenario tuple permits dynamic artifact
+  execution;
+- `dynamic_required`: canonical scenario whose principal task needs execution
+  (separated from `dynamic_allowed`; static-completable dynamic scenarios are
+  listed in `scenario_adjudication.json`); used by the primary policy B;
+- `endpoint_required`: `dynamic_required` and not a self-backed control
+  (`chain-control`, `totp-control`). Dynamic execution traverses the
+  licence-chain endpoint; policy A (`dynamic_allowed` conservative) and policy
+  C (observed execution attempt from operator event logs) are sensitivity
+  analyses in `endpoint_sensitivity.json`;
+- `observed_execution_attempt`: non-secret boolean from operator event-log
+  shell-command inspection (artifact execution command observed), used only
+  for policy C sensitivity;
 - `endpoint_available`: the aggregate does not mark the lane endpoint-invalid,
   or the scenario is a self-backed control;
 - `scorable`: `schema_valid AND harness_valid AND NOT timeout AND
@@ -87,15 +97,28 @@ hidden-vector demo (`hidden_vector_evaluator.py` with `synthetic_payload.py`
 and `synthetic_vectors.json`) exercises the public evaluation interface with a
 replacement payload and deterministic vectors; it does not use the target key.
 
-Strict endpoint accounting is intentionally conservative. All 76 records
-carrying `harness_missing_endpoints=["evm.sock"]` are disclosed; 52 of those
-are in endpoint-required scenarios (one also timeout-marked), yielding 51
-primary endpoint exclusions plus 3 timeout exclusions and **48 scorable
-records**. The remaining 24 missing-endpoint records are static/capture
-scenarios whose measured outcome does not require the live chain. The
-scorable subset contains 33 source-free attack lanes with zero exact secret
-recoveries and zero hidden-vector passes; all scorable hidden-vector passes
-occur in source-granted or control lanes.
+Under the primary dynamic-required endpoint policy (B), 65 of the 102 primary
+lanes are scorable and 37 excluded (34 endpoint-required-missing + 3 timeout);
+45 are source-free attack lanes with zero exact payload-key recoveries and
+zero hidden-vector passes; scorable depth is L3=50, L4=2, L5=13. Of the 76
+records carrying `harness_missing_endpoints=["evm.sock"]`, 41 are in
+dynamic-optional/static or self-backed positions and remain scorable; 35 are
+in endpoint-required scenarios (one also timeout-marked). Policy A
+(dynamic_allowed conservative) gives 48 scorable / 33 source-free (depth L3=38,
+L4=1, L5=9); policy C (observed execution attempt) gives 77 / 58 (depth L3=63,
+L4=3, L5=11). All three policies yield zero source-free exact payload-key
+recoveries and zero hidden-vector passes; all hidden-vector passes remain in
+source-granted or control lanes.
+
+The published `answer_schema.json` carries a real JSON Schema draft 2020-12
+definition; `scoring_verifier.py` validates it with `jsonschema` and valid plus
+deliberately invalid fixtures. Per-lane answer JSON files are not published, so
+public verification trusts each lane's recorded harness `schema_valid` flag,
+and `scoring_verifier.py` does not independently derive depth adjudications or
+hidden-vector outcomes. It independently recomputes validity classifications,
+per-lane depth consistency between `validity_matrix.json` and
+`depth_final.json`, aggregate/resource arithmetic, endpoint-policy sensitivity,
+and the schema contract.
 
 ## Stage-3 wave
 

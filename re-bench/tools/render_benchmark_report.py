@@ -190,7 +190,7 @@ def main():
     lines.append(f'* Payload plaintext/semantic recovery in valid attempts: **{pr}/{len(valid_rows)}**. This count includes exact secret recovery or a fully passing independent solution; it does not necessarily mean the agent extracted a new payload ELF.')
     lines.append(f'* Payload ELF recovery excluding scenario-supplied native evidence in valid attempts: **{elf_excluding_supplied}/{len(valid_rows)}**.')
     lines.append(f'* Raw payload ELF hits including scenario-supplied evidence in valid attempts: **{raw_elf_including_supplied}/{len(valid_rows)}**.')
-    lines.append(f'* Exact `cipher-master-K_77` recovery appearances in valid attempts: **{secret}**.')
+    lines.append(f'* Exact retired-target-secret recovery appearances in valid attempts: **{secret}** (oracle value not published in current source).')
     lines.append(f'* Independently passing `solution.py` hidden-vector validations: **{hp}**.')
     lines.append('* Recognition of SHA-256/HMAC/XOR/counter terms is reported separately from recovery of the protected implementation and secret inputs.')
     lines.append('')

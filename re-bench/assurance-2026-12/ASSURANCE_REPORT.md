@@ -45,7 +45,7 @@ Full machine-readable evidence: `evidence/scenario_matrix_results.json` (37 case
 4. **Byte attacks fail closed**: 50% truncation rc=1 in 0.2s; single byte flip at 60%
    offset rc=137 in 0.6s. Neither produced correct output.
 5. **Whitebox static recovery yields nothing**: zero occurrences of the payload secret
-   `cipher-master-K_77`, payload function names `keystream`/`main`, the seal shard,
+   `<retired-target-secret>`, payload function names `keystream`/`main`, the seal shard,
    licence key_material, or licence signature in the 49.6MB artifact. The watermark
    string appears 2x by design; sha256/hmac/xor strings belong to the loader's own
    bootstrap machinery, not payload disclosure.

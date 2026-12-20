@@ -76,12 +76,15 @@ grant. The system under test is the packed-loader artifact path, not the
 source emitter's AST transforms alone.
 
 **Main findings.** The campaign reports 102 primary AI-agent lane executions
-over 82 scenario definitions plus a separate five-lane stage-3 wave. Under
-conservative endpoint/timeout filtering, 48 primary lanes are strictly
-scorable, including 33 source-free attack lanes with zero exact payload-key
+over 82 scenario definitions plus a separate five-lane stage-3 wave. Under the
+primary dynamic-required endpoint/timeout policy, 65 primary lanes are strictly
+scorable, including 45 source-free attack lanes with zero exact payload-key
 recoveries and zero hidden-vector passes; every recovery or passing
-reconstruction occurred in a source-granted or full-disclosure control. The
-sole demonstrated boundary defeat was the baseline self-satisfiable provenance
+reconstruction occurred in a source-granted or control lane. Endpoint
+sensitivity is also reported (dynamic-allowed A: 48 scorable / 33 source-free;
+dynamic-required B: 65/45; observed execution attempt C: 77/58), with the same
+zero source-free recovery/pass result under all three policies. The sole
+demonstrated boundary defeat was the baseline self-satisfiable provenance
 release pin (F-1), remediated in three stages; its lane was timeout-marked and
 endpoint-invalid and its adjudication uses the event log plus operator-side
 reproduction. F-1b showed why an execution-only pin was insufficient.
@@ -90,9 +93,13 @@ reproduction. F-1b showed why an execution-only pin was insufficient.
 operator-side checks: there is no independent third-party reproduction or
 independent cryptographic review. Historical G2/stage-3 builds reused an
 8-digit configured build seed (value withheld, never published); new
-benchmark tooling rejects seeds below a 128-bit policy floor. The
-source-plus-seed position was not measured, 64 baseline scenarios were not
-re-run after remediation, and a full new AI matrix was not rerun.
+benchmark tooling enforces a minimum 128-bit numerical-width/diversity format
+heuristic at the common release boundary (not an entropy estimator), refuses
+cross-artifact reuse via an operator-local fingerprint ledger, and audits the
+12 historical builds (12 distinct effective-key fingerprints; no final-key
+reuse detected). The source-plus-seed position was not measured, 64 baseline
+scenarios were not re-run after remediation, and a full new AI matrix was not
+rerun.
 
 **Publication identifiers.** arXiv preprint DOI: *to be assigned on
 submission* (planned `cs.CR`, cross-list `cs.SE`). Journal publication DOI:

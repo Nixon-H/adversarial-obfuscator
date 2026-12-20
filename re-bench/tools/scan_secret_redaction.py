@@ -171,7 +171,7 @@ def main():
   # F-1 stage 3: the decoupled release pin is a key-derivation factor and is
   # confidentiality-critical exactly like licence and shard material.
   try:
-   pin=(sec/'provenance.public.hex').read_text().strip()
+   pin=(sec/'release.pin.hex').read_text().strip() if (sec/'release.pin.hex').exists() else (sec/'provenance.public.hex').read_text().strip()
    if pin and not pin.startswith('{'):raw_secrets.append(('nx_release_pin',pin))
   except Exception:pass
  raw_secrets.extend(license_secret_scan_values())
@@ -221,6 +221,7 @@ def main():
   for pattern,label in (('runtime.licence','historical-licence'),
                         ('nx_seal_shard.hex','historical-shard'),
                         ('honey.secret.hex','historical-honey'),
+                        ('release.pin.hex','historical-release-pin'),
                         ('provenance.public.hex','historical-release-pin')):
    try:
     for hp in scan_root.rglob(pattern):

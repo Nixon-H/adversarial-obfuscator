@@ -215,7 +215,7 @@ def collect_license_derived_secrets():
         # factor, confidentiality-critical exactly like the licence and shard.
         # (Legacy naming: provenance.public.hex carries the pin since stage 2.)
         try:
-            pin=(sec/'provenance.public.hex').read_text().strip()
+            pin=((sec/'release.pin.hex').read_text().strip() if (sec/'release.pin.hex').exists() else (sec/'provenance.public.hex').read_text().strip())
             # In-place redacted canonical copies hold placeholder JSON, not a
             # pin; scanning for the placeholder itself would be circular noise.
             if pin and not pin.startswith('{'):
@@ -277,7 +277,7 @@ def collect_license_derived_secrets():
             # representation alongside the intermediates.  Unbound artifacts
             # embed _NX_PIN_BOUND "0" (or nothing) and keep the legacy chain.
             try:
-                pin_text=(sec/'provenance.public.hex').read_text().strip()
+                pin_text=((sec/'release.pin.hex').read_text().strip() if (sec/'release.pin.hex').exists() else (sec/'provenance.public.hex').read_text().strip())
                 if pin_text.startswith('{'):
                     pin_text=''
             except Exception:

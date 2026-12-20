@@ -57,9 +57,13 @@ An independent reviewer should check, and record a verdict on:
   seed repeats the nonce under the same key. Review the documented seed-as-key
   policy and the new 128-bit benchmark-seed floor, and recommend whether nonce
   derivation should change.
-- **Key wiping/memory:** every key, nonce, Poly1305 one-time key and keystream
-  copy in CPython (immutable `bytes`, transient lists/tuples); compare with
-  loader `_nx_wipe` and measured memory-residue tests.
+- **Key wiping/memory and side channels:** every key, nonce, Poly1305 one-time
+  key and keystream copy in CPython (immutable `bytes`, transient lists/tuples);
+  compare with loader `_nx_wipe` and measured memory-residue tests. The
+  pure-Python Poly1305 arithmetic uses Python big integers and is not claimed
+  constant-time; `compare_digest` covers only final tag comparison. Record
+  timing/cache side-channel limitations and whether a vetted native
+  implementation is required.
 - **Build/runtime parity:** emitted source identical to tested source; same
   nonce/AAD/envelope layout as `cryptography`; cross-backend and RFC 8439
   known-answer tests, boundary/tamper tests, and fail-closed build tests.

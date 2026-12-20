@@ -21,21 +21,22 @@ earlier ACM `sigconf` output.
 ## JCS-specific constraints
 
 - **Abstract length:** JCS requires a 150–200 word abstract. The current
-  manuscript abstract is **182 words** (verified by the repository test
+  manuscript abstract is **187 words** (verified by the repository test
   `tests/test_paper_artifact_consistency.py::test_manuscript_bounded_title_abstract_and_depth_table`).
 - **Frozen arXiv preprint during review:** freeze the arXiv manuscript while
   JCS peer review is active; do not post a revised version to arXiv during
   review. Record the exact frozen arXiv identifier/version in the cover letter
   and submission system, and check the current JCS preprint policy at
   submission time.
-- **Single-anonymous / title page:** JCS uses single-anonymous review in which
-  reviewers do not know author identities. Prepare a separate title page with
-  author names, affiliations, corresponding author, ORCIDs, acknowledgements,
-  funding, competing interests, and data/software availability. Keep the main
-  manuscript's anonymous placeholder until the target venue requires names;
-  remove identifying self-citations or phrasing if required by the venue.
+- **Single-anonymous / title page:** In single-anonymous review, reviewers
+  are anonymous to authors, but **author identities are visible to reviewers**.
+  Prepare the JCS submission with actual author names and affiliations per its
+  instructions (do not prepare it as double-blind); include a title page with
+  corresponding author, ORCIDs, acknowledgements, funding, competing interests,
+  and data/software availability. Replace the anonymous placeholder before
+  submission. (This corrects the earlier reversed explanation.)
 - **Cover letter:** state the research question, bounded single-model-lane
-  scope, F-1/F-1b defect and remediation, 102/82 and 48/33 denominators, the
+  scope, F-1/F-1b defect and remediation, 102/82 and 65/45 primary denominators (plus 48/33 and 77/58 endpoint-policy sensitivity), the
   artifact reproducibility bundle, and all limitations (operator-side
   reproductions, no independent third-party validation, no independent
   cryptographic review, historical 8-digit build-seed reuse withheld, full new
@@ -59,6 +60,13 @@ current journal pages for:
 - whether the zero-fee fallback assumption still holds for JCS;
 - arXiv/venue dual-submission and frozen-preprint rules.
 
+The external audit also reports IEEE TDSC's regular page limit as 12 pages,
+overlength charges of $220 per additional page, and an optional hybrid
+open-access APC of $2,800. Because the manuscript is 39 pages in generic
+single-column format, calculate the final IEEE two-column length before
+choosing TDSC; the subscription route avoids the optional OA APC but may still
+incur mandatory overlength charges.
+
 Do not submit to a fee-bearing venue until the owner has accepted the quoted
 charges.
 
@@ -68,7 +76,7 @@ charges.
       names, affiliations, corresponding author, and ORCIDs.
 - [ ] Apply the chosen venue's LaTeX template only when submitting to that
       venue (keep this generic `article` preprint for arXiv).
-- [ ] Verify abstract is 150–200 words (currently 182).
+- [ ] Verify abstract is 150–200 words (currently 187).
 - [ ] Verify references/URLs and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.

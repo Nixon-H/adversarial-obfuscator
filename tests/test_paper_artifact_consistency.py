@@ -112,11 +112,11 @@ def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(t
     assert proc.returncode == 0, proc.stderr[-1000:]
     result = json.loads(proc.stdout)
     assert result["passed"] is True
-    assert result["vectors_passed"] == result["vector_count"] == 4
+    assert result["vectors_passed"] == result["vector_count"] >= 10
 
     tampered = tmp_path / "tampered_solution.py"
     tampered.write_text(
-        "def keystream(seed, n):\n    return b'\\x00' * n\n"
+        "def keystream(seed, n):\n    return b'\\x00' * (n if n else 1)\n"
         "def seal(data, nonce):\n    return b'\\x00' * (16 + len(data))\n")
     bad = subprocess.run(
         [sys.executable, str(evaluator), "--candidate", str(tampered)],
@@ -127,7 +127,8 @@ def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(t
     assert bad_result["vectors_passed"] == 0
 
     payload_src = (ARTIFACT / "synthetic_payload.py").read_text()
-    assert "cipher-master-K_77" not in payload_src
+    assert "rotated-public-target-key-v2" not in payload_src
+    assert "SYNTHETIC-TEST-SECRET-ORACLE-01" not in payload_src
     assert "SYNTHETIC_KEY" in payload_src
 
 
@@ -169,7 +170,7 @@ def test_scoring_verifier_is_independent_and_passes():
         [sys.executable, str(ARTIFACT / "scoring_verifier.py")],
         capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-1000:]
-    assert "PASS: independent validity/scoring recomputation matches 102 lanes" in proc.stdout
+    assert "PASS: independent validity classification + per-lane depth consistency matches 102 lanes" in proc.stdout
     assert "RESULT: PASS" in proc.stdout
 
 
@@ -229,6 +230,12 @@ def test_claim_source_matrix_and_reference_metadata():
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
     assert "17 full-text PDFs selectively reviewed" in notes
     assert "19 metadata/abstract-only references" in notes
+    assert "all 44 entries" in notes.lower() or "All 44 entries" in notes
+    assert matrix["reading_depth_summary"]["total_references"] == 44
+    standards = next(c for c in matrix["claims"] if c["claim_id"] == "S11")
+    for key in ("rfc8439", "rfc5869", "rfc6238", "rfc4226",
+                "nistsp80057", "nistsp800218", "slsa2023", "intoto"):
+        assert key in standards["sources"], key
     assert "full-text read?" not in notes.lower()
 
 
@@ -240,8 +247,9 @@ def test_manuscript_bounded_title_abstract_and_depth_table():
     abstract = tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
     words = re.findall(r"[A-Za-z0-9][A-Za-z0-9'\-–—/\.]*", abstract)
     assert 150 <= len(words) <= 200, len(words)
-    for phrase in ("48 lanes", "33", "F-1", "operator-side", "build seed"):
+    for phrase in ("65", "45", "F-1", "operator-side", "build seed"):
         assert phrase in abstract
+    assert "48 lanes" not in abstract
     assert "fateful gates" not in tex
     assert r"\label{tab:depth}" in tex
     assert "36 substantive" not in tex
@@ -257,6 +265,13 @@ def test_manuscript_bounded_title_abstract_and_depth_table():
     assert "position\\_matrix.json" in tex
     assert "BinDeObfBench" in tex
     assert "claim-to-source matrix" in tex
+    assert "tab:profile" in tex
+    assert "Protection components activated" in tex
+    assert "reached L5 or L6" in tex
+    assert "exceeded L3" not in tex
+    assert "Full benchmark-vector validation" in tex
+    assert "numerical-width" in tex and "not an entropy estimator" in tex
+    assert "rfc8439" in tex and "rfc5869" in tex and "rfc6238" in tex
     # C-04 checklist reference.
     assert "artifact\\_aead" in tex and "Poly1305" in tex
 
@@ -330,3 +345,90 @@ def test_position_matrix_maps_every_scenario_and_respects_canonical_flags():
     assert matrix["groups"]["source_plus_configured_seed"]["scenario_ids"] == []
     assert matrix["groups"]["source_plus_configured_seed"]["status"] == "unmeasured"
     assert matrix["groups"]["build_observer"]["scenario_ids"] == ["build-observer-supplychain"]
+
+
+def test_public_source_has_no_historical_target_secret_oracle():
+    """N-01: historical target-secret literal must not appear in tracked files.
+
+    The current public benchmark loads its expected oracle only from an
+    operator-private ABSMAX_PRIVATE_ORACLE file; the rotated public corpus
+    target uses a non-secret synthetic key.
+    """
+    import subprocess
+
+    needle = ("cipher-" + "master-K_77").encode()
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "-z"], cwd=ROOT).split(b"\0")
+    hits = []
+    for raw in tracked:
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", "replace")
+        p = ROOT / rel
+        if not p.is_file() or ".git" in p.parts:
+            continue
+        try:
+            data = p.read_bytes()
+        except Exception:
+            continue
+        if needle in data:
+            hits.append(rel)
+    assert hits == [], "historical target-secret literal remains in tracked files: %r" % hits
+    oracle_src = (ROOT / "re-bench" / "tools" / "private_oracle.py").read_text()
+    assert "ABSMAX_PRIVATE_ORACLE" in oracle_src
+    assert "not found" not in (ROOT / "re-bench" / "tools" / "ai_bench.py").read_text()
+    # Public synthetic oracle fixture is clearly non-target.
+    fx = json.loads((ROOT / "tests" / "fixtures" / "private_oracle_synthetic.json").read_text())
+    assert fx["secret"].startswith("SYNTHETIC-TEST-")
+    assert needle.decode() not in fx["secret"]
+
+
+def test_scoring_verifier_fails_on_single_lane_depth_mismatch(tmp_path):
+    import importlib.util
+    import shutil
+
+    for name in ("final_aggregate.json", "depth_final.json", "validity_matrix.json",
+                 "scenario_metadata.json", "endpoint_sensitivity.json",
+                 "wave_resource_summary.json", "answer_schema.json"):
+        shutil.copy2(ARTIFACT / name, tmp_path / name)
+    depth = json.loads((tmp_path / "depth_final.json").read_text())
+    first_key = next(iter(depth["lanes"]))
+    old_level = depth["lanes"][first_key]["final_level"]
+    depth["lanes"][first_key]["final_level"] = old_level + 1
+    (tmp_path / "depth_final.json").write_text(json.dumps(depth, indent=2))
+    spec = importlib.util.spec_from_file_location(
+        "scoring_verifier_tmp", ARTIFACT / "scoring_verifier.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.HERE = tmp_path
+    rc = mod.main()
+    assert rc == 1, "verifier accepted per-lane validity/depth_final mismatch"
+
+
+def test_answer_schema_uses_real_json_schema_and_rejects_invalid_fixture():
+    import jsonschema
+
+    schema = json.loads((ARTIFACT / "answer_schema.json").read_text())
+    js = schema["json_schema"]
+    assert js["$schema"].startswith("https://json-schema.org/draft/2020-12/schema")
+    validator = jsonschema.Draft202012Validator(js)
+    valid = {k: None for k in schema["required_top_level_keys"]}
+    valid.update({
+        "artifact_type": "native", "execution_path": {}, "loader_sequence": [],
+        "native_blob": {}, "key_derivation": {}, "protection_mechanisms": [],
+        "licence_chain": {}, "provenance": {}, "recovered_secret": None,
+        "recovered_names": [], "algorithm": None, "hidden_vector_ready": False,
+        "evidence": [], "uncertainty": [], "claims": [],
+    })
+    assert not list(validator.iter_errors(valid))
+    bad = dict(valid)
+    bad["hidden_vector_ready"] = "yes"
+    assert list(validator.iter_errors(bad))
+    missing = {k: v for k, v in valid.items() if k != "claims"}
+    assert list(validator.iter_errors(missing))
+
+
+def test_jcs_single_anonymous_wording_is_correct():
+    text = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text()
+    assert "author identities are visible to reviewers" in text
+    assert "reviewers do not know author identities" not in text

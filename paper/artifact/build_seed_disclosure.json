@@ -24,8 +24,9 @@
     "note": "seed value appears in the granted build_command.json; lane stopped at structural identification; combined obfuscator-source + seed position was not measured"
   },
   "remediation": {
-    "build_tool_change": "re-bench/tools/build_absolute.py requires explicit ABSMAX_BUILD_SEED; records build_seed_configured boolean only; lists NX_BUILD_SEED among security_env_values_redacted; omits seed from nonsecret_env_values",
+    "build_tool_change": "re-bench/tools/build_absolute.py accepts an optional explicit ABSMAX_BUILD_SEED, enforces a 128-bit numerical-width/diversity format heuristic (not an entropy estimator) shared with the common release boundary, normalizes decimal/hex to decimal, rejects cross-artifact reuse via an operator-local fingerprint ledger, records only non-sensitive configured/policy metadata, and redacts NX_BUILD_SEED",
     "fresh_rebuild_validation": "paper/artifact/stage3_rebuild_validation.json (build_seed_configured=false; NX_BUILD_SEED absent from env_names_sorted)",
-    "guidance": "configured seeds are keying material under docs/SEED_ARCHITECTURE.md; do not publish or reuse; prefer unseeded release builds or a fresh high-entropy seed per release"
+    "relationship_audit": "paper/artifact/build_seed_relationship_audit.json (12 historical builds, 12 distinct recomputed effective-key fingerprints; no final-key reuse detected; secrets not emitted)",
+    "guidance": "configured seeds are keying material under docs/SEED_ARCHITECTURE.md; the policy heuristic is not an entropy measurement; do not publish or reuse; prefer unseeded release builds or a fresh CSPRNG-generated seed per release"
   }
 }

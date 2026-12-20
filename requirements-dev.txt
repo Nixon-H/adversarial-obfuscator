@@ -15,3 +15,5 @@ ruff==0.17.6
 # Hash-pinned through requirements-dev.lock; PyYAML is dev-only but still
 # artifact-verified because CI parses workflow security policy with it.
 pyyaml==6.0.4
+# Artifact verifier validation: real JSON Schema checks for answer_schema.json.
+jsonschema==4.26.0

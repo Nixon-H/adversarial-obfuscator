@@ -34,6 +34,16 @@ def build_dir():
 
 
 @pytest.fixture(autouse=True)
+def _synthetic_private_oracle(monkeypatch):
+    """Use a synthetic public oracle fixture unless a test overrides/removes it."""
+    if "ABSMAX_PRIVATE_ORACLE" not in os.environ:
+        monkeypatch.setenv(
+            "ABSMAX_PRIVATE_ORACLE",
+            os.path.join(os.path.dirname(__file__), "fixtures",
+                         "private_oracle_synthetic.json"))
+
+
+@pytest.fixture(autouse=True)
 def reset_ir_counter():
     from irgen.compile import IrValue
     IrValue.reset_counter()

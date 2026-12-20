@@ -39,7 +39,10 @@ if vm:
     sd = sc.get("scorable_depth_distribution", {})
     sc_vals = [sd.get(str(i), 0) for i in range(3, 7)]
     b3 = ax.bar([i + w for i in x], sc_vals, w,
-                label="Strict scorable (n=%d: 33 src-free + 15 control/src-granted)" % sc.get("scorable", sum(sc_vals)),
+                label="Strict scorable (n=%d: %d src-free + %d control/src-granted)" % (
+                    sc.get("scorable", sum(sc_vals)),
+                    sc.get("scorable_source_free_attack_lanes", 0),
+                    sc.get("scorable_source_granted_or_control_lanes", 0)),
                 color="#55A868")
 else:
     b3 = None

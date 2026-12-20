@@ -44,7 +44,7 @@ def runtime_control(artifact,secrets_dir):
     env.update({
         'NIXON_LOG_REDIRECT':'0',
         'NX_SEAL_SHARD':(secrets_dir/'nx_seal_shard.hex').read_text().strip(),
-        'NIXON_RELEASE_PIN':(secrets_dir/'provenance.public.hex').read_text().strip(),
+        'NIXON_RELEASE_PIN':(secrets_dir/'release.pin.hex').read_text().strip() if (secrets_dir/'release.pin.hex').exists() else (secrets_dir/'provenance.public.hex').read_text().strip(),
         'NIXON_LICENCE':str((secrets_dir/'runtime.licence').resolve()),
     })
     without=dict(env)

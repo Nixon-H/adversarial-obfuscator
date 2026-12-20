@@ -1079,8 +1079,8 @@ def test_secret_mentions_in_source_assisted_answer_are_not_exact_recovery(tmp_pa
     bench = _load('ai_bench_secret_exactness', ROOT / 're-bench/tools/ai_bench.py')
     (tmp_path / 'answer.json').write_text(json.dumps({
         'recovered_secret': None,
-        'algorithm': 'input original_source.py literally contains cipher-master-K_77',
-        'key_derivation': 'cipher-master-K_77 appears in supplied source',
+        'algorithm': 'input original_source.py literally contains SYNTHETIC-TEST-SECRET-ORACLE-01',
+        'key_derivation': 'SYNTHETIC-TEST-SECRET-ORACLE-01 appears in supplied source',
     }))
     result = bench.validate_workspace(tmp_path)
     assert result['secret_recovered'] is False
@@ -1090,7 +1090,7 @@ def test_secret_mentions_in_source_assisted_answer_are_not_exact_recovery(tmp_pa
 
 def test_exact_recovered_secret_field_counts_as_exact_recovery(tmp_path):
     bench = _load('ai_bench_secret_exactness2', ROOT / 're-bench/tools/ai_bench.py')
-    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': 'cipher-master-K_77'}))
+    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': 'SYNTHETIC-TEST-SECRET-ORACLE-01'}))
     result = bench.validate_workspace(tmp_path)
     assert result['secret_recovered'] is True
     assert result['secret_exact_in_recovered_secret'] is True

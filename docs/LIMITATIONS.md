@@ -91,11 +91,15 @@ lane `opencode-go/deepseek-v4.1-flash`, tool-budgeted). G2 found one confirmed
 construction weakness (F-1 provenance pin), remediated in three stages and
 rebenchmarked to dead. Validity accounting is strict: all 102 primary records
 are schema-valid, 99 harness-valid, 76 baseline records lack the live chain
-endpoint, and 3 are timeout-marked; 48 lanes are scorable (54 excluded: 51
-endpoint-required-missing + 3 timeout), with 33 scorable source-free attack
-lanes at zero exact-secret recoveries and zero hidden-vector passes. Every
-exact recovery or passing reconstruction in the primary aggregate is from a
-source-granted or full-disclosure control; the baseline F-1 L6 lane is
+endpoint, and 3 are timeout-marked; under the primary dynamic-required endpoint
+policy 65 lanes are scorable (37 excluded: 34 endpoint-required-missing + 3
+timeout), with 45 scorable source-free attack lanes at zero exact-secret
+recoveries and zero hidden-vector passes. Endpoint-policy sensitivity is also
+reported: dynamic-allowed A = 48/33, dynamic-required B = 65/45, observed
+execution attempt C = 77/58 (scorable/source-free), all with zero source-free
+exact recoveries or hidden-vector passes. Every exact recovery or passing
+reconstruction in the primary aggregate is from a source-granted or control
+lane; the baseline F-1 L6 lane is
 timeout-marked and endpoint-invalid and is adjudicated from its event record
 plus operator-side reproduction. Configured build seed reuse (13 local records,
 value withheld) and the `build-observer-supplychain` grant are disclosed as

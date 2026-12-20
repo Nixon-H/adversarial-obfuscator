@@ -14,14 +14,14 @@ apply the target journal's template only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 36 pages, 4 figures, 7 numbered tables (including formal depth criteria table), 36 bibliography entries, no undefined references or overfull boxes |
-| `references.bib` | 36 verified BibTeX entries (all cited) |
+| `main.pdf` | Compiled output: 39 pages, 4 figures, 7 numbered tables (including formal depth criteria table), 44 bibliography entries, no undefined references or overfull boxes |
+| `references.bib` | 44 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
-| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 17 full-text PDFs selectively reviewed, 19 metadata/abstract-only references |
+| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 17 full-text PDFs selectively reviewed, 19 metadata/abstract-only references, plus 8 standards/specification metadata entries |
 | `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default (override with `G2_EVIDENCE_ROOT` for an operator tree) |
-| `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strict 48-lane scorable subset |
+| `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strict 65-lane scorable subset (primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
 | `REVIEW.md` | Post-audit review record: external audit findings, resolutions, remaining caveats |
 | `artifact/` | Anonymised G2 aggregate + reproducibility bundle (validity matrix with canonical scenario metadata, prompt manifest, transcript index, redacted transcripts, scoring rules, claim-evidence/provenance JSON, synthetic hidden-vector evaluator, scripts, `reproduce.py`, `scoring_verifier.py`, `SHA256SUMS`) |
@@ -57,12 +57,14 @@ To rebuild the bundle from the operator evidence tree (not public):
 
 ```bash
 export G2_EVIDENCE_ROOT=<path-to-operator-G2-evidence-tree>
+export G2_STAGE3_ROOT=<path-to-operator-stage3-evidence-tree>  # for make_build_seed_audit.py
 cd paper/artifact
 python3 make_artifact_bundle.py
 python3 make_scenario_metadata.py
 python3 make_validity_matrix.py
 python3 make_wave_resources.py
 python3 make_synthetic_vectors.py
+python3 make_build_seed_audit.py
 python3 make_repro_package.py
 python3 make_evidence_metadata.py
 python3 update_sha256sums.py
@@ -78,10 +80,17 @@ python3 reproduce.py
   where explicitly labelled operator-side evidence.
 - The manuscript distinguishes all 102 primary records (102 schema-valid, 99
   harness-valid, 76 baseline endpoint-invalid, 3 timeout-marked) from the
-  strict 48-lane scorable subset (54 excluded: 51 endpoint-required-missing +
-  3 timeout). The 33 scorable source-free attack lanes have zero exact-secret
-  recoveries and zero hidden-vector passes; all exact recoveries/passes in the
-  primary aggregate are source-granted/full-disclosure controls.
+  strict 65-lane scorable subset under the primary dynamic-required endpoint
+  policy (37 excluded: 34 endpoint-required-missing + 3 timeout; 41
+  endpoint-invalid static/capture positions remain scorable). The 45 scorable
+  source-free attack lanes have zero exact-secret recoveries and zero
+  hidden-vector passes (depth L3=50, L4=2, L5=13; source-free L3=43, L4=2); all
+  exact recoveries/passes in the primary aggregate are source-granted or
+  control lanes (20 scorable source-granted/control). Endpoint-policy
+  sensitivity is published in `endpoint_sensitivity.json`: conservative
+  dynamic-allowed A = 48 scorable / 33 source-free, primary dynamic-required
+  B = 65/45, observed execution attempt C = 77/58; all three preserve zero
+  source-free exact recoveries and hidden-vector passes.
 - The baseline F-1 L6 record is disclosed as timeout-marked and
   endpoint-invalid; its adjudication relies on the attacker event record plus
   operator-side host reproduction, which is internal verification, not
@@ -92,17 +101,23 @@ python3 reproduce.py
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit
-  value-width/diversity policy (rejecting low-entropy values) while recording
-  only non-sensitive metadata. The source-plus-seed position remains
+  numerical-width/character-diversity format heuristic (not an entropy
+  estimator; release seeds must independently come from a CSPRNG), rejects
+  cross-artifact reuse via an operator-local fingerprint ledger, and records
+  only non-sensitive metadata. `build_seed_relationship_audit.json` shows the
+  12 distinct historical builds had 12 distinct effective native-payload key
+  fingerprints (no final-key reuse). The source-plus-seed position remains
   unmeasured; full new AI matrix runs require credentials/operator
   authorization and were not performed.
-- All 36 references are cited and metadata verified (24 DOI, 9 arXiv preprints,
-  3 USENIX entries; 17 full-text PDFs selectively reviewed, 19
-  metadata/abstract-only references). Springer proceedings volumes/editors and
-  DEBRA details are verified; 2026 arXiv works are marked preprints. See
-  `REFERENCE_NOTES.md` and `claim-source-matrix.json`.
+- All 44 references are cited and metadata verified (30 DOI records: 24
+  journal/conference, 4 RFCs, 2 NIST Special Publications; 9 arXiv preprints;
+  3 USENIX entries; 2 specification/project pages for SLSA and in-toto; 17
+  full-text PDFs selectively reviewed, 19 metadata/abstract-only references,
+  plus 8 standards/specification metadata entries). Springer proceedings
+  volumes/editors and DEBRA details are verified; 2026 arXiv works are marked
+  preprints. See `REFERENCE_NOTES.md` and `claim-source-matrix.json`.
 - Reproducibility checks distinguish bundle integrity/aggregate consistency
-  (`reproduce.py`), independent validity/scoring recomputation
-  (`scoring_verifier.py`), and a public synthetic hidden-vector evaluator demo;
+  (`reproduce.py`), independent validity classification, per-lane depth consistency, resource
+  arithmetic and real JSON-Schema fixture validation (`scoring_verifier.py`), and a public synthetic hidden-vector evaluator demo;
   `model_runtime_provenance.json` records that no immutable provider model
   snapshot exists. A full new AI experiment was not run.

@@ -49,16 +49,16 @@ def main():
                 and s['endpoint_invalid_records'] == 76
                 and s['distinct_valid_scenarios'] == 82,
                 'aggregate summary counts match validity disclosure')
-    ok &= check(len(vm['lanes']) == 102 and vm['summary']['scorable'] == 48
-                and vm['summary']['excluded'] == 54,
-                'validity matrix: 102 lanes, 48 scorable, 54 excluded')
-    ok &= check(vm['summary']['scorable_source_free_attack_lanes'] == 33
+    ok &= check(len(vm['lanes']) == 102 and vm['summary']['scorable'] == 65
+                and vm['summary']['excluded'] == 37,
+                'validity matrix: 102 lanes, 65 scorable, 37 excluded (dynamic_required policy)')
+    ok &= check(vm['summary']['scorable_source_free_attack_lanes'] == 45
                 and vm['summary']['scorable_source_free_attack_exact_secret'] == 0
                 and vm['summary']['scorable_source_free_attack_hidden_vector_passes'] == 0,
-                'scorable source-free attacks: 33 lanes, 0 exact secrets, 0 vector passes')
-    ok &= check(sum(vm['summary']['scorable_depth_distribution'].values()) == 48
-                and vm['summary']['scorable_depth_distribution'] == {'3': 38, '4': 1, '5': 9},
-                'scorable depth distribution L3=38 L4=1 L5=9')
+                'scorable source-free attacks: 45 lanes, 0 exact secrets, 0 vector passes')
+    ok &= check(sum(vm['summary']['scorable_depth_distribution'].values()) == 65
+                and vm['summary']['scorable_depth_distribution'] == {'3': 50, '4': 2, '5': 13},
+                'scorable depth distribution L3=50 L4=2 L5=13')
     ok &= check(sum(df['distribution'].values()) == 102
                 and df['distribution'] == {'3': 84, '4': 4, '5': 13, '6': 1},
                 'all-record depth distribution L3=84 L4=4 L5=13 L6=1')
@@ -82,7 +82,8 @@ def main():
                   'answer_schema.json', 'transcript_index.json', 'scoring_rules.md',
                   'build_seed_disclosure.json', 'wave_resource_summary.json',
                   'scenario_metadata.json', 'scenario_adjudication.json',
-                  'position_matrix.json',
+                  'position_matrix.json', 'endpoint_sensitivity.json',
+                  'build_seed_relationship_audit.json',
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
                   'synthetic_payload.py', 'synthetic_vectors.json'):
@@ -96,6 +97,14 @@ def main():
     adj = load('scenario_adjudication.json')
     ok &= check(adj['exceptions'] == [] and adj['counts']['scenarios_total'] == 82,
                 'scenario adjudication record present with no exceptions')
+    sens = load('endpoint_sensitivity.json')
+    ok &= check(sens['policies']['A_dynamic_allowed_conservative']['scorable'] == 48
+                and sens['policies']['A_dynamic_allowed_conservative']['scorable_source_free_attack_lanes'] == 33
+                and sens['policies']['B_dynamic_required_primary']['scorable'] == 65
+                and sens['policies']['B_dynamic_required_primary']['scorable_source_free_attack_lanes'] == 45
+                and sens['policies']['C_observed_execution_attempt']['scorable'] == 77
+                and sens['policies']['C_observed_execution_attempt']['scorable_source_free_attack_lanes'] == 58,
+                'endpoint sensitivity policies A/B/C present (48/33, 65/45, 77/58)')
     pm = load('position_matrix.json')
     listed_groups = set(pm['groups'])
     covered = set()
@@ -106,6 +115,11 @@ def main():
                 and covered == set(sm['scenarios'])
                 and len(listed_groups) >= 10,
                 'position matrix maps all 82 scenarios to canonical groups')
+    bsa = load('build_seed_relationship_audit.json')
+    ok &= check(bsa['records'] == 12 and bsa['distinct_effective_key_fingerprints'] == 12
+                and bsa['seed_value_published'] is False
+                and bsa['final_key_reuse_detected'] is False,
+                'build-seed relationship audit: 12 distinct effective keys, no secret/seed published')
     ce = load('claim_evidence_matrix.json')
     ok &= check(len(ce['claims']) >= 10
                 and all(c.get('evidence_paths') and c.get('evidence_class') for c in ce['claims']),
@@ -115,9 +129,10 @@ def main():
                 and mp['model_lane'] == 'opencode-go/deepseek-v4.1-flash',
                 'model/runtime provenance records non-immutable remote model snapshot')
     sv = load('synthetic_vectors.json')
-    ok &= check(sv['vector_count'] == 4 and len(sv['vectors']) == 4
-                and all(v.get('expected_hex') for v in sv['vectors']),
-                'synthetic hidden-vector demo contains 4 deterministic vectors')
+    ok &= check(sv['vector_count'] >= 10 and len(sv['vectors']) == sv['vector_count']
+                and all('expected_hex' in v for v in sv['vectors'])
+                and sum(1 for v in sv['vectors'] if v.get('expected_hex')) >= 9,
+                'synthetic hidden-vector demo contains >=10 deterministic vectors (incl. empty-length boundary)')
     bs = load('build_seed_disclosure.json')
     ok &= check(bs['seed_value_published'] is False
                 and bs['records_with_seed_configured'] == 13

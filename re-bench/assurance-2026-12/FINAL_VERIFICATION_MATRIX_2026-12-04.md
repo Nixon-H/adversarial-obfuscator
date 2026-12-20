@@ -117,7 +117,7 @@ Total breadth: 25,000+ tests passing in unit-static-2 alone.
 ## Whitebox + blackbox final results
 
 **Whitebox (regenerated on final artifact)**: seal 23→0, plaintext defs
-18→0 (first 200k), all secret needles (cipher-master-K_77, keystream, main,
+18→0 (first 200k), all secret needles (<retired-target-secret>, keystream, main,
 shard, licence key_material, licence sig, watermark) zero occurrences. The 2
 hmac substring hits verified as coincidental base64 noise. Token-delimited
 methodology documented in evidence/whitebox_static_analysis_final.json.

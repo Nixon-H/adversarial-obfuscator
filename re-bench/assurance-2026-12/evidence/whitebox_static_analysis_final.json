@@ -4,7 +4,7 @@
  "at": 1796392990.771079,
  "plaintext_defs_first_200k": 0,
  "needles": {
-  "payload-secret cipher-master-K_77": {
+  "payload-secret <retired-target-secret>": {
    "occurrences": 0
   },
   "function name keystream": {

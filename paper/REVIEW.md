@@ -5,8 +5,9 @@ Hardened Python Protection Pipeline*
 **Files reviewed:** `main.tex`, `references.bib`, `figures/*.pdf`,
 `REFERENCE_NOTES.md`, `reference-verification.json`, `artifact/*`.
 **Date:** 2026-12-20.
-**Status:** **Major revision completed for the flagged audit items; preprint
-ready after author metadata/venue template and owner-only operational items.**
+**Status:** **Major revision and final follow-up audit pass completed for the
+flagged items; preprint ready after author metadata/venue template and
+owner-only operational items.**
 
 The earlier internal review's “Minor Revision / submission-ready” verdict is
 superseded by the external audit's “Major revision required” finding. This
@@ -22,13 +23,13 @@ the limitation is stated rather than papered over.
 | Audit finding | Resolution in this revision |
 |---|---|
 | Release pin was described as a runtime public-key name and accepted arbitrary hex/length. | Implementation, emitted loader, and docs prefer `NIXON_RELEASE_PIN` at build and run time; legacy `NIXON_PROVENANCE_PUBKEY` is an alias only when unset. `parse_release_pin_hex` and loader/attestation checks require exactly 64 hex chars / 32 bytes; short, whitespace, non-hex, prefixed, and signing-pubkey-as-pin values refuse. Regression tests cover 1/8/16/31/32/33-byte and malformed cases, precedence, build-side rejection, and runtime refusal; release/CI refusal matrices include short-pin rejection. |
-| Build seed (`NX_BUILD_SEED`) reuse and build-observer leakage were undisclosed. | Paper §3.2, §5.2, §7, §8, Appendix A/B disclose that 13 local G2/stage-3 `build_command.json` records share the same 8-digit value (value withheld) and that the `build-observer-supplychain` lane was granted the command record; no seed-aware source lane was measured. `re-bench/tools/build_absolute.py` no longer hard-codes a seed: an explicit `ABSMAX_BUILD_SEED` is optional for unseeded builds and must meet a 128-bit value-width/diversity policy when supplied (C-05); only non-sensitive configured/policy metadata is recorded, `NX_BUILD_SEED` is redacted, and tests pin this. |
-| Endpoint-invalid baseline records (76 missing `evm.sock`) and timeout records were mixed into resistance denominators. | Added `paper/artifact/validity_matrix.json` (per-lane schema/harness/timeout/endpoint-required/availability/scorable/reason/final depth) and manuscript §4.6: 48 scorable, 54 excluded (51 endpoint-required-missing + 3 timeout); 24 endpoint-invalid static/capture lanes remain scorable; scorable depth L3=38, L4=1, L5=9; 33 scorable source-free attacks with 0 exact secret/0 hidden-vector passes. All claims now state denominators. |
+| Build seed (`NX_BUILD_SEED`) reuse and build-observer leakage were undisclosed. | Paper §3.2, §5.2, §7, §8, Appendix A/B disclose that 13 local G2/stage-3 `build_command.json` records share the same 8-digit value (value withheld) and that the `build-observer-supplychain` lane was granted the command record; no seed-aware source lane was measured. `re-bench/tools/build_absolute.py` no longer hard-codes a seed: an explicit `ABSMAX_BUILD_SEED` is optional for unseeded builds and at the common release boundary enforces a 128-bit numerical-width/character-diversity format heuristic (not an entropy estimator), normalizes decimal/hex, refuses cross-artifact reuse via an operator-local fingerprint ledger, and records only non-sensitive policy metadata; `build_seed_relationship_audit.json` shows 12 distinct effective-key fingerprints for the 12 historical builds. Tests pin acceptance/rejection/reuse/replay. |
+| Endpoint-invalid baseline records (76 missing `evm.sock`) and timeout records were mixed into resistance denominators. | Added `paper/artifact/validity_matrix.json` (per-lane schema/harness/timeout/endpoint-required/availability/scorable/reason/final depth) and manuscript §4.6. Final endpoint policy separates `dynamic_allowed` from `dynamic_required`: primary Policy B gives 65 scorable, 37 excluded (34 endpoint-required-missing + 3 timeout), 41 endpoint-invalid dynamic-optional/static/capture lanes remain scorable, scorable depth L3=50, L4=2, L5=13, and 45 scorable source-free attacks with 0 exact secret/0 hidden-vector passes. Sensitivity (`endpoint_sensitivity.json`): Policy A (dynamic-allowed) 48/33 (depth L3=38, L4=1, L5=9), Policy B 65/45, Policy C (observed execution attempt) 77/58 (depth L3=63, L4=3, L5=11); all preserve zero source-free recovery/passes. All claims state denominators. |
 | Abstract/Introduction overclaimed “no lane without runtime secrets” despite source-assisted controls. | Rewritten to distinguish source-free attack lanes from source-granted/full-disclosure controls, including the stage-3 `source-assisted-secrets-withheld` 4/4 result (source grant, no runtime secrets). Every exact recovery or hidden-vector pass in the primary aggregate is explicitly attributed to source/control grants. |
 | Post-remediation coverage overstated (stage-2 12 lanes, stage-3 5 lanes, 64 baseline-only). | §5.2–5.3, §8, §7 and Appendix C now state the exact coverage: 12 rebenchmark lanes, 6 TOTP, 6 repeat records, 5 stage-3 scenarios; 64/76 baseline scenarios not re-run; extraction positions carried by assumption; stage-3 is a focused regression check, not a full-matrix rerun. r1 F-1 main-wave timeout and the two clean repeats (378 s, 249 s) are both disclosed. |
 | Threat model/Figure 1 omitted runtime observer and build-observer positions; build seed not in trust picture. | Figure 1 now includes build seed in the operator/build domain, seed-driven entropy authority, build-metadata observer in attacker grants, and runtime instrumentation probes; §3.2/§3.3 and §8 discuss runtime observer limits (eBPF/perf untested) and build-observer seed exposure. `\Description` text updated. |
 | Key derivation/nonce rationale was missing; construction could be overread as proven crypto. | §5.3 and Appendix B explain the SHA-256-derived XOR mask composition with explicit prefixes on customer/shard/pin inputs (legacy build-id input unprefixed), 256-bit payload-key/cyc limitation, heuristic PRF-style—not formal OTP/key-indistinguishability—argument, HKDF recommendation, nonce handling for unseeded vs configured-seed builds, seed reuse/nonce-reuse risk, and explicitly state this is not a formal proof or standardized KDF and independent cryptographic review has not been performed. |
-| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected to 24 DOI / 9 arXiv / 3 USENIX and 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references (REVIEW previously said 17 metadata-only). |
+| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected (then 24 DOI / 9 arXiv / 3 USENIX; now 44 total after adding 4 RFCs, 2 NIST reports, and 2 specification/project pages) and 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references (REVIEW previously said 17 metadata-only). |
 | Related-work/DEBRA novelty claim was vague. | §2.4 and positioning paragraph now credit DEBRA as a real-world deobfuscation benchmark on fixed inputs and position G2 narrowly as a secret-position/validity/remediation security evaluation, not a new deobfuscation method or universal benchmark. |
 | No claim-to-evidence matrix. | Added Appendix C mapping ten core claims to artifact files and scope/limitations. |
 | Artifact lacked scenarios/prompts/redacted transcripts/scoring/reproduce/checksums. | Added `scenarios.json`, `prompt_manifest.json`, `transcript_index.json`, `redacted_transcripts/` (10 decisive/stage-3 transcripts with secret/seed/path redaction), `scoring_rules.md`, `wave_resource_summary.json`, `reproduce.py`, `update_sha256sums.py`, and `SHA256SUMS`. `reproduce.py` verifies checksums and all count cross-checks. |
@@ -50,7 +51,7 @@ the limitation is stated rather than papered over.
 | M-03: Validity matrix duplicated manually maintained endpoint/source sets. | Added canonical `scenario_metadata()`/`SOURCE_GRANTED_SCENARIOS` to `re-bench/tools/ai_bench.py`, exported `scenario_metadata.json`, and made `make_validity_matrix.py` derive classifications per lane from canonical metadata. `scenario_adjudication.json` records human review and zero exceptions; new cross-validation tests check all 107 primary/stage-3 rows. |
 | Figures/tables: Fig 1 distinctions; Fig 2 validity-gate prominence; Fig 3 denominator caption; Fig 4 historical baseline note; Table 2 missing rows; Table 3 token decomposition; Table 4 historical/fresh ambiguity; Table 5 split source/runtime-secret columns; Table 6 traceability. | Updated all figures/captions/scripts and tables; added formal depth criteria table; added build-seed/source+seed/runtime-observation/privileged-admin rows; separated new input from cache-read and added output/reasoning/tools/wall/lanes; split historical vs fresh stage-3 rows; split source/runtime-secret columns; expanded claim table (paths, lane IDs, hashes, transcripts, rules, independence) plus `claim_evidence_matrix.json`. |
 | R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 17 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability. |
-| W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to 182 words (150–200 JCS range); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
+| W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to within the 150–200 JCS range (currently 187 words); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
 | Reproducibility Level 2 and publication readiness. | Renamed/described `reproduce.py` as integrity/aggregate-consistency verifier; added `scoring_verifier.py` (independent recomputation + negative control), `hidden_vector_evaluator.py` + `synthetic_payload.py`/`synthetic_vectors.json` demo, `model_runtime_provenance.json`, paper-critical CI job, canonical metadata/exception tests, root README Campaign G2 section, and `paper/JOURNAL_SUBMISSION.md` (JCS 150–200 word abstract, frozen preprint, anonymity/title page, fee-check checklist). Publisher fee pages returned HTTP 403 here; fee/overlength verification remains an explicit pre-submission owner check. |
 
 ## 1c. Follow-up audit refinements (2026-12-20, post-`2d301149`)
@@ -77,12 +78,27 @@ current tree and resolved or explicitly classified as external blockers:
 | CI on branch | Added `remediation-pin-anchor` to `all-checks.yml` push branches so the paper-critical `ci.yml` `paper-artifact` job runs on this branch; latest run status is checked via GitHub Actions (not claimed until observed). |
 | Journal compliance | `JOURNAL_SUBMISSION.md` records JCS/Sage audit-reported no-submission/publication-fee, optional-paid-OA and frozen-preprint constraints, while retaining the owner pre-submission fee/overlength check because live journal pages returned HTTP 403 here. |
 
+## 1d. Final audit pass resolutions (2026-12-20, post-`9fe3c9fa`)
+
+| Final-audit item | Resolution in current tree |
+|---|---|
+| P0-01 endpoint definition conflated dynamic permission with endpoint requirement. | Separated `dynamic_allowed` and `dynamic_required` in canonical scenario metadata (17 static-completable dynamic scenarios listed); `endpoint_required = dynamic_required and not self_backed_control`. Primary Policy B gives 65 scorable / 37 excluded / 45 source-free attacks (depth L3=50, L4=2, L5=13). `make_validity_matrix.py` emits `endpoint_sensitivity.json` with A (48/33), B (65/45), C (77/58); all preserve zero source-free exact recoveries and hidden-vector passes. Manuscript, README/docs, scoring rules, and tests updated. |
+| P0-02 schema/verifier scope was overclaimed and depth cross-check was missing. | `answer_schema.json` now embeds a real JSON Schema Draft 2020-12 contract; `scoring_verifier.py` validates it with `jsonschema` and valid/invalid fixtures, checks per-lane `depth_key` ↔ `depth_final.final_level` equality/coverage/uniqueness, endpoint sensitivity, and resource arithmetic. Scope documented as validity classification + aggregate/depth consistency, not independent depth adjudication or experiment replay; public verification trusts harness `schema_valid` flags because per-lane answer files are not published. |
+| P0-03 measured profile activated features were unclear. | Manuscript §3.1 scoped to the measured `absolute-native-only` profile and added `tab:profile` activation table: active native NXS1 stream envelope and key binding vs inactive artifact-core ChaCha20-Poly1305 path (not the confidentiality basis in this profile). Figure 1 node/caption/Description and architecture/emitter docs corrected; scenario-specific runtime-secret grants clarified. |
+| P0-04 build-seed policy was misdescribed as entropy estimation. | Described as a 128-bit numerical-width/character-diversity format heuristic, explicitly not an entropy estimator; enforced at the shared release build boundary (`obfuscator/build_entropy.py`, pipeline/build CLI when release/provenance mode is enabled) and benchmark builder; operator-local SHA-256 fingerprint reuse ledger refuses cross-artifact reuse; `build_seed_relationship_audit.json` recomputes 12 distinct effective-key fingerprints for 12 historical builds (no final-key reuse; no secrets emitted). |
+| N-01/P1-03 expected target oracle was public and historical target secret literal remained in tracked files. | Expected target secret/names/output/algorithm terms moved to operator-private configuration loaded via `ABSMAX_PRIVATE_ORACLE` (`re-bench/tools/private_oracle.py`; mode-0600 operator file outside repo). Historical target-secret literal removed from all tracked public files and replaced by explicit retirement disclosure; public corpus target renamed/rotated to synthetic key `rotated-public-target-key-v2` with updated vectors; tests scan tracked files for the retired literal and verify private-oracle failure modes. |
+| P1-01 release-pin filename and raw-output copying. | Canonical `release.pin.hex` introduced with legacy `provenance.public.hex` compatibility in builder/tools (`re-bench/tools/release_pin_file.py`); new workspaces write both mode 0600. `write_secrets_snapshot` no longer copies any release pin/pin alias into raw build output; `secrets.manifest.json` records basename/classification/SHA-256/mode only (`release_pin_copied=false`). Redaction scanner covers both names; tests updated. |
+| P1-02 pure-Python Poly1305 side-channel caveat missing. | `docs/CRYPTO_REVIEW.md`, `docs/security/CRYPTO_REVIEW_PACKAGE.md`, and manuscript §5.3/Appendix B state Python big-integer Poly1305 is not constant-time and `hmac.compare_digest` protects only final tag comparison; native-only profile confidentiality rests on native NXS1 envelope; independent review still NOT PERFORMED. |
+| P1-04 L5 terminology overclaimed semantic reconstruction. | Renamed L5 to “full benchmark-vector validation (passed all four independent hidden vectors in this campaign)” across manuscript table, `scoring_rules.md`, `answer_schema.json`, and artifact metadata; operational threshold/general-equivalence limit stated. Synthetic public demo strengthened to 10 deterministic vectors including boundary/empty/long inputs; historical four-vector rule preserved. |
+| Foundational standards references missing. | Added RFC 8439, RFC 5869, RFC 6238, RFC 4226, NIST SP 800-57 Part 1 Rev. 5, NIST SP 800-218, SLSA v1.0, and in-toto (44 total entries: 30 DOI, 9 arXiv, 3 USENIX, 2 specification/project pages); updated BibTeX, `reference-verification.json`, `REFERENCE_NOTES.md`, `claim-source-matrix.json`, and citation counts. |
+| N-02 source-free wording and JCS anonymity wording wrong. | Replaced “exceeded L3” with “reached L5 or L6”; corrected `JOURNAL_SUBMISSION.md` to state single-anonymous means reviewer identities are anonymous to authors while author identities are visible to reviewers (not double-blind); updated TDSC page/overlength/OA notes. |
+
 ## 2. Evidence and claim audit (updated)
 
 | Claim in manuscript | Evidence | Verdict / scope |
 |---|---|---|
 | 102 primary lanes, 82 scenarios, 102 schema-valid, 99 harness-valid, 76 baseline endpoint-invalid, 3 timeout. | `final_aggregate.json`; `validity_matrix.json`. | Keep; endpoint/timeout flags explicit. |
-| 48 scorable (54 excluded: 51 endpoint-required-missing + 3 timeout); scorable depth L3=38, L4=1, L5=9; 33 scorable source-free attacks with 0 exact secrets/0 hidden vectors. | `validity_matrix.json`; `reproduce.py`. | Keep; 24 endpoint-invalid static/capture lanes are scorable; 52 endpoint-required includes one timeout lane. |
+| Primary Policy B: 65 scorable (37 excluded: 34 endpoint-required-missing + 3 timeout); scorable depth L3=50, L4=2, L5=13; 45 scorable source-free attacks with 0 exact secrets/0 hidden vectors. Sensitivity: A 48/33 (depth L3=38, L4=1, L5=9), C 77/58 (depth L3=63, L4=3, L5=11), all preserving zero source-free recovery/passes. | `validity_matrix.json`; `endpoint_sensitivity.json`; `scoring_verifier.py`; `reproduce.py`. | Keep; 41 endpoint-invalid dynamic-optional/static/capture positions remain scorable under Policy B; 35 endpoint-required includes one timeout lane; all source-free scorable depth is L3=43/L4=2. |
 | 8 exact secret recoveries primary, all contamination-expected; 16 contamination/oracle flags; 13 vector-pass records all source-granted/full-disclosure; 0 protection-relevant recoveries. | `final_aggregate.json`; `depth_final.json`. | Keep; no boundary crossing claimed from source grants. |
 | Sole L6 is baseline F-1; timeout-marked, endpoint-invalid; operator-side reproduction and event stream. | `depth_final.json`; `validity_matrix.json`; redacted transcript; report. | Keep with explicit non-clean-lane and non-independent caveats. |
 | Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 BASELINE_ONLY; r1 F-1 main-wave timeout + two clean repeats; r1 obfuscore-only passes contamination-expected. | `before_after.json`; `final_aggregate.json`; transcripts. | Keep; narrow coverage; 64 not post-remediation evidence. |
@@ -98,13 +114,26 @@ current tree and resolved or explicitly classified as external blockers:
 - **Coverage:** the full 102-lane matrix was not rerun after stage-3 pin
   binding; stage-3 is five scenarios; 64 baseline-only scenarios were not
   re-run; extraction invariance is an assumption.
-- **Cryptographic review:** the section-sealing/key-mask construction has not
-  received independent cryptographic review and is not backed by a formal
-  proof; the XOR-mask composition and cyclic mask are engineering choices.
+- **Cryptographic review and side channels:** the key-mask construction and the
+  custom pure-Python ChaCha20-Poly1305 implementation have not received
+  independent cryptographic review and are not backed by a formal proof; the
+  XOR-mask composition and cyclic mask are engineering choices. The
+  pure-Python Poly1305 uses arbitrary-precision integer arithmetic and is not
+  claimed constant-time; `hmac.compare_digest` protects only the final tag
+  comparison. The measured native-only profile relies on the secret-dependent
+  native NXS1 envelope, not the inactive artifact-core AEAD path.
 - **Build seed history:** the historical G2/stage-3 seed value is withheld
   here but remains reproducible in operator evidence; an earlier source+
   build-seed position was not measured; seed reuse and 8-digit length are
-  disclosed limitations, and tooling now accepts only an explicit high-entropy (>=128-bit policy) redacted seed; source-plus-seed remains unmeasured.
+  disclosed limitations, and tooling now enforces a 128-bit
+  numerical-width/diversity format heuristic (not an entropy estimator; CSPRNG
+  generation required), refuses cross-artifact reuse via an operator-local
+  ledger, and audits 12 historical effective keys as distinct; source-plus-seed
+  remains unmeasured.
+- **Retired target secret:** the historical G2 target secret was disclosed in
+  an earlier public working draft; it is retired, removed from current public
+  tracked source, and must not be reused. The public corpus target now uses a
+  non-secret synthetic key; current benchmark oracle values are operator-private.
 - **Environment:** single model lane, one host for memory capture, Linux
   x86-64 focus, lab chain/Worker, eBPF/perf and physical phone/biometric
   tests untested, baseline relay outage.
@@ -119,35 +148,41 @@ current tree and resolved or explicitly classified as external blockers:
 
 ## 4. Verification performed for this revision
 
-- **Focused pytest:** 1,166 passed, 3 skipped across crypto/AEAD,
-  operator-shard validation, build-seed policy, provenance pin, scenario lanes,
-  benchmark harness/integrity, canonical metadata/position-matrix/artifact
-  consistency, docs/flag consistency, attestation, provenance, build harness,
-  pin/redaction, string-key env and CI workflow tests.
-  `scripts/verify/preflight.py --quick` passed all gates (collection, ruff,
-  undefined globals, facade currency, CLI drift, workflow YAML, Rust checks).
-- **Artifact:** `reproduce.py` PASS over 45-file `SHA256SUMS` with aggregate
+- **Focused pytest:** 970 passed / 3 skipped across the 28-file focused suite
+  (including every test in the CI `paper-artifact` job plus documentation,
+  workflow, manifest, crypto, redaction, scenario, and provenance tests).
+  `NIXON_RELEASE_BUILD` was documented in `docs/MAXIMUM_SECURITY.md` after the
+  completeness test flagged it. Coverage includes crypto/AEAD,
+  operator-shard validation, build-seed format/reuse/replay policy, provenance
+  pin/release-pin naming, private-oracle separation/public-secret scan,
+  scenario lanes, benchmark harness/integrity, canonical metadata/endpoint
+  sensitivity/position-matrix/artifact consistency, real JSON-Schema fixtures,
+  per-lane depth-mismatch negative test, docs/flag consistency, attestation,
+  provenance, build harness, pin/redaction, string-key env and CI workflow
+  tests. `scripts/verify/preflight.py --quick` passed all gates (collection,
+  ruff, undefined globals, facade currency, CLI drift, workflow YAML, Rust).
+- **Artifact:** `reproduce.py` PASS over 48-file `SHA256SUMS` with aggregate
   consistency; `scoring_verifier.py` independently recomputes 102 primary
-  classifications/summaries, depth arithmetic, resource-table rows/totals, and
-  passes a non-vacuous negative control; `hidden_vector_evaluator.py --demo`
-  passes 4/4 synthetic vectors and fails a tampered candidate. A scratch
-  regeneration from `G2_EVIDENCE_ROOT` with all bundle scripts reproduced the
-  committed artifact files byte-for-byte (including canonical
-  `scenario_metadata.json` digest `dbe05cbc...cf064` and
-  `position_matrix.json` covering all 82 scenarios). No secret value, build
-  seed, raw/encoded secret form, or operator host path appears in tracked paper
-  deliverables (a scan false-positive on a redaction-manifest label
-  `"provenance-pin"` was identified as a non-secret field; tracked text/PDF
-  scans return no host paths). `paper/main.log` is ignored build output and
+  validity classifications/depth consistency/sensitivity/resource arithmetic
+  with real `jsonschema` fixtures and passes a non-vacuous negative control;
+  `hidden_vector_evaluator.py --demo` passes 10/10 synthetic vectors and fails
+  a tampered candidate. A scratch regeneration from `G2_EVIDENCE_ROOT` with all
+  bundle scripts reproduced the committed artifact files byte-for-byte
+  (including canonical `scenario_metadata.json` digest `b8b35ad3...3c5db`,
+  `endpoint_sensitivity.json`, and `position_matrix.json` covering all 82
+  scenarios). Tracked-file scan confirms the retired target-secret literal is
+  absent, and no secret value, build seed, or operator host path appears in
+  tracked paper deliverables. `paper/main.log` is ignored build output and
   excluded from deliverable scans.
 - **Fresh stage-3 rebuild:** historical benchmark hash `c538040a...c64406`
   preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97` and pin
   acceptance/refusal matrix remain recorded in
   `artifact/stage3_rebuild_validation.json`.
-- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 36 pages, 36
+- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 39 pages, 44
   bibliography entries, 4 figures, 7 numbered tables, no undefined
-  references/citations, no overfull boxes; 36 unique external URIs / 46
-  annotations and 186 internal links. Abstract is 182 words.
+  references/citations, no overfull boxes; all 44 BibTeX URLs appear as
+  external PDF link annotations (44 unique URIs, 57 annotations); abstract is
+  187 words (within the JCS 150–200 range).
 - **Claims and limitations:** independent cryptographic review of the custom
   pure-Python ChaCha20-Poly1305 implementation and key schedule has not been
   performed; no independent third-party reproduction; no full new AI matrix

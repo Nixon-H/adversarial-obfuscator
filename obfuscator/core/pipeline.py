@@ -9901,6 +9901,9 @@ def main():
             parser.print_help(file=_nixon_utils._console)
             sys.exit(1)
         args = parser.parse_args()
+        if getattr(args, 'command', None) == 'build':
+            from obfuscator.build_entropy import validate_configured_release_seed
+            validate_configured_release_seed()
         if not getattr(args, 'command', None):
             UI._out(f"\n {UI.RED}[!] no command given; expected one of: "
                     f"{', '.join(valid_cmds)}{UI.RESET}\n")

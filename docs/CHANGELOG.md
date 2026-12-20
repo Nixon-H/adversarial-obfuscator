@@ -14,6 +14,21 @@ checks they agree).
 
 ### Post-audit paper, pin-contract, seed and evidence fixes (2026-12-20)
 
+- **Final audit remediation (endpoint policy, oracle separation, release-pin
+  naming, schema verification, standards):** endpoint eligibility now separates
+  `dynamic_allowed` from `dynamic_required` with Policy B primary and published
+  A/B/C sensitivity (`endpoint_sensitivity.json`); `scoring_verifier.py` uses
+  real `jsonschema` Draft 2020-12 fixtures plus per-lane validity/depth
+  consistency; expected target oracle values are operator-private
+  (`ABSMAX_PRIVATE_ORACLE`) and the historical target-secret literal is removed
+  from public source with the public corpus target rotated; canonical
+  `release.pin.hex` is introduced with legacy compatibility and raw build
+  snapshots no longer copy any release pin; `obfuscator/build_entropy.py` and
+  the common release boundary enforce the documented seed format heuristic and
+  cross-artifact reuse ledger; L5 is renamed full benchmark-vector validation
+  (four independent hidden vectors, not general semantic reconstruction); added
+  RFC/NIST/SLSA/in-toto references (44 total), Python big-integer Poly1305
+  side-channel caveat, and corrected JCS single-anonymous wording.
 - **Release-pin contract hardened:** `NIXON_RELEASE_PIN` is the preferred
   build and run interface (legacy `NIXON_PROVENANCE_PUBKEY` accepted only when
   unset), and values must be exactly 32 bytes / 64 hex characters. Short,
@@ -22,19 +37,24 @@ checks they agree).
   refusal matrices cover the new cases.
 - **Benchmark build seed no longer fixed/published:** `build_absolute.py`
   accepts an optional explicit `ABSMAX_BUILD_SEED` for reproducible builds,
-  enforces a minimum 128-bit value-width/diversity policy (high-entropy
-  decimal or >=32 hex digits normalized to decimal), rejects low-entropy
-  values, records only `build_seed_configured`/`build_seed_policy` metadata,
-  redacts `NX_BUILD_SEED`, and publishes no fixed seed. Deterministic replay
-  tests show operator secrets are still required. Paper and validity records
-  disclose historical 8-digit seed reuse (value withheld), the build-observer
-  lane grant, and the unmeasured source-plus-seed position.
+  enforces a minimum 128-bit numerical-width/character-diversity format
+  heuristic at the common release boundary (explicitly not an entropy
+  estimator; release seeds must independently come from a CSPRNG), rejects
+  malformed/low-diversity values and cross-artifact reuse via an operator-local
+  fingerprint ledger, records only `build_seed_configured`/`build_seed_policy`
+  metadata, redacts `NX_BUILD_SEED`, and publishes no fixed seed.
+  Deterministic replay tests show operator secrets are still required. Paper
+  and validity records disclose historical 8-digit seed reuse (value withheld),
+  the build-observer lane grant, and the unmeasured source-plus-seed position;
+  `build_seed_relationship_audit.json` recomputes 12 distinct effective
+  native-payload key fingerprints for the 12 historical builds (no final-key
+  reuse detected, no secrets emitted).
 - **Legacy tracked `re-bench/secrets/` fixtures:** renamed to
   `re-bench/public-fixtures-legacy-secrets/` with a PUBLIC LAB FIXTURE notice;
   live generated secrets are gitignored under `re-bench/secrets/`. Tools,
   scanner, tests, and docs updated.
-- **Campaign G2 paper post-audit revision (second pass):** 182-word bounded
-  abstract and bounded title; formal L3--L6 criteria table; controlled
+- **Campaign G2 paper post-audit revision (second pass):** bounded abstract
+  (currently 187 words, within the JCS 150–200 range) and bounded title; formal L3--L6 criteria table; controlled
   vocabulary/evidence classification; canonical scenario metadata derivation
   and adjudication record; expanded Figure/Table/Table-to-evidence traceability
   (including historical vs fresh stage-3 rows and split source/runtime-secret
@@ -51,8 +71,9 @@ checks they agree).
   branch-triggered CI. Earlier pass: converted from ACM `sigconf` to a
   generic single-column `article` preprint (arXiv cs.CR first, journal-first
   IEEE TDSC / JCS fallback; no conference attendance); added strict
-  validity-matrix denominators (48 scorable / 54 excluded; 33 scorable
-  source-free attacks with 0 exact secret and 0 hidden-vector passes), narrowed
+  validity-matrix denominators (primary dynamic-required policy: 65 scorable /
+  37 excluded; 45 scorable source-free attacks with 0 exact secret and 0
+  hidden-vector passes; sensitivity A 48/33, B 65/45, C 77/58), narrowed
   source-assisted and post-remediation claims, disclosed build seed and
   key-derivation/nonce limitations, corrected references (Loki USENIX 2022
   pages 3055--3073; Cox 105--120; Syntia 643--659; DEBRA SURE '25 76--88;
@@ -73,7 +94,7 @@ checks they agree).
 - **Campaign G2 research paper** (`899439f1`, audited and illustrated in the
   paper update; post-audit revision converted to generic article preprint): complete manuscript with security
   properties P1--P4, trust-boundary diagram, benchmark/remediation flowchart,
-  36 programmatically verified references, exact evidence tables, reproducible
+  44 programmatically verified references, exact evidence tables, reproducible
   data figures, anonymised aggregate artifact bundle, reference notes and
   self-review/claim-audit record. Bounded to measured G2 evidence and
   disclosed validity limits.

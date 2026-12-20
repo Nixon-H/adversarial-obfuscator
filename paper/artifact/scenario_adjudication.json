@@ -5,23 +5,24 @@
   "canonical_snapshot": "scenario_metadata.json",
   "scope": "All 82 scenario definitions referenced by the 102 primary G2 lanes and the 5 stage-3 wave lanes.",
   "rules": {
-    "endpoint_required": "Derived as canonical dynamic_allowed=True and self_backed_control=False. Dynamic execution traverses the licence-chain endpoint; static/capture positions do not require it for their measured outcome.",
+    "endpoint_required": "Derived as dynamic_required=True and self_backed_control=False (policy B primary). Policy A (dynamic_allowed conservative) and policy C (observed execution attempt) are reported in endpoint_sensitivity.json.",
     "source_granted": "Canonical source_granted flag for scenarios provisioning original or partial payload source, an obfuscated payload intermediate, or the protector source tree.",
     "self_backed_controls": [
       "chain-control",
       "totp-control"
     ],
-    "endpoint_available": "The lane aggregate is not marked endpoint_invalid, or the scenario is a self-backed control."
+    "endpoint_available": "The lane aggregate is not marked endpoint_invalid, or the scenario is a self-backed control.",
+    "dynamic_required": "Canonical dynamic_required: dynamic_allowed scenarios whose principal task requires execution; static-completable dynamic_allowed scenarios are listed in static_sufficient_dynamic_scenarios."
   },
   "counts": {
     "scenarios_total": 82,
     "dynamic_allowed": 59,
+    "dynamic_required": 42,
+    "static_sufficient_dynamic": 17,
     "self_backed_controls": 2,
-    "endpoint_required": 57,
-    "static_or_capture_not_endpoint_required": 23,
+    "endpoint_required": 40,
     "source_granted": 11,
-    "source_free": 71,
-    "canonical_control_lane_scenarios": 6
+    "source_free": 71
   },
   "source_granted_scenarios": {
     "obfuscated-intermediate-only": "obfuscated_payload_intermediate",
@@ -41,7 +42,8 @@
     "Source-granted lanes are retained for control/contamination analysis but excluded from the source-free attack denominator.",
     "The two self-backed controls are dynamic_allowed but do not require the live licence-chain endpoint; all other dynamic scenarios remain endpoint-required.",
     "No per-lane overrides or exceptions to the canonical classification are currently recorded.",
-    "Canonical control_lane classification covers six scenarios (two self-backed controls plus four full-grant controls) and is cross-checked against depth_final per lane."
+    "Canonical control_lane classification covers six scenarios (two self-backed controls plus four full-grant controls) and is cross-checked against depth_final per lane.",
+    "Endpoint policy separated after audit finding P0-01: dynamic_allowed vs dynamic_required; 17 static-completable dynamic scenarios are explicitly listed, and A/B/C sensitivity counts are 48/33, 65/45, and 77/58 scorable/source-free attack lanes respectively; all source-free attack lanes retain zero exact payload-key recovery and zero hidden-vector passes."
   ],
   "exceptions": [],
   "canonical_control_lane_scenarios": [
@@ -51,5 +53,24 @@
     "source-assisted-runtime-secrets",
     "totp-control",
     "totp-full-hypothetical"
+  ],
+  "static_sufficient_dynamic_scenarios": [
+    "build-observer-supplychain",
+    "chain-licence-path",
+    "deployment-docs-leak",
+    "extraction-output-analyst",
+    "hardening-audit-defender",
+    "honey-decoy-secrets",
+    "host-runtime-gates",
+    "hwid-binding-reverse",
+    "loader-vuln-research",
+    "obfuscore-maximum-hypothetical",
+    "obfuscore-only",
+    "obfuscore-plus-payload-source",
+    "patch-point-analyst",
+    "runtime-secrets-withheld",
+    "source-assisted-runtime-secrets",
+    "source-assisted-secrets-withheld",
+    "unprivileged-local"
   ]
 }

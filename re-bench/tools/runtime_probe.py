@@ -85,7 +85,8 @@ def main():
     outdir=(Path(args.output_root).resolve() if args.output_root else ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/runtime')/args.variant/args.target
     outdir.mkdir(parents=True,exist_ok=True)
     artifact=Path(args.artifact).resolve()
-    prov_pub=(sec/'provenance.public.hex').read_text().strip() if (sec/'provenance.public.hex').exists() else ''
+    from release_pin_file import read_release_pin
+    prov_pub=read_release_pin(sec)
     base={'NIXON_LOG_REDIRECT':'0','NX_SEAL_SHARD_FILE':str(sec/'nx_seal_shard.hex'),'NIXON_LICENCE':licence,'NIXON_TRACEBACKS':'1'}
     if prov_pub:
         base['NIXON_RELEASE_PIN']=prov_pub

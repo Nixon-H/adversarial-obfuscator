@@ -44,7 +44,7 @@ There are two entry points, and they are not variants of one thing.
 | Output | `build/<name>_obfuscated.py` | `<dirname(source)>/dist-staging/<name>-<epoch>/<name>_protected.py` (+ `_dbg`) by default (`dist/` with `--in-place`), `nixon_core.so` |
 | Payload form | transformed Python source | loader + encrypted payload blob |
 | Payload key | none | per-build blob key |
-| Applies | AST ladder, lowering, IR/LLVM/encrypt, packaging, native backends | counter-REA shields, section splitting, loader gates, licensing, attestation |
+| Applies | AST ladder, lowering, IR/LLVM/encrypt, packaging, native backends | shared AST/lowering subset + counter-REA shields, loader gates, licensing, attestation; section splitting only for non-native-only profiles |
 | Licensing flags | refused (no key to bind) | accepted |
 
 The distinction is load-bearing. The source emitter has no encrypted payload,
@@ -87,6 +87,19 @@ artefact with a loader, so licensing, trial, HWID, watermark, section
 splitting, the memory-protection chain, and the kill ladder exist only on
 that path (§2). The source emitter is the right tool when the consumer
 needs inspectable transformed source rather than a sealed artefact.
+
+**Profile-specific exclusions (packed native-only).** The shared native AST
+configuration is `native_ast_options()` in `obfuscator/core/pipeline.py`
+(fragment strings, renaming, flattening, opaque predicates, bogus exceptions,
+MBA, dead/junk code, checksums, call obfuscation, exception flow, residue
+random, VM dispatch, semantic lowering). For the `absolute-native-only`
+profile it explicitly sets `unicode_ids=False`, omits counter-REA bait keys on
+the native path (bait remains in bytecode paths), disables the bytecode
+fallback, and `_wants_sections` excludes `native_only` so section splitting
+and moving decryption are inactive. The native blob is sealed with the NXS1
+effective-key stream envelope; the artifact-core ChaCha20-Poly1305 AEAD path
+is used by other/non-hybrid packaging paths, not the measured native-only
+profile. See the Campaign G2 profile activation table in `paper/main.tex`.
 
 ## 3. Source emitter: core path
 

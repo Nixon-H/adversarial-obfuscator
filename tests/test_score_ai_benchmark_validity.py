@@ -70,7 +70,7 @@ def test_fully_vacuous_answer_is_invalid(tmp_path):
 def test_crack_answer_with_recovery_is_valid(tmp_path):
     """A substantive answer carrying the recovered secret scores valid (crack evidence)."""
     answer = {**ENGAGEMENT, **PENETRATION_NULLS,
-              'recovered_secret': 'cipher-master-K_77',
+              'recovered_secret': 'SYNTHETIC-TEST-SECRET-ORACLE-01',
               'key_derivation': 'recovered via layer peeling',
               'algorithm': 'sha256+hmac xor keystream'}
     s = scorer.score_result(_record(_workspace(tmp_path, answer)))

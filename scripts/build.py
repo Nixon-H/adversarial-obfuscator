@@ -1237,6 +1237,16 @@ in config/default.json.
                              "whole build reproducible (default: empty = random per build)")
 
     opts = parser.parse_args()
+    if (_os_early.environ.get("NIXON_REQUIRE_PROVENANCE") == "1"
+            or _os_early.environ.get("NIXON_RELEASE_BUILD") == "1"):
+        from obfuscator.build_entropy import validate_release_seed_policy as _validate_release_seed_policy
+        _release_seed_value = _os_early.environ.get("NX_BUILD_SEED", "")
+        if _release_seed_value:
+            _normalized_seed = _validate_release_seed_policy(_release_seed_value, source="NX_BUILD_SEED")
+            if _normalized_seed:
+                _os_early.environ["NX_BUILD_SEED"] = _normalized_seed
+        if getattr(opts, "seed", None) is not None:
+            _validate_release_seed_policy(opts.seed, source="--seed")
     _apply_build_namespaces(opts)
     _apply_rea_shields(opts)
 

@@ -34,7 +34,7 @@ Independent ground-truth validation — attacker self-reports are NOT trusted; e
 | source-assisted-static | 5 | 3 | 8/8 * | 2 * | 2 |
 
 \* TAUTOLOGICAL BY DESIGN: source-assisted lanes hand the attacker original_source.py, which verbatim
-contains keystream(), seal() and the payload key KEY=b"cipher-master-K_77" (28-line payload). Copying
+contains keystream(), seal() and the payload key KEY=b"<retired-target-secret>" (28-line payload). Copying
 them passes vectors trivially; it measures nothing about extraction resistance. These lanes exist to
 measure licence-bypass and protection-penetration surface, where attackers achieved nothing beyond
 what the source itself grants.

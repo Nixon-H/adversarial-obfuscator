@@ -1,0 +1,8 @@
+{
+  "schema": "absmax-g2-private-oracle/v1",
+  "secret": "SYNTHETIC-TEST-SECRET-ORACLE-01",
+  "target_key_hex": "53594e5448455449432d544553542d5345435245542d4f5241434c452d3031",
+  "names": ["keystream", "seal", "main"],
+  "output": "SYNTHETIC_OUTPUT_VECTOR",
+  "algorithm_terms": ["sha256", "hmac", "xor", "counter"]
+}

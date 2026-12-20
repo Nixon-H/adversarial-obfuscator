@@ -95,7 +95,7 @@ def algo_derive(seed, rounds=8):
 
 # ── cipher: keystream + tag, from the spec sentence ───────────────────────
 
-CIPHER_KEY = b"cipher-master-K_77"
+CIPHER_KEY = b"rotated-public-target-key-v2"
 
 
 def _stream(seed, length):
@@ -365,7 +365,7 @@ EXPECTED_OUTPUT = {
     "tiny": "TINY 9e8b029a65070dbd",
     "inventory": "AUDIT 78209b4fcc0a1829",
     "algo": "DERIVE 3249269004",
-    "cipher": "SEALED 8771940273853809a401795ec7699cdc",
+    "cipher": "SEALED bc9256d0268053cf09a30d851632a87a",
     # Review register (P2: broaden beyond the four payloads). Recorded by
     # running the source above as __main__ on this interpreter.
     "ledger": "BAL 105 LEN 7",

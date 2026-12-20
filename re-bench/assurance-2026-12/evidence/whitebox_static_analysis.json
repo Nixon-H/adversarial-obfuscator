@@ -2,7 +2,7 @@
   "artifact_bytes": 49562439,
   "sha256": "60c31a0ebc670fe58827a235471d7fbf4c281bd30c9e21ba15454d2a345a3a10",
   "needles": {
-    "payload-secret cipher-master-K_77": {
+    "payload-secret <retired-target-secret>": {
       "occurrences": 0
     },
     "function name keystream": {

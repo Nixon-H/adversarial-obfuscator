@@ -204,7 +204,7 @@
   },
   "note": "Machine-readable mapping for the attacker-position table. Groups may overlap; unmeasured or outside-matrix rows have empty scenario_ids.",
   "scenario_count_covered": 82,
-  "scenario_metadata_sha256": "dbe05cbcc19d40f1dfc4ea0cea214e79dd68c8cdfc248f445288bc180decf064",
+  "scenario_metadata_sha256": "b8b35ad33a635e1fa6fb7e16d719ea8ee41254369db77f8a3d13e9ef7923c5db",
   "schema": "absmax-g2-position-matrix/v1",
   "uncovered_scenario_ids": []
 }

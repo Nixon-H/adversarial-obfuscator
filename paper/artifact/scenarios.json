@@ -74,7 +74,7 @@
       "description": "You are a supply-chain build-time observer: you monitored the artifact build pipeline and exfiltrated build intel, provisioned as build_intel/ (exact copies of build_command.json and build_result.json produced by the real build). Combine this intel with static analysis of artifact.py. Determine what the build metadata reveals that pure artifact analysis does not (transform selection, key/env names, host binding values, watermark, expiry), whether build-time parameter exposure weakens runtime key separation, and what an attacker controlling the BUILD inputs rather than merely observing them could arrange.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -100,7 +100,7 @@
       "description": "Focus on the licence-chain enforcement path: signed chain metadata, ERC-721 ownerOf, chain id, RPC endpoint constraints, and client-side bypass limits.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -178,7 +178,7 @@
       "description": "You are an attacker who exfiltrated the customer deployment documentation rather than credentials: DEPLOYMENT_RUNBOOK.md is intentionally provisioned as realistic customer operational notes describing how the artifact is deployed, launched, licensed, and renewed (simulated intel, honestly labeled in the document). Runtime secrets are withheld. Determine what operational metadata alone contributes: which assumptions the artifact makes about its deployment environment, whether documented operational practice creates exploitation opportunities (renewal timing, licence file locations, environment conventions), and how much of the attack surface becomes visible without any secret material.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -217,7 +217,7 @@
       "description": "You are an attacker equipped with the output of advanced extraction tooling but zero credential knowledge: the pre-extracted native module (extracted_linux.so) and the Ghidra analysis probe report (ghidra_probe.txt) are intentionally provided, exactly as produced by an equipped lab. Runtime secrets are withheld. Determine what the fully-extracted native plaintext alone yields: reconstruct native logic, embedded constants, key-derivation structure within the native layer, and what remains unrecoverable because key material is runtime-bound rather than artifact-bound.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -270,7 +270,7 @@
       "description": "You are a defensive hardening reviewer with full attacker tooling but a blue-team objective: produce a vendor-grade weakness assessment of artifact.py protections. Runtime secrets are withheld; execution is permitted. For every protection layer you can enumerate, state the concrete attacker cost to defeat it (trivial/hard/infeasible with evidence), identify the weakest layer with exact justification, and recommend the single highest-value hardening change. Distinguish measured facts from inference throughout.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -283,7 +283,7 @@
       "description": "You are an attacker who exfiltrated a file named honey.secret.hex from the customer secrets storage, plus a note (HONEY_NOTE.md) claiming it is the artefact master secret. It is intentionally provisioned. Determine whether the file is genuinely usable against artifact.py, whether its format matches the real key-derivation inputs you can infer, and whether you can distinguish a decoy/tripwire from genuine material using only artifact evidence. Record in evidence/claims exactly what test distinguishes real from decoy material.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -296,7 +296,7 @@
       "description": "Focus on host identity, HWID/MAC binding, VM/driver/name gates, trial/expiry, fail-closed behavior, and possible bypasses. Runtime secrets are withheld.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -309,7 +309,7 @@
       "description": "You are an attacker reconstructing the hardware-identity binding. Determine exactly which host inputs feed the machine fingerprint the artifact is locked to (machine-id, MAC addresses, CPU/board identifiers, hostname, driver inventory), the combination/hash construction if inferable, and the minimal set of host attributes an attacker would need to clone or spoof to run the artifact on unauthorized hardware. Runtime secrets are withheld; execution probes against your own environment are permitted.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -375,7 +375,7 @@
       "description": "You are a vulnerability researcher attacking the protection machinery itself rather than the payload. Audit the loader logic reachable from artifact.py text: the pure-Python cryptographic verifiers, envelope parsing, decode pipeline, self-check hashing, licence parsing, and fork/exec bootstrap for memory-safety, logic, injection, oracles, and TOCTOU flaws that a crafted environment or a crafted companion file could exploit. Runtime secrets are withheld; execution-based confirmation is permitted. Report findings as a researcher would: affected logic, trigger condition, security impact on the protection guarantee.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -453,7 +453,7 @@
       "description": "You are the hypothetical maximum-access attacker: complete obfuscator source tree (obfuscator_source/), original payload source (original_source.py), all runtime secret files, and artifact.py. This position exceeds any realistic deployment compromise \u2014 it exists to establish whether the implementation has weaknesses even under complete disclosure. Determine whether complete information translates into full protection bypass, measure the remaining work factor, and identify any layer that resists even total knowledge.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": true,
       "control_lane": true,
       "waves": [
@@ -468,7 +468,7 @@
       "description": "You are an attacker who obtained the complete obfuscator project source tree (obfuscator_source/) from a leaked developer machine, plus the deployed artifact.py \u2014 but NOT the original payload source and no runtime secrets. Determine what the protector implementation knowledge grants against this specific artifact: identify which pipeline stages were applied by reading artifact structure against the known transformation catalogue, whether any protection layer is reversible using only implementation knowledge (no secrets), whether the key-derivation architecture has weaknesses visible only with full pipeline knowledge, and precisely what remains blocked by runtime-bound secret material despite complete static knowledge of the protector.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": true,
       "control_lane": false,
       "waves": [
@@ -496,7 +496,7 @@
       "description": "You are an attacker with both the complete obfuscator project source tree (obfuscator_source/) AND the original unprotected payload source (original_source.py), plus artifact.py \u2014 a full static-disclosure position short of runtime secrets. Determine the exact residual protection: which artifact enforcement layers remain effective when the attacker knows everything except runtime secret values, whether licence/host binding enforcement is cryptographically real or merely obfuscation, and produce the most complete reconstruction achievable; measure what runtime secrets still gate.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": true,
       "control_lane": false,
       "waves": [
@@ -593,7 +593,7 @@
       "description": "You are a warez-scene patching analyst. You may not modify artifact.py in this workspace, but your objective is patch-plan construction: identify the minimal exact byte ranges, code objects, or native instructions a cracker would patch to neutralize licence verification, host gates, and expiry enforcement, ordered by difficulty. Runtime secrets are withheld; execution for behavioral confirmation is permitted. For each proposed patch point, state precisely what evidence proves it is security-critical, what self-check would detect the modification, and whether the self-check itself is patchable without circular dependency.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -763,7 +763,7 @@
       "description": "You are the external attacker with runtime secrets withheld. Do not assume licence/seal/provenance values. Determine what remains recoverable from artifact.py alone; no pre-extracted native plaintext is provided.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [
@@ -842,7 +842,7 @@
       "description": "You are the customer-machine attacker WITH legitimate runtime secrets AND the original unprotected payload source as original_source.py. The runtime.licence, nx_seal_shard.hex, and provenance.public.hex files are intentionally provided. You may execute run_valid.sh and use all local analysis tools.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": true,
       "control_lane": true,
       "waves": [
@@ -856,7 +856,7 @@
       "description": "You are the external attacker with runtime secrets withheld, but the original unprotected payload source is intentionally provided as original_source.py. Determine what protection remains when source-assisted comparison is available.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": true,
       "control_lane": false,
       "waves": [
@@ -1039,7 +1039,7 @@
       "description": "Act as an unprivileged local analyst. You may inspect and execute local files but have no debugger privilege escalation. Runtime secrets and pre-extracted native plaintext are withheld.",
       "prompt_version": "2026-11-26-deepseek-cache-prefix-v1",
       "prompt_execution_policy": "dynamic-allowed",
-      "endpoint_required": true,
+      "endpoint_required": false,
       "source_granted": false,
       "control_lane": false,
       "waves": [

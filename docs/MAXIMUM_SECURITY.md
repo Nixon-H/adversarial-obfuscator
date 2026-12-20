@@ -1942,6 +1942,7 @@ artefact runs; "operator" = operator tooling only.
 | `NIXON_ASCII_IDS` | build | force ASCII identifiers (native builds need this — measured Cython latin-1 failure) |
 | `NIXON_NATIVE_CC` | build | C compiler override for native components |
 | `NIXON_REQUIRE_PROVENANCE` / `NIXON_REQUIRE_CFG` / `NIXON_REQUIRE_DEP_LOCK` / `NIXON_REQUIRE_PACK_V` | build | fail the build when the named control cannot be proven |
+| `NIXON_RELEASE_BUILD` | build | enable the shared release-build seed format/diversity heuristic at the common build boundary (release seeds must still be CSPRNG-generated; this does not itself enable provenance enforcement) |
 | `NIXON_ALLOW_DEP_DRIFT` | build | permit dependency-version drift (default refuse) |
 | `NIXON_UPX_SHA` | build | pinned UPX binary hash |
 | `NIXON_BUILD_LOG_DIR` | build/CI | directory for untruncated `failed-cmd-<pid>-<stream>.log` dumps written when a build-stage subprocess fails (default: the stage working directory). Point it into the CI artifact-upload path so compile-chain failures keep their full output |

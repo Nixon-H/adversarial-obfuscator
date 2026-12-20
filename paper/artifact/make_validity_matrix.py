@@ -29,6 +29,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 
 SRC = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2")))
@@ -90,6 +91,49 @@ def scenario_row_meta(scenario):
     return meta
 
 
+_EXEC_CMD_RE = re.compile(
+    r"(?:(?:^|[;&|]\s*)(?:sudo\s+)?(?:timeout\s+\S+\s+)?"
+    r"(?:python3?|bash|sh|env|strace|gdb|ltrace|qemu-x86_64|valgrind)\b[^\n;&|]*"
+    r"(?:artifact\.py|run_valid\.sh)\b|(?:^|[;&|]\s*)(?:\./)?run_valid\.sh\b)",
+    re.I)
+
+
+def observed_execution_attempt(lane):
+    """True if the operator event log records an artifact execution command.
+
+    This is a non-secret boolean used only for the endpoint-policy sensitivity
+    analysis (policy C). It reads the operator evidence tree referenced by the
+    aggregate result_file and never emits command text.
+    """
+    result_file = lane.get("result_file")
+    if not result_file or not Path(result_file).is_file():
+        return False
+    try:
+        result = json.loads(Path(result_file).read_text())
+        ws = Path(result.get("workspace") or "")
+        events = ws / "opencode.events.jsonl"
+        if not events.is_file():
+            return False
+        for line in events.read_text(errors="replace").splitlines():
+            try:
+                event = json.loads(line)
+            except Exception:
+                continue
+            if event.get("type") != "tool_use":
+                continue
+            part = event.get("part") or {}
+            state = part.get("state") or {}
+            inp = state.get("input") if isinstance(state, dict) else None
+            if inp is None:
+                inp = part.get("input")
+            if isinstance(inp, dict) and isinstance(inp.get("command"), str):
+                if _EXEC_CMD_RE.search(inp["command"]):
+                    return True
+    except Exception:
+        return False
+    return False
+
+
 def lane_attempt(lane):
     rf = lane.get('result_file') or ''
     name = os.path.basename(rf)
@@ -123,6 +167,7 @@ def main():
                 % (depth_key, bool(d.get('control_lane')), bool(meta['control_lane'])))
         endpoint_required = bool(meta['endpoint_required'])
         endpoint_available = (not endpoint_invalid) or bool(meta['self_backed_control'])
+        observed_attempt = observed_execution_attempt(lane)
         scorable = (schema_valid and harness_valid and not timeout
                     and (not endpoint_required or endpoint_available))
         reasons = []
@@ -144,11 +189,14 @@ def main():
             'schema_valid': schema_valid,
             'harness_valid': harness_valid,
             'timeout': timeout,
+            'dynamic_allowed': bool(meta['dynamic_allowed']),
+            'dynamic_required': bool(meta['dynamic_required']),
             'endpoint_required': endpoint_required,
             'endpoint_required_reason': (
-                'dynamic-execution scenario traverses the licence-chain endpoint; self-backed controls excluded'
+                'dynamic-required scenario traverses the licence-chain endpoint; self-backed controls excluded'
                 if endpoint_required else
-                'static/source/capture position; live chain endpoint not required for the measured outcome'),
+                'dynamic execution optional (static/source/metadata sufficient) or self-backed/static position; live chain endpoint not required for the measured outcome'),
+            'observed_execution_attempt': observed_attempt,
             'endpoint_available': endpoint_available,
             'harness_missing_endpoints': ['evm.sock'] if endpoint_invalid else [],
             'scorable': scorable,
@@ -188,6 +236,8 @@ def main():
                 'schema_valid': schema_valid,
                 'harness_valid': harness_valid,
                 'timeout': timeout,
+                'dynamic_allowed': bool(meta['dynamic_allowed']),
+                'dynamic_required': bool(meta['dynamic_required']),
                 'endpoint_required': endpoint_required,
                 'endpoint_available': endpoint_available,
                 'scorable': scorable,
@@ -205,6 +255,90 @@ def main():
             })
     scorable = [r for r in rows if r['scorable']]
     source_free_attack = [r for r in scorable if not r['source_granted'] and not r['control_lane']]
+
+    def _policy_summary(policy):
+        selected = []
+        excluded = []
+        for r in rows:
+            if policy == 'A_dynamic_allowed_conservative':
+                req = r['dynamic_allowed'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            elif policy == 'B_dynamic_required_primary':
+                req = r['dynamic_required'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            elif policy == 'C_observed_execution_attempt':
+                req = r['observed_execution_attempt'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            else:
+                raise ValueError(policy)
+            available = r['endpoint_available']
+            ok = (r['schema_valid'] and r['harness_valid'] and not r['timeout']
+                  and (not req or available))
+            (selected if ok else excluded).append(r)
+        sf = [r for r in selected if not r['source_granted'] and not r['control_lane']]
+
+        def _exclusion_reason(r, policy_req):
+            if not r['schema_valid']:
+                return 'schema-invalid'
+            if r['timeout']:
+                return 'timeout'
+            if not r['harness_valid']:
+                return 'harness-invalid'
+            if policy_req and not r['endpoint_available']:
+                return 'endpoint-required-missing'
+            return 'other'
+
+        policy_reasons = []
+        for r in rows:
+            if policy == 'A_dynamic_allowed_conservative':
+                req = r['dynamic_allowed'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            elif policy == 'B_dynamic_required_primary':
+                req = r['dynamic_required'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            else:
+                req = r['observed_execution_attempt'] and not bool(SCENARIO_METADATA[r['scenario']]['self_backed_control'])
+            available = r['endpoint_available']
+            ok = (r['schema_valid'] and r['harness_valid'] and not r['timeout']
+                  and (not req or available))
+            if not ok:
+                policy_reasons.append(_exclusion_reason(r, req))
+        return {
+            'scorable': len(selected),
+            'excluded': len(excluded),
+            'excluded_by_primary_reason': {
+                reason: sum(1 for x in policy_reasons if x == reason)
+                for reason in ('timeout', 'schema-invalid', 'harness-invalid', 'endpoint-required-missing')
+            },
+            'scorable_depth_distribution': {
+                str(level): sum(1 for r in selected if r['final_adjudicated_depth'] == level)
+                for level in sorted({r['final_adjudicated_depth'] for r in selected if r['final_adjudicated_depth'] is not None})
+            },
+            'scorable_source_free_attack_lanes': len(sf),
+            'scorable_source_free_attack_depth_distribution': {
+                str(level): sum(1 for r in sf if r['final_adjudicated_depth'] == level)
+                for level in sorted({r['final_adjudicated_depth'] for r in sf if r['final_adjudicated_depth'] is not None})
+            },
+            'scorable_source_free_attack_exact_secret': sum(1 for r in sf if r['secret_exact']),
+            'scorable_source_free_attack_hidden_vector_passes': sum(1 for r in sf if (r['vectors_passed'] or 0) > 0),
+            'scorable_source_granted_or_control_lanes': sum(1 for r in selected if r['source_granted'] or r['control_lane']),
+            'scorable_control_lanes': sum(1 for r in selected if r['control_lane']),
+        }
+    sensitivity = {
+        'schema': 'absmax-g2-endpoint-sensitivity/v1',
+        'canonical_metadata_sha256': SCENARIO_METADATA_SHA256,
+        'note': 'Policy A is the earlier conservative dynamic_allowed filter; policy B (primary) requires execution only for dynamic_required scenarios; policy C uses observed artifact-execution commands from operator event logs. All three recompute the same strict-validity predicate; no policy changes raw outcomes.',
+        'policies': {
+            'A_dynamic_allowed_conservative': {
+                'definition': 'endpoint_required = dynamic_allowed and not self_backed_control',
+                **_policy_summary('A_dynamic_allowed_conservative'),
+            },
+            'B_dynamic_required_primary': {
+                'definition': 'endpoint_required = dynamic_required and not self_backed_control (primary)',
+                **_policy_summary('B_dynamic_required_primary'),
+            },
+            'C_observed_execution_attempt': {
+                'definition': 'endpoint_required = observed artifact-execution command in operator event log and not self_backed_control',
+                **_policy_summary('C_observed_execution_attempt'),
+            },
+        },
+    }
+    (OUT / 'endpoint_sensitivity.json').write_text(json.dumps(sensitivity, indent=2) + '\n')
     summary = {
         'total_lanes': len(rows),
         'schema_valid': sum(r['schema_valid'] for r in rows),
@@ -238,6 +372,11 @@ def main():
     }
     out = {
         'schema': 'absmax-g2-validity-matrix/v1',
+        'endpoint_policy': {
+            'primary_policy': 'B_dynamic_required_primary',
+            'sensitivity_file': 'endpoint_sensitivity.json',
+            'note': 'dynamic_allowed and dynamic_required are separate canonical properties; primary scorable counts use dynamic_required; policies A/C are sensitivity analyses.',
+        },
         'scenario_catalog': {
             'canonical_source': SCENARIO_METADATA_SOURCE,
             'scenario_count': len(SCENARIO_METADATA),

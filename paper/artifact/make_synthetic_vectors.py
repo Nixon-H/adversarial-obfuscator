@@ -8,10 +8,15 @@ HERE = Path(__file__).resolve().parent
 CASES = [
     ("k0", "keystream", "synthetic-seed-0", 16),
     ("k1", "keystream", "synthetic-seed-1-with-longer-input", 65),
+    ("k2", "keystream", b"\x00\x01\x02\x03" * 8, 64),
+    ("k3", "keystream", "boundary-63", 63),
+    ("k4", "keystream", "empty-length", 0),
     ("s0", "seal", b"synthetic-demo-message-0", "n" * 16),
     ("s1", "seal", b"synthetic-demo-message-1" * 8, "m" * 12),
+    ("s2", "seal", b"", "e" * 16),
+    ("s3", "seal", bytes(range(64)), "z" * 16),
+    ("s4", "seal", bytes(range(200)), "q" * 16),
 ]
-
 
 def _seed(value):
     return value.encode("utf-8") if isinstance(value, str) else bytes(value)

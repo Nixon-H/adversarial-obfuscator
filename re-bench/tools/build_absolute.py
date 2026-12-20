@@ -45,56 +45,49 @@ BUILD_SEED_MIN_BITS = 128
 
 
 def normalize_benchmark_build_seed(value):
-    """Validate/normalize ABSMAX_BUILD_SEED to a >=128-bit decimal integer.
+    """Benchmark wrapper around the shared release-seed policy.
 
-    C-05: an 8-digit decimal seed is trivially guessable and was reused across
-    historical benchmark builds.  The benchmark builder now accepts an explicit
-    high-entropy seed encoded either as a decimal integer with at least 128
-    significant value bits or as hexadecimal with at least 32 hex digits
-    (``0x`` prefix allowed).  Hex seeds are normalized to their canonical
-    decimal text because ``NX_BUILD_SEED`` and the build-entropy authority
-    consume decimal integer text.  Empty/whitespace input means "unseeded" and
-    returns ``""``.
-
-    The distinct-character floor rejects obvious placeholder strings (for
-    example ``"0"*64`` or ``"ab"*32``).  It is a structural guard, not an
-    entropy estimator: use a CSPRNG such as ``openssl rand -hex 32``.
+    The policy is a 128-bit numerical-width/diversity format heuristic, NOT an
+    entropy estimator; release seeds must independently come from a CSPRNG.
     """
-    if value is None:
-        return ""
-    text = str(value).strip()
-    if not text:
-        return ""
-    if re.fullmatch(r"[0-9]+", text):
-        digits = text
-        number = int(text, 10)
-        distinct = len(set(digits))
-        min_distinct = 6
-    else:
-        body = text[2:] if text[:2].lower() == "0x" else text
-        if not re.fullmatch(r"[0-9a-fA-F]+", body):
-            raise SystemExit(
-                "ABSMAX_BUILD_SEED must be a decimal integer or hexadecimal "
-                "string with at least 128 bits of value (for example the "
-                "output of `openssl rand -hex 32`)")
-        if len(body) < 32:
-            raise SystemExit(
-                "ABSMAX_BUILD_SEED hexadecimal form must have at least 32 hex "
-                "digits (128 bits); supply a CSPRNG seed such as "
-                "`openssl rand -hex 32`")
-        distinct = len(set(body.lower()))
-        min_distinct = 8
-        number = int(body, 16)
-    if number.bit_length() < BUILD_SEED_MIN_BITS:
+    from obfuscator.build_entropy import normalize_release_seed
+    try:
+        return normalize_release_seed(value)
+    except ValueError as exc:
+        raise SystemExit(str(exc))
+
+
+def check_and_record_seed_use(seed, artifact_id, ledger_path):
+    """Reject cross-artifact reuse of an explicit release seed.
+
+    The operator-local ledger stores only SHA-256 fingerprints of seeds (never
+    seed values) mapped to artifact identifiers. The same seed may rebuild the
+    same artifact identifier (explicit overwrite/debug), but reuse for a
+    different artifact identifier is refused. Returns the fingerprint prefix.
+    """
+    if not seed:
+        return None
+    fingerprint = hashlib.sha256(("nx-seed-use:" + seed).encode("utf-8")).hexdigest()
+    path = Path(ledger_path)
+    entries = {}
+    if path.exists():
+        try:
+            entries = json.loads(path.read_text())
+        except Exception:
+            raise SystemExit("seed-use ledger is unreadable: %s" % path)
+    previous = entries.get(fingerprint)
+    if previous and previous != artifact_id:
         raise SystemExit(
-            "ABSMAX_BUILD_SEED is below the 128-bit minimum value width; "
-            "supply at least 128 bits of CSPRNG seed material (for example "
-            "`openssl rand -hex 32`)")
-    if distinct < min_distinct:
-        raise SystemExit(
-            "ABSMAX_BUILD_SEED has insufficient digit/hex-character diversity; "
-            "supply a CSPRNG seed such as `openssl rand -hex 32`")
-    return str(number)
+            "ABSMAX_BUILD_SEED was already used for artifact %r; refusing "
+            "cross-artifact reuse (seed fingerprints are operator-local)" % previous)
+    entries[fingerprint] = artifact_id
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, json.dumps(entries, indent=2, sort_keys=True).encode("utf-8"))
+    finally:
+        os.close(fd)
+    return fingerprint[:16]
 
 
 def acquire_build_root_lock(build_root):
@@ -162,21 +155,36 @@ def _redact_build_output(text, env):
 def write_secrets_snapshot(sec, outdir, variant, target):
     """Write hash-only per-build secret provenance evidence.
 
-    Only the provenance PUBLIC key is copied.  Every secret-bearing file is
-    represented by basename, sha256, size, and mode -- never by content.
+    Secret-bearing files (including release.pin.hex and its legacy alias) are
+    represented only by basename, classification, sha256, size, and mode --
+    never copied into raw build output. No secret value is included.
     """
-    provenance_public = sec/'provenance.public.hex'
-    provenance_copied = False
-    if provenance_public.exists():
-        shutil.copy2(provenance_public, outdir/'provenance.public.hex')
-        provenance_copied = True
+    release_pin = sec / 'release.pin.hex'
+    if not release_pin.exists():
+        release_pin = sec / 'provenance.public.hex'
     snapshot = {
         'schema': 1,
         'variant': variant,
         'target': target,
         'hash_algorithm': 'sha256',
         'secret_values_included': False,
+        'release_pin_secret_bearing': True,
+        'release_pin_copied': False,
+        'release_pin_source_file': release_pin.name if release_pin.exists() else None,
+        'release_pin_sha256': sha256_file(release_pin) if release_pin.exists() else None,
         'files': [],
+    }
+    secret_class = {
+        'release.pin.hex': 'operator_release_secret',
+        'provenance.public.hex': 'operator_release_secret_legacy_alias',
+        'nx_seal_shard.hex': 'operator_shard_secret',
+        'nx_table_shard.hex': 'operator_shard_secret',
+        'runtime.licence': 'licence_token_secret',
+        'honey.secret.hex': 'honey_decoy_secret',
+        'totp.seed.b32': 'totp_seed_secret',
+        'issuer.seed.hex': 'issuer_secret',
+        'provenance.sign.hex': 'signing_key_secret',
+        'manifest.sign.hex': 'manifest_signing_secret',
     }
     for secret_file in sorted(sec.iterdir()):
         if not secret_file.is_file():
@@ -185,6 +193,8 @@ def write_secrets_snapshot(sec, outdir, variant, target):
             st = secret_file.stat()
             snapshot['files'].append({
                 'name': secret_file.name,
+                'classification': secret_class.get(secret_file.name, 'other_secret_or_material'),
+                'secret_bearing': secret_file.name in secret_class,
                 'sha256': sha256_file(secret_file),
                 'size': st.st_size,
                 'mode': oct(st.st_mode & 0o777),
@@ -192,13 +202,12 @@ def write_secrets_snapshot(sec, outdir, variant, target):
         except Exception:
             snapshot['files'].append({
                 'name': secret_file.name,
+                'classification': secret_class.get(secret_file.name, 'other_secret_or_material'),
+                'secret_bearing': secret_file.name in secret_class,
                 'sha256': None,
                 'size': None,
                 'mode': None,
             })
-    snapshot['provenance_public_copied'] = provenance_copied
-    snapshot['provenance_public_sha256'] = (
-        sha256_file(outdir/'provenance.public.hex') if provenance_copied else None)
     (outdir/'secrets.manifest.json').write_text(
         json.dumps(snapshot, indent=2, sort_keys=True))
     return snapshot
@@ -231,13 +240,16 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     key_material=secrets.token_hex(32)
     write_secret(sec/'issuer.seed.hex',issuer_seed+'\n',overwrite=overwrite)
     write_secret(sec/'provenance.sign.hex',prov_key+'\n',overwrite=overwrite)
-    # DECOUPLED RELEASE PIN (F-1 remediation). provenance.public.hex carries
-    # an INDEPENDENT random secret — NOT the signing pubkey, which is public
+    # DECOUPLED RELEASE PIN (F-1 remediation). release.pin.hex carries an
+    # INDEPENDENT random secret — NOT the signing pubkey, which is public
     # material embedded in the artefact anyway. Only sha256(pin) is embedded
     # in the artefact, so the pin survives even artefact+token disclosure.
-    # The filename is retained for the operator distribution contract
-    # (run_valid.sh export mechanics unchanged); content is now secret.
+    # The legacy provenance.public.hex name is a compatibility alias only;
+    # both files are operator-secret mode 0600 and never copied to raw output.
     release_pin=secrets.token_hex(32)
+    # Canonical operator-secret filename; legacy alias retained for old
+    # workspaces/prompts. Both are mode 0600 and both are redaction-covered.
+    write_secret(sec/'release.pin.hex',release_pin+'\n',overwrite=overwrite)
     write_secret(sec/'provenance.public.hex',release_pin+'\n',overwrite=overwrite)
     write_secret(sec/'manifest.sign.hex',manifest_key+'\n',overwrite=overwrite)
     # LA-1209: the operator-mask redaction derivation must use the shard the
@@ -320,10 +332,13 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
     cmd=[sys.executable,'-m','obfuscator.core.pipeline','build',str(src)]+skip+pkg+common
     build_seed = normalize_benchmark_build_seed(
         os.environ.get('ABSMAX_BUILD_SEED', '') or '')
+    seed_reuse_fingerprint = check_and_record_seed_use(
+        build_seed, variant + '/' + target, SECRETS / '.seed-use-ledger.json')
     env=dict(os.environ)
     env.pop('NX_BUILD_SEED', None)
     env.update({
         'NIXON_LOG_REDIRECT':'0',
+        'NIXON_RELEASE_BUILD':'1',
         'PYTHONPATH':str(ROOT)+os.pathsep+env.get('PYTHONPATH',''),
         'TMPDIR':str(ws),
         'NIXON_LICENCE_PUBLIC_KEY':issuer_pub,
@@ -379,6 +394,9 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             'accepted_encodings':'decimal integer with >=128-bit value width, or hexadecimal with >=32 hex digits (normalized to decimal)',
             'normalized_form':'decimal_integer' if build_seed else 'unseeded_os_entropy',
             'value_published':False,
+            'policy_kind':'format_width_diversity_heuristic_not_entropy_estimator',
+            'reuse_policy':'cross-artifact reuse rejected via operator-local fingerprint ledger',
+            'reuse_fingerprint_prefix':seed_reuse_fingerprint,
         },
         # C-03 non-sensitive shard contract metadata (no values, no hashes):
         # shards are optional independently; any shard present at build time
@@ -471,7 +489,9 @@ def build_one(variant, target, chain, overwrite=False, source_file=None, remote_
             'enrollment_sha256':sha256_file(totp_enrollment_path) if (totp_enabled and totp_enrollment_path.exists()) else None,
         },
         'public_keys':{'licence_verify_pub_sha256':hashlib.sha256(bytes.fromhex(issuer_pub)).hexdigest()},
-        'provenance_public_sha256':secrets_snapshot.get('provenance_public_sha256'),
+        'release_pin_sha256':secrets_snapshot.get('release_pin_sha256'),
+        'release_pin_secret_bearing':True,
+        'release_pin_copied':False,
         'secrets_manifest_sha256':sha256_file(outdir/'secrets.manifest.json'),
         'build_stdout_sha256':sha256_file(outdir/'build.stdout.txt'),
         'build_stderr_sha256':sha256_file(outdir/'build.stderr.txt'),

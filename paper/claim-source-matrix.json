@@ -6,9 +6,14 @@
     "doi_journal_or_conference_records": 24,
     "arxiv_preprints": 9,
     "usenix_pdf_verified": 3,
+    "rfc_standard_records": 4,
+    "nist_special_publication_records": 2,
+    "specification_or_project_pages": 2,
+    "total_references": 44,
     "full_text_pdfs_selectively_reviewed": 17,
     "metadata_or_abstract_only_references": 19,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints, including all 2026 arXiv works."
+    "standards_and_specification_metadata_entries": 8,
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints, including all 2026 arXiv works. The 8 added entries are 4 RFCs, 2 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs."
   },
   "claims": [
     {
@@ -190,6 +195,29 @@
       ],
       "original_sources": "Committed paper/artifact aggregate/redacted files and operator evidence referenced by the bundle",
       "evidence_checked": "Counts and validity rules recomputed by scoring_verifier.py; artifact SHA-256 manifest"
+    },
+    {
+      "claim_id": "S11",
+      "manuscript_claim": "Standard cryptographic constructions and supply-chain/secure-development frameworks are the appropriate references for the prototype AEAD, KDF, TOTP/HOTP, key-management, and provenance controls.",
+      "sources": [
+        "rfc8439",
+        "rfc5869",
+        "rfc6238",
+        "rfc4226",
+        "nistsp80057",
+        "nistsp800218",
+        "slsa2023",
+        "intoto"
+      ],
+      "source_review": "official RFC Editor / NIST CSRC metadata and SLSA/in-toto specification or project pages; not downloaded PDFs",
+      "support_limit": "Standards/framework references only; they do not constitute independent review of this prototype implementation, and the custom pure-Python AEAD/KDF remain unreviewed.",
+      "manuscript_locations": [
+        "System design",
+        "Key-derivation, nonce, and commitment audit",
+        "Limitations"
+      ],
+      "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation",
+      "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226 and NIST SP 800-57/800-218; official SLSA v1.0 and in-toto pages"
     }
   ],
   "matrix_fields": {

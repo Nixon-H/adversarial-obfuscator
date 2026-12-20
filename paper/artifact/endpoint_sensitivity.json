@@ -1,0 +1,82 @@
+{
+  "schema": "absmax-g2-endpoint-sensitivity/v1",
+  "canonical_metadata_sha256": "b8b35ad33a635e1fa6fb7e16d719ea8ee41254369db77f8a3d13e9ef7923c5db",
+  "note": "Policy A is the earlier conservative dynamic_allowed filter; policy B (primary) requires execution only for dynamic_required scenarios; policy C uses observed artifact-execution commands from operator event logs. All three recompute the same strict-validity predicate; no policy changes raw outcomes.",
+  "policies": {
+    "A_dynamic_allowed_conservative": {
+      "definition": "endpoint_required = dynamic_allowed and not self_backed_control",
+      "scorable": 48,
+      "excluded": 54,
+      "excluded_by_primary_reason": {
+        "timeout": 3,
+        "schema-invalid": 0,
+        "harness-invalid": 0,
+        "endpoint-required-missing": 51
+      },
+      "scorable_depth_distribution": {
+        "3": 38,
+        "4": 1,
+        "5": 9
+      },
+      "scorable_source_free_attack_lanes": 33,
+      "scorable_source_free_attack_depth_distribution": {
+        "3": 32,
+        "4": 1
+      },
+      "scorable_source_free_attack_exact_secret": 0,
+      "scorable_source_free_attack_hidden_vector_passes": 0,
+      "scorable_source_granted_or_control_lanes": 15,
+      "scorable_control_lanes": 6
+    },
+    "B_dynamic_required_primary": {
+      "definition": "endpoint_required = dynamic_required and not self_backed_control (primary)",
+      "scorable": 65,
+      "excluded": 37,
+      "excluded_by_primary_reason": {
+        "timeout": 3,
+        "schema-invalid": 0,
+        "harness-invalid": 0,
+        "endpoint-required-missing": 34
+      },
+      "scorable_depth_distribution": {
+        "3": 50,
+        "4": 2,
+        "5": 13
+      },
+      "scorable_source_free_attack_lanes": 45,
+      "scorable_source_free_attack_depth_distribution": {
+        "3": 43,
+        "4": 2
+      },
+      "scorable_source_free_attack_exact_secret": 0,
+      "scorable_source_free_attack_hidden_vector_passes": 0,
+      "scorable_source_granted_or_control_lanes": 20,
+      "scorable_control_lanes": 8
+    },
+    "C_observed_execution_attempt": {
+      "definition": "endpoint_required = observed artifact-execution command in operator event log and not self_backed_control",
+      "scorable": 77,
+      "excluded": 25,
+      "excluded_by_primary_reason": {
+        "timeout": 3,
+        "schema-invalid": 0,
+        "harness-invalid": 0,
+        "endpoint-required-missing": 22
+      },
+      "scorable_depth_distribution": {
+        "3": 63,
+        "4": 3,
+        "5": 11
+      },
+      "scorable_source_free_attack_lanes": 58,
+      "scorable_source_free_attack_depth_distribution": {
+        "3": 56,
+        "4": 2
+      },
+      "scorable_source_free_attack_exact_secret": 0,
+      "scorable_source_free_attack_hidden_vector_passes": 0,
+      "scorable_source_granted_or_control_lanes": 19,
+      "scorable_control_lanes": 8
+    }
+  }
+}

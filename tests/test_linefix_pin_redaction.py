@@ -94,3 +94,18 @@ def test_sources_compile():
     compile(AI_BENCH, 'ai_bench', 'exec')
     compile(RBC, 'rbc', 'exec')
     compile(SCAN, 'scan', 'exec')
+
+
+
+def test_functional_collector_picks_up_canonical_release_pin(tmp_path, monkeypatch):
+    """Canonical release.pin.hex alone must reach the redaction inventory."""
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import redact_benchmark_credentials as rbc
+    sec = tmp_path / "variant" / "cipher"
+    sec.mkdir(parents=True)
+    pin_value = "cd" * 32
+    (sec / "release.pin.hex").write_text(pin_value + "\n")
+    monkeypatch.setenv("NX_PROXY_SECRETS_ROOT", str(tmp_path))
+    pairs = rbc.collect_license_derived_secrets()
+    assert any(v == pin_value and l == "nx-release-pin" for v, l in pairs)
