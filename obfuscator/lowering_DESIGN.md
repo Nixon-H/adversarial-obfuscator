@@ -83,9 +83,10 @@ Three cipher helpers exist; they are LAYERED, not duplicated:
   (`_check_aes_ctr`, `Nixon_Enc_AES_CTR`, `Nixon_Enc_blob`) were deleted
   as dead code on 2026-11-29 (see `docs/failure-modes.md` row 1).
 
-Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); blobs → NXS1
-envelope (historical default); artifact core → ChaCha20-Poly1305 AEAD; never
-swap the layers. The built-in `nx-crypto-v2` profile for new native builds
+Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); historical G2 blobs →
+NXS1 envelope (new native builds default to NXAE2/ChaCha20-Poly1305 under
+`nx-crypto-v2`); artifact core → ChaCha20-Poly1305 AEAD; never swap the
+layers. The built-in `nx-crypto-v2` profile for new native builds
 (no new flag) adds a separately versioned native-blob path: HKDF-SHA256 key
 derivation and ChaCha20-Poly1305 NXAE2 envelopes with context AAD; native-only
 has no fallback. Historical G2 artifacts remain their original NXS1 format;

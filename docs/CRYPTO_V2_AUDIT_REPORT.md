@@ -179,7 +179,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 - `paper/artifact/scoring_verifier.py`: PASS (separately implemented internal
   verifier; not third-party validation).
 - Example v2 artifact (`59c36fcc...3e91f1`, 1,254,964 bytes) executed rc=0
-  with expected output; default-profile v1 control artifact
+  with expected output; legacy-profile v1 control artifact
   (`629fdda0...c537cc`, 1,218,609 bytes) executed rc=0.
 - Rebuilt PDF: 47 pages, 51 bibliography entries, 8 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256

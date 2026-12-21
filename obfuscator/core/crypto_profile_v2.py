@@ -1,8 +1,10 @@
 """Versioned next-generation cryptographic profile (``nx-crypto-v2``).
 
-This module implements the *new* opt-in protection profile.  It does not
-change the historical Campaign G2 native-only profile, which remains the
-default ``nx-g2-nxs1-v1`` (NXS1 + legacy SHA-256 XOR key masks).  See
+This module implements the *new* protection profile selected by default for
+new native builds (``--package native`` / ``--package native-only``; no new
+CLI flag).  It does not change historical Campaign G2 artifacts, which keep
+their original ``nx-g2-nxs1-v1`` (NXS1 + legacy SHA-256 XOR key masks)
+format.  See
 ``docs/CRYPTO_ARCHITECTURE_V2.md``, ``docs/CRYPTO_ENVELOPE_V2.md`` and
 ``docs/CRYPTO_KEY_LIFECYCLE_V2.md`` for the design and threat model.
 

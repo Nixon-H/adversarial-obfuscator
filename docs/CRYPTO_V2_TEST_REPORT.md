@@ -102,7 +102,7 @@ TMPDIR=<writable-tmp> python3 -m pytest -q \
 ```
 
 Result at implementation checkout: **95 passed, 1 skipped** (the skipped test
-is the opt-in full native E2E build requiring `NIXON_E2E_NATIVE=1`; real
+is the existing opt-in full native E2E test requiring `NIXON_E2E_NATIVE=1`; real
 native builds were run separately below).
 
 New-profile + paper/artifact consistency + manifest + CLI-reference suite:

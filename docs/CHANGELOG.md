@@ -23,9 +23,10 @@ checks they agree).
   licence material/operator shards/release pin, fresh 96-bit random nonces,
   and ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD,
   tag-before-decrypt, per-platform context binding, and no legacy NXS1
-  fallback (v2 loader removes legacy decoder body; strict fatal failure). The
-  default profile remains historical `nx-g2-nxs1-v1`; historical G2 artifacts,
-  hashes, and benchmark evidence are untouched.
+  fallback (v2 loader removes legacy decoder body; strict fatal failure for
+  native-only, native package keeps its section/fallback layer without NXS1
+  decoder). Historical G2 artifacts/hashes/evidence remain NXS1 and untouched;
+  the internal legacy path remains for compatibility tests/non-native builds.
 - **Metadata/lifecycle:** artifact embeds profile/NXAE2 context metadata;
   manifest carries top-level `crypto` record (profile, format, KDF/AEAD ids,
   contexts, per-platform envelope/nonce metadata, keyed `metadata_mac`).
@@ -45,7 +46,7 @@ checks they agree).
 - Verification (local): new suite 54 passed; focused historical crypto/loader
   suites 95 passed, 1 skipped (new+paper+manifest+CLI reference 124 passed);
   v2 example build 1,254,964 bytes, SHA-256
-  `59c36fcc...3e91f1`, execution rc=0 `CRYPTO_V2_DEMO_OK`; default v1 control
+  `59c36fcc...3e91f1`, execution rc=0 `CRYPTO_V2_DEMO_OK`; legacy v1 control
   artifact 1,218,609 bytes executed rc=0; memory capture: pre-wipe key bytes
   found at 0.35/0.45 s, no exact key hits at payload-marker 0.57 s (bounded
   one-host result). Rebuilt paper PDF: 47 pages, 51 references, 199-word
