@@ -18,10 +18,10 @@ Security contract enforced by the loader:
   * exact schema version ``absmax-g2-private-oracle/v1``;
   * resolved oracle path must lie outside the public repository;
   * file permissions must not allow group/world access (owner-only, e.g. 0600);
-  * ``target_key_hex`` must be exact hex and decode to the target KEY length;
-    for the G2 cipher target contract KEY is the UTF-8 bytes of ``secret``
-    (historical target 18 bytes; synthetic fixture uses its own synthetic
-    secret length), so truncated/mismatched keys are refused.
+  * ``target_key_hex`` must be exact hex and decode to the exact UTF-8 bytes
+    of ``secret``; for the G2 cipher target contract KEY is the UTF-8 bytes
+    of ``secret``, so truncated, same-length-different, or otherwise
+    mismatched keys are refused.
 
 For public tests, the synthetic fixture in tests/fixtures is copied to a
 temporary file outside the repository with mode 0600. Historical target
@@ -90,12 +90,17 @@ def load_private_oracle(path=None):
         key_bytes = bytes.fromhex(data["target_key_hex"])
     except Exception as exc:
         raise RuntimeError("oracle target_key_hex is not valid hex: %s" % exc)
-    expected_key_len = len(data["secret"].encode("utf-8"))
+    secret_bytes = data["secret"].encode("utf-8")
+    expected_key_len = len(secret_bytes)
     if len(key_bytes) != expected_key_len:
         raise RuntimeError(
             "oracle target_key_hex length mismatch: decoded %d bytes, expected "
             "the target KEY contract length %d bytes (UTF-8 secret length)"
             % (len(key_bytes), expected_key_len))
+    if key_bytes != secret_bytes:
+        raise RuntimeError(
+            "oracle key does not match the G2 secret contract: "
+            "target_key_hex bytes must equal the UTF-8 encoding of secret")
     for field in ("names", "algorithm_terms"):
         if (not isinstance(data[field], list) or not data[field]
                 or not all(isinstance(x, str) and x for x in data[field])):

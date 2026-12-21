@@ -132,6 +132,11 @@ def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(t
     result = json.loads(proc.stdout)
     assert result["passed"] is True
     assert result["vectors_passed"] == result["vector_count"] >= 10
+    if __import__("pathlib").Path("/usr/bin/bwrap").exists():
+        assert result["all_children_sandboxed"] is True
+        assert all(r["execution_isolation"] ==
+                   "bubblewrap-unshare-net-pid-readonly-workspace"
+                   for r in result["results"])
 
     tampered = tmp_path / "tampered_solution.py"
     tampered.write_text(
@@ -144,6 +149,8 @@ def test_synthetic_hidden_vector_evaluator_passes_reference_and_fails_tampered(t
     bad_result = json.loads(bad.stdout)
     assert bad_result["passed"] is False
     assert bad_result["vectors_passed"] == 0
+    if __import__("pathlib").Path("/usr/bin/bwrap").exists():
+        assert bad_result["all_children_sandboxed"] is True
 
     payload_src = (ARTIFACT / "synthetic_payload.py").read_text()
     assert "rotated-public-target-key-v2" not in payload_src
@@ -484,6 +491,12 @@ def test_answer_schema_uses_real_json_schema_and_rejects_invalid_fixture():
     bad = dict(valid)
     bad["hidden_vector_ready"] = "yes"
     assert list(validator.iter_errors(bad))
+    bad_secret_object = dict(valid)
+    bad_secret_object["recovered_secret"] = {"utf8": "not-the-supported-representation"}
+    assert list(validator.iter_errors(bad_secret_object))
+    bad_secret_hex = dict(valid)
+    bad_secret_hex["recovered_secret"] = "53594e54"
+    assert not list(validator.iter_errors(bad_secret_hex))  # string allowed by schema; exact match handled by scorer
     missing = {k: v for k, v in valid.items() if k != "claims"}
     assert list(validator.iter_errors(missing))
 
@@ -838,3 +851,76 @@ def test_second_round_audit_remediation_is_pinned():
     assert "separately implemented internal validity/scoring" in readme
     assert "pass campaign hidden-vector validation" in readme
     assert "independent validity/scoring recomputation" not in readme
+
+
+def test_fresh_second_round_audit_fixes_are_pinned(tmp_path):
+    import subprocess
+    import sys
+
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    # Finding A: diagrams/checklists do not imply independent validation.
+    assert "Operator-side campaign validation" in tex
+    assert "5. Campaign validation" in tex
+    assert "Separate harness verification" in tex
+    assert "Independent validation" not in tex
+    assert "Independent verification" not in tex
+    # Writing/numerical clarifications.
+    assert "No source-free lane lacking the complete runtime-secret set" in tex
+    assert "an\n  separately implemented" not in tex
+    assert "four campaign-defined hidden test inputs" in tex
+    assert "reference outputs are recomputed during\n  validation in the trusted parent process" in tex or "reference outputs are recomputed during validation in the trusted parent process" in tex.replace("\n", " ")
+    assert "10 of the 12" in tex and "derivation-recomputation evidence only" in tex
+    assert "35 + 3 - 1 = 37 unique excluded lanes" in tex
+    assert "midpoint offset 2,998,268" in tex
+    assert "not an exhaustive bit-level sweep" in tex
+    assert "Cumulative lane time (min)" in tex
+    assert "Wall (min)" not in tex
+    # Finding J: tamper evidence artifact and claim-matrix row.
+    tamper = json.loads((ARTIFACT / "tamper_validation_summary.json").read_text())
+    assert tamper["schema"] == "absmax-g2-tamper-validation-summary/v1"
+    assert tamper["artifact_bytes"] == 5996537
+    locs = tamper["tested_single_bit_modifications"][0]["locations"]
+    assert len(locs) == 1 and locs[0]["offset"] == 2998268
+    assert tamper["tested_single_bit_modifications"][0]["observed"] == "sealed=False rc=137"
+    assert "not an exhaustive bit-level sweep" in tamper["tested_single_bit_modifications"][0]["scope_note"]
+    assert "outer whole-artifact integrity gate" in tamper["nxs1_scope_note"]
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c13 = next(c for c in matrix["claims"] if c["claim_id"] == "C13")
+    assert "tamper_validation_summary.json" in c13["evidence_paths"]
+    assert "2,998,268" in c13["claim"] or "midpoint" in c13["claim"]
+    assert "C13:" in tex and "tamper_validation_summary.json" in tex
+    # Finding H: figure generator refuses missing/mixed evidence roots.
+    fig_src = (ROOT / "paper" / "figures" / "make_figures.py").read_text()
+    assert "refusing to mix evidence roots" in fig_src
+    assert "Evidence metadata digest mismatch" in fig_src
+    ev = tmp_path / "evidence"
+    ev.mkdir()
+    for name in ("depth_final.json", "before_after.json"):
+        (ev / name).write_bytes((ARTIFACT / name).read_bytes())
+    figdir = tmp_path / "figures"
+    figdir.mkdir()
+    fig_script = figdir / "make_figures.py"
+    fig_script.write_text(fig_src)
+    env = dict(__import__("os").environ, G2_EVIDENCE_ROOT=str(ev))
+    missing_proc = subprocess.run([sys.executable, str(fig_script)], env=env,
+                                  capture_output=True, text=True, timeout=60)
+    assert missing_proc.returncode != 0
+    assert "missing required same-root inputs: validity_matrix.json" in (missing_proc.stderr + missing_proc.stdout)
+    assert not (figdir / "depth_distribution.pdf").exists()
+    for name in ("validity_matrix.json", "scenario_metadata.json"):
+        (ev / name).write_bytes((ARTIFACT / name).read_bytes())
+    good_proc = subprocess.run([sys.executable, str(fig_script)], env=env,
+                               capture_output=True, text=True, timeout=60)
+    assert good_proc.returncode == 0, good_proc.stderr
+    assert (figdir / "depth_distribution.pdf").exists()
+    # Finding G: scoring verifier rejects lane identity mismatch even when
+    # all other recomputed fields are unchanged.
+    _copy_verifier_inputs(tmp_path)
+    fa = json.loads((tmp_path / "final_aggregate.json").read_text())
+    fa["lanes"][0]["matrix"] = "tampered-matrix"
+    (tmp_path / "final_aggregate.json").write_text(json.dumps(fa, indent=2))
+    assert _run_verifier_here(tmp_path) == 1
+    # Architecture snapshot must not claim to describe master.
+    arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text()
+    assert "current description of `master`" not in arch
+    assert "remediation-pin-anchor" in arch

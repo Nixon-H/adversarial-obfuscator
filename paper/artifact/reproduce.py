@@ -87,7 +87,8 @@ def main():
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
                   'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py',
-                  'capture_residue_summary.json', 'worker_prototype_summary.json'):
+                  'capture_residue_summary.json', 'worker_prototype_summary.json',
+                  'tamper_validation_summary.json', 'validator_revalidation_summary.json'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
@@ -135,6 +136,29 @@ def main():
                         for r in bsa['builds'])
                 and bsa.get('artifact_verification_note'),
                 'build-seed relationship audit: 12 distinct effective keys; 10 artifact hashes, 2 recomputation-only ids disclosed; no secret/seed published')
+    tamper_summary = load('tamper_validation_summary.json')
+    t_loc = tamper_summary.get('tested_single_bit_modifications', [{}])[0]
+    ok &= check(
+        tamper_summary.get('schema') == 'absmax-g2-tamper-validation-summary/v1'
+        and tamper_summary.get('artifact_bytes') == 5996537
+        and t_loc.get('location_count') == 1
+        and t_loc.get('locations', [{}])[0].get('offset') == 2998268
+        and t_loc.get('observed') == 'sealed=False rc=137'
+        and t_loc.get('verdict') == 'PASS'
+        and 'not an exhaustive bit-level sweep' in t_loc.get('scope_note', '')
+        and 'outer whole-artifact integrity gate' in tamper_summary.get('nxs1_scope_note', ''),
+        'tamper validation summary matches single-location baseline artifact test scope')
+    reval = load('validator_revalidation_summary.json')
+    ok &= check(
+        reval.get('schema') == 'absmax-g2-validator-revalidation-summary/v1'
+        and reval.get('canonical_solution_files') == 22
+        and reval.get('all_passed') == 15
+        and reval.get('failed') == 6
+        and reval.get('unparseable_or_crash') == 1
+        and reval.get('non_source_granted_non_control_passes') == 0
+        and reval.get('all_passing_records_are_source_granted_or_control') is True
+        and 'trusted parent process' in reval.get('validator', ''),
+        'validator revalidation summary records isolated parent-only oracle rerun counts')
     ce = load('claim_evidence_matrix.json')
     ok &= check(len(ce['claims']) >= 10
                 and all(c.get('evidence_paths') and c.get('evidence_class') for c in ce['claims']),

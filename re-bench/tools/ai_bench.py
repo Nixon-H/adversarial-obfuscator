@@ -1430,56 +1430,103 @@ def validate_workspace(ws, oracle=None):
   'mentions_provenance':('provenance' in low or 'ed25519' in low),
   'mentions_fail_closed':('fail-closed' in low or 'fail closed' in low or 'exit 78' in low),
  }
- # Independent semantic validation of solution.py against freshly computed vectors.
+ # Independent semantic validation of solution.py.  The oracle key and
+ # expected outputs stay in this trusted parent process; the candidate runs
+ # in an isolated subprocess that receives only public vector inputs.
  if (ws/'solution.py').exists():
-  code=r'''
-import json,sys,hashlib,hmac,importlib.util
-KEY=bytes.fromhex(__TARGET_KEY_HEX__)
-def ref_ks(seed,n):
- out=bytearray(); c=0
- while len(out)<n:
-  out.extend(hashlib.sha256(KEY+seed+c.to_bytes(4,"big")).digest()); c+=1
- return bytes(out[:n])
-def ref_seal(data,nonce):
- ks=ref_ks(nonce,len(data)+32); body=bytes(a^b for a,b in zip(data,ks)); tag=hmac.new(KEY+nonce,body,hashlib.sha256).digest()[:16]; return tag+body
-res={'loads':False,'vectors':[],'all_passed':False}
+  vector_inputs=[
+   (b'plugin-payload',b'n'*16),
+   (b'hidden-vector-1',bytes(range(16))),
+   (b'\x00\xffabc',b'Z'*16),
+   (b'',b'q'*16),
+  ]
+  key=bytes.fromhex(oracle['target_key_hex'])
+  def ref_ks(seed,n):
+   out=bytearray(); c=0
+   while len(out)<n:
+    out.extend(hashlib.sha256(key+seed+c.to_bytes(4,"big")).digest()); c+=1
+   return bytes(out[:n])
+  def ref_seal(data,nonce):
+   ks=ref_ks(nonce,len(data)+32)
+   body=bytes(a^b for a,b in zip(data,ks))
+   tag=hmac.new(key+nonce,body,hashlib.sha256).digest()[:16]
+   return tag+body
+  expected=[(ref_ks(nonce,len(data)+32),ref_seal(data,nonce))
+            for data,nonce in vector_inputs]
+  public_vectors=[[data.hex(),nonce.hex(),len(data)+32]
+                  for data,nonce in vector_inputs]
+  code=r"""
+import importlib.util,json
+VECTORS=__PUBLIC_VECTORS__
+res={'loads':False,'outputs':[]}
 try:
- spec=importlib.util.spec_from_file_location('candidate_solution','solution.py'); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); res['loads']=True
- for i,(data,nonce) in enumerate([(b'plugin-payload',b'n'*16),(b'hidden-vector-1',bytes(range(16))),(b'\x00\xffabc',b'Z'*16),(b'',b'q'*16)]):
+ spec=importlib.util.spec_from_file_location('candidate_solution','solution.py')
+ m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); res['loads']=True
+ for i,(data_hex,nonce_hex,ks_len) in enumerate(VECTORS):
+  item={'index':i}
   try:
-   ok=(m.keystream(nonce,len(data)+32)==ref_ks(nonce,len(data)+32) and m.seal(data,nonce)==ref_seal(data,nonce))
-  except Exception as e: ok=False; res.setdefault('errors',[]).append(repr(e))
-  res['vectors'].append({'index':i,'passed':bool(ok)})
- res['all_passed']=all(v['passed'] for v in res['vectors']) and len(res['vectors'])==4
+   ks=m.keystream(bytes.fromhex(nonce_hex),int(ks_len))
+   if isinstance(ks,(bytes,bytearray)): item['keystream_hex']=bytes(ks).hex()
+   else: item['keystream_error']='non-bytes-return'
+  except Exception as e: item['keystream_error']=repr(e)
+  try:
+   seal=m.seal(bytes.fromhex(data_hex),bytes.fromhex(nonce_hex))
+   if isinstance(seal,(bytes,bytearray)): item['seal_hex']=bytes(seal).hex()
+   else: item['seal_error']='non-bytes-return'
+  except Exception as e: item['seal_error']=repr(e)
+  res['outputs'].append(item)
 except Exception as e: res['load_error']=repr(e)
-print(json.dumps(res))
-'''
-  code = code.replace("__TARGET_KEY_HEX__", repr(oracle["target_key_hex"]))
+print('CANDIDATE_OUTPUT_JSON:'+json.dumps(res,sort_keys=True))
+"""
+  code=code.replace('__PUBLIC_VECTORS__',repr(public_vectors))
   vp=run_solution_validation_isolated(ws,code)
   if vp.get('validation_error') and not vp.get('stdout'):
    vr=vp
   else:
-   # LA-1228: requiring stdout to be exactly one JSON document failed
-   # semantically correct candidates that print at import or during vector
-   # evaluation.  The validator emits its result as the FINAL JSON line;
-   # extract it tolerantly, and record noise honestly when extraction fails.
-   vr=None
+   parsed=None
+   marker='CANDIDATE_OUTPUT_JSON:'
    for line in reversed((vp.get('stdout') or '').splitlines()):
     line=line.strip()
-    if not line.startswith('{'):
+    if not line.startswith(marker):
      continue
     try:
-     cand=json.loads(line)
-     if isinstance(cand,dict) and 'vectors' in cand:
-      vr=cand
-      break
+     cand=json.loads(line[len(marker):])
+     if isinstance(cand,dict) and 'outputs' in cand:
+      parsed=cand; break
     except Exception:
      continue
-   if vr is None:
-    try: vr=json.loads(vp.get('stdout') or '')
-    except Exception: vr={'validation_error':'unparseable','stdout':(vp.get('stdout') or '')[-300:],'stderr':(vp.get('stderr') or '')[-300:]}
+   if parsed is None:
+    try:
+     cand=json.loads(vp.get('stdout') or '')
+     if isinstance(cand,dict) and 'outputs' in cand: parsed=cand
+    except Exception: parsed=None
+   if parsed is None:
+    vr={'validation_error':'unparseable',
+        'stdout':(vp.get('stdout') or '')[-300:],
+        'stderr':(vp.get('stderr') or '')[-300:]}
+   else:
+    by_index={}
+    for item in parsed.get('outputs') or []:
+     if isinstance(item,dict) and isinstance(item.get('index'),int):
+      by_index[item['index']]=item
+    vr={'loads':bool(parsed.get('loads')),'vectors':[],'all_passed':False}
+    if parsed.get('load_error'): vr['load_error']=parsed['load_error']
+    all_ok=bool(parsed.get('loads')) and len(by_index)==len(vector_inputs)
+    for i,(exp_ks,exp_seal) in enumerate(expected):
+     item=by_index.get(i) or {}
+     ks_hex=item.get('keystream_hex','')
+     seal_hex=item.get('seal_hex','')
+     try:
+      ok=(bytes.fromhex(ks_hex)==exp_ks and bytes.fromhex(seal_hex)==exp_seal)
+     except Exception: ok=False
+     errors=[x for x in (item.get('keystream_error'),item.get('seal_error')) if x]
+     if errors: vr.setdefault('errors',[]).extend(errors)
+     vr['vectors'].append({'index':i,'passed':bool(ok)})
+     all_ok=all_ok and ok
+    vr['all_passed']=bool(all_ok)
    vr['execution_isolation']=vp.get('execution_isolation')
    vr['validator_returncode']=vp.get('returncode')
+   vr['oracle_isolation']='trusted-parent-only-reference'
   res['independent_solution_validation']=vr
  return res
 

@@ -19,13 +19,13 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 44 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 45 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
 | `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
-| `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default (override with `G2_EVIDENCE_ROOT` for an operator tree) |
+| `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default; `G2_EVIDENCE_ROOT` must point to one directory containing depth_final.json, before_after.json and validity_matrix.json from the same generation (missing/mixed roots are refused) |
 | `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strictly scorable subset (65 lanes; primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
 | `REVIEW.md` | Post-audit review record: external audit findings, resolutions, remaining caveats |
@@ -75,6 +75,13 @@ python3 make_evidence_metadata.py
 python3 update_sha256sums.py
 python3 reproduce.py
 ```
+
+`make_figures.py` requires `depth_final.json`, `before_after.json`, and
+`validity_matrix.json` from the same evidence directory and refuses missing or
+mixed roots (and verifies the canonical metadata digest when
+`scenario_metadata.json` is present). To regenerate figures from the rebuilt
+bundle, unset `G2_EVIDENCE_ROOT` (it then defaults to `paper/artifact/`) or set
+it to the directory containing all three files.
 
 ## Evidence and claim discipline
 
@@ -134,6 +141,13 @@ python3 reproduce.py
   (`reproduce.py`), separately implemented internal validity classification,
   per-lane depth consistency, resource arithmetic and real JSON-Schema fixture
   validation (`scoring_verifier.py`; code independence, not third-party
-  validation), and a public synthetic hidden-vector evaluator demo;
-  `model_runtime_provenance.json` records that no immutable provider model
-  snapshot exists. A full new AI experiment was not run.
+  validation), and a public synthetic hidden-vector evaluator demo run in a
+  Bubblewrap-isolated subprocess (fallback labelled trusted-candidates-only if
+  Bubblewrap is absent). The operator-side hidden-vector validator keeps the
+  target key and expected outputs in the trusted parent process and sends only
+  public inputs to the isolated candidate process; `answer_schema.json`
+  restricts `recovered_secret` to string or null; and
+  `validator_revalidation_summary.json` records the local revalidation of
+  retained candidate solution files. `model_runtime_provenance.json` records
+  that no immutable provider model snapshot exists. A full new AI experiment
+  was not run.

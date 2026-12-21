@@ -2,10 +2,13 @@
 """Regenerate the paper figures from the committed Campaign G2 artifact bundle.
 
 Inputs: paper/artifact/*.json (committed, host-path-free aggregate evidence).
-Set G2_EVIDENCE_ROOT=/path/to/operator-evidence to rebuild from an operator
-tree instead (for example after make_artifact_bundle.py / make_validity_matrix.py).
+Set G2_EVIDENCE_ROOT to a directory containing depth_final.json,
+before_after.json and validity_matrix.json from the same evidence generation.
+Missing or mixed-root inputs are refused instead of falling back to the
+committed bundle.
 Outputs: depth_distribution.pdf/.png, before_after.pdf/.png in this directory.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,16 +19,31 @@ import matplotlib.pyplot as plt
 HERE = Path(__file__).resolve().parent
 BASE = Path(os.environ.get("G2_EVIDENCE_ROOT", str(HERE.parent / "artifact")))
 if not BASE.is_dir():
-    raise SystemExit("Artifact evidence directory is missing")
+    raise SystemExit("Artifact evidence directory is missing: %s" % BASE)
 if (BASE / "fv/depth_final.json").exists():
     BASE = BASE / "fv"
 OUT = HERE
+required_inputs = ("depth_final.json", "before_after.json", "validity_matrix.json")
+missing_inputs = [name for name in required_inputs if not (BASE / name).is_file()]
+if missing_inputs:
+    raise SystemExit(
+        "Evidence root %s is missing required same-root inputs: %s; "
+        "refusing to mix evidence roots or fall back to the committed bundle"
+        % (BASE, ", ".join(missing_inputs)))
 depth = json.loads((BASE / "depth_final.json").read_text())
 ba = json.loads((BASE / "before_after.json").read_text())
-vm_path = BASE / "validity_matrix.json"
-if not vm_path.exists():
-    vm_path = HERE.parent / "artifact/validity_matrix.json"
-vm = json.loads(vm_path.read_text()) if vm_path.exists() else None
+vm = json.loads((BASE / "validity_matrix.json").read_text())
+metadata_path = BASE / "scenario_metadata.json"
+if metadata_path.is_file():
+    metadata_snapshot = json.loads(metadata_path.read_text())
+    canonical_metadata = json.dumps(
+        metadata_snapshot.get("scenarios", {}), sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(canonical_metadata.encode("utf-8")).hexdigest()
+    if (metadata_snapshot.get("metadata_sha256") != digest
+            or vm.get("scenario_catalog", {}).get("metadata_sha256") != digest):
+        raise SystemExit(
+            "Evidence metadata digest mismatch between %s and validity_matrix.json"
+            % metadata_path)
 
 levels = ["L3", "L4", "L5", "L6"]
 tot = [depth["distribution"].get(str(i), 0) for i in range(3, 7)]

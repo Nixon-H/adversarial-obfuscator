@@ -12,6 +12,15 @@ checks they agree).
 
 ## Unreleased
 
+### Fresh source-audit remediation (2026-12-21)
+
+- **Hidden-vector oracle isolation:** validator keeps target key/expected outputs in the trusted parent; candidate solution runs in the Bubblewrap-isolated subprocess with public inputs only; adversarial oracle-access regression added.
+- **Local revalidation:** 22 canonical retained candidate solutions re-evaluated: 15 all-passing (all source-granted/control), 6 failing, 1 unparseable/crash, 0 source-free passes; recorded in `validator_revalidation_summary.json` without changing historical depth/L5 records.
+- **Oracle/schema contract:** private-oracle loader now enforces exact key/secret byte equality; `recovered_secret` schema restricted to string/null with documented no-auto-normalization; positive/negative tests added.
+- **Evaluator sandbox:** public synthetic evaluator now uses Bubblewrap isolation, rlimits and process-group termination when available, and labels trusted-candidates-only fallback otherwise.
+- **Verifier/figure robustness:** scoring verifier checks stable lane identity before recomputation; figure generator refuses missing/mixed evidence roots and checks metadata digests.
+- **Evidence mapping and wording:** added `tamper_validation_summary.json` and claim C13 (one tested midpoint bit-flip, not an exhaustive sweep; outer integrity gate, not NXS1 authentication); renamed diagram validation labels; clarified hidden-vector freshness, 10/12 build-hash linkage, exclusion overlap, Table 5 column, Pushan preprint status, and branch-specific architecture snapshot. Rebuilt PDF is 45 pages, 51 references, 199-word abstract, 0 overfull/undefined.
+
 ### Second-round audit remediation (2026-12-21)
 
 - **Figure 3 layout/control explanation:** moved the L5 annotation out of the
@@ -34,7 +43,7 @@ checks they agree).
   manuscript/README/artifact docs, `scoring_rules.md`, `answer_schema.json`,
   metadata generator and claim matrix; retired stale "independent hidden
   vectors" prose while preserving historical machine-readable field names with
-  an explicit explanatory note; regenerated figures/PDF (44 pages, 51
+  an explicit explanatory note; regenerated figures/PDF (45 pages, 51
   bibliography entries, 199-word abstract, 8 numbered tables, 0 overfull,
   0 undefined); second-round focused run 225 passed / 1 skipped across 14
   files and artifact/preflight checks PASS.

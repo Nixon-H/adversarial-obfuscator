@@ -73,7 +73,7 @@ items; no uncited entries and no missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 44 pages; 51 `\bibitem` entries; all 51 BibTeX URLs
+- **Compiled PDF links:** 45 pages; 51 `\bibitem` entries; all 51 BibTeX URLs
   appear as external PDF link annotations (51 unique URIs, 64 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
@@ -147,7 +147,7 @@ items; no uncited entries and no missing citation keys.
 | `garba2019saturn` | SATURN: software deobfuscation framework based on LLVM | DOI 10.1145/3338503.3357721 | metadata/abstract only | LLVM deobfuscation prior |
 | `blazytko2017syntia` | Syntia: synthesizing the semantics of obfuscated code | USENIX Security 2017 | full-text PDF selectively reviewed | program synthesis deobfuscation prior |
 | `schloegel2022loki` | Loki: hardening code obfuscation against automated attacks | USENIX Security 2022, pp. 3055--3073 | full-text PDF selectively reviewed | hardened obfuscation prior |
-| `sudhir2026pushan` | Pushan: trace-free deobfuscation of virtualization-obfuscated binaries | arXiv 2603.18355 | full-text PDF selectively reviewed | trace-free deobfuscation prior |
+| `sudhir2026pushan` | Pushan: trace-free deobfuscation of virtualization-obfuscated binaries | arXiv 2603.18355v2 (preprint; external audit reports NDSS 2027 but no journal_ref/DOI verified in arXiv/Crossref/OpenAlex/NDSS checks 2026-12-21) | full-text PDF selectively reviewed | trace-free deobfuscation prior |
 | `hu2026canllms` | Can LLMs deobfuscate binary code? Systematic pseudocode analysis | arXiv 2604.08083 | full-text PDF selectively reviewed | LLM binary deobfuscation evaluation |
 | `queyrut2026morecontext` | More context, mixed results: LLMs for identifier recovery/deobfuscation | arXiv 2611.19043 | full-text PDF selectively reviewed | context/retrieval deobfuscation prior |
 | `raubitzek2026predicting` | Predicting LLM deobfuscation failure from structural code complexity | arXiv 2612.19865 | full-text PDF selectively reviewed | failure prediction/complexity prior |

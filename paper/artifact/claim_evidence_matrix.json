@@ -281,7 +281,7 @@
     },
     {
       "claim_id": "C11",
-      "claim": "Artifact bundle integrity, validity/scoring consistency, synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not.",
+      "claim": "Artifact bundle integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions, synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not.",
       "evidence_paths": [
         "SHA256SUMS",
         "reproduce.py",
@@ -290,7 +290,8 @@
         "synthetic_payload.py",
         "synthetic_vectors.json",
         "model_runtime_provenance.json",
-        "position_matrix.json"
+        "position_matrix.json",
+        "validator_revalidation_summary.json"
       ],
       "lane_ids": [],
       "artifact_sha256": [
@@ -302,7 +303,7 @@
       ],
       "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
       "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
-      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run."
+      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run. Evaluator revalidation covers retained operator solution.py files only (22 canonical files: 15 all-passing source-granted/control, 6 failed, 1 unparseable/crash, 0 source-free passes) and does not replace rerunning the original AI lanes."
     },
     {
       "claim_id": "C12",
@@ -326,6 +327,28 @@
         "README.md (NXS1 scope and provenance limits)",
         "tests/test_stream_xor_nxs1.py (malleability, context substitution, deterministic equality/distinct-key nonces)"
       ]
+    },
+    {
+      "claim_id": "C13",
+      "claim": "Baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) was rejected by the outer whole-artifact self-check Merkle mismatch with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), and empty input (sealed=false, rc=0) failed closed while the unmodified control executed (sealed=true, rc=0). Only one modification location was tested (not an exhaustive bit-level sweep); NXS1 itself is unauthenticated/malleable and did not perform this detection.",
+      "evidence_paths": [
+        "tamper_validation_summary.json",
+        "final_aggregate.json",
+        "validity_matrix.json"
+      ],
+      "lane_ids": [
+        "operator-side payload/attachment condition suite P-01..P-06 (outside 102 primary AI lanes)"
+      ],
+      "artifact_sha256": [
+        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+      ],
+      "transcript_ids": [],
+      "scoring_rules": [
+        "tamper_validation_summary.json (derived operator-side payload/attachment P-01..P-06 summary; exact tested location and return codes)"
+      ],
+      "evidence_class": "operator-side derived summary of payload/attachment condition checks on the baseline artifact",
+      "independence": "operator-side; no independent third-party reproduction; single tested modification location",
+      "limitations": "Only one single-bit flip location (midpoint offset 2,998,268) was tested; not an exhaustive bit-level sweep. Detection is performed by the outer whole-artifact integrity gate, not by NXS1; NXS1 is unauthenticated and malleable without that gate. Raw operator files are not shipped; tamper_validation_summary.json is a sanitized derived summary."
     }
   ]
 }

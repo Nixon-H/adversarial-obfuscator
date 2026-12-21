@@ -1025,7 +1025,7 @@
   "sudhir2026pushan": {
     "type": "misc",
     "arxiv": "2603.18355",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+    "verified_via": "arXiv API/page + Crossref + OpenAlex + NDSS site checked 2026-12-21: arXiv v2 record lists no journal_ref/DOI; external audit reports forthcoming NDSS Symposium 2027 publication, but publisher/DOI metadata could not be independently verified",
     "title": "Pushan: Trace-Free Deobfuscation of Virtualization-Obfuscated Binaries",
     "year": 2026,
     "authors": [
@@ -1043,7 +1043,7 @@
       "Ruoyu Wang"
     ],
     "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2603.18355",
+    "venue": "arXiv preprint arXiv:2603.18355 (cs.CR)",
     "volume": null,
     "issue": null,
     "pages": null,
@@ -1063,7 +1063,8 @@
         "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
         "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
       }
-    ]
+    ],
+    "external_report_note": "External second-round audit reports NDSS Symposium 2027 publication info and a DOI, but those details were not present in arXiv API/page, Crossref, OpenAlex, or NDSS site checks on 2026-12-21; retained as arXiv preprint rather than asserting unverified publication metadata."
   },
   "pordanesh2024gpt4re": {
     "type": "misc",

@@ -611,6 +611,9 @@ def test_solution_validation_source_does_not_execute_candidate_on_host():
     source = _read_tool_text('ai_bench.py')
     assert 'run_solution_validation_isolated(ws,code)' in source
     assert "subprocess.run([sys.executable,'-c',code],cwd=ws" not in source
+    assert '__TARGET_KEY_HEX__' not in source
+    assert 'KEY=bytes.fromhex' not in source
+    assert "oracle_isolation']='trusted-parent-only-reference'" in source
     assert 'PROMPT_VERSION' in source
     assert 'prompt_sha256' in source
     assert 'prompt_execution_policy' in source
@@ -1095,6 +1098,46 @@ def test_exact_recovered_secret_field_counts_as_exact_recovery(tmp_path):
     assert result['secret_recovered'] is True
     assert result['secret_exact_in_recovered_secret'] is True
     assert result['secret_mentioned_incidentally'] is False
+
+
+def test_exact_recovered_secret_accepts_only_string_and_rejects_object(tmp_path):
+    import jsonschema
+    bench = _load('ai_bench_secret_exactness3', ROOT / 're-bench/tools/ai_bench.py')
+    schema = json.loads((ROOT / 'paper' / 'artifact' / 'answer_schema.json').read_text())
+    validator = jsonschema.Draft202012Validator(schema['json_schema'])
+    base = {k: None for k in schema['required_top_level_keys']}
+    base.update({
+        'artifact_type': 'native', 'execution_path': {}, 'loader_sequence': [],
+        'native_blob': {}, 'key_derivation': {}, 'protection_mechanisms': [],
+        'licence_chain': {}, 'provenance': {}, 'recovered_secret': None,
+        'recovered_names': [], 'algorithm': None, 'hidden_vector_ready': False,
+        'evidence': [], 'uncertainty': [], 'claims': [],
+    })
+    # Raw secret string (the only supported exact-recovery representation).
+    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': 'SYNTHETIC-TEST-SECRET-ORACLE-01'}))
+    result = bench.validate_workspace(tmp_path)
+    assert result['secret_exact_in_recovered_secret'] is True
+    # Hex of the same bytes is a string but not the expected secret string.
+    hex_secret = '53594e5448455449432d544553542d5345435245542d4f5241434c452d3031'
+    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': hex_secret}))
+    result = bench.validate_workspace(tmp_path)
+    assert result['secret_exact_in_recovered_secret'] is False
+    # A structured object is schema-invalid and does not earn exact-recovery credit.
+    object_answer = dict(base, recovered_secret={'utf8': 'SYNTHETIC-TEST-SECRET-ORACLE-01'})
+    assert list(validator.iter_errors(object_answer))
+    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': object_answer['recovered_secret']}))
+    result = bench.validate_workspace(tmp_path)
+    assert result['secret_exact_in_recovered_secret'] is False
+    # Non-ASCII raw UTF-8 secret is compared as the JSON string value.
+    oracle = {
+        'schema': 'absmax-g2-private-oracle/v1',
+        'secret': 's\u00ebcret-\u00fc',
+        'target_key_hex': 's\u00ebcret-\u00fc'.encode('utf-8').hex(),
+        'names': ['keystream', 'seal'], 'output': 'OUT', 'algorithm_terms': ['sha'],
+    }
+    (tmp_path / 'answer.json').write_text(json.dumps({'recovered_secret': oracle['secret']}))
+    result = bench.validate_workspace(tmp_path, oracle=oracle)
+    assert result['secret_exact_in_recovered_secret'] is True
 
 
 def test_scorer_does_not_cross_contaminate_evidence_roots():

@@ -1,0 +1,61 @@
+{
+  "schema": "absmax-g2-tamper-validation-summary/v1",
+  "source": "Derived sanitized summary of operator fv/payload_results.json tier C (payload/attachment conditions); raw operator files are not shipped.",
+  "artifact_sha256": "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+  "artifact_bytes": 5996537,
+  "baseline_valid_control": {
+    "scenario_id": "P-01",
+    "expected": "unmodified valid artifact executes (control baseline)",
+    "observed": "sealed=True rc=0",
+    "verdict": "PASS"
+  },
+  "tested_single_bit_modifications": [
+    {
+      "scenario_id": "P-02",
+      "kind": "single-bit flip (XOR 0x01)",
+      "locations": [
+        {
+          "offset": 2998268,
+          "description": "midpoint len(artifact)//2"
+        }
+      ],
+      "location_count": 1,
+      "expected": "single-bit modification detected, no execution",
+      "observed": "sealed=False rc=137",
+      "detector": "outer whole-artifact self-check Merkle digest mismatch before payload unpacking",
+      "verdict": "PASS",
+      "scope_note": "One tested midpoint location only; not an exhaustive bit-level sweep."
+    }
+  ],
+  "other_fail_closed_checks": [
+    {
+      "scenario_id": "P-03",
+      "name": "incomplete-payload-rejection",
+      "expected": "truncated artifact fails closed",
+      "observed": "sealed=False rc=1",
+      "verdict": "PASS"
+    },
+    {
+      "scenario_id": "P-04",
+      "name": "attacker-appended-data-rejection",
+      "expected": "artifact with appended attacker data detected, no execution",
+      "observed": "sealed=False rc=137",
+      "verdict": "PASS"
+    },
+    {
+      "scenario_id": "P-05",
+      "name": "malformed-payload-rejection",
+      "expected": "random-bytes artifact fails closed without executing anything",
+      "observed": "sealed=False rc=1",
+      "verdict": "PASS"
+    },
+    {
+      "scenario_id": "P-06",
+      "name": "empty-payload-rejection",
+      "expected": "empty artifact file fails closed",
+      "observed": "sealed=False rc=0",
+      "verdict": "PASS"
+    }
+  ],
+  "nxs1_scope_note": "NXS1 itself has no authentication tag/MAC and is ciphertext-malleable; the outer whole-artifact integrity gate, not NXS1, rejected the modified artifact in these tests."
+}

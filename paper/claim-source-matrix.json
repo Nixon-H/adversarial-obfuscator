@@ -145,7 +145,7 @@
         "Related Work (deobfuscation tools)"
       ],
       "original_sources": "OpenAlex/DOI metadata; USENIX PDFs; arXiv metadata",
-      "evidence_checked": "USENIX page ranges and metadata for Syntia/Loki/Cox; tool papers verified via DOI/arXiv records"
+      "evidence_checked": "USENIX page ranges and metadata for Syntia/Loki/Cox; tool papers verified via DOI/arXiv records; sudhir2026pushan arXiv v2/metadata rechecked 2026-12-21 (no journal_ref/DOI exposed; external NDSS 2027 report unverified)"
     },
     {
       "claim_id": "S8",

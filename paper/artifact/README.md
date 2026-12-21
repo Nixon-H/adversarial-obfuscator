@@ -33,6 +33,8 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash and pin-gate acceptance/refusal matrix (historical benchmark hash preserved separately; includes runtime signing-public-key-as-pin refusal revalidated 2026-12-21; build-time signing-public-key pin reuse is separately rejected in repository tooling) |
 | `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process privileged freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores): operator pre-validation scan found no payload-key/output-vector plaintext; eBPF/perf unavailable and untested; notes the AI transcript examined only one core and mislabeled the archive format |
 | `worker_prototype_summary.json` | Derived operator-side summary of the local free-tier Cloudflare Worker split prototype validation (outside the 102 lanes; local development mode only; not production) |
+| `tamper_validation_summary.json` | Sanitized derived summary of operator payload/attachment checks P-01--P-06 on the 5,996,537-byte baseline artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by outer Merkle self-check rc=137; truncation/appended/random/empty fail closed; one tested location only, outer gate not NXS1 authentication |
+| `validator_revalidation_summary.json` | Sanitized revalidation of 22 retained canonical `solution.py` files under the corrected parent-only-oracle validator: 15 all-passing (all source-granted/control), 6 failed, 1 unparseable/crash, 0 source-free/non-control passes; not a new AI model run and historical depth/L5 adjudications are unchanged |
 | `make_artifact_bundle.py` | Rebuilds the core aggregate JSON files from `G2_EVIDENCE_ROOT` |
 | `make_scenario_metadata.py` | Exports canonical `scenario_metadata.json` from `re-bench/tools/ai_bench.py` (set `ABSMAX_REPO_ROOT` if copied outside the repo) |
 | `make_position_matrix.py` | Derives `position_matrix.json` from canonical scenario metadata |
@@ -89,8 +91,13 @@ needed):
 python3 ../figures/make_figures.py
 ```
 
-Set `G2_EVIDENCE_ROOT` to rebuild from an operator tree after regenerating the
-bundle.
+The figure script requires `depth_final.json`, `before_after.json`, and
+`validity_matrix.json` from the same evidence directory and refuses missing or
+mixed roots (and verifies the scenario-metadata digest when
+`scenario_metadata.json` is present). When regenerating both bundle and
+figures, either unset `G2_EVIDENCE_ROOT` before running `make_figures.py` (the
+default is this `paper/artifact/` directory) or set it to the directory
+containing all three files.
 
 ## Reproducibility levels
 
@@ -178,9 +185,16 @@ are not the private campaign target key.
   `schema_valid` flags because per-lane answer files are not published);
   `hidden_vector_evaluator.py`
   demonstrates the public evaluation interface on a synthetic payload and
-  deterministic vectors; `model_runtime_provenance.json` records that no
-  immutable remote model snapshot exists. Full new AI/provider matrix runs
-  require credentials/operator authorization and are not performed here.
+  deterministic vectors in a Bubblewrap-isolated subprocess (fallback is
+  labelled trusted-candidates-only when Bubblewrap is unavailable);
+  `model_runtime_provenance.json` records that no immutable remote model
+  snapshot exists. The operator-side validator keeps the target key and
+  expected outputs in the trusted parent process and sends only public inputs
+  to the isolated candidate process; `answer_schema.json` restricts
+  `recovered_secret` to string or null; `validator_revalidation_summary.json`
+  records the local revalidation of retained candidate files. Full new
+  AI/provider matrix runs require credentials/operator authorization and are
+  not performed here.
 - **Cryptographic scope of the measured profile.** The evaluated G2
   `absolute-native-only` artifact uses the custom NXS1 SHA-256 counter-mode
   keyed stream envelope (`obfuscator/core/utils.py`: `magic || nonce ||

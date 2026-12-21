@@ -152,6 +152,14 @@ def main():
         failures.append("aggregate lane count %d != validity matrix lane count %d"
                         % (len(fa["lanes"]), len(vm["lanes"])))
     for index, (lane, published) in enumerate(zip(fa["lanes"], vm["lanes"])):
+        identity_fields = ("scenario", "matrix", "generation")
+        if any(lane.get(field) != published.get(field) for field in identity_fields):
+            failures.append(
+                "lane identity mismatch at index %d: aggregate=(%s) published=(%s)"
+                % (index,
+                   ", ".join("%s=%r" % (f, lane.get(f)) for f in identity_fields),
+                   ", ".join("%s=%r" % (f, published.get(f)) for f in identity_fields)))
+            continue
         scenario = published["scenario"]
         if scenario not in metadata:
             failures.append("lane %d unknown scenario %s" % (index, scenario))

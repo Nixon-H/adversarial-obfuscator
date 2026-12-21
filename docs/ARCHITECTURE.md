@@ -1,8 +1,9 @@
 # Architecture and Implementation
 
-**Status:** current description of `master`. Where this document and the code
-disagree, the code wins; where it and a dated design record disagree, this
-document wins.
+**Status:** branch-specific architecture snapshot for `remediation-pin-anchor`
+(audit starting commit `37a066a0`), **not** a description of `master`. Where
+this document and the code disagree, the code wins; where it and a dated
+design record disagree, this document wins.
 
 **Profile scope (2026-12-21).** Statements below describe the full product
 unless marked otherwise. Campaign G2 evaluates the narrower

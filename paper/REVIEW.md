@@ -189,6 +189,30 @@ A second-round audit confirmed the Figure 3 arithmetic/control interpretation an
 
 Verification of this second-round local remediation is recorded in §4 and in the final commit trail; independent cryptographic review, matched unprotected control, full post-remediation benchmark and third-party reproduction remain unperformed.
 
+## 1j. Fresh second-round source audit remediation (2026-12-21, post-`37a066a0`)
+
+A fresh source-level audit rechecked the latest branch and found several implementation-integrity issues beyond presentation. All confirmed local issues were fixed; external scientific work remains outstanding.
+
+| Audit item | Resolution in current tree |
+|---|---|
+| P0 hidden-vector validator exposed `KEY`/`ref_ks`/`ref_seal` to submitted `solution.py` in the same process. | `re-bench/tools/ai_bench.py` now keeps the target key and expected outputs only in the trusted parent process; the candidate runs in the existing Bubblewrap-isolated subprocess and receives only public vector inputs; outputs are compared in the parent. Added an adversarial regression that reads `sys.modules['__main__'].KEY`/reference attributes and asserts no pass, plus source assertions that no key literal is embedded in the child program. |
+| Revalidate affected solutions/controls after the validator fix. | Locally revalidated 22 canonical retained operator `solution.py` files (23 incl. one temporary duplicate): 15 all-passing (all source-granted or control), 6 failing, 1 unparseable/crash, 0 source-free/non-control passes. Recorded in `paper/artifact/validator_revalidation_summary.json`; historical depth/L5 adjudications unchanged (no new AI run). |
+| P1 private oracle enforced key length but not key/secret byte equality. | `re-bench/tools/private_oracle.py` now requires `target_key_hex` bytes to equal the UTF-8 encoding of `secret`; added a same-length-different-key rejection test. |
+| P1/P2 answer schema allowed `recovered_secret` objects while scoring compares only the string. | Schema (and generator) restricts `recovered_secret` to string or null; scoring rule documents that object/hex representations are not auto-normalized and earn no exact-recovery credit; added raw-string, hex-string, object, and non-ASCII tests. |
+| P1 public synthetic evaluator executed candidate code without an OS sandbox. | `paper/artifact/hidden_vector_evaluator.py` now uses Bubblewrap with network/PID isolation, read-only workspace, tmpfs, rlimits and process-group termination when available; otherwise it explicitly labels results trusted-candidates-only. `--require-bwrap` refuses the fallback. Tests assert sandboxing on this host. |
+| P2 scoring verifier zipped aggregate and matrix rows without checking lane identity. | `paper/artifact/scoring_verifier.py` now compares `scenario`/`matrix`/`generation` before recomputing each row and fails on mismatch; a corrupted-identity negative test was added. |
+| P2 figure generator silently mixed evidence roots. | `paper/figures/make_figures.py` now requires depth/before-after/validity inputs from the same root, refuses missing or mixed roots, and verifies the canonical metadata digest when present. Negative and positive regeneration tests added. |
+| P2 whole-artifact tamper claim lacked explicit evidence mapping and scope. | Added `paper/artifact/tamper_validation_summary.json` (derived from operator P-01--P-06): one tested midpoint single-bit flip at offset 2,998,268 on the 5,996,537-byte artifact was rejected by the outer Merkle self-check (rc=137); truncation/appended/random/empty fail closed; unmodified control executes. Manuscript now says one tested location, not an exhaustive sweep, and distinguishes the outer integrity gate from NXS1 (which is unauthenticated). Added claim C13 to Appendix C/claim matrix. |
+| P2 hidden-vector freshness wording. | Manuscript/artifact rules now say four campaign-defined hidden test inputs with reference outputs recomputed during validation, not freshly randomised inputs. |
+| P2 diagram/checklist wording still implied independent validation. | Figure 1 now says “Operator-side campaign validation”, Figure 2 “5. Campaign validation”, and design goal “Separate harness verification”; text keeps the explanation that validation executes separately from the agent's narrative. |
+| P2 12-build seed result needed the binary-linkage caveat at first mention and Table 5 column clarity. | §3.2 now states 10/12 have recorded artifact hashes and 2 baseline builds are derivation-recomputation evidence only. Table 5 column renamed “Cumulative lane time (min)”. |
+| P2 exclusion arithmetic could be miscalculated. | §4.6 states 35 endpoint-required-unavailable + 3 timeout − 1 overlap = 37 unique excluded lanes, with 34 endpoint-primary and 3 timeout-primary. |
+| P2 `an separately implemented` and abstract wording. | Fixed to “a separately implemented”; abstract now says “No source-free lane lacking the complete runtime-secret set...”. |
+| Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
+| P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
+
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed 53 files, and the rebuilt PDF is 45 pages with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+
 ## 2. Evidence and claim audit (updated)
 
 | Claim in manuscript | Evidence | Verdict / scope |
@@ -265,12 +289,15 @@ Verification of this second-round local remediation is recorded in §4 and in th
 
 ## 4. Verification performed for this revision
 
-- **Focused pytest:** second-round run 225 passed / 1 skipped across 14
-  directly affected test files (including paper/artifact consistency, NXS1,
-  operator blob key, provenance pin, section split, crypto/AEAD, dependency
-  lock, and docs/CLI tests); the earlier 50-file focused suite recorded 1,107
-  passed / 1 skipped at `fac126f5` and the full tree was not rerun in this
-  second-round pass.
+- **Focused pytest:** fresh-audit run 349 passed / 4 skipped across 19
+  directly affected test files (paper/artifact consistency, AI harness,
+  evidence integrity, private oracle, crypto/AEAD, dependency lock, docs/CLI,
+  licence, memory, native path, operator blob key, provenance pin, rebench
+  orchestration, scoring validity, section split, split bootstrap, NXS1,
+  string-key env) plus 64 passed in the review-package channel tests. Earlier
+  runs recorded 1,107 passed / 1 skipped at `fac126f5` and 225 passed / 1
+  skipped in the second-round presentation pass; the full tree was not rerun
+  here.
   `NIXON_RELEASE_BUILD` was documented in `docs/MAXIMUM_SECURITY.md` after the
   completeness test flagged it. Coverage includes crypto/AEAD,
   operator-shard validation, build-seed format/reuse/replay policy, provenance
@@ -303,12 +330,12 @@ Verification of this second-round local remediation is recorded in §4 and in th
   preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97` and pin
   acceptance/refusal matrix remain recorded in
   `artifact/stage3_rebuild_validation.json`.
-- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 44 pages, 51
+- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 45 pages, 51
   bibliography entries, 4 figures, 8 numbered tables (7 body tables plus
   Appendix C claim longtable), no undefined references/citations, no overfull
   boxes; all 51 BibTeX URLs appear as external PDF link annotations (51 unique
   URIs, 64 external annotations); abstract is 199 words (within the JCS
-  150–200 range).
+  150–200 range); PDF SHA-256 `13ca53800ca71fb6d79c820b15313f3b1984251213d12aec3debb8305bcc62f9`.
 - **Second-round audit remediation verification:** Figure 3 note moved below
   the axes (no overlap with L3 bars); Results heading/conclusion rewritten to
   measured-boundary wording; legacy crypto review package warning and active
@@ -317,7 +344,7 @@ Verification of this second-round local remediation is recorded in §4 and in th
   validation; reference counts reconciled to 51. Focused second-round run:
   225 passed / 1 skipped across 14 test files; artifact `reproduce.py`,
   `scoring_verifier.py`, synthetic hidden-vector demo, and F-1 PoC PASS;
-  `preflight.py --quick` all gates pass; PDF 44 pages / 51 entries / 199-word
+  `preflight.py --quick` all gates pass; PDF 45 pages / 51 entries / 199-word
   abstract / 8 numbered tables / 0 overfull / 0 undefined. External
   independent crypto review/matched control/full post-remediation
   matrix/independent adjudication/model expansion/hidden-vector expansion/

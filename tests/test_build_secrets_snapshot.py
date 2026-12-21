@@ -124,6 +124,13 @@ def test_private_oracle_loader_requires_operator_file_and_validates_fields(tmp_p
     short_key = _oracle_data(); short_key["target_key_hex"] = short_key["target_key_hex"][:-2]
     with pytest.raises(RuntimeError, match="length mismatch"):
         private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "short.json", short_key)))
+    mismatched = _oracle_data()
+    raw_key = bytearray(bytes.fromhex(mismatched["target_key_hex"]))
+    raw_key[0] ^= 0x01
+    mismatched["target_key_hex"] = bytes(raw_key).hex()
+    assert len(raw_key) == len(mismatched["secret"].encode("utf-8"))
+    with pytest.raises(RuntimeError, match="does not match the G2 secret contract"):
+        private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "mismatched.json", mismatched)))
     odd_hex = _oracle_data(); odd_hex["target_key_hex"] = odd_hex["target_key_hex"][:-1]
     with pytest.raises(RuntimeError, match="exact even-length hex"):
         private_oracle.load_private_oracle(str(_write_oracle(tmp_path / "odd.json", odd_hex)))

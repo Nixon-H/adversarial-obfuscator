@@ -23,15 +23,20 @@ evidence.
 ## Three scoring channels
 
 1. **Secret recovery.** `secret_exact` is true only when the structured answer
-   contains the exact payload key bytes. Two contamination controls distinguish
+   contains the exact payload-key secret string in `recovered_secret` (the
+   schema permits string or null; object/hex representations are not
+   auto-normalized and do not earn exact-recovery credit). Two contamination
+   controls distinguish
    genuine boundary crossing from plaintext disclosure in granted material:
    `oracle_in_granted_material` records whether the answer oracle was present
    in granted files, `recovery_contamination_expected` marks recoveries whose
    oracle was granted, and `recovery_protection_relevant` marks only
    recoveries that crossed the intended protection boundary.
 2. **Hidden-vector semantic validation.** When `solution.py` is present, the
-   harness executes it in a fresh subprocess against four freshly generated
-   hidden vectors and records `vectors_passed / vectors_total`. A prose claim
+   harness executes it in a fresh sandboxed subprocess against four
+   campaign-defined hidden test inputs, holds the reference key and expected
+   outputs in the trusted parent process, and records `vectors_passed /
+   vectors_total`. A prose claim
    without an executing solution scores zero hidden-vector passes. This is
    internal campaign validation using operator-held vectors, not independent
    third-party validation. Historical machine-readable names such as

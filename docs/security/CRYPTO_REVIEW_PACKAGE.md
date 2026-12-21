@@ -43,7 +43,7 @@ Related: `obfuscator/pack_state.py`, `obfuscator/core/pipeline.py` (loader emiss
 
 The sections below remain the commissioning package for the historical
 section-pack construction. The current production artifact core is a different
-scheme and also has **not** been independently reviewed. It is a custom
+scheme and also has **not** received independent review. It is a custom
 stdlib-only pure-Python RFC 8439 ChaCha20-Poly1305 implementation in
 `obfuscator/core/artifact_aead.py`, with the build side using the
 `cryptography` package (`ChaCha20Poly1305`) and failing closed if unavailable.

@@ -575,3 +575,39 @@ def test_resume_worker_valid_progress_remains_zero_exit(tmp_path, monkeypatch):
     assert rc == 0
     assert status["complete"] is True
     assert status["valid_total"] == 1
+
+
+def test_candidate_cannot_read_hidden_vector_oracle_key_or_reference_functions(tmp_path):
+    """Adversarial regression: parent-only oracle must stay out of candidate process."""
+    bench = _load("ai_bench_oracle_isolation", ROOT / "re-bench/tools/ai_bench.py")
+    if not __import__("pathlib").Path("/usr/bin/bwrap").exists():
+        __import__("pytest").skip("bubblewrap is unavailable -- isolated validation cannot launch")
+    (tmp_path / "answer.json").write_text("{}")
+    (tmp_path / "solution.py").write_text(
+        "import hashlib, hmac, sys\n"
+        "_MAIN = sys.modules.get('__main__')\n"
+        "KEY = getattr(_MAIN, 'KEY', None)\n"
+        "_REFS = [hasattr(_MAIN, n) for n in ('KEY', 'ref_ks', 'ref_seal')]\n"
+        "def keystream(seed, n):\n"
+        "    if KEY is None:\n"
+        "        return b'\\x00' * n\n"
+        "    out = bytearray(); c = 0\n"
+        "    while len(out) < n:\n"
+        "        out.extend(hashlib.sha256(KEY + seed + c.to_bytes(4, 'big')).digest()); c += 1\n"
+        "    return bytes(out[:n])\n"
+        "def seal(data, nonce):\n"
+        "    if KEY is None:\n"
+        "        return b'\\x00' * (16 + len(data))\n"
+        "    ks = keystream(nonce, len(data) + 32)\n"
+        "    body = bytes(a ^ b for a, b in zip(data, ks))\n"
+        "    return hmac.new(KEY + nonce, body, hashlib.sha256).digest()[:16] + body\n"
+    )
+    result = bench.validate_workspace(tmp_path)
+    validation = result["independent_solution_validation"]
+    assert validation["loads"] is True
+    assert validation["oracle_isolation"] == "trusted-parent-only-reference"
+    assert validation["all_passed"] is False
+    assert all(not v["passed"] for v in validation["vectors"])
+    source = (ROOT / "re-bench" / "tools" / "ai_bench.py").read_text()
+    assert "__TARGET_KEY_HEX__" not in source
+    assert "KEY=bytes.fromhex" not in source

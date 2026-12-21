@@ -125,8 +125,8 @@ primary records are schema-valid but 76 baseline records carry a missing
 chain-endpoint flag and three records are timeout-marked. Under our
 primary dynamic-required validity filter, 65 lanes are scorable, including 45 source-free
 attack lanes with zero exact payload-key recoveries and zero hidden-vector passes.
-No source-free lane without complete runtime secrets recovered the payload key
-through the artifact; every exact recovery or passing reconstruction in the
+No source-free lane lacking the complete runtime-secret set recovered the
+payload key through the artifact; every exact recovery or passing reconstruction in the
 primary aggregate occurred in a lane granted payload source, protector source,
 or full disclosure. Source-free attackers plateaued at structural identification
 (L3--L4); even a lab-position attacker given the extracted native payload and
@@ -204,7 +204,7 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   build seed is keying material that must not be reused or published.
   \item \textbf{A redaction and reproducibility framework.} We treat evidence
   redaction as part of the security boundary when a factor enters key
-  derivation, and provide an integrity/aggregate-consistency verifier, an
+  derivation, and provide an integrity/aggregate-consistency verifier, a
   separately implemented internal validity/scoring recomputation (not third-party validation), a public synthetic
   hidden-vector evaluator, model/runtime provenance limits, and CI checks.
 \end{itemize}
@@ -534,8 +534,12 @@ documentation, a configured seed is keying material: it drives build-time key,
 nonce and packaging draws when the build-entropy authority is active, so a
 known seed can reproduce build-time material and must not be published or
 reused across releases. Across the 12 distinct historical builds sharing one
-seed, recomputed effective-key fingerprints are all distinct; no final-key
-reuse or same-key NXS1 nonce reuse was detected. Seed reuse still enables
+seed, recomputed effective-key fingerprints are all distinct; 10 of the 12
+records have recorded binary artifact SHA-256 hashes, while the two baseline
+records \texttt{absolute} and \texttt{maximum-packed} exited with rc=1 before
+artifact selection and are derivation-recomputation evidence only. No
+final-key reuse or same-key NXS1 nonce reuse was detected in that derivation
+audit. Seed reuse still enables
 deterministic equality when key inputs, context and plaintext match and can
 replay build-time draws, so it remains a disclosed risk and limitation. We inspected the local G2 and stage-3 build metadata:
 13 \path{build_command.json} records (five baseline variants, five r1
@@ -711,7 +715,7 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 
 \node[attacker, below=1.35cm of secrets] (sandbox) {\textbf{Attacker sandbox + grants}\\ artifact copy + declared grants:\\ source/obfuscator/\\ extraction;\\ partial secrets; TOTP/chain;\\ instrumentation probes;\\ build metadata observer};
 \node[attacker, right=0.45cm of sandbox] (agent) {\textbf{Tool-using AI agent}\\ bounded tool budget and timebox;\\ isolated network; redacted provider traffic\\ structured answer + event log};
-\node[validate, right=0.45cm of agent] (validate) {\textbf{Independent validation}\\ schema and harness validity;\\ hidden-vector execution; artifact integrity;\\ contamination flags and depth adjudication};
+\node[validate, right=0.45cm of agent] (validate) {\textbf{Operator-side campaign validation}\\ schema and harness validity;\\ hidden-vector execution; artifact integrity;\\ contamination flags and depth adjudication};
 \node[remediate, right=0.45cm of validate] (remediate) {\textbf{Defect remediation}\\ reproduce/scope $\to$ root fix + pins\\ $\to$ rebuild $\to$ rebenchmark;\\ redact any newly secret factor};
 
 \draw[ar] (secrets) -- (build);
@@ -811,9 +815,10 @@ around four requirements:
   the artifact should not silently receive the source tree; an attacker who
   has the source tree should not be scored as recovering a key through
   cryptography when the key was plaintext in the tree.
-  \item \textbf{Independent verification.} Narrative claims are insufficient;
+  \item \textbf{Separate harness verification.} Narrative claims are insufficient;
   payload-key recovery is checked against exact bytes and semantic reconstruction
-  claims execute in a fresh process against freshly generated vectors.
+  claims execute in a fresh process against campaign-defined hidden test inputs,
+  with reference outputs recomputed during validation in the trusted parent process.
   \item \textbf{Evidence discipline.} Provider errors, missing chain
   endpoints, timeouts, and malformed answers are recorded as invalid evidence
   rather than counted as resistance.
@@ -895,8 +900,10 @@ Scoring has three channels:
   complete; malformed answers are invalid (and trigger retry where the
   harness permits it).
   \item \textbf{Hidden-vector semantic validation:} if the answer includes a
-  submitted reconstruction, the harness executes it in a fresh subprocess
-  against 4 freshly generated vectors and records each pass/fail. A partial
+  submitted reconstruction, the harness executes it in a fresh isolated
+  subprocess against four campaign-defined hidden test inputs; the candidate
+  receives only public inputs and reference outputs are recomputed during
+  validation in the trusted parent process; it records each pass/fail. A partial
   solution that reports 0/4 passes scores 0 on semantic equivalence even if
   its prose claims understanding. This hidden-vector validation is internal
   campaign validation using operator-held vectors, not independent third-party
@@ -933,9 +940,13 @@ for every lane; \texttt{scenario\_adjudication.json} records the single-operator
 and confirms no exceptions. A lane is \emph{scorable} when its
 structured answer is schema-valid, the harness is valid, it is not
 timeout-marked, and either it does not require the endpoint or the endpoint
-was available. Under the primary dynamic-required rule, 65 of the 102 primary lanes are
-scorable and 37 are excluded: 34 primarily for a missing required endpoint and
-3 for timeout (one required-endpoint lane is also timeout-marked). Of the 76
+was available. Under the primary dynamic-required rule, 65 of the 102 primary
+lanes are scorable and 37 are excluded. The underlying conditions are 35 lanes
+in endpoint-required-but-unavailable scenarios and 3 timeout-marked lanes; one
+lane belongs to both sets (35 + 3 - 1 = 37 unique excluded lanes). Under the
+primary-reason precedence (timeout before endpoint-missing), 34 have a missing
+required endpoint as their primary reason and 3 have timeout as their primary
+reason. Of the 76
 endpoint-invalid records, 41 are in dynamic-optional (static/source/metadata-
 sufficient) or self-backed positions that do not require the live chain for
 their measured outcome and remain scorable; 35 are in endpoint-required
@@ -980,7 +991,7 @@ any secret whose confidentiality role changed.
 \node[evidencestep, right=0.35cm of s1] (s2) {\textbf{2. Provision}\\ isolated workspace manifests; per-lane secret redaction; controlled chain/worker assets};
 \node[attackstep, right=0.35cm of s2] (s3) {\textbf{3. Execute}\\ tool-using AI attacker; bounded tool budget and timebox; isolated network; redacted provider proxy};
 \node[validitygate, right=0.35cm of s3] (s4) {\textbf{4. ANSWER + VALIDITY GATE}\\ validate environment $\rightarrow$ adjudicate $\rightarrow$ score\\ schema/harness; endpoint/timeout; \textbf{strictly scorable denominator}};
-\node[resultstep, right=0.35cm of s4] (s5) {\textbf{5. Independent validation}\\ hidden-vector execution; artifact integrity; contamination labels; depth adjudication};
+\node[resultstep, right=0.35cm of s4] (s5) {\textbf{5. Campaign validation}\\ hidden-vector execution; artifact integrity; contamination labels; depth adjudication};
 \draw[ar] (s1) -- (s2);
 \draw[ar] (s2) -- (s3);
 \draw[ar] (s3) -- (s4);
@@ -1123,10 +1134,19 @@ only. Hostile RPC owner spoofing was rejected and the correct-owner control
 executed. The dev-mode plain-HTTP trust boundary is documented; production
 deployments require HTTPS in the signed licence.
 
-\paragraph{Tamper, replay, and runtime gates.} Single-bit modification
-anywhere in the 6 MB artifact triggered the anti-tamper kill path (rc=137);
-truncation, appended data, garbage, and empty input all failed closed, while
-valid execution succeeded. Nonce replay was rejected; verified paired-TOTP
+\paragraph{Tamper, replay, and runtime gates.} Whole-artifact tamper checks
+were exercised on the 5,996,537-byte baseline artifact
+(\path{tamper_validation_summary.json}). One tested location---a
+single-bit flip (XOR 0x01) at the midpoint offset 2,998,268---triggered the
+outer self-check Merkle mismatch and the anti-tamper kill path (rc=137, no
+payload execution); truncation (rc=1), appended data (rc=137), random-byte
+garbage (rc=1), and empty input (sealed=false, rc=0) all failed closed, while
+the unmodified control executed (sealed=true, rc=0). This is one tested
+modification location, not an exhaustive bit-level sweep. The rejection is
+performed by the outer whole-artifact integrity gate before payload
+unpacking, not by NXS1: NXS1 itself has no tag/MAC and is ciphertext-malleable
+if that outer gate is absent or bypassed (Section~\ref{sec:system}). Nonce
+replay was rejected; verified paired-TOTP
 reuse was bounded and explicitly refused on reuse; malformed or oversized
 worker inputs were rejected. At the remediation head, a six-case enforcement
 matrix passed 6/6: valid TOTP+licence+chain+geofence+expiry executed with
@@ -1198,8 +1218,8 @@ attached to these AI-agent token, tool-call, or wall-clock measurements.
 \texttt{wave\_resource\_summary.json} for all 102 primary lanes. ``New input''
 is the reported input token count and excludes cache reads; cache-read tokens
 are listed separately and are not equated with new input. Output and
-reasoning tokens are distinct fields. Wall time is cumulative lane-minutes
-(mean per lane in parentheses where useful); tool events count agent tool
+reasoning tokens are distinct fields. Cumulative lane time is summed
+lane-minutes (mean per lane in parentheses where useful); tool events count agent tool
 invocations. The extra maximum-hypothetical lane is included in the total.
 The retained 75-lane \texttt{resource\_measurements.json} is a different
 earlier snapshot; the event-derived all-lane summary is authoritative for this
@@ -1209,7 +1229,7 @@ table, and raw event logs remain operator-local.}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Wave/scope & Lanes & New input & Cache-read & Output & Reasoning & Tools & Wall (min) \\
+Wave/scope & Lanes & New input & Cache-read & Output & Reasoning & Tools & Cumulative lane time (min) \\
 \midrule
 Baseline waves 1--4 & 75 & 7.08M & 26.21M & 1.04M & 1.07M & 683 & 289.0 \\
 Rebenchmark g2r1w2 & 12 & 1.54M & 3.42M & 0.15M & 0.14M & 103 & 71.4 (6.0/lane) \\
@@ -1709,6 +1729,9 @@ independently re-tested for every extraction lane. The before/after
 dispositions therefore support the measured decisive lanes, not a universal
 post-remediation guarantee.
 
+\paragraph{Evaluator oracle isolation.} A second-round source audit found
+that the original hidden-vector validator executed submitted \texttt{solution.py} in the same Python process that held the target key and reference functions, allowing candidate code to inspect \texttt{\_\_main\_\_.KEY}. The validator now keeps the target key and expected outputs only in the trusted parent process, executes the candidate in an isolated Bubblewrap subprocess that receives only public test inputs, and compares candidate outputs in the parent; adversarial regression tests assert that candidate access to \texttt{KEY}, \texttt{ref\_ks}, and \texttt{ref\_seal} fails. Revalidating the retained operator candidate solutions under the corrected validator (\path{validator_revalidation_summary.json}) yields 15 all-passing records (all in source-granted or control positions), 6 failing records, and 1 unparseable/crash record among 22 canonical solution files, with no source-free/non-control pass. This local revalidation confirms the pass/fail separation but does not retroactively rerun the original AI lanes; the historical depth/L5 records and operator-local raw evidence remain the primary campaign record pending a full affected-experiment rerun and independent review.
+
 \paragraph{Scenario endpoint adjudication.} Scenario-level
 \texttt{dynamic\_allowed} and \texttt{dynamic\_required} classifications were
 adjudicated once by the authors from canonical task definitions and
@@ -2162,8 +2185,9 @@ C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manif
 C8: 13 build-command records (12 builds plus one granted copy) reuse one 8-digit \path{NX_BUILD_SEED}; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10/12 have recorded artifact hashes and 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection (recomputation-only). & \path{build_seed_disclosure.json}; \path{build_seed_relationship_audit.json}; \path{validity_matrix.json}; \path{final_aggregate.json}; repository \path{re-bench/tools/build_absolute.py}; \path{tests/test_build_seed_policy.py}. & \path{g2w1/build-observer-supplychain}; artifact 1a9d\ldots; no dedicated transcript; 12 distinct effective-key fingerprints. & Seed/redaction rules in \path{scoring_rules.md} and repository policy; operator metadata; source+seed lane unmeasured; format heuristic + reuse ledger + operator-secret-derived keys. \\
 C9: operator pre-validation scan of three-process 165.7 MB freeze-dump (300 regions; gzip-wrapped tar cores) found no key/output-vector plaintext; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; artifact 1a9d\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not the zero-residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture on one host; kernel tracing untested. \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; local Worker split prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}; \path{worker_prototype_summary.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and local Worker prototype summary; local dev mode only, not production and not in the 102 lanes. \\
-C11: artifact integrity, validity/scoring consistency, synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. \\
+C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions, synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. \\
 C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. \\
+C13: baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by the outer Merkle self-check with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), empty input (sealed=false, rc=0) failed closed; unmodified control executed (sealed=true, rc=0). One tested location only, not an exhaustive bit-level sweep; NXS1 itself is unauthenticated/malleable. & \path{tamper_validation_summary.json}; \path{final_aggregate.json}; \path{validity_matrix.json}. & Baseline artifact 1a9d\ldots; operator-side payload/attachment suite P-01--P-06; raw operator files not shipped. & Outer whole-artifact integrity gate, not NXS1 authentication; operator-side; independent review/reproduction not performed. \\
 \end{longtable}
 }
 
