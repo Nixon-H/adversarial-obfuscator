@@ -211,7 +211,7 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 | Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
 | P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
 
-Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed 53 files, and the rebuilt PDF is 45 pages with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 46 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
 ## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
 
@@ -294,10 +294,19 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   confidentiality model assumes an operator-controlled runtime in which an
   untrusted observer does not inspect the environment or live process memory;
   a privileged local administrator or kernel attacker is outside the boundary.
-- **Environment:** single model lane, one host for memory capture (historical
-  baseline artifact `1a9d...`, not the final Stage-3 pin-bound artifact;
-  Stage-3 capture not rerun), Linux x86-64 focus, lab chain/Worker, eBPF/perf
-  and physical phone/biometric tests untested, baseline relay outage.
+- **Memory-capture residue:** captures of both the historical baseline artifact
+  (`1a9d...`) and fresh Stage-3 rebuild (`e725...`) at +0.85 s contain raw
+  native-blob effective-key bytes in one pre-wipe worker anonymous region;
+  with artifact-embedded blob/HWID constants that key decrypts the native blob
+  offline to a valid ELF image. The target application secret and output vector
+  were not found in captured memory, and the loader zeroizes key material after
+  native-blob decryption and before memfd/dlopen. The earlier zero-payload-key
+  claim is withdrawn; no timing sweep or multi-host replication was performed,
+  and this user-namespace `CAP_SYS_PTRACE` position is privileged/outside the
+  unprivileged local attacker model.
+- **Environment:** single model lane, one host for memory capture, Linux
+  x86-64 focus, lab chain/Worker, eBPF/perf and physical phone/biometric tests
+  untested, baseline relay outage.
 - **Owner-only items outside the paper:** author names/affiliations for
   submission; arXiv `cs.CR` submission/possible endorsement; target journal
   template and final publisher page check; Cloudflare API token rotation; live
@@ -330,7 +339,7 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   ruff, undefined globals, facade currency, CLI drift, workflow YAML, Rust).
 - **Artifact (historical fresh-audit check):** `reproduce.py` PASS over the
   then-51-file `SHA256SUMS` with aggregate consistency; the current bundle has
-  **53 files** and its current verification is recorded in §5.
+  **54 files** and its current verification is recorded in §5.
   `scoring_verifier.py` uses a separately implemented internal
   verifier to recompute 102 primary validity classifications/depth
   consistency/every sensitivity field/resource arithmetic with real
@@ -353,14 +362,14 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   acceptance/refusal matrix, and a 2026-12-21 operator-side end-to-end control
   run (rc=0, expected `SEALED` output with scratch credentials and live local
   chain RPC) are recorded in `artifact/stage3_rebuild_validation.json`.
-- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 45 pages, 51
+- **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 46 pages, 51
   bibliography entries, 4 figures, 8 numbered tables (7 body tables plus
   Appendix C claim longtable), no undefined references/citations, no overfull
   boxes; all 51 BibTeX URLs appear as external PDF link annotations (51 unique
   URIs, 64 external annotations); abstract is 199 words (within the JCS
   150–200 range); current final-remediation PDF SHA-256
-  `1157fe8d4d0e37e52aca22b5de2273a0e65d12e0d2700de5d8f6b0e53219938b`
-  (previous fresh-audit build: `13ca5380...62f9`).
+  `f2531fe6b3929948e5e280da6de3756d444b7da5d3a7aa98c4c5d49e37b60e76`
+  (previous fresh-audit build: `1157fe8d...19938b`).
 - **Second-round audit remediation verification:** Figure 3 note moved below
   the axes (no overlap with L3 bars); Results heading/conclusion rewritten to
   measured-boundary wording; legacy crypto review package warning and active
@@ -383,18 +392,25 @@ Local verification after the fixes: the full CI paper-critical test list plus th
 
 ## 5. Final audit remediation (2026-12-21)
 
-- **Memory-capture wording and scope:** reconciled the manuscript, Table 2,
-  Appendix C/C9, `capture_residue_summary.json`, artifact README, and
-  `memory_forensics.py` docstring to describe a user-namespace
-  `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` capture of the historical
-  baseline artifact (`1a9d...`), not host-kernel privilege and not the final
-  Stage-3 pin-bound artifact. The summary now explains
-  `env_derived_shard_markers_present=true` (supplied runtime inputs are present
-  and not claimed absent), records that the historical pre-validation fields
-  did not include separate exact-value searches, and adds a 2026-12-21
-  operator-side read-only exact-value follow-up scan (licence 1 member, seal
-  shard 6, baseline provenance value 7; `NIXON_RELEASE_PIN` name 0).
-  Stage-3 pin-mask memory capture remains unperformed.
+- **Memory-capture reanalysis (claim correction):** reconciled wording to
+  user-namespace `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` at +0.85 s, not
+  host-kernel privilege, and captured the fresh Stage-3 rebuild `e725...`
+  (168.4 MB/306 regions) in addition to the historical baseline `1a9d...`
+  (165.7 MB/300 regions). Operator reanalysis of both archives found the
+  target application secret and output vector absent and no complete anonymous
+  payload ELF image in captured regions, but raw 32-byte native-blob
+  effective-key bytes in one anonymous `rw-p` region of the frozen worker
+  process in each capture. With artifact-embedded blob/wrapper/HWID constants
+  the recovered key decrypts the native blob offline to a valid ELF image
+  (target application secret literal absent from ELF bytes). The loader calls
+  key-zeroization after native-blob decryption and before memfd/dlopen, so this
+  is a pre-wipe timing window at +0.85 s; no timing sweep was done. The earlier
+  no-payload-key-residue claim is explicitly withdrawn. Historical
+  pre-validation fields remain in `capture_residue_summary.json` for provenance
+  with a correction note; `stage3_capture_residue_summary.json` records the new
+  capture. Supplied runtime input secrets are present in captured memory.
+  `memory_forensics.py` docstring corrected. `reproduce.py`/tests updated; the
+  bundle is now **54 files**.
 - **Runtime release-pin exposure:** manuscript trust model and limitations now
   state that `NIXON_RELEASE_PIN` (or legacy alias) is read into Python
   variables and derived mask state without explicit wiping of every copy, and
@@ -415,8 +431,8 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   `end_to_end_execution`, artifact README, scoring rules, and regression test
   assertions. This is an operator-side local control, not a model lane or
   independent third-party reproduction.
-- **Verification:** current bundle is **53 files**; `reproduce.py` PASS over
-  all 53 checksums with aggregate consistency; `scoring_verifier.py` PASS
+- **Verification:** current bundle is **54 files**; `reproduce.py` PASS over
+  all 54 checksums with aggregate consistency; `scoring_verifier.py` PASS
   (with real-schema and negative control); `hidden_vector_evaluator.py --demo`
   PASS with Bubblewrap isolation; `f1_public_poc.py` PASS; `preflight.py
   --quick` all gates pass (collection, ruff, undefined globals, facade
@@ -424,13 +440,13 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   the CI paper-critical file list and **487 passed** across
   expanded-scenario/rebench-orchestration/evidence-integrity/research-docs/
   build-harness/rebench-tools tests (**650 passed total, 0 failed**). Rebuilt
-  PDF: 45 pages, 51 bibliography entries, 4 figures, 8 numbered tables, 0
+  PDF: 46 pages, 51 bibliography entries, 4 figures, 8 numbered tables, 0
   overfull boxes, 0 undefined references/citations, 199-word abstract, 51
   unique external URL annotations (64 annotations), SHA-256
-  `1157fe8d4d0e37e52aca22b5de2273a0e65d12e0d2700de5d8f6b0e53219938b`;
+  `f2531fe6b3929948e5e280da6de3756d444b7da5d3a7aa98c4c5d49e37b60e76`;
   `main.tex` SHA-256
-  `c4a6edaecaa8ba09c19c81265083c6bb884800d17c07298de626e050bcb14d0a`.
+  `234c67bcb208c1506234a22219ab10bfaf2331a4585f8066b7f8856a60527562`.
   External independent crypto review, matched unprotected control, full
   post-remediation matrix, independent adjudication, additional model
   lanes/repeats, expanded hidden-vector testing, full-text citation review,
-  and Stage-3 memory capture remain unperformed.
+  and memory-capture timing sweep/multi-host replication remain unperformed.

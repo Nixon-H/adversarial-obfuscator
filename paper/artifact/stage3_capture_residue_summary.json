@@ -1,0 +1,65 @@
+{
+  "schema": "absmax-stage3-capture-residue-summary/v1",
+  "scope": "Derived operator-side summary of the 2026-12-21 memory-dump capture of the fresh unseeded stage-3 pin-bound rebuild artifact; not an independent third-party review.",
+  "capture_artifact": {
+    "sha256": "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97",
+    "bytes": 5944918,
+    "description": "fresh unseeded current-tree stage-3 rebuild artifact (post strict pin-validation change), not the historical stage-3 benchmark artifact c538040a...c64406"
+  },
+  "capture_privilege": "user namespace with CAP_SYS_PTRACE, not host-kernel privilege",
+  "capture_method": "SIGSTOP freeze of the artifact process tree at about 0.85 s followed by /proc/pid/mem reads inside a user namespace with CAP_SYS_PTRACE (frozen processes cannot execute detection logic)",
+  "capture_date": "2026-12-21",
+  "frozen_processes": 3,
+  "memory_regions_total": 306,
+  "dumped_bytes_total": 168386560,
+  "dumped_mib_approx": 160.6,
+  "compressed_core_files": [
+    {
+      "name": "core.p0.gz",
+      "bytes": 17234321,
+      "decompressed_tar_bytes": 41363998
+    },
+    {
+      "name": "core.p1.gz",
+      "bytes": 17235240,
+      "decompressed_tar_bytes": 41363996
+    },
+    {
+      "name": "core.p2.gz",
+      "bytes": 38174421,
+      "decompressed_tar_bytes": 85696480
+    }
+  ],
+  "compressed_tar_bytes_total": 168424474,
+  "operator_reanalysis_2026_12_21": {
+    "target_application_secret_plaintext_found": false,
+    "output_vector_plaintext_found": false,
+    "native_blob_effective_key_plaintext_found": true,
+    "native_blob_effective_key_member_hits": 1,
+    "native_blob_effective_key_member_hits_hex_or_base64": 0,
+    "native_blob_effective_key_location": "one anonymous rw-p region in the frozen worker process (core.p2.gz); exact offset not published",
+    "decrypted_payload_elf_image_identified_in_capture": false,
+    "offline_decryption_from_recovered_key_and_artifact_constants": "The 32-byte native-blob effective key was derived from the stage-3 artifact constants plus supplied release-pin/licence/shard inputs and found raw in captured memory. That key decrypts the NXS1 native blob to the HWID wrapper and, using the artifact-embedded static HWID, unlocks to a valid ELF (2,155,960 bytes; ELF header valid); the target application secret literal is absent from the decrypted ELF bytes (native code remains to be reversed).",
+    "supplied_runtime_input_secret_hits": {
+      "licence_file_content_member_hits": 1,
+      "licence_key_material_text_member_hits": 2,
+      "licence_key_material_bytes_member_hits": 0,
+      "seal_shard_value_text_member_hits": 0,
+      "seal_shard_value_bytes_member_hits": 0,
+      "release_pin_value_text_member_hits": 7,
+      "release_pin_value_bytes_member_hits": 1,
+      "env_name_NIXON_RELEASE_PIN_member_hits": 10,
+      "env_name_NIXON_LICENCE_member_hits": 13,
+      "env_name_NX_SEAL_SHARD_member_hits": 4
+    },
+    "mitigating_control": "The loader calls _nx_zeroize_key_material() after native-blob decryption and before memfd/dlopen; effective-key residue is a transient pre-wipe timing window at the +0.85 s capture point, not evidence of post-execution residue.",
+    "interpretation": "A user-namespace CAP_SYS_PTRACE freeze-dump of the fresh stage-3 artifact at +0.85 s contains raw native-blob effective-key bytes in the pre-wipe window, while the target application secret and output vector were not found. The prior claim that the capture contained no payload-key plaintext is withdrawn; this is a privileged instrumentation position outside the unprivileged local attacker model."
+  },
+  "limitations": [
+    "one host and one capture time (+0.85 s); no timing sweep",
+    "user-namespace CAP_SYS_PTRACE capture, not true host-kernel privilege (privileged local administrator/kernel is outside the local attacker model)",
+    "raw capture archives are operator-local and not shipped; only derived counts/booleans are published",
+    "runtime input secrets supplied for valid execution are present in captured memory; target application secret and output vector absent, but native-blob effective-key raw bytes present in one pre-wipe anonymous worker region",
+    "kernel-level eBPF/perf tracing was unavailable and untested"
+  ]
+}

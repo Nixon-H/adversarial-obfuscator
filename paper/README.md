@@ -19,7 +19,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 45 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 46 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
@@ -113,12 +113,17 @@ it to the directory containing all three files.
   rebuild validated the strict pin gate and completed a separate operator-side
   end-to-end control run (rc=0, expected `SEALED` output) on 2026-12-21; this is
   not an AI lane or independent third-party reproduction.
-- Memory-capture evidence came from the historical baseline artifact
-  (`1a9d...`), not the final Stage-3 pin-bound artifact; supplied runtime input
-  secrets (licence, seal shard, baseline provenance file) were present in
-  captured memory, while the operator scan found no derived payload-key,
-  output-vector, or decrypted-ELF residue. Stage-3 pin-mask memory capture was
-  not rerun.
+- Memory-capture evidence now covers both the historical baseline artifact
+  (`1a9d...`; 165.7 MB/300 regions) and the fresh Stage-3 rebuild (`e725...`;
+  168.4 MB/306 regions) under user-namespace `CAP_SYS_PTRACE` at +0.85 s.
+  Operator reanalysis found the target application secret and output vector
+  absent, but raw native-blob effective-key bytes present in one pre-wipe
+  worker anonymous region in each capture; with artifact-embedded constants
+  the recovered key decrypts the native blob offline to a valid ELF. The loader
+  zeroizes key material after native-blob decryption and before memfd/dlopen;
+  the earlier zero-payload-key-residue claim is withdrawn. Supplied runtime
+  input secrets are present in captured memory; no timing sweep or multi-host
+  replication was performed.
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit

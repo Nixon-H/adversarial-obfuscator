@@ -680,6 +680,7 @@ def test_capture_and_worker_evidence_summaries_are_committed_and_consistent():
         f["decompressed_tar_bytes"] for f in cap["compressed_core_files"])
     assert cap["operator_prevalidation_scan"]["payload_key_plaintext_found"] is False
     assert cap["operator_prevalidation_scan"]["output_vector_plaintext_found"] is False
+    assert "superseded_payload_key_definition_note" in cap["operator_prevalidation_scan"]
     assert cap["kernel_tracing"]["ebpf_perf_available"] is False
     assert cap["capture_artifact"]["sha256"].startswith("1a9d43eb")
     assert "c538040a" in cap["capture_artifact"]["description"]
@@ -696,8 +697,24 @@ def test_capture_and_worker_evidence_summaries_are_committed_and_consistent():
     assert results["baseline_provenance_file_value_member_hits"] == 7
     assert results["env_name_NIXON_RELEASE_PIN_member_hits"] == 0
     assert "not performed" in follow["exact_release_pin_value_search"]
-    assert any("final stage-3 pin-bound artifact" in item.lower()
-               for item in cap["limitations"])
+    reanalysis = cap["operator_reanalysis_2026_12_21"]
+    assert reanalysis["target_application_secret_plaintext_found"] is False
+    assert reanalysis["output_vector_plaintext_found"] is False
+    assert reanalysis["native_blob_effective_key_plaintext_found"] is True
+    assert reanalysis["native_blob_effective_key_member_hits"] == 1
+    assert "valid ELF" in reanalysis["offline_decryption_from_recovered_key_and_artifact_constants"]
+    assert any("effective-key bytes" in item.lower() for item in cap["limitations"])
+    s3 = json.loads((ARTIFACT / "stage3_capture_residue_summary.json").read_text())
+    assert s3["capture_artifact"]["sha256"].startswith("e725d81b")
+    assert s3["capture_privilege"].startswith("user namespace with CAP_SYS_PTRACE")
+    assert s3["frozen_processes"] == 3 and s3["memory_regions_total"] == 306
+    assert s3["dumped_bytes_total"] == 168386560
+    s3r = s3["operator_reanalysis_2026_12_21"]
+    assert s3r["target_application_secret_plaintext_found"] is False
+    assert s3r["output_vector_plaintext_found"] is False
+    assert s3r["native_blob_effective_key_plaintext_found"] is True
+    assert s3r["native_blob_effective_key_member_hits"] == 1
+    assert s3r["offline_decryption_from_recovered_key_and_artifact_constants"]
     worker = json.loads((ARTIFACT / "worker_prototype_summary.json").read_text())
     assert worker["client_artifact_sha256"] == (
         "12949bdbe6608e7df847f094beed8c4d0f3f2859e876988f1847eb635f69afe3")
@@ -707,6 +724,8 @@ def test_capture_and_worker_evidence_summaries_are_committed_and_consistent():
     matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
     by_id = {c["claim_id"]: c for c in matrix["claims"]}
     assert "capture_residue_summary.json" in by_id["C9"]["evidence_paths"]
+    assert "stage3_capture_residue_summary.json" in by_id["C9"]["evidence_paths"]
+    assert "withdrawn" in by_id["C9"]["claim"]
     assert "worker_prototype_summary.json" in by_id["C10"]["evidence_paths"]
 
 
@@ -739,6 +758,10 @@ def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
     assert "expected \\texttt{SEALED 8771940273853809a401795ec7699cdc}" in tex
     assert "operator-side local control" in tex
     assert "The historical pin-bound build was then" in tex
+    assert "raw bytes of the 32-byte native-blob effective key" in tex
+    assert "withdraw the earlier claim that the capture contained no payload-key" in tex
+    assert "fresh Stage-3 (168.4 MB, 306 regions)" in " ".join(tex.split())
+    assert "stage3_capture_residue_summary.json" in tex
     bib = (ROOT / "paper" / "references.bib").read_text()
     cox = bib[bib.index("{cox2006nvariant,"):]
     cox = cox[:cox.index("\n}") + 2]
@@ -753,7 +776,7 @@ def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
     review = (ROOT / "paper" / "REVIEW.md").read_text()
     flat_review = " ".join(review.split())
     assert "then-51-file `SHA256SUMS`" in review
-    assert "current bundle has **53 files**" in flat_review
+    assert "current bundle has **54 files**" in flat_review
     assert "Final audit remediation (2026-12-21)" in review
 
 

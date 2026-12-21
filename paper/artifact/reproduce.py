@@ -87,7 +87,8 @@ def main():
                   'claim_evidence_matrix.json', 'model_runtime_provenance.json',
                   'scoring_verifier.py', 'hidden_vector_evaluator.py',
                   'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py',
-                  'capture_residue_summary.json', 'worker_prototype_summary.json',
+                  'capture_residue_summary.json', 'stage3_capture_residue_summary.json',
+                  'worker_prototype_summary.json',
                   'tamper_validation_summary.json', 'validator_revalidation_summary.json'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
@@ -179,12 +180,26 @@ def main():
                 and bs['seed_length_chars'] == 8,
                 'build seed disclosure: 13 records, one 8-digit value, value withheld')
     cap = load('capture_residue_summary.json')
+    cre = cap['operator_reanalysis_2026_12_21']
     ok &= check(cap['frozen_processes'] == 3 and cap['memory_regions_total'] == 300
                 and cap['dumped_bytes_total'] == 165670912
-                and cap['operator_prevalidation_scan']['payload_key_plaintext_found'] is False
-                and cap['operator_prevalidation_scan']['output_vector_plaintext_found'] is False
+                and 'superseded_payload_key_definition_note' in cap['operator_prevalidation_scan']
+                and cre['target_application_secret_plaintext_found'] is False
+                and cre['output_vector_plaintext_found'] is False
+                and cre['native_blob_effective_key_plaintext_found'] is True
+                and cre['native_blob_effective_key_member_hits'] == 1
                 and cap['kernel_tracing']['ebpf_perf_available'] is False,
-                'capture residue summary: three processes/300 regions, operator scan negative, kernel tracing untested')
+                'capture residue summary: three processes/300 regions, effective-key residue recorded, target secret/output absent')
+    s3 = load('stage3_capture_residue_summary.json')
+    s3r = s3['operator_reanalysis_2026_12_21']
+    ok &= check(s3['capture_artifact']['sha256'].startswith('e725d81b')
+                and s3['frozen_processes'] == 3 and s3['memory_regions_total'] == 306
+                and s3['dumped_bytes_total'] == 168386560
+                and s3r['target_application_secret_plaintext_found'] is False
+                and s3r['output_vector_plaintext_found'] is False
+                and s3r['native_blob_effective_key_plaintext_found'] is True
+                and s3r['native_blob_effective_key_member_hits'] == 1,
+                'stage3 capture residue summary: three processes/306 regions, effective-key residue recorded, target secret/output absent')
     wp = load('worker_prototype_summary.json')
     ok &= check(wp['operator_impl_has_key'] is True
                 and wp['split_client_run']['produced_sealed_vector'] is True

@@ -164,4 +164,11 @@ unseeded current-tree rebuild (`e725d81b...6c4ed97`) validated the strict pin
 gate and was separately executed end-to-end as an operator-side control on
 2026-12-21 (rc=0, expected `SEALED` output); that control is not an AI lane or
 independent third-party reproduction. Capture residue was measured on the
-historical baseline artifact (`1a9d...`), not this Stage-3 rebuild.
+historical baseline artifact (`1a9d...`) and on the fresh Stage-3 rebuild
+(`e725...`) at +0.85 s: operator reanalysis found the target application secret
+and output vector absent, but raw native-blob effective-key bytes in one
+pre-wipe worker anonymous region in each capture, sufficient with
+artifact-embedded constants to decrypt the native blob offline to a valid ELF;
+the loader zeroizes key material after native-blob decryption and before
+memfd/dlopen. The earlier zero-payload-key-residue claim is withdrawn. See
+`capture_residue_summary.json` and `stage3_capture_residue_summary.json`.

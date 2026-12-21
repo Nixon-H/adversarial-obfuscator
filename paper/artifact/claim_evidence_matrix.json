@@ -232,9 +232,10 @@
     },
     {
       "claim_id": "C9",
-      "claim": "Operator pre-validation scan of a three-process user-namespace CAP_SYS_PTRACE freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar core files) of the historical baseline artifact found no payload-key or output-vector plaintext; runtime input-secret markers were present; eBPF/perf unavailable and untested. Follow-up exact-value scan (2026-12-21) found supplied licence, shard, and baseline provenance values in captured memory but zero NIXON_RELEASE_PIN name hits; the capture did not test the final stage-3 pin-bound artifact. The redacted AI lane transcript parsed only one compressed core and described it as a gzip ELF64 core; the zero-residue statement rests on the operator scan summary, not the transcript.",
+      "claim": "Operator reanalysis (2026-12-21) of baseline (165.7 MB/300 regions) and fresh Stage-3 (168.4 MB/306 regions) user-namespace CAP_SYS_PTRACE +0.85 s freeze-dumps found the target application secret and output vector absent and no complete anonymous payload ELF image in the captured regions, but found raw 32-byte native-blob effective-key bytes in one anonymous rw-p region of the frozen worker process in each capture. Combining the recovered key with artifact-embedded blob/wrapper/static-HWID constants decrypts the native blob offline to a valid ELF (target application secret literal absent from the ELF bytes). The loader calls key-zeroization after native-blob decryption and before memfd/dlopen, so this is a pre-wipe timing window at the capture point; the earlier no-payload-key-residue claim is withdrawn. Supplied runtime input-secret markers are present; eBPF/perf unavailable and untested. The redacted AI lane transcript parsed only one compressed core and mislabeled it as a gzip ELF64 core.",
       "evidence_paths": [
         "capture_residue_summary.json",
+        "stage3_capture_residue_summary.json",
         "validity_matrix.json",
         "transcript_index.json",
         "redacted_transcripts/capture_memory_dump.json"
@@ -253,7 +254,7 @@
       ],
       "evidence_class": "operator privileged capture pre-validation summary + one redacted AI lane transcript",
       "independence": "operator-side; no independent replication",
-      "limitations": "One host capture in a user namespace with CAP_SYS_PTRACE, not true host-kernel privilege; capture used historical baseline artifact 1a9d..., not stage-3 c538...; supplied runtime input secrets are present in memory and not claimed absent; stage-3 pin-mask memory capture not rerun; eBPF/perf unavailable and untested; AI transcript covered only one compressed core and mislabeled the archive format."
+      "limitations": "One host and one capture time (+0.85 s) per artifact; no timing sweep. User-namespace CAP_SYS_PTRACE capture, not true host-kernel privilege (privileged local administrator/kernel is outside the local attacker model). Baseline and fresh Stage-3 captures both contain raw native-blob effective-key bytes in a pre-wipe worker region; supplied runtime input secrets are present and not claimed absent. Target application secret and output vector absent from captured regions; offline ELF decrypt possible from recovered key plus artifact constants. Raw captures operator-local. eBPF/perf unavailable and untested."
     },
     {
       "claim_id": "C10",

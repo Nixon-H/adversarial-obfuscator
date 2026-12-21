@@ -31,7 +31,8 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `model_runtime_provenance.json` | Single model-lane/runtime provenance and explicit limits (no immutable remote provider snapshot, no weights hash, no independent rerun) |
 | `stage3_benchmark_summary.json` | Stage-3 PoC checks, 5/5 valid `g2s3pin` lane results, and repeat-attempt summary (host paths removed) |
 | `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash, pin-gate acceptance/refusal matrix, and operator-side end-to-end control (rc=0, expected `SEALED` output, 2026-12-21; historical benchmark hash preserved separately; includes runtime signing-public-key-as-pin refusal revalidated 2026-12-21; build-time signing-public-key pin reuse is separately rejected in repository tooling) |
-| `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process user-namespace `CAP_SYS_PTRACE` freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores) of the historical baseline artifact `1a9d...`: operator pre-validation scan found no payload-key/output-vector plaintext while supplied runtime input-secret markers were present; follow-up exact-value scan counts supplied licence/shard/provenance hits and zero `NIXON_RELEASE_PIN` name hits; eBPF/perf unavailable and untested; Stage-3 pin-bound artifact capture not rerun; notes the AI transcript examined only one core and mislabeled the archive format |
+| `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process user-namespace `CAP_SYS_PTRACE` freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores) of the historical baseline artifact `1a9d...`: original scan fields retained with correction note; 2026-12-21 reanalysis found target application secret/output vector absent but raw 32-byte native-blob effective-key bytes in one pre-wipe worker anonymous region (offline decrypt with artifact constants yields valid ELF); supplied runtime input-secret markers present; follow-up exact-value scan counts licence/shard/provenance hits and zero `NIXON_RELEASE_PIN` name hits; eBPF/perf unavailable and untested |
+| `stage3_capture_residue_summary.json` | Derived operator-side summary of the 2026-12-21 three-process user-namespace `CAP_SYS_PTRACE` +0.85 s freeze-dump of the fresh Stage-3 rebuild `e725...` (168.4 MB across 306 regions): target application secret/output vector absent, raw native-blob effective-key bytes present in one pre-wipe worker anonymous region, offline decrypt to valid ELF with artifact constants; supplied input-secret markers present; no timing sweep; raw captures operator-local |
 | `worker_prototype_summary.json` | Derived operator-side summary of the local free-tier Cloudflare Worker split prototype validation (outside the 102 lanes; local development mode only; not production) |
 | `tamper_validation_summary.json` | Sanitized derived summary of operator payload/attachment checks P-01--P-06 on the 5,996,537-byte baseline artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by outer Merkle self-check rc=137; truncation/appended/random/empty fail closed; one tested location only, outer gate not NXS1 authentication |
 | `validator_revalidation_summary.json` | Sanitized revalidation of 22 retained canonical `solution.py` files under the corrected parent-only-oracle validator: 15 all-passing (all source-granted/control), 6 failed, 1 unparseable/crash, 0 source-free/non-control passes; not a new AI model run and historical depth/L5 adjudications are unchanged |
@@ -220,18 +221,25 @@ are not the private campaign target key.
   the raw aggregate's missing `evm.sock` flag but are endpoint-available by the
   self-backed rule because they used host-side control services.
 - **Capture and Worker evidence scope.** `capture_residue_summary.json` records
-  the operator pre-validation scan over all three frozen processes/300 memory
-  regions of the historical baseline artifact (`1a9d...`), not the final
-  Stage-3 pin-bound artifact (`c538...`). Supplied runtime input secrets
-  (licence, seal shard, baseline provenance file) were present in captured
-  memory as `env_derived_shard_markers_present=true` records; the zero-residue
-  claim applies only to derived payload-key plaintext, output-vector plaintext,
-  and decrypted ELF image. A 2026-12-21 follow-up exact-value scan found
-  supplied input-secret hits and zero `NIXON_RELEASE_PIN` name hits, and
-  Stage-3 pin-mask memory capture was not rerun. The g2w5 AI transcript
+  the 2026-12-21 reanalysis of the historical baseline capture (`1a9d...`;
+  3 processes, 300 regions, 165.7 MB) and `stage3_capture_residue_summary.json`
+  records the new fresh Stage-3 capture (`e725...`; 3 processes, 306 regions,
+  168.4 MB) at +0.85 s under user-namespace `CAP_SYS_PTRACE`. In both captures
+  the target application secret and output vector were absent and no complete
+  anonymous payload ELF image was identified, but raw 32-byte native-blob
+  effective-key bytes were present in one anonymous `rw-p` region of the
+  frozen worker process. Combining that key with artifact-embedded blob/wrapper
+  and static-HWID constants decrypts the native blob offline to a valid ELF
+  image (the target application secret literal is absent from the decrypted ELF
+  bytes). The loader calls key-zeroization after native-blob decryption and
+  before memfd/dlopen; this is a pre-wipe timing window at the +0.85 s capture
+  point, not evidence of post-execution residue. The earlier
+  zero-payload-key-residue claim is withdrawn; supplied runtime input secrets
+  are present in captured memory and not claimed absent. The g2w5 AI transcript
   examination of one compressed core (reported there as 31,019,304 bytes and
-  mislabeled as ELF64) is not the zero-residue evidence and kernel eBPF/perf
-  tracing was untested. `worker_prototype_summary.json` records local
+  mislabeled as ELF64) is not residue evidence; kernel eBPF/perf tracing was
+  untested; no timing sweep was performed; raw capture archives are
+  operator-local. `worker_prototype_summary.json` records local
   development-mode validation only; live Worker rollout was not performed and
   the prototype is outside the 102 lanes.
 - **No secret values.** The bundle was checked for operator home/workspace
