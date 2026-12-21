@@ -80,6 +80,28 @@ def _env_identity():
     }
 
 
+# Two-sided 95% Student's t critical values for small samples.  The normal
+# 1.96 multiplier understates uncertainty at n=5/10; use the exact t value
+# when df is tabulated, and a conservative normal/t approximation otherwise.
+_T_CRIT_95 = {
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447,
+    7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228, 11: 2.201, 12: 2.179,
+    13: 2.160, 14: 2.145, 15: 2.131, 16: 2.120, 17: 2.110, 18: 2.101,
+    19: 2.093, 20: 2.086, 21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064,
+    25: 2.060, 26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
+}
+
+
+def _t_critical_95(df):
+    if df <= 0:
+        return 0.0
+    if df in _T_CRIT_95:
+        return _T_CRIT_95[df]
+    # >30 df: Cornish-Fisher expansion around 1.96 is adequate for reporting.
+    z = 1.959963984540054
+    return z + (z ** 3 + z) / (4.0 * df)
+
+
 def _percentile(samples, pct):
     """Nearest-rank percentile (no interpolation); returns seconds."""
     if not samples:
@@ -100,7 +122,10 @@ def _measure(fn, repeats=5, warmup=1):
         result = fn()
         samples.append(time.perf_counter() - start)
     stdev = statistics.stdev(samples) if len(samples) > 1 else 0.0
-    ci95 = (1.96 * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
+    df = len(samples) - 1
+    tcrit = _t_critical_95(df)
+    ci95_t = (tcrit * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
+    ci95_normal = (1.96 * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
     return {
         "repeats": repeats,
         "warmup_runs": max(0, warmup),
@@ -109,7 +134,11 @@ def _measure(fn, repeats=5, warmup=1):
         "p95_s": _percentile(samples, 95),
         "p99_s": _percentile(samples, 99),
         "stdev_s": stdev,
-        "ci95_halfwidth_s": ci95,
+        "ci95_halfwidth_s": ci95_t,
+        "ci95_method": "student_t_two_sided_95",
+        "ci95_t_critical": tcrit,
+        "ci95_normal_approx_halfwidth_s": ci95_normal,
+        "percentiles_note": "nearest-rank sample statistics; with small n p95/p99 equal or approach the maximum and are not reliable tail-latency estimates",
         "min_s": min(samples),
         "max_s": max(samples),
         "samples_s": samples,
@@ -149,7 +178,8 @@ def main():
             "Runtime open uses the emitted stdlib-only pure-Python RFC 8439 source.",
             "Production nonces are fresh OS-random 96-bit values.",
             "NXS1 numbers are the historical unauthenticated Campaign G2 stream envelope for comparison only.",
-            "Each timed cell uses one unrecorded warm-up call followed by recorded perf_counter samples; p95/p99 are nearest-rank percentiles, stdev and ci95_halfwidth are sample statistics (not a confidence guarantee).",
+            "Each timed cell uses one unrecorded warm-up call followed by recorded perf_counter samples within one process (repeated timings are not independent benchmark sessions); p95/p99 are descriptive nearest-rank sample statistics and with n<=10 effectively approach the maximum, not reliable tail-latency estimates.",
+            "ci95_halfwidth_s uses the two-sided 95% Student's t critical value for df=n-1 (not the normal 1.96 approximation); ci95_normal_approx_halfwidth_s is retained only for comparison; neither is a guarantee of production latency.",
         ],
     }
 

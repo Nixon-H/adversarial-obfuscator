@@ -578,19 +578,73 @@ review and new AI-attacker experiments remain unperformed and are not claimed.
 - Final owner actions (author metadata, arXiv/journal submission, fee checks,
   live Worker/phone checks).
 
+## Second external audit response — 2026-12-22
+
+The second audit confirmed the provenance/editorial fixes from commit
+`72525942` and raised new methodology/implementation-boundary items. Locally
+actionable items were addressed; independent review/experiments remain
+explicitly open.
+
+- **Benchmark confidence intervals (Finding A):** `bench_crypto_profile_v2.py`
+  now uses two-sided 95% Student's t critical values for `df=n-1`, records
+  `ci95_method`, `ci95_t_critical` and the old normal approximation only for
+  comparison, and labels p95/p99 as descriptive nearest-rank statistics that
+  approach the maximum at small n. The rerun uses 30 repeats (15 for 1 MiB)
+  within one process and states that these are not independent benchmark
+  sessions; new numbers are in `performance.json`, the V2 performance report
+  and the paper (e.g. 64 KiB median 77.6 ms, p95 103.8 ms, stdev 7.2 ms,
+  t-CI 2.69 ms; 1 MiB median 1.243 s, p95 1.361 s, t-CI 21.0 ms).
+- **Nonce boundaries (Finding B):** added independent-process (8 processes x 4
+  seals) and forked-child (8 children) nonce-uniqueness tests. The seed-use
+  ledger now uses a file lock, rejects cross-artifact reuse, and rejects
+  same-artifact/same-seed rebuilds unless `NIXON_REPRODUCIBLE=1` explicitly
+  selects reproducibility/debug mode. Docs retain the q(q-1)/2^97 bound and
+  explicitly disclaim global cross-host uniqueness, snapshot/clone guarantees
+  and a persistent nonce ledger.
+- **Memory scan limits (Finding C):** docs now explicitly list partial-key
+  fragment scanning, allocator/freed-memory retention, mapping/allocation
+  context and fully provisioned production configuration as untested; a
+  pending production benchmark protocol is in
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`.
+- **Independent primitive/AEAD review (Finding D):** remains open; added
+  `docs/EXTERNAL_SECURITY_REVIEW.md` with pending status, scope, checklist and
+  required signed report; no review is claimed.
+- **HKDF factor assumptions (Finding E):** added `tab:v2factors` entropy/
+  assumption table to the paper and docs; independent composition review
+  remains pending.
+- **Section boundary (Finding F):** added
+  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and six negative
+  tests in `tests/test_crypto_v2_section_boundary.py` (omission, duplication,
+  reordering/relabelling, substitution, cross-build transplantation, no silent
+  v2 downgrade). The section layer remains a separate custom keyed-stream/MAC
+  layer, not NXAE2 AEAD.
+- **Additional manuscript changes:** `tab:assurance` records evidence
+  independence/assurance levels; conclusion notes the pure-Python runtime is
+  not constant-time/side-channel hardened; performance comparison labels NXS1
+  as unauthenticated; external reproduction guide and pending adjudication/
+  v2-campaign staging files were added outside the historical 54-file bundle
+  (`docs/INDEPENDENT_REPRODUCTION.md`,
+  `docs/evidence/external_validation/`).
+
+Still unperformed and not claimed: independent cryptographic review,
+independent reproduction/adjudication, full v2 AI-attacker matrix, second
+model/provider lane, matched unprotected control, complete post-remediation
+rerun, production-provisioned multi-host benchmark, partial-pattern/allocator
+memory scan.
+
 ### Verification of this revision
 
-- Focused v2 + paper/artifact consistency + manifest + CLI suite: **124
-  passed**.
-- Focused historical crypto/loader/artifact/research-numbers suite: **106
-  passed, 1 skipped**.
+- Focused v2 + section-boundary + seed-policy + paper/artifact consistency +
+  manifest + CLI suite: **147 passed**.
+- Focused historical crypto/loader/artifact/research-numbers/section suite:
+  **141 passed, 1 skipped**.
 - `scripts/verify/preflight.py --quick`: all gates pass.
 - `paper/artifact/reproduce.py`: PASS over the 54-file bundle with updated
   `SHA256SUMS`.
 - `paper/artifact/scoring_verifier.py`: PASS (separate internal verifier, not
   third-party validation).
-- Rebuilt PDF: 52 pages, 51 bibliography entries, 11 numbered tables, 4
+- Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `7f2d98066f5d1d8e2a8c60b5ea1a56c9443086d301f155a4fca45301b04572d5`;
+  SHA-256 `d91fa80f7a0eba51476941899796c8e454c635322171a1ba378a3fe3249b9b50`;
   `main.tex` SHA-256
-  `64f9da67998a4c17b7de31e6c64f2b10809acbaea2246185676d76c82854f086`.
+  `52533d0c996ab0ffcd749c6f544d6219c6cde0d6ab26c735f1a2333ef94eb915`.

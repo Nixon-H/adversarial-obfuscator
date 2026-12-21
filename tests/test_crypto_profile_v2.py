@@ -11,13 +11,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-import sys
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -275,6 +277,63 @@ def test_nonce_uniqueness_under_concurrency():
         t.join()
     assert len(results) == 24
     assert len(set(results)) == 24
+
+
+def test_nonce_uniqueness_across_independent_processes():
+    """Independent builder processes must not repeat production nonces."""
+    code = (
+        "import sys; sys.path.insert(0, %r); "
+        "from obfuscator.core import crypto_profile_v2 as c; "
+        "root=c.root_prk(bytes(range(32)), 'proc-nonce-test'); "
+        "ctx=c.canonical_context(platform='linux', purpose=c.PURPOSE_NATIVE_PAYLOAD, "
+        "build_id='proc-nonce-test', artifact_class='native-only'); "
+        "print('\\n'.join(c.seal_with_root_random(root, c.PURPOSE_NATIVE_PAYLOAD, ctx, b'x')[1].hex() "
+        "for _ in range(4)))"
+    ) % str(ROOT)
+    nonces = []
+    for _ in range(8):
+        r = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
+                           capture_output=True, text=True, check=True, timeout=30)
+        nonces.extend(line.strip() for line in r.stdout.splitlines() if line.strip())
+    assert len(nonces) == 32
+    assert len(set(nonces)) == 32
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires POSIX fork")
+def test_nonce_uniqueness_across_forked_children():
+    """A forked child must draw fresh OS randomness, not reuse parent state."""
+    root = c.root_prk(KEY, "fork-nonce-test")
+    ctx = c.canonical_context(
+        platform="linux", purpose=c.PURPOSE_NATIVE_PAYLOAD,
+        build_id="fork-nonce-test", artifact_class="native-only")
+    read_fd, write_fd = os.pipe()
+    pids = []
+    for _ in range(8):
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.close(read_fd)
+                nonce = c.seal_with_root_random(
+                    root, c.PURPOSE_NATIVE_PAYLOAD, ctx, b"fork")[1]
+                os.write(write_fd, (nonce.hex() + "\n").encode("ascii"))
+            finally:
+                os.close(write_fd)
+                os._exit(0)
+        pids.append(pid)
+    os.close(write_fd)
+    chunks = []
+    while True:
+        data = os.read(read_fd, 4096)
+        if not data:
+            break
+        chunks.append(data)
+    os.close(read_fd)
+    for pid in pids:
+        _, status = os.waitpid(pid, 0)
+        assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0
+    nonces = [line.strip() for line in b"".join(chunks).decode("ascii").splitlines() if line.strip()]
+    assert len(nonces) == 8
+    assert len(set(nonces)) == 8
 
 
 def test_envelope_explicit_nonce_is_deterministic_test_vector_only():

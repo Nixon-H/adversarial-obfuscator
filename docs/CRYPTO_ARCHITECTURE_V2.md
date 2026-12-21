@@ -153,6 +153,23 @@ Public salts (`build_id`, customer-salt digest) provide domain separation,
 not secrecy; confidentiality rests on the secret factors and the per-build
 root key, with the client-side limitation stated in the threat model.
 
+### Factor entropy/assumption table (design-review input, not an entropy audit)
+
+| Factor | Secret? | Intended role | Main concern / assumption |
+|---|---|---|---|
+| Per-build raw key | Yes | Primary keying material | Entropy from CSPRNG or configured seed; seed is keying material; shares do not hide it from a runtime holder |
+| Licence material | Yes when bound | Access binding | Guessability/replay and correct token binding |
+| Operator seal shard | Yes when configured | External secret factor | Custody/entropy; independence from table shard |
+| Operator table shard | Yes when configured | External secret factor | Custody/entropy; independence from seal shard |
+| Release pin | Yes when pin-bound | Release binding | Independent 32-byte secret; distribution/rotation/guessing resistance |
+| Build identifier | No | Public salt/context | Must not be counted as entropy |
+| Customer salt digest | No | Public context separation | Salt text is public; only its SHA-256 digest is bound |
+
+Independent review must establish whether factor generation/storage makes the
+claimed multi-factor properties hold, whether absent/low-entropy factors create
+offline guessing opportunities, and whether purpose-key separation is adequate;
+the first-party table above states intent, not an independent conclusion.
+
 ## 6. AEAD and backend evaluation
 
 - **Selected primitive:** ChaCha20-Poly1305 (RFC 8439), 256-bit key, 96-bit
@@ -212,7 +229,16 @@ root key, with the client-side limitation stated in the threat model.
   stateful counter allocator is provided. Nonce generation uses
   `secrets.token_bytes(12)`; CSPRNG failure aborts sealing. Fork/restart
   behavior relies on OS CSPRNG state, and snapshot/restore of duplicated RNG
-  state is outside the tested model.
+  state is outside the tested model. Independent-process (8 processes x 4
+  seals) and forked-child (8 children) nonce-uniqueness tests are in
+  `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness only over
+  the tested process/fork workload, not a global cross-host guarantee.
+- **Production seed/identity enforcement:** the benchmark/release seed-use
+  ledger now serializes concurrent builders with a file lock, rejects
+  cross-artifact seed reuse, and rejects same-artifact/same-seed rebuilds
+  unless `NIXON_REPRODUCIBLE=1` explicitly selects reproducibility/debug mode.
+  This is an operational guard, not a proof that no cloned environment can
+  reuse a seed outside the ledger.
 - AEAD does not itself prevent replay of a previously valid envelope.
   Artifact rollback/replay policy is handled by the existing separate rollback
   mark/provenance gates; the v2 envelope spec records this limitation rather

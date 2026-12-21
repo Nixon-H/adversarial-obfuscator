@@ -1241,3 +1241,29 @@ or `exclude-rea-bio`.
   cryptographic review, independent adjudication/reproduction, full v2
   AI-attacker matrix, second model lane, matched unprotected control, full
   post-remediation rerun.
+
+
+### Second external audit remediation (2026-12-22)
+
+- Corrected benchmark CI to two-sided 95% Student's t (normal approximation
+  retained for comparison only), labelled p95/p99 as descriptive nearest-rank
+  statistics at small n, added 30-repeat run (15 for 1 MiB) and three
+  independent process-session medians (`performance_sessions.json`), and
+  labelled NXS1 as unauthenticated comparison.
+- Added independent-process and forked-child nonce tests; seed-use ledger now
+  file-locks concurrent builders and refuses same-artifact/same-seed rebuild
+  unless `NIXON_REPRODUCIBLE=1`; docs keep q(q-1)/2^97 bound and disclaim
+  global/snapshot uniqueness.
+- Added HKDF factor entropy/assumption table (`tab:v2factors`), section-layer
+  security-boundary analysis (`docs/CRYPTO_V2_SECTION_SECURITY.md`,
+  `tab:v2boundaries`, six negative boundary tests), evidence independence/
+  assurance table (`tab:assurance`), conclusion non-constant-time caveat, and
+  memory-scan/production-representativeness limitations.
+- Added pending external records outside the historical 54-file bundle:
+  `docs/EXTERNAL_SECURITY_REVIEW.md`, `docs/INDEPENDENT_REPRODUCTION.md`,
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`,
+  `docs/evidence/external_validation/` (pending adjudication and v2 campaign
+  staging). No independent review/reproduction/AI campaign is claimed.
+- Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
+  figures, 0 overfull/undefined references/citations, 199-word abstract,
+  SHA-256 `d91fa80f7a0eba51476941899796c8e454c635322171a1ba378a3fe3249b9b50`.

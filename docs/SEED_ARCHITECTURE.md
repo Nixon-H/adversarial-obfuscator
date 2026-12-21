@@ -21,6 +21,15 @@ delegates to `secrets` and builds keep full per-build variation. Sections
 marked [*amended*] below carry the corrected contract; measurements in §5
 remain accurate for the layer they measured.
 
+**2026-12-22 enforcement amendment.** The operator-local seed-use ledger now
+serializes concurrent builders with a file lock, rejects cross-artifact reuse,
+and rejects same-artifact/same-seed rebuilds unless `NIXON_REPRODUCIBLE=1`
+explicitly selects reproducibility/debug mode. Multiprocess and forked-child
+nonce tests were added in `tests/test_crypto_profile_v2.py`; they cover only
+the tested workloads, not a global cross-host nonce/seed guarantee. See
+`docs/CRYPTO_ARCHITECTURE_V2.md` §7 and `docs/EXTERNAL_SECURITY_REVIEW.md`
+for the remaining independent-review boundary.
+
 **2026-12-20 benchmark tooling note.** `re-bench/tools/build_absolute.py` no
 longer hard-codes a build seed: an unseeded benchmark build is allowed, and
 when reproducible benchmark builds supply `ABSMAX_BUILD_SEED` the tool

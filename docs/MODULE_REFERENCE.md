@@ -575,7 +575,7 @@ random 96-bit nonces, NXAE2 ChaCha20-Poly1305 envelope sealing/parsing/opening
 `artifact_aead.py` RFC 8439 source verbatim), metadata MAC, and profile alias
 resolution. Native builds select it via existing `--package native` /
 `--package native-only`; historical G2 artifacts remain NXS1. Locally tested
-(`tests/test_crypto_profile_v2.py`, 54 tests, vectors in
+(`tests/test_crypto_profile_v2.py`, 56 tests, vectors in
 `tests/fixtures/crypto_profile_v2_vectors.json`); independent cryptographic
 review is NOT performed and the profile is not used in Campaign G2 evidence.
 See `docs/CRYPTO_ARCHITECTURE_V2.md`, `docs/CRYPTO_ENVELOPE_V2.md`,

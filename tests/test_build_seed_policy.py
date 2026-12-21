@@ -175,14 +175,19 @@ def test_common_release_boundary_enforces_policy_when_release_mode_enabled(monke
     assert "validate_release_seed_policy" in build_src
 
 
-def test_seed_reuse_ledger_rejects_cross_artifact_reuse(tmp_path):
+def test_seed_reuse_ledger_rejects_cross_artifact_reuse(tmp_path, monkeypatch):
     mod = _load_build_absolute()
     seed = mod.normalize_benchmark_build_seed("0123456789abcdef" * 4)
     ledger = tmp_path / ".seed-use-ledger.json"
+    monkeypatch.delenv("NIXON_REPRODUCIBLE", raising=False)
     first = mod.check_and_record_seed_use(seed, "absolute-native-only/cipher", ledger)
     assert first and len(first) == 16
-    # Same artifact identifier may rebuild; different artifact is refused.
+    # Same artifact rebuild requires explicit reproducibility/debug mode.
+    with pytest.raises(SystemExit):
+        mod.check_and_record_seed_use(seed, "absolute-native-only/cipher", ledger)
+    monkeypatch.setenv("NIXON_REPRODUCIBLE", "1")
     assert mod.check_and_record_seed_use(seed, "absolute-native-only/cipher", ledger) == first
+    monkeypatch.delenv("NIXON_REPRODUCIBLE", raising=False)
     with pytest.raises(SystemExit):
         mod.check_and_record_seed_use(seed, "absolute/cipher", ledger)
     text = ledger.read_text()

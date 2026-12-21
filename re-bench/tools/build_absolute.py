@@ -4,7 +4,7 @@
 Local generated build secrets stay under gitignored re-bench/secrets (0700).
 Reports contain hashes and env names only, never key/token values.
 """
-import argparse, datetime as dt, hashlib, json, os, re, secrets, shutil, subprocess, sys, time
+import argparse, datetime as dt, hashlib, json, os, secrets, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -61,33 +61,51 @@ def check_and_record_seed_use(seed, artifact_id, ledger_path):
     """Reject cross-artifact reuse of an explicit release seed.
 
     The operator-local ledger stores only SHA-256 fingerprints of seeds (never
-    seed values) mapped to artifact identifiers. The same seed may rebuild the
-    same artifact identifier (explicit overwrite/debug), but reuse for a
-    different artifact identifier is refused. Returns the fingerprint prefix.
+    seed values) mapped to artifact identifiers. Cross-artifact reuse is
+    refused. Rebuilding the *same* artifact identifier with the same seed is
+    also refused by default; an explicit reproducibility/debug mode must be
+    selected with ``NIXON_REPRODUCIBLE=1``. A file lock serializes concurrent
+    builders sharing the ledger. Returns the fingerprint prefix.
     """
     if not seed:
         return None
+    import fcntl
     fingerprint = hashlib.sha256(("nx-seed-use:" + seed).encode("utf-8")).hexdigest()
     path = Path(ledger_path)
-    entries = {}
-    if path.exists():
-        try:
-            entries = json.loads(path.read_text())
-        except Exception:
-            raise SystemExit("seed-use ledger is unreadable: %s" % path)
-    previous = entries.get(fingerprint)
-    if previous and previous != artifact_id:
-        raise SystemExit(
-            "ABSMAX_BUILD_SEED was already used for artifact %r; refusing "
-            "cross-artifact reuse (seed fingerprints are operator-local)" % previous)
-    entries[fingerprint] = artifact_id
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    lock_path = path.with_suffix(path.suffix + ".lock")
+    lock_fh = open(lock_path, "a+")
     try:
-        os.write(fd, json.dumps(entries, indent=2, sort_keys=True).encode("utf-8"))
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        entries = {}
+        if path.exists():
+            try:
+                entries = json.loads(path.read_text())
+            except Exception:
+                raise SystemExit("seed-use ledger is unreadable: %s" % path)
+        previous = entries.get(fingerprint)
+        if previous:
+            if previous != artifact_id:
+                raise SystemExit(
+                    "ABSMAX_BUILD_SEED was already used for artifact %r; refusing "
+                    "cross-artifact reuse (seed fingerprints are operator-local)" % previous)
+            if os.environ.get("NIXON_REPRODUCIBLE") != "1":
+                raise SystemExit(
+                    "ABSMAX_BUILD_SEED was already used for artifact %r; refusing "
+                    "same-artifact rebuild unless NIXON_REPRODUCIBLE=1 explicitly "
+                    "selects reproducibility/debug mode" % previous)
+        entries[fingerprint] = artifact_id
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, json.dumps(entries, indent=2, sort_keys=True).encode("utf-8"))
+        finally:
+            os.close(fd)
+        return fingerprint[:16]
     finally:
-        os.close(fd)
-    return fingerprint[:16]
+        try:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            lock_fh.close()
 
 
 def acquire_build_root_lock(build_root):

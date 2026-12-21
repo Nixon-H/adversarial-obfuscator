@@ -1,0 +1,12 @@
+{
+  "schema": "absmax-g2-independent-adjudication/v1",
+  "status": "pending_not_performed",
+  "reviewer": null,
+  "review_date": null,
+  "source_commit": "7252594214283ba296f07233c2e239b0384ffbf2",
+  "scope": "Independent reclassification of endpoint_required, source_granted, contamination, timeout and scorable fields for the 102 primary lanes and 5 stage-3 lanes, blinded to operator classifications where feasible.",
+  "agreement_summary": null,
+  "disagreements": [],
+  "resolution_log": [],
+  "note": "No independent adjudicator has reviewed the dataset; this file is a pending template, not evidence of independent agreement."
+}

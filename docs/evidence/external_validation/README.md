@@ -1,0 +1,15 @@
+# External Validation Staging (Pending)
+
+This directory is separate from the historical 54-file `paper/artifact/`
+bundle and contains **pending templates only**; no independent review,
+reproduction, adjudication or v2 AI-attack results are claimed. Do not cite
+these pending files as completed evidence.
+
+- `independent_adjudication.pending.json` — schema/status for an independent
+  second-reviewer adjudication of endpoint/source/contamination/scorable
+  classifications; currently empty/pending.
+- `v2_attack_campaign/` — versioned staging area for a future full v2
+  AI-attacker campaign (separate from historical NXS1 G2 evidence); currently
+  pending manifest only.
+- Review/reproduction records live at `docs/EXTERNAL_SECURITY_REVIEW.md` and
+  `docs/INDEPENDENT_REPRODUCTION.md`.

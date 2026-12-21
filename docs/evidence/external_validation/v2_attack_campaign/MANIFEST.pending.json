@@ -1,0 +1,12 @@
+{
+  "schema": "nx-crypto-v2-attack-campaign/v1",
+  "status": "pending_not_performed",
+  "profile": "nx-crypto-v2",
+  "separate_from_historical_g2": true,
+  "source_commit": "7252594214283ba296f07233c2e239b0384ffbf2",
+  "scenarios": [],
+  "lanes": [],
+  "validity_matrix": null,
+  "model_provenance": null,
+  "note": "No v2 AI-attacker campaign has been run. Historical Campaign G2 measured NXS1 only; this staging manifest must not be populated with fabricated or merged NXS1 results."
+}

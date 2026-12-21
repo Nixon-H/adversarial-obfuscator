@@ -138,8 +138,18 @@ Interpretation:
   privileged local administrator/kernel attacker is outside the local
   attacker model. Historical paper language corrected to avoid
   "kernel-privileged".
-- Exact-byte scan only: cannot detect transformed/encoded/partial copies or
-  infer absence of all residue; allocator freed memory may contain fragments.
+- Exact-byte scan only: cannot detect transformed/encoded/partial key
+  fragments or infer absence of all residue; allocator-freed memory may retain
+  fragments, and mapping/allocation context is not classified beyond the
+  reported anonymous `rw-p` member. Partial-pattern scanning and
+  allocator-residue experiments remain future work.
+- **Production representativeness:** this sweep uses an unsigned, unbound
+  native-only capture artifact with only the per-build raw key as a secret
+  factor (plus split-bootstrap). It does not test a fully provisioned signed
+  release with licence material, operator seal/table shards, release pin and
+  TOTP/chain gates; the observed 0.10--0.50 s window must not be extrapolated
+  to every production configuration. See
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` for the pending protocol.
 - Capture freezes whole process tree and kills it; payload never completes;
   production run may have different timing/memory layout.
 - No eBPF/perf tracing was available/used; untested.

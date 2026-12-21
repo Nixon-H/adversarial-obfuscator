@@ -367,7 +367,12 @@
         "../../docs/CRYPTO_THREAT_MODEL_V2.md",
         "../../docs/CRYPTO_V2_TEST_REPORT.md",
         "../../docs/CRYPTO_V2_MEMORY_FORENSICS.md",
-        "../../docs/CRYPTO_V2_AUDIT_REPORT.md"
+        "../../docs/CRYPTO_V2_AUDIT_REPORT.md",
+        "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
+        "../../docs/CRYPTO_V2_SECTION_SECURITY.md",
+        "../../docs/EXTERNAL_SECURITY_REVIEW.md",
+        "../../docs/INDEPENDENT_REPRODUCTION.md",
+        "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md"
       ],
       "lane_ids": [
         "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
@@ -378,16 +383,18 @@
       ],
       "transcript_ids": [],
       "scoring_rules": [
-        "tests/test_crypto_profile_v2.py (54 tests; not a scoring rule for G2 lanes)",
+        "tests/test_crypto_profile_v2.py (56 tests; not a scoring rule for G2 lanes)",
+        "tests/test_crypto_v2_section_boundary.py (6 section-boundary negative tests)",
         "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
       ],
       "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",
       "independence": "first-party only; independent cryptographic review NOT PERFORMED; no third-party reproduction",
-      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~23x slower than NXS1 open for non-empty payloads in one-host microbenchmarks; the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes.",
+      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee; partial-pattern/allocator-residue/production-provisioned sweeps not performed); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md).",
       "machine_readable_metadata": [
         "../../docs/evidence/crypto_profile_v2/performance.json",
         "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
-        "../../tests/fixtures/crypto_profile_v2_vectors.json"
+        "../../tests/fixtures/crypto_profile_v2_vectors.json",
+        "../../docs/evidence/crypto_profile_v2/performance_sessions.json"
       ]
     }
   ]

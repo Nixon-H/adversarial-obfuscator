@@ -1,0 +1,286 @@
+{
+  "command": "python3 scripts/benchmark/bench_crypto_profile_v2.py --repeats 10 --out <session.json>",
+  "date": "2026-12-21T21:11:22Z",
+  "environment": {
+    "clang": "Debian clang version 19.1.7 (3+b1)",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-11260H @ 2.60GHz",
+    "cryptography": "50.0.2",
+    "cython": "3.3.2",
+    "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+    "linux": "Linux nixon 7.3.4+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 7.3.4-1~bpo13+1 (2026-11-15) x86_64 ",
+    "machine": "x86_64",
+    "platform": "Linux-7.3.4+deb13-amd64-x86_64-with-glibc2.41",
+    "python": "3.13.5",
+    "python_implementation": "CPython",
+    "release": "7.3.4+deb13-amd64",
+    "system": "Linux"
+  },
+  "metrics": {
+    "example_artifacts": {
+      "v1": {
+        "max_session_median_s": 0.29286968091037124,
+        "median_of_session_medians_s": 0.2925531700020656,
+        "min_session_median_s": 0.2882333060260862,
+        "session_medians_s": [
+          0.2925531700020656,
+          0.2882333060260862,
+          0.29286968091037124
+        ]
+      },
+      "v2": {
+        "max_session_median_s": 1.1774069090606645,
+        "median_of_session_medians_s": 1.1754549890756607,
+        "min_session_median_s": 1.1667919219471514,
+        "session_medians_s": [
+          1.1667919219471514,
+          1.1774069090606645,
+          1.1754549890756607
+        ]
+      }
+    },
+    "kdf_hkdf_sha256": {
+      "max_session_median_s": 1.3329496141523123e-05,
+      "median_of_session_medians_s": 1.313455868512392e-05,
+      "min_session_median_s": 1.2741482350975275e-05,
+      "session_medians_s": [
+        1.3329496141523123e-05,
+        1.2741482350975275e-05,
+        1.313455868512392e-05
+      ]
+    },
+    "nxs1_runtime_open_comparison": {
+      "1KiB": {
+        "max_session_median_s": 5.476101068779826e-05,
+        "median_of_session_medians_s": 5.378900095820427e-05,
+        "min_session_median_s": 5.242752376943827e-05,
+        "session_medians_s": [
+          5.242752376943827e-05,
+          5.476101068779826e-05,
+          5.378900095820427e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "1MiB": {
+        "max_session_median_s": 0.05600575404241681,
+        "median_of_session_medians_s": 0.05568583798594773,
+        "min_session_median_s": 0.05402178200893104,
+        "session_medians_s": [
+          0.05402178200893104,
+          0.05600575404241681,
+          0.05568583798594773
+        ],
+        "within_session_repeats": [
+          5,
+          5,
+          5
+        ]
+      },
+      "256KiB": {
+        "max_session_median_s": 0.013395551941357553,
+        "median_of_session_medians_s": 0.013030034024268389,
+        "min_session_median_s": 0.012952970922924578,
+        "session_medians_s": [
+          0.012952970922924578,
+          0.013395551941357553,
+          0.013030034024268389
+        ],
+        "within_session_repeats": [
+          5,
+          5,
+          5
+        ]
+      },
+      "64KiB": {
+        "max_session_median_s": 0.003374423482455313,
+        "median_of_session_medians_s": 0.0033606235519982874,
+        "min_session_median_s": 0.0032062780228443444,
+        "session_medians_s": [
+          0.0032062780228443444,
+          0.0033606235519982874,
+          0.003374423482455313
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "empty": {
+        "max_session_median_s": 1.1745141819119453e-06,
+        "median_of_session_medians_s": 1.1459924280643463e-06,
+        "min_session_median_s": 1.0585063137114048e-06,
+        "session_medians_s": [
+          1.0585063137114048e-06,
+          1.1745141819119453e-06,
+          1.1459924280643463e-06
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    "v2_build_seal": {
+      "1KiB": {
+        "max_session_median_s": 1.4481018297374249e-05,
+        "median_of_session_medians_s": 1.4399003703147173e-05,
+        "min_session_median_s": 1.3680022675544024e-05,
+        "session_medians_s": [
+          1.4481018297374249e-05,
+          1.4399003703147173e-05,
+          1.3680022675544024e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "1MiB": {
+        "max_session_median_s": 0.00029179255943745375,
+        "median_of_session_medians_s": 0.00028435548301786184,
+        "min_session_median_s": 0.0002816480118781328,
+        "session_medians_s": [
+          0.00028435548301786184,
+          0.0002816480118781328,
+          0.00029179255943745375
+        ],
+        "within_session_repeats": [
+          8,
+          8,
+          8
+        ]
+      },
+      "256KiB": {
+        "max_session_median_s": 7.695605745539069e-05,
+        "median_of_session_medians_s": 7.46804871596396e-05,
+        "min_session_median_s": 7.39854876883328e-05,
+        "session_medians_s": [
+          7.39854876883328e-05,
+          7.695605745539069e-05,
+          7.46804871596396e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "64KiB": {
+        "max_session_median_s": 2.8751033823937178e-05,
+        "median_of_session_medians_s": 2.832099562510848e-05,
+        "min_session_median_s": 2.8310983907431364e-05,
+        "session_medians_s": [
+          2.832099562510848e-05,
+          2.8310983907431364e-05,
+          2.8751033823937178e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "empty": {
+        "max_session_median_s": 1.3806507922708988e-05,
+        "median_of_session_medians_s": 1.349597005173564e-05,
+        "min_session_median_s": 1.3182463590055704e-05,
+        "session_medians_s": [
+          1.349597005173564e-05,
+          1.3806507922708988e-05,
+          1.3182463590055704e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    "v2_runtime_open_pure": {
+      "1KiB": {
+        "max_session_median_s": 0.0012979945167899132,
+        "median_of_session_medians_s": 0.0012793380301445723,
+        "min_session_median_s": 0.0012782954727299511,
+        "session_medians_s": [
+          0.0012782954727299511,
+          0.0012979945167899132,
+          0.0012793380301445723
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "1MiB": {
+        "max_session_median_s": 1.2866236799163744,
+        "median_of_session_medians_s": 1.2739063740009442,
+        "min_session_median_s": 1.228265992947854,
+        "session_medians_s": [
+          1.228265992947854,
+          1.2866236799163744,
+          1.2739063740009442
+        ],
+        "within_session_repeats": [
+          5,
+          5,
+          5
+        ]
+      },
+      "256KiB": {
+        "max_session_median_s": 0.31730504345614463,
+        "median_of_session_medians_s": 0.30930729303508997,
+        "min_session_median_s": 0.3081808554707095,
+        "session_medians_s": [
+          0.3081808554707095,
+          0.31730504345614463,
+          0.30930729303508997
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "64KiB": {
+        "max_session_median_s": 0.08501933905063197,
+        "median_of_session_medians_s": 0.08034515049075708,
+        "min_session_median_s": 0.0778392074862495,
+        "session_medians_s": [
+          0.08501933905063197,
+          0.08034515049075708,
+          0.0778392074862495
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      },
+      "empty": {
+        "max_session_median_s": 9.518751176074147e-05,
+        "median_of_session_medians_s": 9.250553557649255e-05,
+        "min_session_median_s": 9.239005157724023e-05,
+        "session_medians_s": [
+          9.518751176074147e-05,
+          9.239005157724023e-05,
+          9.250553557649255e-05
+        ],
+        "within_session_repeats": [
+          10,
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "note": "Three independent Python process invocations of bench_crypto_profile_v2.py --repeats 10 (one warm-up per cell; within-session repeated timings). Session-level medians are reported to separate process-level variation from repeated timings within one process. Three sessions is still small; p95/p99 within a session remain descriptive, and this is one host/unsigned-unbound example artifacts only.",
+  "schema": "nx-crypto-v2-performance-sessions/v1",
+  "sessions": 3
+}

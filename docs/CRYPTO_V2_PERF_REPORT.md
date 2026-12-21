@@ -15,37 +15,50 @@ Machine-readable results: `docs/evidence/crypto_profile_v2/performance.json`.
 | Cython | 3.3.2 |
 | gcc | gcc (Debian 14.2.0-19) 14.2.0 |
 | clang | Debian clang version 19.1.7 (3+b1) |
-| Benchmark date | 2026-12-21T20:06:34Z |
+| Benchmark date | 2026-12-21T21:02:22Z |
 
 Measurements use `time.perf_counter` with one unrecorded warm-up call per
-timed cell followed by recorded samples: 10 repeats for payloads up to
-256 KiB and 5 repeats for the 1 MiB pure-Python open/comparison (plus 200
-HKDF samples and 5 subprocess runs per example artifact). Tables report
-median, nearest-rank p95, sample standard deviation, and repeat count; these
-are one-host sample statistics, not a confidence guarantee or
-hardware-independent claim. Build-time sealing uses `cryptography`
-ChaCha20Poly1305; runtime opening uses the emitted stdlib-only pure-Python
-RFC 8439 source. Historical NXS1 numbers are included only for comparison
-(unauthenticated stream, digest-derived nonce).
+timed cell followed by recorded samples: **30 repeats** for payloads up to
+256 KiB, **15 repeats** for the 1 MiB pure-Python open/comparison, 600 HKDF
+samples, and 5 subprocess runs per example artifact. Repeated timings are
+within one process and are **not independent benchmark sessions**; no
+idle-vs-load or multi-host comparison is claimed. Tables report median,
+nearest-rank p95/p99, sample standard deviation, and two-sided 95% Student's
+t CI half-width (`t` critical value for `df=n-1`, e.g. 2.045 for n=30 and
+2.145 for n=15; the normal-approximation value is retained in JSON only for
+comparison). With n=15--30, p95/p99 are **descriptive sample statistics** that
+approach the maximum, not reliable tail-latency estimates. Build-time sealing
+uses `cryptography` ChaCha20Poly1305; runtime opening uses the emitted
+stdlib-only pure-Python RFC 8439 source. **NXS1 numbers are the historical
+unauthenticated Campaign G2 stream envelope, included only as an
+implementation-cost comparison, not as an equivalent security mechanism.**
+
+**Process-level sessions (separate from within-process repeats):** three
+independent Python process invocations of the same benchmark (`--repeats 10`)
+were also recorded in `docs/evidence/crypto_profile_v2/performance_sessions.json`.
+Median-of-session-medians were 80.3 ms (range 77.8--85.0 ms) for 64 KiB pure
+open, 1.274 s (range 1.228--1.287 s) for 1 MiB pure open, and 1.175 s
+(range 1.167--1.177 s) for v2 example startup; three sessions is still a
+small sample and does not establish tail latency or cross-host behavior.
 
 ## 2. Cryptographic operation timings
 
 ### HKDF-SHA256 key schedule
 
 - Combined `root_prk` + `derive_purpose_key` on a fixed synthetic test key
-  (200 samples; median **13.83 µs**, p95 **14.76 µs**, stdev **0.94 µs**,
-  approximately **72,317 samples/s**).
+  (600 samples): median **13.39 µs**, p95 **13.95 µs**, stdev **0.59 µs**,
+  approximately **74,713 samples/s**.
 - This is negligible compared with payload decryption at realistic sizes.
 
 ### Envelope sealing (build side, cryptography backend, fresh nonce)
 
 | Payload | v2 seal median | v2 seal p95 | NXS1 seal median (comparison) |
 |---|---:|---:|---:|
-| 0 B | 0.015 ms | 0.046 ms | 0.002 ms |
-| 1 KiB | 0.015 ms | 0.017 ms | 0.056 ms |
-| 64 KiB | 0.029 ms | 0.063 ms | 3.396 ms |
-| 256 KiB | 0.074 ms | 0.159 ms | 14.688 ms |
-| 1 MiB | 0.309 ms | 0.736 ms | 55.984 ms |
+| 0 B | 0.014 ms | 0.045 ms | 0.004 ms |
+| 1 KiB | 0.019 ms | 0.028 ms | 0.059 ms |
+| 64 KiB | 0.030 ms | 0.060 ms | 3.252 ms |
+| 256 KiB | 0.074 ms | 0.159 ms | 13.204 ms |
+| 1 MiB | 0.285 ms | 0.713 ms | 55.973 ms |
 
 Build-side v2 sealing is far faster than the stdlib NXS1 stream at large
 sizes because ChaCha20-Poly1305 runs in the native `cryptography` backend.
@@ -53,21 +66,23 @@ This does not reflect runtime client cost.
 
 ### Runtime opening (emitted stdlib-only pure-Python)
 
-| Payload | v2 open median | v2 open p95 | v2 stdev | repeats | NXS1 open median | Ratio (v2/NXS1) |
-|---|---:|---:|---:|---:|---:|---:|
-| 0 B | 0.095 ms | 0.105 ms | 0.004 ms | 10 | 0.001 ms | ~87.6x |
-| 1 KiB | 1.306 ms | 1.355 ms | 0.023 ms | 10 | 0.054 ms | ~24.0x |
-| 64 KiB | 77.113 ms | 77.898 ms | 0.413 ms | 10 | 3.370 ms | ~22.9x |
-| 256 KiB | 331.419 ms | 351.392 ms | 14.731 ms | 10 | 13.776 ms | ~24.1x |
-| 1 MiB | 1,266.305 ms | 1,273.510 ms | 6.298 ms | 5 | 54.945 ms | ~23.0x |
+| Payload | v2 open median | v2 open p95 | v2 stdev | 95% t CI half-width | repeats | NXS1 open median | Ratio (v2/NXS1) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 B | 0.117 ms | 0.171 ms | 0.026 ms | 0.010 ms | 30 | 0.001 ms | ~106x |
+| 1 KiB | 1.389 ms | 1.878 ms | 0.188 ms | 0.070 ms | 30 | 0.057 ms | ~24.2x |
+| 64 KiB | 77.591 ms | 103.809 ms | 7.196 ms | 2.687 ms | 30 | 3.248 ms | ~23.9x |
+| 256 KiB | 302.533 ms | 310.823 ms | 2.882 ms | 1.076 ms | 30 | 13.458 ms | ~22.5x |
+| 1 MiB | 1,243.272 ms | 1,360.556 ms | 37.963 ms | 21.025 ms | 15 | 59.488 ms | ~20.9x |
 
 The pure-Python Poly1305/ChaCha implementation is intentionally conservative
 and interpreted; it is approximately one order of magnitude slower (about
-23x for non-empty payloads in these samples) than the already-pure-Python
-NXS1 SHA-256 streaming open, and is the dominant runtime cost for larger native blobs. The profile
-prioritizes authentication and stdlib-only deployability over speed; this is
-an honest tradeoff and a candidate for future optimization (e.g., vetted
-native crypto runtime when packaging permits) subject to external review.
+21--24x for non-empty payloads in these samples) than the already-pure-Python
+NXS1 SHA-256 streaming open, and is the dominant runtime cost for larger
+native blobs. NXS1 is unauthenticated, so this measures implementation cost,
+not two equivalent security mechanisms. The profile prioritizes authentication
+and stdlib-only deployability over speed; this is an honest tradeoff and a
+candidate for future optimization (e.g., vetted native crypto runtime when
+packaging permits) subject to external review.
 
 ### Envelope size overhead
 
@@ -107,29 +122,37 @@ or tiny in absolute terms.
 
 ## 4. Parallel build and nonce behavior
 
-- 128 seal jobs across 8 threads with one root PRK: `elapsed_s = 0.0092 s`,
+- 128 seal jobs across 8 threads with one root PRK: `elapsed_s = 0.0106 s`,
   `unique_nonces = 128/128`, all envelopes non-empty. The build entropy
   authority uses locks for deterministic counters; nonce generation is
   per-call OS randomness. This microbenchmark covers sealing API concurrency,
   not full multi-process Cython pipeline parallel builds.
 - Production helpers call `secrets.token_bytes` per envelope; no shared
   counter or mutable nonce state exists in the profile.
+- Additional multiprocess and fork nonce tests are in
+  `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness over the
+  tested process/fork workload only, not a global cross-host nonce ledger or
+  guarantee across VM snapshots/cloned environments. See
+  `docs/CRYPTO_ARCHITECTURE_V2.md` §7 for the quantitative q(q-1)/2^97 bound
+  and operational boundaries.
 
 ## 5. Actual example artifacts (size and startup/run wall time)
 
 Two example artifacts were built from the same trivial payload and profile
-settings (`native-only`, local Cython compile, unsigned manifest):
+settings (`native-only`, local Cython compile, unsigned manifest). These
+startup numbers are **unsigned, unbound example artifacts**, not fully
+provisioned licence/operator/release-pin production configurations.
 
 | Artifact | Profile | Bytes | SHA-256 (recorded build) | Startup+run median (5 runs; p95 / stdev) |
 |---|---|---:|---|---:|
-| v1 legacy control | `nx-g2-nxs1-v1` | 1,218,609 | `629fdda0...c537cc` | 0.2973 s (p95 0.2975 s / 0.0059 s) |
-| v2 default (no flag) | `nx-crypto-v2` | 1,254,964 | `59c36fcc...3e91f1` | 1.2006 s (p95 1.2832 s / 0.0410 s) |
+| v1 legacy control | `nx-g2-nxs1-v1` | 1,218,609 | `629fdda0...c537cc` | 0.2898 s (p95 0.3009 s / 0.0063 s) |
+| v2 default (no flag) | `nx-crypto-v2` | 1,254,964 | `59c36fcc...3e91f1` | 1.1798 s (p95 1.2088 s / 0.0284 s) |
 | v2 capture sample | `nx-crypto-v2` | 595,106 | `67c888f7...de47c6e` | not timed here (sleeping capture payload) |
 
 - v2 artifact is about 36.4 KB (~2.99%) larger than the legacy control artifact for this trivial
   payload (extra runtime source/contexts and tag/header plus different
   randomized embedded/native material; not solely envelope overhead).
-- v2 startup+run is about 4.0x slower on this payload due mostly to
+- v2 startup+run is about 4.1x slower on this payload due mostly to
   interpreted ChaCha20-Poly1305/Poly1305 over the native blob (~0.8 s extra);
   this is a visible client-side cost for large native blobs.
 - The v2 example build ran via `scripts/build_crypto_v2_example.py` in
@@ -138,8 +161,8 @@ settings (`native-only`, local Cython compile, unsigned manifest):
   time is dominated by existing compilation/AST transforms, not the v2 HKDF
   or seal (microbenchmarked above).
 - Small payload (0 B / 1 KiB) overhead is dominated by parser/Python call
-  overhead (0.1–1.3 ms pure open) rather than AES/ChaCha block work.
-- Large payload behavior scales approximately linearly (~1.27 s/MiB in pure
+  overhead (0.1–1.4 ms pure open) rather than AES/ChaCha block work.
+- Large payload behavior scales approximately linearly (~1.24 s/MiB in pure
   Python open), with temporary peak roughly 3x payload in `tracemalloc`.
 
 ## 6. Trade-offs and recommendations
@@ -154,16 +177,18 @@ settings (`native-only`, local Cython compile, unsigned manifest):
 3. **Reproducibility**: random nonces mean builds are not bit-identical;
    fixed vectors test correctness deterministically.
 4. **Measure on target hardware**: the numbers above are one x86_64 host
-   with CPython 3.13; other CPUs/Python versions and large matrices require
-   separate measurement.
+   with CPython 3.13; other CPUs/Python versions, production-provisioned
+   artifacts and independent benchmark sessions require separate measurement.
 
 ## 7. Reproduction
 
 ```bash
-python3 scripts/benchmark/bench_crypto_profile_v2.py --repeats 10 \
+python3 scripts/benchmark/bench_crypto_profile_v2.py --repeats 30 \
   --out docs/evidence/crypto_profile_v2/performance.json
 ```
 
 The benchmark script also records environment identity and example artifact
 hashes when `crypto-v2-example-default`/`crypto-v1-example` operator directories are
-present; it does not require network access.
+present; it does not require network access. Process-level session medians are
+in `docs/evidence/crypto_profile_v2/performance_sessions.json` (3 independent
+processes; small sample, same host, unsigned/unbound example artifacts).
