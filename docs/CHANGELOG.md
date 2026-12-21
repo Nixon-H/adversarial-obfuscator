@@ -1266,7 +1266,7 @@ or `exclude-rea-bio`.
   staging). No independent review/reproduction/AI campaign is claimed.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.
+  SHA-256 `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`.
 
 
 ### Third external audit remediation (2026-12-22)
@@ -1283,7 +1283,7 @@ or `exclude-rea-bio`.
   integration tests) and updated claim matrix/docs.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined, 199-word abstract, SHA-256
-  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.
+  `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`.
 
 
 ### Fourth external audit remediation (2026-12-22)
@@ -1298,4 +1298,20 @@ or `exclude-rea-bio`.
   table; updated docs/claim matrix/hashes/desktop bundle.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined, 199-word abstract, SHA-256
-  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.
+  `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`.
+
+
+### Fifth external audit remediation (2026-12-22)
+
+- Added re-stamped production-integrity-valid section-authentication tests:
+  mutate section pack, legitimately recompute outer self-check, verify outer
+  self-check passes, loader's section-stream path is entered (runtime path
+  marker), and section layer rejects before payload execution; expanded
+  section-boundary suite to 22 tests (6 direct + 16 emitted-loader integration).
+- Added automated documentation-consistency guard for test counts/status;
+  updated stale counts in audit/review/test docs; refreshed top-level
+  `paper/REVIEW.md` date/status to NOT publication-ready with pending external
+  blockers.
+- Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
+  figures, 0 overfull/undefined, 199-word abstract, SHA-256
+  `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`.

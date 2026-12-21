@@ -224,11 +224,12 @@ or parse/context errors before plaintext release).
   56 tests, including 8 independent subprocesses x 4 seals (32 unique nonces)
   and 8 forked children (8 unique nonces). The seed-use ledger is file-locked
   and refuses same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`;
-  `tests/test_crypto_v2_section_boundary.py` adds 15 section-boundary tests:
-  six direct negative cases plus nine integration-level emitted-loader tests
+  `tests/test_crypto_v2_section_boundary.py` adds 22 section-boundary tests:
+  six direct negative cases plus sixteen integration-level emitted-loader tests
   (valid execution, omission, duplication, reordering, same-key substitution,
-  cross-build transplantation, missing-nonce/v2 downgrade, and production
-  self-check control/mutation).
+  cross-build transplantation, missing-nonce/v2 downgrade, production
+  self-check control/mutation, and re-stamped production-integrity-valid
+  section-authentication cases).
 - **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
   (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
   marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key

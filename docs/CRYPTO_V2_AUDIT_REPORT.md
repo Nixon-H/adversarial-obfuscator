@@ -66,7 +66,7 @@ the actual emitted example artifact:
 | 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
 | 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
 | 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; default for native builds with no new CLI flag |
-| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (15 boundary/integration tests) |
+| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (22 boundary/integration tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
 | 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
@@ -170,9 +170,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
 
 ## 5a. Local verification results at handoff
 
-- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 15 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **156 passed**.
+- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 22 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **164 passed**.
 - New-profile + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI-reference suite: **156 passed**.
+  manifest + CLI-reference suite: **164 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite
   (including NXS1, key_emit, operator shard, memory lifetime, native path,
   ChaCha20-Poly1305, AEAD migration, artifact tamper, section split): **141
@@ -196,9 +196,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
   0.10--0.50 s, none at 0.55/0.60 s or post-marker in that single-host sweep.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256
-  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
+  `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`;
   `main.tex` SHA-256
-  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+  `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c`.
 
 ## 5b. Second audit (2026-12-22) resolution status
 
@@ -209,7 +209,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 | C — memory scan blind spots / production config | Improved/documented | Added explicit partial-pattern, allocator-residue, mapping-context and production-provisioned-configuration limitations; `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` defines pending protocol. No fabricated production sweep. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
-| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (15 tests: six direct negative cases plus nine integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
+| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (22 tests: six direct negative cases plus sixteen integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
 | Additional | Improved (local) | Added evidence-independence/assurance table (`tab:assurance`); non-constant-time caveat in conclusion; NXS1 labelled unauthenticated comparison; production/independent reproduction/review pending records; external validation staging directory separate from historical 54-file bundle. |
 
 Still open/unperformed (explicitly not claimed): independent cryptographic
@@ -242,9 +242,10 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   citation/spacing fixed; product-feature catalogue shortened; "premier"
   wording replaced.
 - **Section integration:** `tests/test_crypto_v2_section_boundary.py` expanded
-  to 15 tests including nine emitted-loader integration tests (valid,
+  to 22 tests including sixteen emitted-loader integration tests (valid,
   same-key substitution, cross-build splice, mutation cases, production
-  self-check control/mutation).
+  self-check control/mutation, and re-stamped production-integrity-valid
+  section-authentication cases).
 - **Still pending/open:** snapshot/clone/cross-host nonce uniqueness,
   production-provisioned memory and performance experiments,
   partial-pattern/allocator memory scanning, independent cryptographic review,
@@ -259,11 +260,13 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   Results II into Appendix `app:v2`; main Discussion retains only a short
   scope-setting paragraph. This keeps Campaign G2 as the singular empirical
   study and treats the redesign as supplementary engineering evidence.
-- **Section integration coverage:** 15 tests now include emitted-loader
+- **Section integration coverage:** 22 tests now include emitted-loader
   same-key substitution, exact expected failure assertions (137 silent for
   structural pack failures; 6 + authentication diagnostic for v2 downgrade),
-  and a production self-check control/mutation test with normal integrity
-  checks enabled (no CI/version-skip env).
+  a production self-check control/mutation test with normal integrity checks
+  enabled (no CI/version-skip env), and re-stamped production-integrity-valid
+  cases proving the section-stream path rejects each mutation after the outer
+  integrity gate passes.
 - **Wording/table legend:** awkward flag-overlap phrase removed; +/-/yes
   legend added to related-work table.
 - **Still open:** all external assurance/experiment/publication items remain

@@ -1017,3 +1017,21 @@ def test_fresh_second_round_audit_fixes_are_pinned(tmp_path):
     arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text()
     assert "current description of `master`" not in arch
     assert "remediation-pin-anchor" in arch
+
+
+def test_audit_documentation_counts_and_status_are_consistent():
+    """Guard against stale test counts or stale 'publication-ready' status."""
+    report = (ROOT / "docs" / "CRYPTO_V2_AUDIT_REPORT.md").read_text(encoding="utf-8")
+    review = (ROOT / "paper" / "REVIEW.md").read_text(encoding="utf-8")
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    test_report = (ROOT / "docs" / "CRYPTO_V2_TEST_REPORT.md").read_text(encoding="utf-8")
+    claim = json.loads((ROOT / "paper" / "artifact" / "claim_evidence_matrix.json").read_text())
+    c14 = next(c for c in claim["claims"] if c["claim_id"] == "C14")
+    assert ("22 section-boundary tests" in report or "22 boundary/integration tests" in report or "22 tests" in report)
+    assert "13 boundary/integration tests" not in report and "15 boundary/integration tests" not in report
+    assert "22 section-boundary tests" in test_report
+    assert "22 section-boundary tests" in tex
+    assert "22 section-boundary tests" in " ".join(c14["scoring_rules"])
+    assert "22 tests" in review or "22 section-boundary tests" in review
+    assert "NOT publication-ready" in review
+    assert "preprint ready after author metadata" not in review

@@ -385,7 +385,7 @@
       "transcript_ids": [],
       "scoring_rules": [
         "tests/test_crypto_profile_v2.py (56 tests; not a scoring rule for G2 lanes)",
-        "tests/test_crypto_v2_section_boundary.py (15 section-boundary tests (6 direct + 9 emitted-loader integration))",
+        "tests/test_crypto_v2_section_boundary.py (22 section-boundary tests (6 direct + 16 emitted-loader integration))",
         "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
       ],
       "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",

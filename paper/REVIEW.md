@@ -4,10 +4,14 @@
 Hardened Python Protection Pipeline*
 **Files reviewed:** `main.tex`, `references.bib`, `figures/*.pdf`,
 `REFERENCE_NOTES.md`, `reference-verification.json`, `artifact/*`.
-**Date:** 2026-12-20 (follow-up audit remediation 2026-12-21).
-**Status:** **Major revision and final follow-up audit pass completed for the
-flagged items; preprint ready after author metadata/venue template and
-owner-only operational items.**
+**Date:** 2026-12-22 (initial review 2026-12-20; external-audit revisions through 2026-12-22).
+**Status:** **Locally actionable editorial, statistical, test and evidence
+consistency corrections applied; NOT publication-ready.** Independent
+cryptographic review, independent reproduction/adjudication, second
+model/provider, matched unprotected control, complete post-remediation rerun,
+production-provisioned multi-host performance/memory studies, full claim-level
+reference verification and venue-specific formatting remain pending/blocked
+external workstreams (see sections below).
 
 The earlier internal review's “Minor Revision / submission-ready” verdict is
 superseded by the external audit's “Major revision required” finding. This
@@ -615,9 +619,9 @@ explicitly open.
   assumption table to the paper and docs; independent composition review
   remains pending.
 - **Section boundary (Finding F):** added
-  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and 15 tests in
+  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and 22 tests in
   `tests/test_crypto_v2_section_boundary.py` (six direct negative cases plus
-  nine integration-level emitted-loader tests for valid execution, omission,
+  sixteen integration-level emitted-loader tests for valid execution, omission,
   duplication, reordering/relabelling, substitution, cross-build
   transplantation, and no silent v2 downgrade). The section layer remains a
   separate custom keyed-stream/MAC layer, not NXAE2 AEAD.
@@ -638,7 +642,7 @@ memory scan.
 ### Verification of this revision
 
 - Focused v2 + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI suite: **156 passed**.
+  manifest + CLI suite: **164 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite:
   **141 passed, 1 skipped**.
 - `scripts/verify/preflight.py --quick`: all gates pass.
@@ -648,9 +652,9 @@ memory scan.
   third-party validation).
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
+  SHA-256 `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`;
   `main.tex` SHA-256
-  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+  `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c`.
 
 ## Third external audit response — 2026-12-22
 
@@ -670,23 +674,24 @@ memory scan.
   fixed; "premier variant" replaced with primary evaluated configuration; the
   introduction product-feature list was shortened.
 - **Section integration tests:** `tests/test_crypto_v2_section_boundary.py`
-  now has 15 tests, including nine integration-level tests that emit a
+  now has 22 tests, including sixteen integration-level tests that emit a
   complete packaged loader, mutate its section pack, and execute the actual
   emitted loader (valid, omission, duplication, reordering, same-key
-  substitution, cross-build transplantation, missing-nonce/v2-downgrade, and
-  production self-check control/mutation).
+  substitution, cross-build transplantation, missing-nonce/v2-downgrade,
+  production self-check control/mutation, and re-stamped production-integrity-
+  valid section-authentication cases).
 - **Nonce/memory/review boundaries:** snapshot/clone/cross-host nonce limits,
   production-provisioned memory experiments, partial-pattern/allocator
   scanning and independent cryptographic review remain explicitly pending as
   documented in the second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`.
 - **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
-  consistency + manifest + CLI suite: **156 passed**; `preflight.py --quick`
+  consistency + manifest + CLI suite: **164 passed**; `preflight.py --quick`
   all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
   PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4 figures, 0
   overfull/undefined, 199-word abstract, SHA-256
-  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
+  `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`;
   `main.tex` SHA-256
-  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+  `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c`.
 
 
 ## Fourth external audit response — 2026-12-22
@@ -698,21 +703,23 @@ memory scan.
   contains only a short paragraph noting the subsequent engineering development,
   that it was not part of G2, and that independent review is absent.
 - **Section integration tests:** `tests/test_crypto_v2_section_boundary.py` now
-  has 15 tests, adding an emitted-loader same-key substitution test, specific
+  has 22 tests, adding an emitted-loader same-key substitution test, specific
   failure assertions (exit 137/silent kill ladder for structural/pack failures;
-  exit 6 + exact authentication diagnostic for v2-downgrade pack), and a
-  production self-check control/mutation test with normal integrity checks
-  enabled and no CI/version-skip environment.
+  exit 6 + exact authentication diagnostic for v2-downgrade pack), a production
+  self-check control/mutation test with normal integrity checks enabled and no
+  CI/version-skip environment, and re-stamped production-integrity-valid cases
+  proving the section-stream path rejects each mutation after outer integrity
+  passes.
 - **Wording/legends:** removed awkward "overlapped or cancelled" phrasing;
   added explicit +/-/yes legend to the related-work comparison table; neutral
   authenticated-envelope terminology retained with protocol identifiers only.
 - **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
-  consistency + manifest + CLI suite: **156 passed**; `preflight.py --quick` all gates pass; `reproduce.py` PASS;
+  consistency + manifest + CLI suite: **164 passed**; `preflight.py --quick` all gates pass; `reproduce.py` PASS;
   `scoring_verifier.py` PASS. PDF: 55 pages, 51 bibliography entries, 14
   numbered tables, 4 figures, 0 overfull/undefined, 199-word abstract,
-  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
+  SHA-256 `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1`;
   `main.tex` SHA-256
-  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+  `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c`.
 - **Still open:** independent cryptographic review, independent reproduction/
   adjudication, second model/provider, matched unprotected control, complete
   post-remediation rerun, production-provisioned multi-host performance/memory

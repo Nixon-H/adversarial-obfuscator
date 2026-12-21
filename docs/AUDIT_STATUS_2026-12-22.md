@@ -1,8 +1,7 @@
 # Local Audit Status — 2026-12-22
 
-**Scope:** local repository/paper/evidence audit at commit `77669320`
-(`crypto-profile-v2` and `master` both at this commit after the audit fixes
-described below). This is a first-party audit; it is **not** independent
+**Scope:** local repository/paper/evidence audit at the audit revision following commit `77669320` (subsequent
+local-audit fixes committed to both `master` and `crypto-profile-v2`). This is a first-party audit; it is **not** independent
 cryptographic review, independent reproduction, or third-party adjudication.
 
 ## 1. Provenance and artifact integrity
@@ -11,8 +10,8 @@ cryptographic review, independent reproduction, or third-party adjudication.
 |---|---|
 | Git working tree | Clean at audit start; branch `crypto-profile-v2`, `master` fast-forwarded and pushed |
 | Remote refs | `origin/master` = `origin/crypto-profile-v2` = `77669320` |
-| Paper PDF | 55 pages, SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f` |
-| `paper/main.tex` | SHA-256 `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b` |
+| Paper PDF | 55 pages, SHA-256 `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1` |
+| `paper/main.tex` | SHA-256 `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c` |
 | LaTeX build | 0 overfull boxes, 0 undefined references/citations, 51 bibliography entries, 14 tables, 4 figures, 199-word abstract |
 | Paper bundle | 54 files; `reproduce.py` PASS; `scoring_verifier.py` PASS; `hidden_vector_evaluator.py --demo` PASS (Bubblewrap active) |
 | Claim-to-evidence matrix | 14 claims; all evidence paths exist; artifact hashes present |
@@ -34,13 +33,14 @@ cryptographic review, independent reproduction, or third-party adjudication.
 - Nonce/seed operational guards: independent-process (8x4) and forked-child
   (8) nonce tests; seed-use ledger file-locked and rejects same-artifact /
   same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; bounded q(q-1)/2^97 claims.
-- Section-layer boundary: separate security analysis and matrix; 15 tests
-  including six direct negative cases and nine emitted-loader integration
+- Section-layer boundary: separate security analysis and matrix; 22 tests
+  including six direct negative cases and sixteen emitted-loader integration
   tests (valid control, omission, duplication, reordering, same-key
   substitution, cross-build transplantation, missing-nonce/v2-downgrade,
-  production self-check control/mutation), with exact expected failure
-  classes (137 silent structural kill ladder; 6 + auth diagnostic for v2
-  downgrade).
+  production self-check control/mutation, and re-stamped production-integrity-
+  valid section-authentication cases with runtime path marker), with exact
+  expected failure classes (137 silent structural kill ladder; 6 + auth
+  diagnostic for v2 downgrade).
 - Manuscript structure: detailed authenticated-envelope material moved to
   Appendix `app:v2`; main Discussion has only a short scope-setting paragraph
   stating it was not part of G2 and lacks independent review.
@@ -71,7 +71,7 @@ cryptographic review, independent reproduction, or third-party adjudication.
 
 ## 4. Verification commands run
 
-- Focused suite: 156 passed (v2 56, section boundary 15, seed policy 16,
+- Focused suite: 164 passed (v2 56, section boundary 15, seed policy 16,
   paper/artifact consistency 41, manifest/CLI remainder).
 - Historical/section/research suite (earlier run at this revision family):
   141 passed, 1 skipped (not rerun after doc-only edits).

@@ -125,12 +125,14 @@ def _pack_from_src(src):
     return json.loads(base64.b85decode(m.group(1)).decode("utf-8")), m.group(1)
 
 
-def _run_artifact(path, *, production_env=False):
+def _run_artifact(path, *, production_env=False, path_marker=None):
     if production_env:
         env = dict(os.environ, NIXON_LOG_REDIRECT="0")
     else:
         env = dict(os.environ, NIXON_LOG_REDIRECT="0",
                    NIXON_VERIFY_SKIP_VERSION_CHECK="1", NIXON_CI="1")
+    if path_marker is not None:
+        env["NIXON_PATH_MARKER"] = str(path_marker)
     return subprocess.run([sys.executable, str(path)], capture_output=True,
                           text=True, timeout=60, env=env)
 
@@ -215,6 +217,19 @@ def test_v2_emitted_loader_rejects_cross_build_section_splice(tmp_path):
     assert "DONOR-OK" not in proc.stdout
 
 
+def _restamp_after_mutation(src, secret="11" * 32):
+    """Reset self-check slots and legitimately re-stamp mutated source.
+
+    This lets a test pass the outer artifact-integrity gate and then exercise
+    the section-authentication layer itself in the production-like loader.
+    """
+    src = re.sub(r'_NX_SELF_CK = "[0-9a-f]{64}"',
+                 '_NX_SELF_CK = "' + "0" * 64 + '"', src)
+    src = re.sub(r'_NX_SELF_HM = "[0-9a-f]{64}"',
+                 '_NX_SELF_HM = "' + "0" * 64 + '"', src)
+    return _stamp_hybrid_selfcheck(src, secret)
+
+
 def test_v2_emitted_loader_production_integrity_control_and_mutation(tmp_path):
     """Production self-check path: valid artifact runs; mutation is caught."""
     path, src = _emit_v2_sectioned(
@@ -233,3 +248,66 @@ def test_v2_emitted_loader_production_integrity_control_and_mutation(tmp_path):
     assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
     assert "Self-check error:" in proc.stderr
     assert "merkle expected=" in proc.stderr or "hmac expected=" in proc.stderr
+
+
+@pytest.mark.parametrize("mutation", [
+    "omit", "duplicate", "reorder", "strip_nonce", "v2_downgrade",
+    "same_key_substitution", "cross_build_splice",
+])
+def test_v2_production_outer_integrity_passes_then_section_auth_rejects(tmp_path, mutation):
+    """Pass the outer self-check via legitimate re-stamp, then verify the
+    section layer itself rejects the mutated pack and the join branch ran."""
+    host_path, host_src = _emit_v2_sectioned(
+        tmp_path, name="host.py", key=KEY_A, self_check=True)
+    host_src = _restamp_after_mutation(host_src)
+    host_path.write_text(host_src, encoding="utf-8")
+    control_marker = tmp_path / "control-section-path.txt"
+    control = _run_artifact(host_path, production_env=True,
+                            path_marker=control_marker)
+    assert control.returncode == 0, control.stderr[-2000:]
+    assert control.stdout.count("V2-SECTION-INTEGRATION-OK") == 1
+    assert "section-stream" in control_marker.read_text(encoding="utf-8")
+
+    pack, old = _pack_from_src(host_src)
+    if mutation == "omit":
+        pack["sections"].pop()
+    elif mutation == "duplicate":
+        pack["sections"].append(copy.deepcopy(pack["sections"][0]))
+    elif mutation == "reorder":
+        pack["sections"][0]["i"], pack["sections"][1]["i"] = (
+            pack["sections"][1]["i"], pack["sections"][0]["i"])
+    elif mutation == "strip_nonce":
+        pack.pop("pack_nonce", None)
+    elif mutation == "v2_downgrade":
+        pack["v"] = 2
+        pack.pop("pack_nonce", None)
+    elif mutation == "same_key_substitution":
+        _, donor_src = _emit_v2_sectioned(
+            tmp_path, name="donor-same.py", key=KEY_A,
+            marker="DONOR-SAME-KEY-OK")
+        donor_pack, _ = _pack_from_src(donor_src)
+        pack["sections"][0] = copy.deepcopy(donor_pack["sections"][0])
+    elif mutation == "cross_build_splice":
+        _, donor_src = _emit_v2_sectioned(
+            tmp_path, name="donor-cross.py", key=KEY_B, marker="DONOR-OK")
+        donor_pack, _ = _pack_from_src(donor_src)
+        pack["sections"][0] = copy.deepcopy(donor_pack["sections"][0])
+    mutated = _rewrite_pack(host_src, old, pack)
+    # Recompute the legitimate outer self-check stamp so the outer integrity
+    # gate passes; the rejection must come from section validation.
+    mutated = _restamp_after_mutation(mutated)
+    bad = tmp_path / ("production-section-%s.py" % mutation)
+    bad.write_text(mutated, encoding="utf-8")
+    bad_marker = tmp_path / ("section-path-%s.txt" % mutation)
+    proc = _run_artifact(bad, production_env=True, path_marker=bad_marker)
+    assert "Self-check error:" not in proc.stderr
+    assert bad_marker.exists()
+    assert "section-stream" in bad_marker.read_text(encoding="utf-8")
+    assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
+    assert "DONOR-SAME-KEY-OK" not in proc.stdout
+    assert "DONOR-OK" not in proc.stdout
+    if mutation == "v2_downgrade":
+        assert proc.returncode == 6, (proc.returncode, proc.stdout, proc.stderr)
+        assert "artifact core authentication failed" in proc.stderr
+    else:
+        assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
