@@ -66,7 +66,7 @@ the actual emitted example artifact:
 | 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
 | 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
 | 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; default for native builds with no new CLI flag |
-| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (6 negative boundary tests) |
+| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (13 boundary/integration tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
 | 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
@@ -170,9 +170,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
 
 ## 5a. Local verification results at handoff
 
-- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 6 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **147 passed**.
+- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 13 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **154 passed** (56 v2 + 13 section + 16 seed + 41 paper + manifest/CLI).
 - New-profile + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI-reference suite: **147 passed**.
+  manifest + CLI-reference suite: **154 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite
   (including NXS1, key_emit, operator shard, memory lifetime, native path,
   ChaCha20-Poly1305, AEAD migration, artifact tamper, section split): **141
@@ -195,20 +195,20 @@ external reviewer; until then status remains **NOT REVIEWED**.
   0.10--0.50 s, none at 0.55/0.60 s or post-marker in that single-host sweep.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256
-  `d91fa80f7a0eba51476941899796c8e454c635322171a1ba378a3fe3249b9b50`;
+  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
   `main.tex` SHA-256
-  `52533d0c996ab0ffcd749c6f544d6219c6cde0d6ab26c735f1a2333ef94eb915`.
+  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.
 
 ## 5b. Second audit (2026-12-22) resolution status
 
 | Finding | Status | Local action |
 |---|---|---|
-| A — benchmark CI uses normal 1.96 instead of Student's t; p95/p99 over-interpreted at small n | Fixed (local) | `bench_crypto_profile_v2.py` now uses two-sided 95% Student's t critical values (`ci95_method=student_t_two_sided_95`, t critical stored), retains normal approximation only for comparison, labels p95/p99 as descriptive nearest-rank statistics, and notes within-process timings are not independent sessions. Rerun with 30 repeats (15 for 1 MiB): 64 KiB median 77.6 ms, p95 103.8 ms, stdev 7.2 ms, t-CI 2.69 ms; 1 MiB median 1.243 s, p95 1.361 s, stdev 38.0 ms, t-CI 21.0 ms. |
+| A — benchmark CI uses normal 1.96 instead of Student's t; p95/p99 over-interpreted at small n | Fixed (local) | `bench_crypto_profile_v2.py` now uses two-sided 95% Student's t critical values (`ci95_method=student_t_two_sided_95_mean`, t critical stored), retains normal approximation only for comparison, labels p95/p99 as descriptive nearest-rank statistics, and notes within-process timings are not independent sessions. Rerun with 30 repeats (15 for 1 MiB): 64 KiB median 77.5 ms, p95 83.7 ms, stdev 2.2 ms, mean 95% t-CI half-width 0.82 ms, bootstrap median interval 77.1--78.5 ms; 1 MiB median 1.23 s, p95 1.31 s, mean t-CI 12.1 ms. `ci95_mean_halfwidth_s` is for the mean (`ci95_estimand=mean`), not the median; bootstrap median intervals are separate; t lookup exact-table df<=30/Cornish-Fisher df>30. |
 | B — nonce operational boundaries / production enforcement / multiprocess+fork tests | Improved (local) | Added independent-process (8x4) and forked-child (8) nonce-uniqueness tests; seed-use ledger now locks concurrent builders, rejects cross-artifact reuse and same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; docs keep q(q-1)/2^97 bound, no global ledger/snapshot guarantee. |
 | C — memory scan blind spots / production config | Improved/documented | Added explicit partial-pattern, allocator-residue, mapping-context and production-provisioned-configuration limitations; `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` defines pending protocol. No fabricated production sweep. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
-| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` covering omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade. |
+| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (13 tests: six direct negative cases plus seven integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
 | Additional | Improved (local) | Added evidence-independence/assurance table (`tab:assurance`); non-constant-time caveat in conclusion; NXS1 labelled unauthenticated comparison; production/independent reproduction/review pending records; external validation staging directory separate from historical 54-file bundle. |
 
 Still open/unperformed (explicitly not claimed): independent cryptographic
@@ -225,3 +225,26 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
 - New commits are clean, reviewable, and contain no tool/agent attribution or
   co-author trailers. Final commit hashes are reported in the completion
   report response.
+
+
+## 5c. Third audit (2026-12-22) resolution status
+
+- **Statistics:** renamed interval field to `ci95_mean_halfwidth_s` with
+  `ci95_estimand=mean`; added separate deterministic bootstrap 95% median
+  intervals; documented exact t lookup for df<=30 and Cornish-Fisher
+  approximation for df>30; noted within-process correlation; rerun with 30
+  repeats (15 for 1 MiB). Paper wording separates median, p95 and mean-CI.
+- **Editorial scope:** implementation section retitled and reframed as
+  supplementary engineering evidence not evaluated in G2; neutral
+  authenticated-envelope terminology used in prose; related-work duplicate
+  citation/spacing fixed; product-feature catalogue shortened; "premier"
+  wording replaced.
+- **Section integration:** `tests/test_crypto_v2_section_boundary.py` expanded
+  to 13 tests including seven emitted-loader integration tests for valid
+  execution and mutated/spliced section packs.
+- **Still pending/open:** snapshot/clone/cross-host nonce uniqueness,
+  production-provisioned memory and performance experiments,
+  partial-pattern/allocator memory scanning, independent cryptographic review,
+  independent reproduction/adjudication, full v2 AI campaign, second model
+  lane, matched unprotected control and complete post-remediation rerun. No
+  external/independent claim is made.

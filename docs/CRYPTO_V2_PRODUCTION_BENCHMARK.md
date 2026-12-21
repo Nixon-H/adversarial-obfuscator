@@ -44,7 +44,7 @@ material, operator seal/table shards, release pin and TOTP/chain gates.
 
 - `docs/CRYPTO_V2_PERF_REPORT.md`: one x86-64 host, CPython 3.13.5,
   unsigned/unbound example artifacts; 30 repeats (15 for 1 MiB) within one
-  process; Student's t CI half-widths; p95/p99 descriptive.
+  process; Student's t mean-CI half-widths; p95/p99 descriptive.
 - `docs/CRYPTO_V2_MEMORY_FORENSICS.md`: 15 captures on one host/artifact,
   delays 0.10--0.60 s plus repeats/marker captures; exact-byte scan only;
   production provisioning not tested.

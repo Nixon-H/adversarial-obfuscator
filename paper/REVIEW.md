@@ -592,8 +592,10 @@ explicitly open.
   approach the maximum at small n. The rerun uses 30 repeats (15 for 1 MiB)
   within one process and states that these are not independent benchmark
   sessions; new numbers are in `performance.json`, the V2 performance report
-  and the paper (e.g. 64 KiB median 77.6 ms, p95 103.8 ms, stdev 7.2 ms,
-  t-CI 2.69 ms; 1 MiB median 1.243 s, p95 1.361 s, t-CI 21.0 ms).
+  and the paper (e.g. 64 KiB median 77.5 ms, p95 83.7 ms, stdev 2.2 ms,
+  mean 95% t-CI half-width 0.82 ms, bootstrap median interval 77.1--78.5 ms;
+  1 MiB median 1.23 s, p95 1.31 s, mean t-CI 12.1 ms). The t interval is
+  explicitly for the mean, with a separate bootstrap interval for the median.
 - **Nonce boundaries (Finding B):** added independent-process (8 processes x 4
   seals) and forked-child (8 children) nonce-uniqueness tests. The seed-use
   ledger now uses a file lock, rejects cross-artifact reuse, and rejects
@@ -613,11 +615,12 @@ explicitly open.
   assumption table to the paper and docs; independent composition review
   remains pending.
 - **Section boundary (Finding F):** added
-  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and six negative
-  tests in `tests/test_crypto_v2_section_boundary.py` (omission, duplication,
-  reordering/relabelling, substitution, cross-build transplantation, no silent
-  v2 downgrade). The section layer remains a separate custom keyed-stream/MAC
-  layer, not NXAE2 AEAD.
+  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and 13 tests in
+  `tests/test_crypto_v2_section_boundary.py` (six direct negative cases plus
+  seven integration-level emitted-loader tests for valid execution, omission,
+  duplication, reordering/relabelling, substitution, cross-build
+  transplantation, and no silent v2 downgrade). The section layer remains a
+  separate custom keyed-stream/MAC layer, not NXAE2 AEAD.
 - **Additional manuscript changes:** `tab:assurance` records evidence
   independence/assurance levels; conclusion notes the pure-Python runtime is
   not constant-time/side-channel hardened; performance comparison labels NXS1
@@ -635,7 +638,7 @@ memory scan.
 ### Verification of this revision
 
 - Focused v2 + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI suite: **147 passed**.
+  manifest + CLI suite: **154 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite:
   **141 passed, 1 skipped**.
 - `scripts/verify/preflight.py --quick`: all gates pass.
@@ -645,6 +648,41 @@ memory scan.
   third-party validation).
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `d91fa80f7a0eba51476941899796c8e454c635322171a1ba378a3fe3249b9b50`;
+  SHA-256 `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
   `main.tex` SHA-256
-  `52533d0c996ab0ffcd749c6f544d6219c6cde0d6ab26c735f1a2333ef94eb915`.
+  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.
+
+## Third external audit response — 2026-12-22
+
+- **Statistical estimand corrected:** the benchmark now records
+  `ci95_mean_halfwidth_s` with `ci95_estimand="mean"` and describes it as a
+  95% Student's t interval for the sample mean, not the median; separate
+  deterministic percentile-bootstrap 95% median intervals are recorded; the
+  `t` lookup is documented as exact-table for df<=30 and Cornish-Fisher
+  approximation for df>30; within-process correlation is noted. The paper
+  separates median, p95 and mean-CI wording accordingly.
+- **Editorial scope/framing:** the implementation section is retitled
+  "Subsequent authenticated payload-envelope redesign: implementation and
+  local validation (not evaluated in G2)" and reframed as supplementary
+  engineering evidence, not a G2 result; prose uses neutral
+  authenticated-envelope terminology with `nx-crypto-v2`/`NXAE2` as protocol
+  identifiers. Related-work citation duplication and identifier spacing were
+  fixed; "premier variant" replaced with primary evaluated configuration; the
+  introduction product-feature list was shortened.
+- **Section integration tests:** `tests/test_crypto_v2_section_boundary.py`
+  now has 13 tests, including seven integration-level tests that emit a
+  complete packaged loader, mutate its section pack, and execute the actual
+  emitted loader (valid, omission, duplication, reordering, substitution,
+  cross-build transplantation, no silent v2 downgrade).
+- **Nonce/memory/review boundaries:** snapshot/clone/cross-host nonce limits,
+  production-provisioned memory experiments, partial-pattern/allocator
+  scanning and independent cryptographic review remain explicitly pending as
+  documented in the second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`.
+- **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
+  consistency + manifest + CLI suite: **154 passed**; `preflight.py --quick`
+  all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
+  PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4 figures, 0
+  overfull/undefined, 199-word abstract, SHA-256
+  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
+  `main.tex` SHA-256
+  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.

@@ -71,9 +71,13 @@ source/behaviour parity (`tests/test_section_split.py`,
 6. **No silent v2 downgrade:** a v3 pack missing `pack_nonce` is refused, and
    a v3 pack relabelled as v2 without explicit legacy opt-in is refused.
 
-Existing section tests also cover tampered ciphertext, tampered total,
-per-section key separation, nonce uniqueness, emitted-loader parity and
-explicit legacy-v2 compatibility behavior.
+The same test file also includes seven integration-level tests that emit a
+complete packaged v2 loader, mutate the section pack, and execute the actual
+emitted loader (valid execution, omission, duplication, reordering,
+substitution, cross-build transplantation, no silent v2 downgrade). Existing
+section tests also cover tampered ciphertext, tampered total, per-section key
+separation, nonce uniqueness, emitted-loader parity and explicit legacy-v2
+compatibility behavior.
 
 ## 5. Residual limits
 

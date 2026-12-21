@@ -372,7 +372,8 @@
         "../../docs/CRYPTO_V2_SECTION_SECURITY.md",
         "../../docs/EXTERNAL_SECURITY_REVIEW.md",
         "../../docs/INDEPENDENT_REPRODUCTION.md",
-        "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md"
+        "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md",
+        "../../tests/test_crypto_v2_section_boundary.py"
       ],
       "lane_ids": [
         "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
@@ -384,7 +385,7 @@
       "transcript_ids": [],
       "scoring_rules": [
         "tests/test_crypto_profile_v2.py (56 tests; not a scoring rule for G2 lanes)",
-        "tests/test_crypto_v2_section_boundary.py (6 section-boundary negative tests)",
+        "tests/test_crypto_v2_section_boundary.py (13 section-boundary tests (6 direct + 7 emitted-loader integration))",
         "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
       ],
       "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",

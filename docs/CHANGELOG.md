@@ -1266,4 +1266,21 @@ or `exclude-rea-bio`.
   staging). No independent review/reproduction/AI campaign is claimed.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `d91fa80f7a0eba51476941899796c8e454c635322171a1ba378a3fe3249b9b50`.
+  SHA-256 `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`.
+
+
+### Third external audit remediation (2026-12-22)
+
+- Renamed benchmark interval to `ci95_mean_halfwidth_s` with
+  `ci95_estimand=mean`; added separate percentile-bootstrap 95% median
+  intervals; documented exact t lookup df<=30/Cornish-Fisher df>30 and
+  within-process correlation; reran benchmark (`--repeats 30`).
+- Reframed paper implementation section as supplementary authenticated-envelope
+  engineering evidence (not G2-evaluated), neutralized recurring branding,
+  fixed related-work citation duplication/spacing, shortened intro feature
+  list, replaced "premier" wording, separated median/p95/mean-CI statistics.
+- Expanded section-boundary tests to 13 (including seven emitted-loader
+  integration tests) and updated claim matrix/docs.
+- Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
+  figures, 0 overfull/undefined, 199-word abstract, SHA-256
+  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`.

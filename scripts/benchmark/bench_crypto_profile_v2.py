@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import platform
+import random
 import statistics
 import subprocess
 import sys
@@ -111,6 +112,22 @@ def _percentile(samples, pct):
     return ordered[idx]
 
 
+def _bootstrap_median_ci(samples, resamples=2000, seed=20261222):
+    """Percentile bootstrap 95% CI for the median (deterministic resampling)."""
+    if not samples:
+        return None, None
+    rng = random.Random(seed)
+    n = len(samples)
+    medians = []
+    for _ in range(resamples):
+        resample = [samples[rng.randrange(n)] for _ in range(n)]
+        medians.append(statistics.median(resample))
+    medians.sort()
+    lo = medians[int(0.025 * (len(medians) - 1))]
+    hi = medians[int(0.975 * (len(medians) - 1))]
+    return lo, hi
+
+
 def _measure(fn, repeats=5, warmup=1):
     """Time fn after unrecorded warm-up runs; report median/percentiles/spread."""
     result = None
@@ -126,6 +143,7 @@ def _measure(fn, repeats=5, warmup=1):
     tcrit = _t_critical_95(df)
     ci95_t = (tcrit * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
     ci95_normal = (1.96 * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
+    boot_lo, boot_hi = _bootstrap_median_ci(samples)
     return {
         "repeats": repeats,
         "warmup_runs": max(0, warmup),
@@ -134,10 +152,15 @@ def _measure(fn, repeats=5, warmup=1):
         "p95_s": _percentile(samples, 95),
         "p99_s": _percentile(samples, 99),
         "stdev_s": stdev,
-        "ci95_halfwidth_s": ci95_t,
-        "ci95_method": "student_t_two_sided_95",
+        "ci95_mean_halfwidth_s": ci95_t,
+        "ci95_estimand": "mean",
+        "ci95_method": "student_t_two_sided_95_mean",
         "ci95_t_critical": tcrit,
+        "ci95_t_lookup": "exact_table_df_le_30_cornish_fisher_approx_df_gt_30",
         "ci95_normal_approx_halfwidth_s": ci95_normal,
+        "median_bootstrap_ci95_low_s": boot_lo,
+        "median_bootstrap_ci95_high_s": boot_hi,
+        "median_bootstrap_resamples": 2000,
         "percentiles_note": "nearest-rank sample statistics; with small n p95/p99 equal or approach the maximum and are not reliable tail-latency estimates",
         "min_s": min(samples),
         "max_s": max(samples),
@@ -179,7 +202,8 @@ def main():
             "Production nonces are fresh OS-random 96-bit values.",
             "NXS1 numbers are the historical unauthenticated Campaign G2 stream envelope for comparison only.",
             "Each timed cell uses one unrecorded warm-up call followed by recorded perf_counter samples within one process (repeated timings are not independent benchmark sessions); p95/p99 are descriptive nearest-rank sample statistics and with n<=10 effectively approach the maximum, not reliable tail-latency estimates.",
-            "ci95_halfwidth_s uses the two-sided 95% Student's t critical value for df=n-1 (not the normal 1.96 approximation); ci95_normal_approx_halfwidth_s is retained only for comparison; neither is a guarantee of production latency.",
+            "ci95_mean_halfwidth_s is a two-sided 95% Student's t confidence interval for the sample MEAN (ci95_estimand=mean), not for the median; t lookup is exact-table for df<=30 and a Cornish-Fisher approximation for df>30; ci95_normal_approx_halfwidth_s is retained only for comparison.",
+            "median_bootstrap_ci95_low_s/high_s are separate percentile-bootstrap 95% intervals for the median (2000 deterministic resamples); within-process repeated timings may be correlated, so conventional intervals should be interpreted cautiously.",
         ],
     }
 

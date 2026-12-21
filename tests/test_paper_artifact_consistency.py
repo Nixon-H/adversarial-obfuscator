@@ -828,7 +828,7 @@ def test_final_comprehensive_audit_corrections_are_pinned():
     tex = (ROOT / "paper" / "main.tex").read_text()
     # Stale active-profile/AEAD wording removed; study distinguishes full product vs G2 profile.
     assert "authenticated encryption with\nsectioned sealing" not in tex
-    assert "The full product feature catalogue combines" in tex
+    assert "The product feature catalogue is broader than the evaluated configuration" in tex
     assert "narrower \\texttt{absolute-native-only} profile" in tex or "narrower \\texttt{absolute-native-only" in tex or "absolute-native-only" in tex
     assert "not authenticated encryption" in tex
     # Abstract distinguishes validity filtering from source-grant classification.

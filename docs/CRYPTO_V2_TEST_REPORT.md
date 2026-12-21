@@ -205,14 +205,17 @@ or parse/context errors before plaintext release).
 - **Performance protocol:** `scripts/benchmark/bench_crypto_profile_v2.py
   --repeats 30` now runs one unrecorded warm-up per cell, records median,
   nearest-rank p95/p99 (descriptive at small n), sample standard deviation,
-  two-sided 95% Student's t CI half-width (`ci95_method=student_t_two_sided_95`,
+  two-sided 95% Student's t CI half-width (`ci95_method=student_t_two_sided_95_mean`,
   normal approximation retained only for comparison), repeat counts and
   environment identity. Results are in
   `docs/evidence/crypto_profile_v2/performance.json` and
-  `docs/CRYPTO_V2_PERF_REPORT.md` (e.g. 64 KiB pure open median 77.6 ms,
-  p95 103.8 ms, stdev 7.2 ms, t-CI 2.69 ms over 30 repeats; 1 MiB median
-  1.243 s over 15 repeats; HKDF median 13.4 us over 600 samples; 128/128
-  unique nonces across 8 workers). Three independent process sessions
+  `docs/CRYPTO_V2_PERF_REPORT.md` (e.g. 64 KiB pure open median 77.5 ms,
+  p95 83.7 ms, stdev 2.2 ms, mean 95% t-CI half-width 0.82 ms, bootstrap
+  median interval 77.1--78.5 ms over 30 repeats; 1 MiB median 1.23 s over 15
+  repeats; HKDF median 13.4 us over 600 samples; 128/128 unique nonces across
+  8 workers). `ci95_mean_halfwidth_s` is a CI for the mean (`ci95_estimand`
+  = mean), not the median; median bootstrap intervals are separate; t lookup
+  is exact-table for df<=30 and Cornish-Fisher approximation for df>30. Three independent process sessions
   (`--repeats 10`) are recorded in `performance_sessions.json` (median-of-
   session-medians 80.3 ms at 64 KiB and 1.274 s at 1 MiB); three sessions is
   still a small single-host sample, not independent-session statistical
@@ -221,9 +224,10 @@ or parse/context errors before plaintext release).
   56 tests, including 8 independent subprocesses x 4 seals (32 unique nonces)
   and 8 forked children (8 unique nonces). The seed-use ledger is file-locked
   and refuses same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`;
-  `tests/test_crypto_v2_section_boundary.py` adds six section-boundary
-  negative tests (omission, duplication, reordering, substitution, cross-build
-  transplantation, no silent v2 downgrade).
+  `tests/test_crypto_v2_section_boundary.py` adds 13 section-boundary tests:
+  six direct negative cases plus seven integration-level emitted-loader tests
+  (valid execution, omission, duplication, reordering, substitution,
+  cross-build transplantation, no silent v2 downgrade).
 - **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
   (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
   marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key
