@@ -389,3 +389,19 @@ deployment validation. `THREAT_MODEL.md` caps every row except the watermark at
 
 These are the gaps. [`LIMITATIONS.md`](LIMITATIONS.md) says what would close
 each one.
+
+---
+
+## 9. `nx-crypto-v2` profile reproducibility (2026-12-21)
+
+The opt-in `--crypto-profile v2` profile deliberately draws a fresh OS-random
+96-bit nonce for every envelope, so repeated builds are semantically equivalent
+but not byte-identical. Deterministic reproducibility of the construction is
+provided by `tests/fixtures/crypto_profile_v2_vectors.json` (RFC 5869/8439
+vectors and deterministic test-only envelope/key-schedule vectors) and
+`tests/test_crypto_profile_v2.py`. The reproducible example build procedure is
+`scripts/build_crypto_v2_example.py` with payload `examples/crypto_v2_demo.py`
+(evidence: `docs/evidence/crypto_profile_v2/example_build.json`). Seeded builds
+still derive deterministic key material through the build entropy authority,
+but v2 nonces remain random; seed reuse across releases remains prohibited.
+Historical G2/default-profile reproducibility is unchanged.

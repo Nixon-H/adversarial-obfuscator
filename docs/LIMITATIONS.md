@@ -23,6 +23,20 @@ The only architectural answer that holds against a capable adversary is to move
 the secret and the trust decision to a server. The repository's licensing design
 is explicitly "the client half" of that; it is not a replacement.
 
+### 1.1a Opt-in nx-crypto-v2 profile is locally tested, not independently reviewed
+
+`--crypto-profile v2` (`nx-crypto-v2`, docs/CRYPTO_ARCHITECTURE_V2.md)
+adds HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context
+AAD and fail-closed no-fallback behavior for new builds. It does not alter the
+historical G2 NXS1 profile or evidence. Limits: no independent cryptographic
+review; no AI-attacker benchmark for v2; pure-Python runtime is not
+constant-time and is ~23x slower than NXS1 open in measured samples; pre-wipe
+memory capture still found raw root/purpose key bytes in worker memory;
+CPython immutable copies cannot be reliably wiped; v2 builds are intentionally
+not bit-reproducible due to random nonces (fixed test vectors are provided);
+the client-side key ceiling and replay/rollback separation remain. See
+`docs/CRYPTO_THREAT_MODEL_V2.md` and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`.
+
 ### 1.2 The client is the attacker's machine
 
 Any key that the client must use is a key the client's owner can eventually

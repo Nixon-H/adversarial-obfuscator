@@ -1,0 +1,268 @@
+# Cryptographic Architecture V2 — `nx-crypto-v2`
+
+**Status:** implemented opt-in profile; local internal verification and
+engineering review performed; **independent cryptographic review NOT
+performed**. **Not used in the historical Campaign G2 experiments.** The
+default build profile remains the historical `nx-g2-nxs1-v1` profile
+(unchanged) so existing artifacts, hashes, and benchmark evidence remain
+valid.
+
+## 1. Goals and scope
+
+`nx-crypto-v2` is a separately versioned cryptographic protection profile for
+the native payload path. It replaces the historical native-only NXS1 envelope
+and legacy SHA-256 XOR mask key composition **only when explicitly selected**
+with `--crypto-profile v2` (canonical profile id `nx-crypto-v2`).
+
+Objectives:
+
+1. Authenticate native payload ciphertext and associated metadata with an
+   established AEAD (ChaCha20-Poly1305, RFC 8439) and fail closed on any
+   authentication or parse error.
+2. Derive purpose- and context-specific keys with RFC 5869 HKDF-SHA256 using
+   an explicit extract-and-expand schedule, versioned domain labels, and
+   length-framed secret factors.
+3. Bind immutable context (profile, format, KDF/AEAD identifiers, purpose,
+   platform, build id, artifact class, public customer-salt digest, binding
+   presence flags) into both the key derivation and AEAD associated data.
+4. Use fresh random 96-bit nonces for every production envelope; never derive
+   nonces from plaintext.
+5. Keep existing historical G2 artifacts and their NXS1/SHA-256-mask semantics
+   untouched; the new profile must be selectable and identifiable in artifact
+   metadata and the build manifest.
+6. Narrow and measure the effective-key memory exposure window with mutable
+   buffers, late purpose-key derivation, and explicit wipe points, without
+   making unsupported zeroisation guarantees for CPython immutable objects.
+7. Give external reviewers a self-contained specification, vectors, tests,
+   threat model, and audit record.
+
+Non-goals and explicit limits:
+
+- The profile does not move trust off the client. The artifact still contains
+  the material needed to derive the payload key when runtime secrets are
+  present; a legitimate client must decrypt its own payload.
+- AEAD does not prevent a privileged observer from reading plaintext after
+  legitimate decryption, nor does it make client-side enforcement
+  unpatchable.
+- HKDF does not add entropy or repair weak input secrets.
+- The profile has not been benchmarked against AI attackers and has no
+  independent review yet.
+- The historical G2 measurements remain measurements of NXS1, not of this
+  profile.
+
+## 2. Relationship to historical layers
+
+| Layer | Historical G2 (`nx-g2-nxs1-v1`) | New `nx-crypto-v2` |
+|---|---|---|
+| Native payload envelope | NXS1 custom SHA-256 counter-mode XOR stream; magic `NXS1`; 16-byte digest-derived nonce; no tag/MAC; context affects nonce but is not checked on open | `NXAE` envelope v2; ChaCha20-Poly1305; fresh 96-bit random nonce; tag verified before decrypt; full header/context authenticated as AAD |
+| Native payload key schedule | SHA-256 XOR mask chain over raw key, build id, customer/licence salt, operator shard transcript, release-pin mask | RFC 5869 HKDF-SHA256 extract/expand schedule with length-framed secret factors, explicit labels, purpose/context-specific 32-byte keys |
+| Secret factors | Raw build key (XOR shares; optional split-bootstrap mask), customer/licence material, operator seal/table shards, release pin | Same secret material roles, but folded into the HKDF secret schedule instead of XOR masks; public metadata enters salt/info only |
+| Runtime decoder | Pure-Python NXS1 streaming XOR; accepts legacy repeating-key XOR fallback | Stdlib-only pure-Python RFC 8439 verifier/decryptor only; legacy NXS1 decoder removed from v2 loader; no fallback |
+| Artifact-core payload (non-hybrid/other packaging) | ChaCha20-Poly1305 `artifact_aead.py` (inactive in G2 native-only) | Unchanged for this task; separate path; not relabeled as v2 |
+| String / section / licence / relay layers | Existing separate schemes | Not rewritten in this task; remain separate layers |
+| Build manifest | Historical fields; optional `crypto` metadata now records profile | `crypto` field records profile `nx-crypto-v2`, format `NXAE2`, KDF/AEAD ids, public contexts, per-platform nonce/envelope metadata, and a keyed `metadata_mac` |
+
+The v2 implementation deliberately does **not** alter the historical
+`obfuscator/key_emit.py` legacy derivation, `obfuscator/core/utils.py` NXS1
+functions, `obfuscator/core/artifact_aead.py` artifact-core AEAD, or default
+loader emission. See `docs/CRYPTO_MIGRATION_HISTORY.md` for why previous
+AEAD/HKDF work lived on other layers.
+
+## 3. Components and source map
+
+| Component | Path | Responsibility |
+|---|---|---|
+| Profile module | `obfuscator/core/crypto_profile_v2.py` | Constants, HKDF-SHA256, key schedule, canonical context, NXAE v2 envelope sealing/parsing/opening, metadata MAC, profile alias resolution, canonical pure-Python runtime source |
+| Pure runtime source | `PURE_PYTHON_V2_RUNTIME_SOURCE` in module | Embeds `artifact_aead.PURE_PYTHON_AEAD_SOURCE` verbatim plus HKDF/envelope parsing/open functions; embedded verbatim into v2 loaders |
+| Pipeline integration | `obfuscator/core/pipeline.py` | `--crypto-profile` selection, v2 key-derivation branch, per-platform context map, envelope packing, loader runtime/helpers/branch emission, legacy decoder removal in v2, metadata sink |
+| Manifest integration | `obfuscator/build_manifest.py`, pipeline manifest write call | Optional top-level `crypto` record in signed manifest body |
+| CLI | `build --crypto-profile v1|v2` | Opt-in selection; default `v1` preserves historical behavior |
+| Vectors | `tests/fixtures/crypto_profile_v2_vectors.json` | RFC 5869 cases 1–3, RFC 8439 vector, deterministic v2 envelope and key-schedule vectors (public test-only keys/nonces) |
+| Tests | `tests/test_crypto_profile_v2.py` | KAT/interoperability, negative/tamper matrix, nonce policy, loader integration, factors, split-bootstrap, manifest, legacy compatibility |
+| Example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py` | Reproducible build/verify procedure and recorded evidence |
+| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py` | Freeze capture and bounded key-residue analysis |
+
+## 4. Data flow
+
+```mermaid
+flowchart TD
+  subgraph Build["Build time (trusted operator build environment)"]
+    S[Source payload] --> C[Cython native blob]
+    BK[Per-build raw key from build entropy authority] --> RK
+    SF[Secret factors<br/>licence material, operator seal/table shards, release pin] --> RK
+    BD[Public build_id + profile/context] --> RK
+    RK["HKDF-Extract chain -> root PRK (32 B)"] --> PK["HKDF-Expand(purpose=native-payload,<br/>context, L=32)"]
+    PK --> SEAL["cryptography ChaCha20-Poly1305<br/>fresh 96-bit random nonce"]
+    C --> SEAL
+    SEAL --> ENV["NXAE2 envelope:<br/>header(AAD) || ciphertext || tag"]
+    ENV --> B64[Base64 into NATIVE_BLOBS]
+    RK --> MM["HKDF purpose=artifact-metadata<br/>HMAC-SHA256 metadata_mac"]
+    MM --> MAN[Manifest crypto record]
+  end
+
+  subgraph Runtime["Runtime loader (stdlib only)"]
+    B64 --> DEC[Base64 decode candidate]
+    SH[Embedded XOR shares + split-bootstrap mask] --> REC["Mutables + HKDF extract chain<br/>-> root PRK bytearray"]
+    LIC[Licence token / operator shard files/env / release pin env] --> REC
+    REC --> EXP["HKDF-Expand(purpose=native-payload,<br/>expected embedded context, L=32)<br/>mutable bytearray key"]
+    EXP --> VERIFY["Parse NXAE2 header,<br/>check context, verify Poly1305 tag"]
+    DEC --> VERIFY
+    VERIFY -->|tag/parse/context fail| FAIL[Fail closed; no fallback; exit 78]
+    VERIFY -->|tag ok| DECRYPT["In-place ChaCha20 decrypt -> mutable bytearray ELF"]
+    DECRYPT --> WIPE["finally: wipe purpose key;<br/>then wipe root PRK before memfd/dlopen"]
+    WIPE --> MEMFD[memfd + dlopen + payload]
+  end
+```
+
+The parser verifies the tag over the full header (AAD) and ciphertext before
+producing any plaintext. Decryption writes into a mutable `bytearray`
+in-place, avoiding a full immutable plaintext copy in the emitted runtime.
+The loader's existing outer integrity/provenance/rollback gates remain
+separate defense layers and are not part of the AEAD boundary; the manifest
+signature is separate from the loader envelope.
+
+## 5. Key hierarchy and labels
+
+The detailed schedule is specified in `docs/CRYPTO_KEY_LIFECYCLE_V2.md` and
+`docs/CRYPTO_ENVELOPE_V2.md`. Summary:
+
+1. **Root extraction**: `PRK0 = HKDF-Extract(SHA256("nx-crypto-v2|root-salt|v1\x00" || build_id), raw_key)`.
+   `raw_key` is the 32-byte per-build key reconstructed from the emitted XOR
+   shares (with the split-bootstrap mask R XORed in first when armed).
+2. **Secret-factor chaining**: successive HKDF-Extract calls fold length-framed
+   values for the fixed labels `licence`, `operator-seal`, `operator-table`,
+   `release-pin`. Absent factors are encoded as empty values; presence flags
+   are also bound in the public context. Public metadata is never treated as
+   secret IKM.
+3. **Purpose expansion**:
+   `key = HKDF-Expand(PRK, "nx-crypto-v2|purpose=<purpose>|envelope=2|kdf=hkdf-sha256|aead=chacha20-poly1305|ctxlen=<n>|context=<context>", 32)`.
+   Distinct purposes (`native-payload`, `artifact-metadata`) and distinct
+   contexts produce independent keys; tests verify this.
+4. **Context**: canonical delimiter-free ASCII string built by
+   `canonical_context()` containing profile id, envelope version, format,
+   KDF/AEAD names, purpose, platform, build id, artifact class, public
+   customer-salt SHA-256 digest (or `none`), and binding presence flags. The
+   full context string is carried in the envelope header and authenticated as
+   part of AAD; it is required to match the loader's embedded expected context.
+5. **Metadata MAC**: a distinct HKDF purpose key over the manifest metadata
+   JSON provides an internal keyed integrity tag; the manifest itself is
+   signed with the existing Ed25519 manifest path when configured.
+
+Public salts (`build_id`, customer-salt digest) provide domain separation,
+not secrecy; confidentiality rests on the secret factors and the per-build
+root key, with the client-side limitation stated in the threat model.
+
+## 6. AEAD and backend evaluation
+
+- **Selected primitive:** ChaCha20-Poly1305 (RFC 8439), 256-bit key, 96-bit
+  nonce, 128-bit tag. It is well-specified, has RFC test vectors, is already
+  used elsewhere in the repository (`artifact_aead.py`, `encrypt/`), and
+  avoids AES hardware/software variability in a stdlib-only runtime.
+- **Build-time sealing:** uses the maintained `cryptography` implementation
+  (`ChaCha20Poly1305`), fails closed if the library is unavailable, and has
+  no XOR fallback.
+- **Runtime opening:** artifacts must run with the Python standard library
+  only. The runtime uses the canonical pure-Python RFC 8439 primitive source
+  from `artifact_aead.py` (single shared source, no fork), plus v2 HKDF and
+  envelope parsing. It verifies the tag with `hmac.compare_digest` before
+  decrypting. The pure-Python Poly1305 limb arithmetic is **not claimed
+  constant-time**; timing/cache side channels remain outside the
+  self-contained stdlib implementation's guarantee. Interoperability is
+  tested against both `cryptography` and the independent in-tree
+  `encrypt/chacha20poly1305.py` implementation and RFC 8439 vectors.
+- **Alternative considered:** an audited native crypto dependency at runtime
+  would improve side-channel posture, but would violate the artifact's
+  stdlib-only deployment constraint and add a supply-chain dependency on
+  every client. It remains a recommended option for a future deployment with
+  controlled native packaging; the pure runtime is accepted here only under
+  the client-side/limited-side-channel threat model and pending external
+  review.
+- **AES-256-GCM** was not selected because it is not active in the
+  stdlib-only loader, its historical repository implementation was deleted as
+  an unused tooling-only helper, and the pure-Python runtime path already has
+  a cross-checked RFC 8439 primitive source. This is an engineering/profile
+  selection, not a claim that AES-GCM is cryptographically inferior.
+
+## 7. Nonce and replay design
+
+- Production sealing APIs (`seal_envelope` with `nonce=None`,
+  `seal_envelope_random`, `seal_with_root_random`) generate fresh
+  `secrets.token_bytes(12)` per envelope. The production path has no nonce
+  parameter on `seal_with_root_random`; explicit nonces exist only on the
+  low-level `seal_envelope(..., nonce=...)` test-vector API.
+- Nonces are not derived from plaintext or context. Concurrency tests check
+  128/128 unique nonces; same-key rebuild gets a new random nonce.
+- The per-build key is itself fresh for unseeded builds; seeded builds
+  derive deterministic key material through the build entropy authority,
+  while v2 still draws a fresh random nonce per envelope. Therefore seeded v2
+  builds are semantically equivalent but not byte-identical; deterministic
+  reproducibility is provided by the pinned test vectors. Reusing a seed
+  across entirely separate artifact generations is discouraged and remains a
+  disclosed operator risk.
+- Nonce collision probability for random 96-bit nonces is negligible for
+  expected build counts, but no persistent cross-host nonce ledger is
+  provided; per-build key rotation bounds the consequence of a nonce
+  collision to one build's key.
+- AEAD does not itself prevent replay of a previously valid envelope.
+  Artifact rollback/replay policy is handled by the existing separate rollback
+  mark/provenance gates; the v2 envelope spec records this limitation rather
+  than claiming replay protection it does not provide.
+
+## 8. Profile selection, metadata, and compatibility
+
+- CLI: `python3 -m obfuscator.core.pipeline build payload.py --package
+  native-only --crypto-profile v2`.
+- Default is `v1` (`nx-g2-nxs1-v1`), which reproduces historical NXS1/SHA-256
+  mask behavior; existing G2 artifact hashes/evidence are not modified.
+- The v2 profile appears as:
+  - artifact constants `_NX_CRYPTO_PROFILE = "nx-crypto-v2"`,
+    `_NX_CRYPTO_ENVELOPE_VERSION = 2`, `_NX_CRYPTO_CONTEXTS`, embedded
+    NXAE2 envelope magic and runtime source;
+  - manifest top-level `crypto` record (`profile`, `profile_version`,
+    `envelope_format`, `envelope_version`, `kdf`, `kdf_id`, `aead`,
+    `aead_id`, `build_id`, `artifact_class`, `nonce_policy`, `key_schedule`,
+    `contexts`, per-platform envelope metadata, `metadata_mac`);
+  - generated loader no longer contains the legacy NXS1 decoder body (it is
+    replaced with a fail-closed stub) and `FALLBACK_BLOB = "DISABLED"`.
+- v2 requires a native-only build (`--package native-only`) and is strictly
+  fail-closed; authentication failure cannot fall back to NXS1, section packs,
+  or Python bytecode. Unsupported profiles and v2 requested without
+  `--package native-only` are rejected at build time with a clear error.
+- Compatibility evidence: existing focused v1 tests continue to pass;
+  `tests/test_crypto_profile_v2.py::test_historical_g2_default_profile_remains_nxs1`
+  pins the default path; an actual default-profile artifact was built and
+  executed separately (see `docs/CRYPTO_V2_TEST_REPORT.md`).
+
+## 9. Internal adversarial design review summary
+
+Phase C review (full record in `docs/CRYPTO_V2_DESIGN_REVIEW.md`) questioned:
+plaintext-derived nonces (rejected; random policy), context omitted from AAD
+(fixed; header/AAD + KDF), cross-profile downgrade (fixed; no legacy decoder,
+strict fatal path), deterministic seed nonce reuse (documented; random nonce),
+key reuse across purposes (separate HKDF info labels), Python key copies
+(reduced mutable copies/wipe points; immutable copies acknowledged),
+licence/shard/pin factor ambiguity (length-framed factors + presence context),
+manifest metadata unauthenticated (keyed metadata MAC + manifest signature),
+parser ambiguity/oversize (fixed header, exact length, max context/ciphertext,
+reserved flags reject), and the client-side key ceiling (documented, not
+"solved").
+
+## 10. Evidence and verification index
+
+- `docs/CRYPTO_ENVELOPE_V2.md` — exact envelope specification and parser rules.
+- `docs/CRYPTO_KEY_LIFECYCLE_V2.md` — key derivation, transfer, wipe points,
+  measured memory capture results.
+- `docs/CRYPTO_THREAT_MODEL_V2.md` — formal threat model and bounded claims.
+- `docs/CRYPTO_MIGRATION_HISTORY.md` — historical commits and why previous
+  AEAD/HKDF work was inactive in G2.
+- `docs/CRYPTO_V2_DESIGN_REVIEW.md` — Phase C adversarial internal review.
+- `docs/CRYPTO_V2_TEST_REPORT.md` — KAT/interoperability/negative/integration
+  test results and exact commands.
+- `docs/CRYPTO_V2_PERF_REPORT.md` and
+  `docs/evidence/crypto_profile_v2/performance.json` — measured performance.
+- `docs/CRYPTO_V2_MEMORY_FORENSICS.md` and
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json` — memory
+  capture results and limitations.
+- `docs/CRYPTO_V2_MIGRATION_GUIDE.md` — operator migration/compatibility.
+- `docs/CRYPTO_V2_AUDIT_REPORT.md` — final path audit and unresolved issues.
+- `docs/evidence/crypto_profile_v2/example_build.json` — example build record.

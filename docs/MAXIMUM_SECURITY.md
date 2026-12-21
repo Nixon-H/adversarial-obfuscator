@@ -47,6 +47,17 @@ Companion documents: [`SECURITY_FEATURES.md`](SECURITY_FEATURES.md),
 [`SEED_ARCHITECTURE.md`](SEED_ARCHITECTURE.md),
 [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
+**2026-12-21 next-generation profile (opt-in).** For new deployments,
+`--crypto-profile v2` selects `nx-crypto-v2`: RFC 5869 HKDF-SHA256 key
+derivation, fresh random 96-bit nonces, ChaCha20-Poly1305 NXAE2 envelopes with
+context AAD and tag-before-decrypt, strict no-fallback loader, and documented
+memory-window improvements. The default remains historical `nx-g2-nxs1-v1` for
+Campaign G2 compatibility. See `docs/CRYPTO_ARCHITECTURE_V2.md`,
+`docs/CRYPTO_THREAT_MODEL_V2.md`, and `docs/CRYPTO_V2_AUDIT_REPORT.md`.
+Independent cryptographic review is NOT PERFORMED; v2 has no AI-attacker
+benchmark and does not guarantee memory zeroisation or defeat a privileged
+host.
+
 ---
 
 ## 1. Method

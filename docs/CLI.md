@@ -388,7 +388,7 @@ Every option `python3 -m obfuscator.core.pipeline build` accepts, generated from
 `scripts/gen_cli_reference.py` and checked by `tests/test_readme_matches_cli.py`,
 so it cannot drift. Editorial notes are marked where a flag is inert or archived.
 
-**15 options.**
+**16 options.**
 
 ### Input, output and build control
 
@@ -426,6 +426,7 @@ so it cannot drift. Editorial notes are marked where a flag is inert or archived
 | Option | What it does |
 |---|---|
 | `--bind BIND` | Bind files inside payload |
+| `--crypto-profile CRYPTO_PROFILE` | Cryptographic protection profile: v1 (default) = historical Campaign G2 NXS1 profile, unchanged; v2 = nx-crypto-v2 (HKDF-SHA256 + ChaCha20-Poly1305 AEAD, context binding, random nonces, no legacy fallback; requires a native build) |
 | `--in-place` | Write dist/ beside the source (default: stage into dist-staging/<name>-<time>/ so the source directory stays clean -- a build directory is a different trust boundary from the artefact) |
 | `--tls-ca-bundle TLS_CA_BUNDLE` | PEM CA bundle for the emitted key fetch. The artifact verifies the certificate chain AND the hostname against the system trust store plus this CA (it never disables verification) |
 | `--web3 KEY=VALUE [KEY=VALUE ...]` | Web3 configuration: one flag for RPC, explorer, contract, deployment and key shards. Sub-options: rpc=URL explorer=URL contract=ADDR shards=URL1,URL2 deploy deploy-rpc=URL (the former per-knob spellings were removed 2026-11-12) |

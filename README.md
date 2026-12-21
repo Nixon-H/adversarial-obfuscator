@@ -52,6 +52,20 @@ programme above:
   verifier (`reproduce.py`), a separately implemented internal validity/scoring
   recomputation (`scoring_verifier.py`; not third-party validation), and a
   public synthetic hidden-vector evaluator demo.
+- **Next-generation profile (opt-in, not used in Campaign G2):**
+  `--crypto-profile v2` selects `nx-crypto-v2` (RFC 5869 HKDF-SHA256,
+  ChaCha20-Poly1305 NXAE2 envelopes with context AAD, fresh random nonces,
+  tag-before-decrypt, no legacy NXS1 fallback). The default remains historical
+  `nx-g2-nxs1-v1`. Design, envelope, lifecycle, threat model, test, memory and
+  performance evidence: [`docs/CRYPTO_ARCHITECTURE_V2.md`](docs/CRYPTO_ARCHITECTURE_V2.md),
+  [`docs/CRYPTO_ENVELOPE_V2.md`](docs/CRYPTO_ENVELOPE_V2.md),
+  [`docs/CRYPTO_KEY_LIFECYCLE_V2.md`](docs/CRYPTO_KEY_LIFECYCLE_V2.md),
+  [`docs/CRYPTO_THREAT_MODEL_V2.md`](docs/CRYPTO_THREAT_MODEL_V2.md),
+  [`docs/CRYPTO_V2_TEST_REPORT.md`](docs/CRYPTO_V2_TEST_REPORT.md),
+  [`docs/CRYPTO_V2_MEMORY_FORENSICS.md`](docs/CRYPTO_V2_MEMORY_FORENSICS.md),
+  [`docs/CRYPTO_V2_PERF_REPORT.md`](docs/CRYPTO_V2_PERF_REPORT.md).
+  Independent cryptographic review has not been performed; no v2 AI-attacker
+  benchmark has been run.
 - **Reference and transparency records:** [`paper/REFERENCE_NOTES.md`](paper/REFERENCE_NOTES.md),
   [`paper/claim-source-matrix.json`](paper/claim-source-matrix.json),
   [`paper/artifact/claim_evidence_matrix.json`](paper/artifact/claim_evidence_matrix.json),

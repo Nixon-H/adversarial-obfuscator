@@ -471,3 +471,10 @@ seed variable.
    artefact: if the release also needs per-copy key diversity, ship unseeded
    builds to customers and use the seeded rebuild only to verify the supply
    chain. `--pin-structure` remains structure-only. [*amended*]
+7. **Opt-in `nx-crypto-v2` profile.** With `--crypto-profile v2`, key material
+   still comes from the build entropy authority (deterministic under a
+   configured seed), but every NXAE2 envelope draws a fresh OS-random 96-bit
+   nonce. Seeded v2 builds are therefore not byte-identical; deterministic
+   vectors are in `tests/fixtures/crypto_profile_v2_vectors.json`. Treat the
+   seed with the same secrecy/reuse rules as above. See
+   `docs/CRYPTO_KEY_LIFECYCLE_V2.md` and `docs/CRYPTO_V2_PERF_REPORT.md`.

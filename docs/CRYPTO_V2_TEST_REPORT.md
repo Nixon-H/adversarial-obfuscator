@@ -1,0 +1,192 @@
+# Verification, Negative-Test, and Interoperability Report — `nx-crypto-v2`
+
+**Status:** local first-party verification; independent review NOT performed.
+Historical Campaign G2 evidence was not modified. All commands below are
+reproducible in the repository; evidence files live under
+`docs/evidence/crypto_profile_v2/`.
+
+## 1. New-profile test suite
+
+Command (repository root, fast local pytest, writable `TMPDIR` outside the
+packed `/tmp`):
+
+```bash
+TMPDIR=<writable-tmp> python3 -m pytest -q \
+  tests/test_crypto_profile_v2.py --tb=short -p no:cacheprovider
+```
+
+Result: **54 passed** (at implementation checkout).
+
+Coverage:
+
+1. **Known-answer tests**
+   - RFC 5869 HKDF-SHA256 Test Cases 1, 2, 3: PRK and OKM match published
+     vectors; cross-checked with `cryptography` `HKDF`.
+   - RFC 8439 ChaCha20-Poly1305 test vector matches published ciphertext/tag,
+     cross-checked with the independent in-tree `encrypt.chacha20poly1305`
+     implementation.
+   - Deterministic NXAE2 envelope vector (header, ciphertext, tag, full
+     envelope hex/SHA-256) and deterministic key-schedule/metadata-MAC vector
+     in `tests/fixtures/crypto_profile_v2_vectors.json`.
+2. **Interoperability**
+   - Build-side `cryptography` seal opens with pure-Python runtime, and
+     pure-Python/cryptography opens agree.
+   - Independent `encrypt/chacha20poly1305.py` seals/opens NXAE2 header/AAD
+     and ciphertext/tag bytes identically.
+   - `PURE_PYTHON_V2_RUNTIME_SOURCE` starts with the canonical
+     `PURE_PYTHON_AEAD_SOURCE` verbatim (no forked primitive implementation).
+3. **Key schedule**
+   - Known root PRK/purpose key/metadata MAC match.
+   - Build id, licence material, seal shard, table shard, release pin each
+     change derivation; purpose and context produce distinct keys; unsafe
+     context delimiters/oversize rejected; public customer salt only affects
+     through SHA-256 digest in context.
+4. **Envelope format and nonce policy**
+   - Exact byte layout/version/KDF/AEAD/flags/lengths/context/tag offset.
+   - Round-trip across block boundaries (0, 1, 15, 16, 17, 63, 64, 65, 4097
+     bytes) with pure and cryptography backends.
+   - 128 repeated seals same key/plaintext/context produce 128 distinct
+     nonces/envelopes; 32 root-helper seals distinct; 24 concurrent thread
+     seals distinct; production helper has no nonce parameter.
+   - Explicit nonce determinism confined to low-level test API.
+5. **Negative/tamper matrix (fail closed)**
+   - Wrong key, wrong expected context, context substitution, header-only
+     same-length context rewrite, cross-platform/cross-profile rejection.
+   - Parametrized tampering of magic, version, KDF id, AEAD id, reserved
+     flags, nonce, context length, ciphertext length, context byte,
+     ciphertext byte, tag byte, trailing byte, truncation.
+   - Truncation at lengths 0/1/4/29/30/45, zero/oversize context length,
+     ciphertext length above counter limit, wrong key/nonce lengths, invalid
+     context at sealing.
+6. **Emitted-loader integration**
+   - v2 loader contains `FALLBACK_BLOB = "DISABLED"`, profile constant,
+     `_nx_v2_open_native` call, no legacy `_plain = _xor_decrypt` native call,
+     no legacy NXS1 decoder body (fail-closed stub), embedded NXAE2 blob.
+   - Loader reconstructs root, opens valid envelope to mutable `bytearray`
+     plaintext equal to ELF; tampered tag and wrong context raise before
+     plaintext.
+   - Legacy NXS1 envelope rejected by v2 loader; v1 loader default remains
+     NXS1 and opens legacy blobs; cross-profile confusion fails.
+   - Release pin: correct preferred/alias accepted, wrong pin derives wrong
+     root and fails auth, missing/malformed fails key schedule; pin text not
+     in loader.
+   - Operator shards: seal/table bound, uppercase canonicalized, missing
+     shard auth failure, weak shard rejected; shard values not in loader.
+   - Customer salt changes context/key; split-bootstrap combines R before
+     HKDF and opens.
+   - Purpose key wipe `finally` and root key wipe before `_ct_loader.CDLL`
+     present in emitted source; no full plaintext immutable-return formula in
+     v2 pure open.
+7. **Manifest**
+   - v2 `crypto` metadata includes profile/format/KDF/AEAD/contexts/platform
+     nonce/envelope metadata and `metadata_mac`; `write_manifest` carries it
+     in the manifest body.
+8. **Historical compatibility / CLI**
+   - Default generator profile `nx-g2-nxs1-v1` keeps NXS1 envelope and legacy
+     effective-key derivation; CLI parser exposes `--crypto-profile` with v1
+     default; unsupported profile aliases rejected.
+
+## 2. Existing/historical regression suites
+
+Focused historical crypto/loader suites run unchanged:
+
+```bash
+TMPDIR=<writable-tmp> python3 -m pytest -q \
+  tests/test_key_emit.py tests/test_memory_lifetime.py \
+  tests/test_native_path_live.py tests/test_operator_blob_key.py \
+  tests/test_stream_xor_nxs1.py tests/test_native_only_no_fallback.py \
+  tests/test_manifest_native_blob.py tests/test_build_manifest.py \
+  --tb=short -p no:cacheprovider
+```
+
+Result at implementation checkout: **95 passed, 1 skipped** (the skipped test
+is the opt-in full native E2E build requiring `NIXON_E2E_NATIVE=1`; a real
+native example build was run separately below).
+
+New-profile + paper/artifact consistency + manifest + CLI-reference suite:
+
+```bash
+TMPDIR=<writable-tmp> python3 -m pytest -q \
+  tests/test_crypto_profile_v2.py tests/test_paper_artifact_consistency.py \
+  tests/test_build_manifest.py tests/test_manifest_native_blob.py \
+  tests/test_readme_matches_cli.py --tb=short -p no:cacheprovider
+```
+
+Result: **124 passed**. `scripts/verify/preflight.py --quick` reported all
+gates pass (collection, ruff, undefined globals, core facade currency, CLI
+drift, workflow YAML, cargo runtime/relay). `paper/artifact/reproduce.py`
+reported PASS over the 54-file bundle with updated `SHA256SUMS`.
+
+## 3. Actual integration builds and execution
+
+### v2 example build
+
+```bash
+python3 scripts/build_crypto_v2_example.py \
+  --out-dir <out-dir> \
+  --summary docs/evidence/crypto_profile_v2/example_build.json
+```
+
+Result (recorded in `docs/evidence/crypto_profile_v2/example_build.json`):
+
+- Build return code 0, build wall time **22.787 s** (single recorded run).
+- Artifact: `crypto_v2_demo_protected.py`, **1,238,509 bytes**, SHA-256
+  `3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b`.
+- Manifest SHA-256
+  `35a2c1ed9b97052498f61bb8cea21a93297aeab8563caaceb9fca65f16a27d59`;
+  build id `33ec7891c7072038`; metadata MAC
+  `0ad1fddeaf9513c3aa4ed21664dc98739540d9c1e67b1d7cbe62889388173e46`.
+- Checks all true: artifact contains NXAE/profile id; manifest profile
+  `nx-crypto-v2`/format `NXAE2`/KDF `hkdf-sha256`/AEAD `chacha20-poly1305`;
+  metadata MAC present; fallback disabled sentinel present.
+- Execution: return code 0, stdout `CRYPTO_V2_DEMO_OK`.
+- Environment: Linux x86-64, CPython 3.13.5, Cython 3.3.2, gcc 14.2.0.
+- Note: fresh random nonce means repeated builds are not byte-identical.
+
+### Historical v1 default-profile control build
+
+A second artifact was built from the same tiny payload with the default
+profile (`--package native-only` without `--crypto-profile v2`):
+
+- Artifact: `crypto_v2_demo_protected.py`, **1,218,609 bytes**, SHA-256
+  `629fdda07071ac9722d6d839a568398f9be6bb37ccf7d29debca7afc47c537cc`.
+- Manifest `crypto.profile == "nx-g2-nxs1-v1"`, envelope `NXS1`; loader
+  contains `NXS1` and no `NXAE`.
+- Execution return code 0, stdout `CRYPTO_V2_DEMO_OK`.
+- Confirms default historical profile behavior remains available and
+  functional after v2 integration.
+
+### Tamper observation on real v2 artifact
+
+Byte-editing the shipped v2 artifact source (ciphertext/header edit without
+re-stamping) was rejected by the existing outer Merkle/self-check integrity
+gate with return code 137 and no payload output. That gate is separate from
+NXS1/AEAD; direct AEAD header/tag/ciphertext/context tampering is verified in
+the unit/integration matrix above (where the envelope is handed to the v2
+opener and fails with `ValueError("ChaCha20-Poly1305 authentication failed")`
+or parse/context errors before plaintext release).
+
+## 4. Build-path evidence that v2 is active
+
+- Build log printed `Crypto profile: nx-crypto-v2 (HKDF-SHA256 +
+  ChaCha20-Poly1305 AEAD; no legacy fallback)` and Phase 3 verification table
+  `PASS/VALID/MATCH` for Debug and Silent variants.
+- Generated source contains `_NX_CRYPTO_PROFILE = "nx-crypto-v2"`,
+  `_NX_CRYPTO_CONTEXTS`, NXAE2 envelope bytes, `_nx_v2_open_native` at the
+  native decode site, and `FALLBACK_BLOB = "DISABLED"`.
+- Manifest `crypto.profile == "nx-crypto-v2"` and per-platform envelope
+  metadata (nonce hex, ciphertext bytes, envelope hash) recorded.
+- The built artifact executed and printed its expected output.
+- The v2 loader source contains a fail-closed `_xor_decrypt` stub and no
+  legacy NXS1 magic/decoder code in the native path.
+
+## 5. What these tests do NOT establish
+
+- No independent cryptographic review; all tests are first-party.
+- No AI-attacker resistance benchmark for v2 (historical G2 measured NXS1).
+- No exhaustive fuzzing of the pure-Python parser with arbitrary random
+  bytes beyond the bounded negative matrix; no formal proof of
+  ChaCha20/Poly1305/HKDF implementations.
+- No claim of constant-time execution or guaranteed memory zeroisation; see
+  `docs/CRYPTO_V2_MEMORY_FORENSICS.md` and threat model.
+- No full-matrix/provider rerun; no third-party reproduction.

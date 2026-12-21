@@ -1,0 +1,191 @@
+# Final Audit Report — `nx-crypto-v2` Profile
+
+**Branch:** `crypto-profile-v2` (off historical `remediation-pin-anchor`; not
+pushed to main). **Status:** implementation, local verification, docs/paper
+evidence complete; independent cryptographic review and AI-attacker
+evaluation NOT performed. Historical G2 evidence/artifacts untouched.
+
+## 1. Production execution path trace (Phase G)
+
+Traced from build-time key derivation to runtime authentication/decryption in
+the actual emitted example artifact:
+
+1. **CLI**: `build --crypto-profile v2` parsed by
+   `obfuscator/core/pipeline.py::build_parser`; `apply_unified_specs` defaults
+   `crypto_profile="v1"` when absent. `build_project` resolves alias with
+   `crypto_v2.resolve_profile_id()`; v2 requires a native-only build
+   (`--package native-only`).
+2. **Raw key**: `build_project` compiles native blob via `build_local_cython`;
+   `blob_key = _build_bytes("pipeline.hybrid.blob-key", 32)`;
+   `blob_key_hex` passed to `generate_hybrid_loader_script`.
+3. **Generator**: resolves `_crypto_profile_id = nx-crypto-v2`, forces strict
+   `native_only` semantics (fallback disabled, CI bypass off, fatal exit on
+   failed load). Computes operator/pin factor validation, raw key, build id;
+   `_v2_root_prk = crypto_profile_v2.root_prk(...)`; builds per-platform
+   canonical contexts. Packs each native blob via
+   `crypto_profile_v2.seal_with_root_random(_v2_root_prk, "native-payload",
+   context, _nb_seal)`, which derives purpose key with HKDF-Expand, generates
+   fresh 96-bit random nonce, seals with `cryptography.ChaCha20Poly1305`,
+   returns envelope + metadata, wipes mutable purpose key. Embeds base64
+   NXAE2 envelope in `NATIVE_BLOBS`, public contexts in
+   `_NX_CRYPTO_CONTEXTS`, profile/version constants, and verbatim pure runtime
+   source (`PURE_PYTHON_V2_RUNTIME_SOURCE`).
+4. **Loader emission**: template replaces v2 runtime source/helpers/branch and
+   native open line; v2 branch of `_nx_key_reconstruct` reconstructs root PRK
+   via `_nx_v2_reconstruct_root` from XOR shares + split-bootstrap R + factors;
+   legacy `_xor_decrypt` body replaced with fail-closed stub; v2 metadata sink
+   -> manifest `crypto`.
+5. **Runtime load**: `_load_native` chooses platform `blob_key`, base64
+   decodes candidate envelope, calls `_nx_v2_open_native(_cand,
+   _NX_EFF_KEY, _NX_CRYPTO_CONTEXTS.get(blob_key, ""))`.
+6. **Authentication/decryption**: `_nx_v2_open_native` ->
+   `_nx_v2_open_envelope`: HKDF-Expand purpose key (mutable bytearray) ->
+   `_nx_v2_open_with_key` parses header, checks expected context with
+   `compare_digest`, computes Poly1305 tag over header AAD+ciphertext, checks
+   `compare_digest` before decrypting in-place to mutable `bytearray`;
+   `finally` zeros purpose key. `_nx_v2_reconstruct_root` wipes mutable
+   factor/root buffers in finally; outer branch wipes shares/raw.
+7. **Handoff**: successful ELF plaintext memory locked best-effort; strict
+   branch calls `_nx_zeroize_key_material()` (ctypes.memset zeroes
+   `BLOB_KEY`/`_NX_EFF_KEY`) before Linux memfd write and `CDLL`/dlopen;
+   outer finally wipes blob_data/unlocks/closes. Failure exits 78 with no
+   fallback/payload.
+8. **Evidence**: actual build/run log + manifest + artifact hash in
+   `docs/evidence/crypto_profile_v2/example_build.json`; tests inspect source
+   and exercise loader functions; real artifact executed output matches.
+
+## 2. Deliverables status
+
+| Required deliverable | Location / status |
+|---|---|
+| 1. Architecture and design rationale | `docs/CRYPTO_ARCHITECTURE_V2.md` |
+| 2. Historical AES-GCM/ChaCha/HKDF/NXS1 decisions | `docs/CRYPTO_MIGRATION_HISTORY.md` |
+| 3. Formal threat model and claims | `docs/CRYPTO_THREAT_MODEL_V2.md` |
+| 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
+| 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
+| 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; CLI `--crypto-profile v2` |
+| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (54 tests) |
+| 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
+| 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
+| 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
+| 11. Performance benchmark report | `docs/CRYPTO_V2_PERF_REPORT.md`, `docs/evidence/crypto_profile_v2/performance.json` |
+| 12. Updated architecture/feature docs | `docs/ARCHITECTURE.md`, `docs/CRYPTO_REVIEW.md`, `obfuscator/lowering_DESIGN.md`, `README.md`, `docs/CHANGELOG.md`, `docs/FEATURES.md`, `docs/LIMITATIONS.md`, `docs/MAXIMUM_SECURITY.md`, `THREAT_MODEL.md` etc. |
+| 13. Updated paper sections/figures/tables | `paper/main.tex` new v2 section + Appendix C C14 row; recompiled PDF; see paper README/REVIEW |
+| 14. Updated machine-readable evidence/claim records | `paper/artifact/claim_evidence_matrix.json` claim C14; docs evidence JSON |
+| 15. Reproducible new-profile example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py`, `docs/evidence/crypto_profile_v2/example_build.json` |
+| 16. Migration and compatibility guide | `docs/CRYPTO_V2_MIGRATION_GUIDE.md` |
+| 17. Complete audit report | this file plus `docs/CRYPTO_V2_DESIGN_REVIEW.md` |
+| Internal design review (Phase C) | `docs/CRYPTO_V2_DESIGN_REVIEW.md` |
+
+## 3. Exact files/functions modified/added
+
+Added:
+
+- `obfuscator/core/crypto_profile_v2.py` — `hkdf_extract`, `hkdf_expand`,
+  `root_prk`, `derive_purpose_key`, `derive_metadata_mac`,
+  `canonical_context`, `manifest_context`, `generate_nonce`,
+  `seal_envelope`, `seal_envelope_random`, `seal_with_root_random`,
+  `open_envelope_with_key`, `open_envelope_pure`,
+  `open_envelope_cryptography`, `parse_envelope`, `envelope_metadata`,
+  `resolve_profile_id`, `PURE_PYTHON_V2_RUNTIME_SOURCE`.
+- `tests/test_crypto_profile_v2.py`, `tests/fixtures/crypto_profile_v2_vectors.json`.
+- `scripts/build_crypto_v2_example.py`, `examples/crypto_v2_demo.py`.
+- `scripts/benchmark/bench_crypto_profile_v2.py`.
+- `scripts/crypto_v2_memory_capture.py`,
+  `scripts/analyze_crypto_v2_memory_capture.py`.
+- `docs/CRYPTO_ARCHITECTURE_V2.md`, `CRYPTO_MIGRATION_HISTORY.md`,
+  `CRYPTO_THREAT_MODEL_V2.md`, `CRYPTO_ENVELOPE_V2.md`,
+  `CRYPTO_KEY_LIFECYCLE_V2.md`, `CRYPTO_V2_DESIGN_REVIEW.md`,
+  `CRYPTO_V2_MIGRATION_GUIDE.md`, `CRYPTO_V2_TEST_REPORT.md`,
+  `CRYPTO_V2_PERF_REPORT.md`, `CRYPTO_V2_MEMORY_FORENSICS.md`,
+  `CRYPTO_V2_AUDIT_REPORT.md`.
+- `docs/evidence/crypto_profile_v2/{example_build,performance,memory_capture_summary}.json`.
+
+Modified:
+
+- `obfuscator/core/pipeline.py`: import crypto v2 module; build parser
+  `--crypto-profile`; `apply_unified_specs` default; `build_project` v2
+  validation/pass-through/metadata sink/manifest crypto; generator signature
+  `crypto_profile`, `crypto_metadata_sink`; strict mode for v2; v2 root
+  derivation/contexts/envelope packing/metadata MAC; template constants/
+  runtime source/helpers/branch/open line; legacy XOR decoder fail-closed stub
+  in v2.
+- `obfuscator/build_manifest.py`: optional `crypto` manifest field.
+- Docs/README/architecture/crypto review/lowering design/changelog/feature/
+  limitations/security docs and paper/claim matrix/paper text/PDF.
+
+## 4. Audit findings and unresolved issues
+
+1. **Independent cryptographic review not performed.** All cryptography,
+   HKDF schedule, envelope design, runtime parity and threat model are
+   first-party. External reviewer must cover checklist in
+   `docs/CRYPTO_THREAT_MODEL_V2.md` §7 before production certification.
+2. **AI-attacker evaluation not run for v2.** Historical G2 results measure
+   NXS1 only; no new benchmark lanes/matrix were run. Paper must keep v2
+   claims separate as implementation/local validation.
+3. **Pre-wipe memory exposure remains.** Measured pre-wipe captures still
+   contain raw root PRK and purpose key bytes in worker anonymous memory;
+   post-marker capture found no exact-byte hits in one run, but CPython
+   immutable copies/allocator retention/hostile host cannot be wiped. No
+   guaranteed zeroisation claim.
+4. **Pure-Python runtime side-channel limitation.** No constant-time claim;
+   runtime is ~23x slower than NXS1 open at measured sizes. Consider vetted
+   native crypto runtime for future deployment/profile version.
+5. **Client-side key ceiling.** Artifact alone still contains shares/fragments
+   enough to reconstruct raw key when unbound; bound factors add capability
+   checks but legitimate client can decrypt. Not server-side secrecy.
+6. **Random nonce breaks bit-reproducible builds.** Deliberate security
+   trade-off; deterministic test vectors provided. Seeded builds still have
+   deterministic key material and fresh nonces; seed reuse remains operator
+   risk.
+7. **Replay/rollback not part of envelope.** Existing separate gates; no
+   false anti-replay claim.
+8. **Manifest metadata MAC verifiability.** Keyed metadata MAC requires build
+   secret to verify; public verification relies on existing manifest
+   signature/trust anchor. Documented rather than overclaimed.
+9. **v2 requires native-only packaging.** v2 is rejected at build time unless
+   `--package native-only` is selected (documented in guide/architecture). A
+   `--package native --crypto-profile v2` attempt in local testing hit the
+   pre-existing non-native-only hybrid loader obfuscation/verification path
+   and was rejected; only native-only is supported/tested end-to-end for v2.
+10. **Full repository test tree/large matrix not run** in this session; focused
+    tests + focused paper/artifact tests were run. CI status not claimed green.
+
+## 5. Independent review readiness package
+
+Provided: architecture/design rationale, data-flow diagram, key hierarchy/KDF
+labels, envelope spec, nonce strategy, key lifecycle/wipe table, threat model,
+RFC/vector fixtures, negative/tamper test report, interoperability results,
+performance measurements, memory capture findings, migration guide, and this
+audit report. Independent review must still be performed and recorded by an
+external reviewer; until then status remains **NOT REVIEWED**.
+
+## 5a. Local verification results at handoff
+
+- `tests/test_crypto_profile_v2.py`: **54 passed**.
+- New-profile + paper/artifact consistency + manifest + CLI-reference suite:
+  **124 passed**.
+- Focused historical crypto/loader/artifact suite (including NXS1, key_emit,
+  operator shard, memory lifetime, native path, ChaCha20-Poly1305, AEAD
+  migration, artifact tamper): **95 passed, 1 skipped**.
+- `scripts/verify/preflight.py --quick`: **all gates pass** (collection, ruff,
+  undefined globals, core facade currency, CLI reference drift, workflow YAML,
+  cargo runtime/relay).
+- `paper/artifact/reproduce.py`: **PASS** over the 54-file bundle with updated
+  `SHA256SUMS`.
+- `paper/artifact/scoring_verifier.py`: PASS (separately implemented internal
+  verifier; not third-party validation).
+- Example v2 artifact (`3aaa15bc...4e213b`, 1,238,509 bytes) executed rc=0
+  with expected output; default-profile v1 control artifact
+  (`629fdda0...c537cc`, 1,218,609 bytes) executed rc=0.
+- Rebuilt PDF: 47 pages, 51 bibliography entries, 8 numbered tables, 0
+  overfull/undefined references/citations, 199-word abstract, SHA-256
+  `32b875abd23e4be108985bd05d8c8efd1eb34bf81948b1df4306c551423c4208`.
+
+## 6. Commit and branch details
+
+- Branch: `crypto-profile-v2` created from `remediation-pin-anchor`
+  (`36405b20`); historical commits/artifacts untouched.
+- New commits are clean, reviewable, and contain no tool/agent attribution or
+  co-author trailers. Final commit hashes are reported in the completion
+  report response.

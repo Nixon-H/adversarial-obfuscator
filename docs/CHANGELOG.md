@@ -12,6 +12,43 @@ checks they agree).
 
 ## Unreleased
 
+### Next-generation crypto profile `nx-crypto-v2` (opt-in, 2026-12-21)
+
+- **New profile:** added `--crypto-profile v2` (canonical `nx-crypto-v2`) in
+  `obfuscator/core/crypto_profile_v2.py` and pipeline integration. It uses RFC
+  5869 HKDF-SHA256 extract/expand key derivation over raw key + optional
+  licence material/operator shards/release pin, fresh 96-bit random nonces,
+  and ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD,
+  tag-before-decrypt, per-platform context binding, and no legacy NXS1
+  fallback (v2 loader removes legacy decoder body; strict fatal failure). The
+  default profile remains historical `nx-g2-nxs1-v1`; historical G2 artifacts,
+  hashes, and benchmark evidence are untouched.
+- **Metadata/lifecycle:** artifact embeds profile/NXAE2 context metadata;
+  manifest carries top-level `crypto` record (profile, format, KDF/AEAD ids,
+  contexts, per-platform envelope/nonce metadata, keyed `metadata_mac`).
+  Loader keeps mutable root PRK, derives purpose key at open, wipes purpose key
+  in `finally`, and wipes root PRK before memfd/dlopen; residual CPython
+  immutable-copy/pre-wipe limits documented and measured.
+- **Tests/evidence/docs:** added
+  `tests/test_crypto_profile_v2.py` (54 tests), vectors
+  `tests/fixtures/crypto_profile_v2_vectors.json`, reproducible example
+  (`examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py`),
+  benchmark/memory capture tools and evidence under
+  `docs/evidence/crypto_profile_v2/`, architecture/migration/envelope/key-
+  lifecycle/threat-model/design-review/test/perf/forensics/audit/migration
+  guides under `docs/CRYPTO_*V2*.md`. Paper adds a clearly separated v2
+  section and C14 claim row; v2 has not been evaluated against AI attackers and
+  independent crypto review remains NOT PERFORMED.
+- Verification (local): new suite 54 passed; focused historical crypto/loader
+  suites 95 passed, 1 skipped (new+paper+manifest+CLI reference 124 passed);
+  v2 example build 1,238,509 bytes, SHA-256
+  `3aaa15bc...4e213b`, execution rc=0 `CRYPTO_V2_DEMO_OK`; default v1 control
+  artifact 1,218,609 bytes executed rc=0; memory capture: pre-wipe key bytes
+  found at 0.35/0.45 s, no exact key hits at payload-marker 0.57 s (bounded
+  one-host result). Rebuilt paper PDF: 47 pages, 51 references, 199-word
+  abstract, 8 tables, 0 overfull/undefined, SHA-256
+  `32b875ab...3c4208`; bundle remains 54 files with updated `SHA256SUMS`.
+
 ### Final paper audit remediation (2026-12-21)
 
 - **Memory-capture reanalysis and claim correction:** added `stage3_capture_residue_summary.json` for a 2026-12-21 user-namespace `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` capture of fresh Stage-3 rebuild `e725...` at +0.85 s (3 processes, 306 regions, 168.4 MB), and corrected `capture_residue_summary.json` for historical baseline `1a9d...` (3 processes, 300 regions, 165.7 MB). Reanalysis of both captures found target application secret and output vector absent and no complete anonymous payload ELF image, but raw 32-byte native-blob effective-key bytes in one pre-wipe anonymous `rw-p` worker region in each; with artifact-embedded blob/wrapper/static-HWID constants the recovered key decrypts the native blob offline to a valid ELF (target secret literal absent from ELF bytes). Loader calls key-zeroization after native-blob decrypt and before memfd/dlopen; earlier no-payload-key-residue claim withdrawn. Supplied runtime input-secret markers present; no timing sweep; eBPF/perf unavailable; `memory_forensics.py` docstring already corrected. Updated manuscript/Table 2/Appendix C/C9, claim matrix, artifact/paper READMEs, scoring rules, reproduce/tests; bundle now 53→54 files.
