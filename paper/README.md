@@ -19,7 +19,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 46 pages, 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 47 pages (opt-in v2 subsection added 2026-12-21), 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
@@ -151,6 +151,15 @@ it to the directory containing all three files.
   artifact-core ChaCha20-Poly1305 path is inactive in this profile and is not
   evidence of AEAD protection; independent cryptographic review of the active
   NXS1 construction, key derivation, and inactive AEAD has not been performed.
+- Opt-in next-generation profile (`nx-crypto-v2`): a separate, explicitly
+  selectable profile (`--crypto-profile v2`) adds HKDF-SHA256 key derivation
+  and ChaCha20-Poly1305 NXAE2 envelopes with random nonces, context AAD and
+  strict no-fallback loading. It is **not** used in any G2 lane or result, has
+  not been evaluated against AI attackers, and has no independent review.
+  Evidence is in `docs/evidence/crypto_profile_v2/` and the
+  `docs/CRYPTO_*V2*.md` design/test/forensics/audit documents; the manuscript
+  records it separately in Section~\ref{sec:v2} and claim C14. The default G2
+  profile/artifacts remain unchanged.
 - Reproducibility checks distinguish bundle integrity/aggregate consistency
   (`reproduce.py`), separately implemented internal validity classification,
   per-lane depth consistency, resource arithmetic and real JSON-Schema fixture

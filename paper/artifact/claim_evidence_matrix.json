@@ -350,6 +350,45 @@
       "evidence_class": "operator-side derived summary of payload/attachment condition checks on the baseline artifact",
       "independence": "operator-side; no independent third-party reproduction; single tested modification location",
       "limitations": "Only one single-bit flip location (midpoint offset 2,998,268) was tested; not an exhaustive bit-level sweep. Detection is performed by the outer whole-artifact integrity gate, not by NXS1; NXS1 is unauthenticated and malleable without that gate. Raw operator files are not shipped; tamper_validation_summary.json is a sanitized derived summary."
+    },
+    {
+      "claim_id": "C14",
+      "claim": "The opt-in nx-crypto-v2 profile (not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD, tag-before-decrypt and strict no-fallback loading. Local verification covers RFC vectors/interoperability, tamper/negative matrix, factor/loader/manifest integration and an executable example build; the default historical G2 profile remains unchanged. It has not been evaluated against AI attackers and independent cryptographic review has not been performed.",
+      "evidence_paths": [
+        "../../docs/evidence/crypto_profile_v2/example_build.json",
+        "../../docs/evidence/crypto_profile_v2/performance.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
+        "../../tests/test_crypto_profile_v2.py",
+        "../../tests/fixtures/crypto_profile_v2_vectors.json",
+        "../../obfuscator/core/crypto_profile_v2.py",
+        "../../docs/CRYPTO_ARCHITECTURE_V2.md",
+        "../../docs/CRYPTO_ENVELOPE_V2.md",
+        "../../docs/CRYPTO_KEY_LIFECYCLE_V2.md",
+        "../../docs/CRYPTO_THREAT_MODEL_V2.md",
+        "../../docs/CRYPTO_V2_TEST_REPORT.md",
+        "../../docs/CRYPTO_V2_MEMORY_FORENSICS.md",
+        "../../docs/CRYPTO_V2_AUDIT_REPORT.md"
+      ],
+      "lane_ids": [
+        "None: opt-in profile outside all Campaign G2 lanes and stage-3 wave"
+      ],
+      "artifact_sha256": [
+        "3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b",
+        "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e"
+      ],
+      "transcript_ids": [],
+      "scoring_rules": [
+        "tests/test_crypto_profile_v2.py (54 tests; not a scoring rule for G2 lanes)",
+        "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
+      ],
+      "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",
+      "independence": "first-party only; independent cryptographic review NOT PERFORMED; no third-party reproduction",
+      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~23x slower than NXS1 open in one-host microbenchmarks; pre-wipe memory captures still show raw root/purpose key bytes and CPython immutable copies cannot be reliably wiped; random nonces make builds non-bit-reproducible; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes.",
+      "machine_readable_metadata": [
+        "../../docs/evidence/crypto_profile_v2/performance.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
+        "../../tests/fixtures/crypto_profile_v2_vectors.json"
+      ]
     }
   ]
 }

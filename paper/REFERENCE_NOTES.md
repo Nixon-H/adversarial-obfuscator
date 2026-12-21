@@ -73,7 +73,7 @@ items; no uncited entries and no missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 46 pages; 51 `\bibitem` entries; all 51 BibTeX URLs
+- **Compiled PDF links:** 47 pages (after 2026-12-21 opt-in v2 subsection); 51 `\bibitem` entries; all 51 BibTeX URLs
   appear as external PDF link annotations (51 unique URIs, 64 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
