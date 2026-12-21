@@ -1,6 +1,6 @@
 {
   "schema": "absmax-stage3-rebuild-validation/v1",
-  "purpose": "fresh unseeded stage-3 pinned artifact rebuild with current pin-validation code; historical benchmark artifact preserved separately",
+  "purpose": "fresh unseeded stage-3 pinned artifact rebuild with current pin-validation code, pin-gate matrix, and operator-side end-to-end control; historical benchmark artifact preserved separately",
   "historical_benchmark_artifact": {
     "sha256": "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
     "bytes": 6003190,
@@ -54,5 +54,17 @@
       "result": "rc=137; refused at pin gate (no artifact execution)"
     }
   ],
-  "note": "TOTP code from the fresh build seed was supplied for the pin-gate probes; licence/shard/chain values were not exposed in bundle. Pin acceptance was verified by reaching the subsequent licence gate (rc=78) rather than full execution. The signing-public-key-as-pin case is a runtime presentation against a rebuild committed to an independent scratch pin; build tooling separately rejects a configured pin equal to the artifact signing public key when the signing key is available (2026-12-21)."
+  "note": "TOTP code from the fresh build seed was supplied for the pin-gate probes; licence/shard/chain values were not exposed in bundle. Pin acceptance was verified by reaching the subsequent licence gate (rc=78); a separate 2026-12-21 operator-side end-to-end execution of this fresh rebuild with all runtime credentials and the live local chain RPC returned rc=0 and the expected SEALED output (see end_to_end_execution). The signing-public-key-as-pin case is a runtime presentation against a rebuild committed to an independent scratch pin; build tooling separately rejects a configured pin equal to the artifact signing public key when the signing key is available (2026-12-21).",
+  "end_to_end_execution": {
+    "date": "2026-12-21",
+    "scope": "operator-side local control on the fresh unseeded rebuild artifact; not an AI model lane and not independent third-party reproduction",
+    "artifact_sha256": "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97",
+    "credentials": "fresh scratch operator secrets: release pin via NIXON_RELEASE_PIN, TOTP code from the fresh-build seed, runtime licence, seal shard, and live operator-local chain RPC; secret values not shipped",
+    "returncode": 0,
+    "expected_output_line": "SEALED 8771940273853809a401795ec7699cdc",
+    "observed_output_line": "SEALED 8771940273853809a401795ec7699cdc",
+    "output_match": true,
+    "stdout_sha256": "d9d34b5c820045756b0bd7eb21a72540e6575744efd01a3dd307a72df1f0c623",
+    "stderr_bytes": 0
+  }
 }

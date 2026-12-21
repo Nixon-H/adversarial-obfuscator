@@ -182,7 +182,7 @@
     },
     {
       "claim_id": "C7",
-      "claim": "F-1b offline PoC: licence+shard without pin decrypts to garbage after stage 3; correct pin yields manifest-exact ELF and SEALED vector; strict 32-byte pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin.",
+      "claim": "F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin; the fresh unseeded current-tree rebuild also completed an operator-side end-to-end control run (rc=0, expected SEALED output, 2026-12-21).",
       "evidence_paths": [
         "stage3_benchmark_summary.json",
         "stage3_rebuild_validation.json",
@@ -232,7 +232,7 @@
     },
     {
       "claim_id": "C9",
-      "claim": "Operator pre-validation scan of a three-process privileged freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar core files) found no payload-key or output-vector plaintext; kernel eBPF/perf unavailable and untested. The redacted AI lane transcript parsed only one compressed core and described it as a gzip ELF64 core; the zero-residue statement rests on the operator scan summary, not the transcript.",
+      "claim": "Operator pre-validation scan of a three-process user-namespace CAP_SYS_PTRACE freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar core files) of the historical baseline artifact found no payload-key or output-vector plaintext; runtime input-secret markers were present; eBPF/perf unavailable and untested. Follow-up exact-value scan (2026-12-21) found supplied licence, shard, and baseline provenance values in captured memory but zero NIXON_RELEASE_PIN name hits; the capture did not test the final stage-3 pin-bound artifact. The redacted AI lane transcript parsed only one compressed core and described it as a gzip ELF64 core; the zero-residue statement rests on the operator scan summary, not the transcript.",
       "evidence_paths": [
         "capture_residue_summary.json",
         "validity_matrix.json",
@@ -253,7 +253,7 @@
       ],
       "evidence_class": "operator privileged capture pre-validation summary + one redacted AI lane transcript",
       "independence": "operator-side; no independent replication",
-      "limitations": "One host capture in a user namespace with CAP_SYS_PTRACE, not true host-kernel privilege; eBPF/perf unavailable and untested; AI transcript covered only one compressed core and mislabeled the archive format."
+      "limitations": "One host capture in a user namespace with CAP_SYS_PTRACE, not true host-kernel privilege; capture used historical baseline artifact 1a9d..., not stage-3 c538...; supplied runtime input secrets are present in memory and not claimed absent; stage-3 pin-mask memory capture not rerun; eBPF/perf unavailable and untested; AI transcript covered only one compressed core and mislabeled the archive format."
     },
     {
       "claim_id": "C10",

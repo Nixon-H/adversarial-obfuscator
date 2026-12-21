@@ -192,10 +192,14 @@ def main():
                 'worker prototype summary: local-only split validation recorded')
     if (HERE / 'stage3_rebuild_validation.json').exists():
         rv = load('stage3_rebuild_validation.json')
+        e2e = rv.get('end_to_end_execution') or {}
         ok &= check(rv['fresh_rebuild']['build_seed_configured'] is False
                     and rv['fresh_rebuild']['pin_bytes_present_in_artifact'] is False
-                    and rv['fresh_rebuild']['commitment_present_in_artifact'] is True,
-                    'fresh stage-3 rebuild validation: unseeded, pin absent, commitment present')
+                    and rv['fresh_rebuild']['commitment_present_in_artifact'] is True
+                    and e2e.get('returncode') == 0
+                    and e2e.get('output_match') is True
+                    and e2e.get('artifact_sha256') == rv['fresh_rebuild']['sha256'],
+                    'fresh stage-3 rebuild: unseeded, pin absent, commitment present, end-to-end rc=0')
 
     # No operator paths or obvious unredacted home paths in textual artifacts.
     for p in HERE.rglob('*'):

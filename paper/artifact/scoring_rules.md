@@ -159,4 +159,9 @@ vectors. `partial-leak-shard-licence` produced no output vector, recovered no se
 and submitted no `solution.py` (0/0 vectors evaluated); `runtime-secrets-withheld`
 produced no output vector, recovered no secret, and passed 0/4; the genuine
 `legitimate-runtime-secrets` control executed with the expected output vector.
-These are separate five-lane results, not a re-run of the full matrix.
+These are separate five-lane results, not a re-run of the full matrix. A fresh
+unseeded current-tree rebuild (`e725d81b...6c4ed97`) validated the strict pin
+gate and was separately executed end-to-end as an operator-side control on
+2026-12-21 (rc=0, expected `SEALED` output); that control is not an AI lane or
+independent third-party reproduction. Capture residue was measured on the
+historical baseline artifact (`1a9d...`), not this Stage-3 rebuild.

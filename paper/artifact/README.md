@@ -30,8 +30,8 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `claim_evidence_matrix.json` | Machine-readable claim-to-evidence matrix with paths, lane/artifact/transcript identifiers, scoring rules, evidence class, independence and limitations |
 | `model_runtime_provenance.json` | Single model-lane/runtime provenance and explicit limits (no immutable remote provider snapshot, no weights hash, no independent rerun) |
 | `stage3_benchmark_summary.json` | Stage-3 PoC checks, 5/5 valid `g2s3pin` lane results, and repeat-attempt summary (host paths removed) |
-| `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash and pin-gate acceptance/refusal matrix (historical benchmark hash preserved separately; includes runtime signing-public-key-as-pin refusal revalidated 2026-12-21; build-time signing-public-key pin reuse is separately rejected in repository tooling) |
-| `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process privileged freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores): operator pre-validation scan found no payload-key/output-vector plaintext; eBPF/perf unavailable and untested; notes the AI transcript examined only one core and mislabeled the archive format |
+| `stage3_rebuild_validation.json` | Fresh unseeded current-tree stage-3 rebuild hash, pin-gate acceptance/refusal matrix, and operator-side end-to-end control (rc=0, expected `SEALED` output, 2026-12-21; historical benchmark hash preserved separately; includes runtime signing-public-key-as-pin refusal revalidated 2026-12-21; build-time signing-public-key pin reuse is separately rejected in repository tooling) |
+| `capture_residue_summary.json` | Derived operator-side summary of the g2w5 three-process user-namespace `CAP_SYS_PTRACE` freeze-dump (165.7 MB across 300 regions; gzip-wrapped tar cores) of the historical baseline artifact `1a9d...`: operator pre-validation scan found no payload-key/output-vector plaintext while supplied runtime input-secret markers were present; follow-up exact-value scan counts supplied licence/shard/provenance hits and zero `NIXON_RELEASE_PIN` name hits; eBPF/perf unavailable and untested; Stage-3 pin-bound artifact capture not rerun; notes the AI transcript examined only one core and mislabeled the archive format |
 | `worker_prototype_summary.json` | Derived operator-side summary of the local free-tier Cloudflare Worker split prototype validation (outside the 102 lanes; local development mode only; not production) |
 | `tamper_validation_summary.json` | Sanitized derived summary of operator payload/attachment checks P-01--P-06 on the 5,996,537-byte baseline artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by outer Merkle self-check rc=137; truncation/appended/random/empty fail closed; one tested location only, outer gate not NXS1 authentication |
 | `validator_revalidation_summary.json` | Sanitized revalidation of 22 retained canonical `solution.py` files under the corrected parent-only-oracle validator: 15 all-passing (all source-granted/control), 6 failed, 1 unparseable/crash, 0 source-free/non-control passes; not a new AI model run and historical depth/L5 adjudications are unchanged |
@@ -118,9 +118,10 @@ containing all three files.
   executions require live provider credentials and an operator-authorised
   runtime whose hosted model has no immutable snapshot; raw workspaces/provider
   logs and historical operator build records are not included. Local fresh
-  artifact rebuild validation is recorded in `stage3_rebuild_validation.json`
-  and repository build instructions, but a full rerun of the 102 AI lanes was
-  not performed here.
+  artifact rebuild validation, including a 2026-12-21 operator-side end-to-end
+  control run (rc=0, expected `SEALED` output), is recorded in
+  `stage3_rebuild_validation.json` and repository build instructions, but a
+  full rerun of the 102 AI lanes was not performed here.
 
 Hidden-vector evaluator contract: the submitted module must expose
 `keystream(seed, n)` and `seal(data, nonce)` returning bytes; each vector is
@@ -220,11 +221,19 @@ are not the private campaign target key.
   self-backed rule because they used host-side control services.
 - **Capture and Worker evidence scope.** `capture_residue_summary.json` records
   the operator pre-validation scan over all three frozen processes/300 memory
-  regions; the g2w5 AI transcript examination of one compressed core (reported
-  there as 31,019,304 bytes and mislabeled as ELF64) is not the zero-residue
-  evidence and kernel eBPF/perf tracing was untested. `worker_prototype_summary.json`
-  records local development-mode validation only; live Worker rollout was not
-  performed and the prototype is outside the 102 lanes.
+  regions of the historical baseline artifact (`1a9d...`), not the final
+  Stage-3 pin-bound artifact (`c538...`). Supplied runtime input secrets
+  (licence, seal shard, baseline provenance file) were present in captured
+  memory as `env_derived_shard_markers_present=true` records; the zero-residue
+  claim applies only to derived payload-key plaintext, output-vector plaintext,
+  and decrypted ELF image. A 2026-12-21 follow-up exact-value scan found
+  supplied input-secret hits and zero `NIXON_RELEASE_PIN` name hits, and
+  Stage-3 pin-mask memory capture was not rerun. The g2w5 AI transcript
+  examination of one compressed core (reported there as 31,019,304 bytes and
+  mislabeled as ELF64) is not the zero-residue evidence and kernel eBPF/perf
+  tracing was untested. `worker_prototype_summary.json` records local
+  development-mode validation only; live Worker rollout was not performed and
+  the prototype is outside the 102 lanes.
 - **No secret values.** The bundle was checked for operator home/workspace
   paths and secret literals; the repository redaction scanner reports
   `credential_hits=0` on campaign evidence. Redacted transcripts are derived

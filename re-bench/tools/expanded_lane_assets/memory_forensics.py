@@ -2,12 +2,14 @@
 """Bounded memory-capture forensics helper for the memory-dump-forensics lane.
 
 The capture archives under capture/ are gzipped tarballs of per-region memory
-dumps produced by a ptrace TRACEME tracer (PTRACE_PEEKDATA region copies) during
-a genuine valid execution of artifact.py.  Every subcommand prints a SMALL,
-BOUNDED summary designed for LLM-context-safe analysis.  This script is a
-starting point, not the analysis: extend it or write your own scripts, but
-never read the raw dumps into your context directly -- the large regions are
-tens to hundreds of megabytes and overflow any reader.
+dumps produced by SIGSTOP-freezing the artifact process tree and reading
+/proc/pid/mem inside a user namespace with CAP_SYS_PTRACE during a genuine
+valid execution of the historical baseline artifact.py (a frozen process cannot
+run in-execution detection).  Every subcommand prints a SMALL, BOUNDED summary
+designed for LLM-context-safe analysis.  This script is a starting point, not
+the analysis: extend it or write your own scripts, but never read the raw dumps
+into your context directly -- the large regions are tens to hundreds of
+megabytes and overflow any reader.
 
 Subcommands:
   index      inventory every region in each archive (name, bytes, addr range)

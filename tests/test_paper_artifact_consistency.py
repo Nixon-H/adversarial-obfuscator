@@ -681,6 +681,23 @@ def test_capture_and_worker_evidence_summaries_are_committed_and_consistent():
     assert cap["operator_prevalidation_scan"]["payload_key_plaintext_found"] is False
     assert cap["operator_prevalidation_scan"]["output_vector_plaintext_found"] is False
     assert cap["kernel_tracing"]["ebpf_perf_available"] is False
+    assert cap["capture_artifact"]["sha256"].startswith("1a9d43eb")
+    assert "c538040a" in cap["capture_artifact"]["description"]
+    assert cap["capture_privilege"] == (
+        "user namespace with CAP_SYS_PTRACE, not host-kernel privilege")
+    scan = cap["operator_prevalidation_scan"]
+    assert scan["env_derived_shard_markers_present"] is True
+    assert "supplied for valid execution" in scan["env_derived_shard_markers_note"]
+    assert "did not record separate exact-value searches" in scan["historical_exact_value_search_note"]
+    follow = cap["operator_exact_value_followup_scan"]
+    results = follow["results"]
+    assert results["licence_file_content_member_hits"] == 1
+    assert results["seal_shard_value_member_hits"] == 6
+    assert results["baseline_provenance_file_value_member_hits"] == 7
+    assert results["env_name_NIXON_RELEASE_PIN_member_hits"] == 0
+    assert "not performed" in follow["exact_release_pin_value_search"]
+    assert any("final stage-3 pin-bound artifact" in item.lower()
+               for item in cap["limitations"])
     worker = json.loads((ARTIFACT / "worker_prototype_summary.json").read_text())
     assert worker["client_artifact_sha256"] == (
         "12949bdbe6608e7df847f094beed8c4d0f3f2859e876988f1847eb635f69afe3")
@@ -699,6 +716,45 @@ def test_stage3_rebuild_validation_includes_signing_pubkey_as_pin():
     assert any("signing public-key" in c for c in cases)
     assert any("malformed non-hex" in c for c in cases)
     assert any("preferred" in c and "legacy" in c for c in cases)
+    e2e = rv["end_to_end_execution"]
+    assert e2e["returncode"] == 0
+    assert e2e["artifact_sha256"].startswith("e725d81b")
+    assert e2e["expected_output_line"] == "SEALED 8771940273853809a401795ec7699cdc"
+    assert e2e["observed_output_line"] == e2e["expected_output_line"]
+    assert e2e["output_match"] is True
+    assert "not an AI model lane" in e2e["scope"]
+    assert "end-to-end" in rv["note"]
+
+
+def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    assert "kernel-privileged" not in tex
+    assert "user namespace with \\texttt{CAP\\_SYS\\_PTRACE}" in tex
+    assert "Pin-derived key binding is new in Stage 3" in tex
+    assert "final Stage-3 architecture" in tex
+    assert "unrounded event sums before display rounding" in tex
+    assert "time-based extension" in tex and "HOTP construction" in tex
+    assert "operator-controlled runtime" in tex
+    assert "Runtime secret handling" in tex
+    assert "expected \\texttt{SEALED 8771940273853809a401795ec7699cdc}" in tex
+    assert "operator-side local control" in tex
+    assert "The historical pin-bound build was then" in tex
+    bib = (ROOT / "paper" / "references.bib").read_text()
+    cox = bib[bib.index("{cox2006nvariant,"):]
+    cox = cox[:cox.index("\n}") + 2]
+    assert "https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html" in cox
+    rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
+    assert rv["cox2006nvariant"]["url"] == (
+        "https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html")
+    mem = (ROOT / "re-bench" / "tools" / "expanded_lane_assets" / "memory_forensics.py").read_text()
+    assert "SIGSTOP-freezing" in mem and "/proc/pid/mem" in mem
+    assert "CAP_SYS_PTRACE" in mem
+    assert "PTRACE_PEEKDATA" not in mem.split('"""', 2)[1]
+    review = (ROOT / "paper" / "REVIEW.md").read_text()
+    flat_review = " ".join(review.split())
+    assert "then-51-file `SHA256SUMS`" in review
+    assert "current bundle has **53 files**" in flat_review
+    assert "Final audit remediation (2026-12-21)" in review
 
 
 def test_claim_matrix_c1_uses_only_primary_artifact_hashes():

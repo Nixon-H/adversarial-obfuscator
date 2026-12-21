@@ -12,6 +12,14 @@ checks they agree).
 
 ## Unreleased
 
+### Final paper audit remediation (2026-12-21)
+
+- **Memory-capture evidence clarified:** `capture_residue_summary.json`, manuscript instrumentation/limitations/Table 2/Appendix C, artifact README, and `memory_forensics.py` now state user-namespace `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` capture of the historical baseline artifact (`1a9d...`), explain supplied runtime input-secret markers, add a 2026-12-21 read-only exact-value follow-up scan (licence 1 / shard 6 / baseline provenance 7 member hits; `NIXON_RELEASE_PIN` name 0 hits; release-pin value not used), and mark Stage-3 pin-mask memory capture as not rerun.
+- **Runtime release-pin exposure:** trust model and limitations now state `NIXON_RELEASE_PIN`/legacy alias is read into Python variables and derived mask state without explicit wiping of all copies, under an operator-controlled runtime assumption.
+- **Stage-3 fresh rebuild end-to-end control:** executed `e725d81b...6c4ed97` with its scratch pin/TOTP/licence/shard and live local chain RPC: rc=0, expected `SEALED 8771940273853809a401795ec7699cdc` output; recorded in `stage3_rebuild_validation.json`, Table 4, scoring rules, and artifact README (operator-side local control, not a model lane).
+- **Presentation/reference corrections:** Figure 1 caption/Description and Introduction identify final Stage-3 architecture and pin-derived key binding; resource table caption notes unrounded totals; RFC 4226 HOTP vs RFC 6238 TOTP roles distinguished; Cox URL corrected to official USENIX paper page; stale 51-file artifact check labelled historical versus current 53-file bundle.
+- Verification: artifact `reproduce.py` PASS (53 files), scoring verifier PASS, synthetic hidden-vector demo PASS (Bubblewrap active), F-1 PoC PASS, preflight `--quick` all gates pass, focused pytest 163 + 487 = 650 passed / 0 failed; rebuilt PDF 45 pages, 51 references, 199-word abstract, 8 tables, 0 overfull/undefined, SHA-256 `1157fe8d...19938b`.
+
 ### CI failure remediation (2026-12-21)
 
 - **Figure guard without plotting dependency:** moved matplotlib imports after evidence-root/metadata validation in `paper/figures/make_figures.py`; tests exercise the refusal paths without matplotlib and skip only successful rendering when it is unavailable. No hash-pinned dependency added.

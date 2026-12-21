@@ -1269,7 +1269,7 @@
   },
   "cox2006nvariant": {
     "type": "inproceedings",
-    "verified_via": "downloaded USENIX PDF full text + metadata (page numbers 105--120 verified)",
+    "verified_via": "downloaded USENIX PDF full text + metadata (page numbers 105--120 verified); official USENIX paper URL checked 2026-12-21",
     "title": "N-Variant Systems: A Secretless Framework for Security through Diversity",
     "year": 2006,
     "venue": "15th USENIX Security Symposium",
@@ -1288,7 +1288,7 @@
     "volume": null,
     "issue": null,
     "doi": null,
-    "url": "https://www.usenix.org/conference/15th-usenix-security-symposium",
+    "url": "https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html",
     "verification_date": "2026-12-21",
     "claim_ids": [
       "S3"

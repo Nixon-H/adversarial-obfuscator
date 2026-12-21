@@ -31,7 +31,9 @@
     "output_vector_plaintext_found": false,
     "decrypted_elf_image_found": false,
     "env_derived_shard_markers_present": true,
-    "note": "The lane transcript is a redacted AI-attacker account, not the operator pre-validation scan. The transcript reports parsing a 31,019,304-byte gzip-wrapped file and incorrectly describes it as ELF64 ET_CORE; the operator files are gzip-wrapped tar archives of region/member files. The zero-residue claim rests on the operator pre-validation scan over all 300 captured regions, not on the truncated AI-lane transcript."
+    "note": "The lane transcript is a redacted AI-attacker account, not the operator pre-validation scan. The transcript reports parsing a 31,019,304-byte gzip-wrapped file and incorrectly describes it as ELF64 ET_CORE; the operator files are gzip-wrapped tar archives of region/member files. The zero-residue claim rests on the operator pre-validation scan over all 300 captured regions, not on the truncated AI-lane transcript.",
+    "env_derived_shard_markers_note": "Runtime input secrets (licence, seal shard, and baseline provenance/public-key file) were supplied for valid execution; environment-derived shard markers/values are therefore present in some captured regions. Their presence is not derived payload-key or output-vector residue, and the zero-residue claim does not assert absence of supplied runtime input secrets.",
+    "historical_exact_value_search_note": "The historical pre-validation fields recorded only payload-key/output-vector/decrypted-ELF absence and the boolean env_derived_shard_markers_present flag; they did not record separate exact-value searches for licence/shard/release-pin values. See operator_exact_value_followup_scan."
   },
   "kernel_tracing": {
     "ebpf_perf_available": false,
@@ -40,7 +42,31 @@
   "limitations": [
     "one host and one capture time",
     "user-namespace capability capture, not true host-kernel privilege",
-    "AI attacker transcript analyzed only one compressed core file and mislabeled the archive format"
+    "AI attacker transcript analyzed only one compressed core file and mislabeled the archive format",
+    "capture used the historical baseline artifact (1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58), not the final stage-3 pin-bound artifact (c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406); pin-derived key-mask residue was not measured",
+    "runtime input secrets supplied for valid execution (licence, seal shard, baseline provenance file) are present in captured memory; the zero-residue claim applies only to derived payload-key plaintext, output-vector plaintext, and decrypted ELF image",
+    "a memory-capture rerun on the final stage-3 pin-bound artifact remains unperformed"
   ],
-  "compressed_tar_bytes_total": 165898240
+  "compressed_tar_bytes_total": 165898240,
+  "capture_artifact": {
+    "sha256": "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+    "description": "historical baseline artifact (pre-remediation; no release-pin commitment or pin-derived key mask), not the final stage-3 pin-bound artifact c538040a...c64406"
+  },
+  "capture_privilege": "user namespace with CAP_SYS_PTRACE, not host-kernel privilege",
+  "operator_exact_value_followup_scan": {
+    "date": "2026-12-21",
+    "scope": "operator-side read-only exact byte-string scan of all tar members in core.p0.gz, core.p1.gz, core.p2.gz",
+    "method": "searched member bytes for exact values read from the historical baseline operator secret files and for environment-variable names; only hit counts are recorded, never values",
+    "results": {
+      "licence_file_content_member_hits": 1,
+      "seal_shard_value_member_hits": 6,
+      "baseline_provenance_file_value_member_hits": 7,
+      "env_name_NX_SEAL_SHARD_member_hits": 7,
+      "env_name_NIXON_LICENCE_member_hits": 10,
+      "env_name_NIXON_PROVENANCE_PUBKEY_member_hits": 7,
+      "env_name_NIXON_RELEASE_PIN_member_hits": 0
+    },
+    "exact_release_pin_value_search": "not performed because no release pin was supplied to or used by the historical baseline capture; the NIXON_RELEASE_PIN environment-variable name had 0 hits",
+    "interpretation": "Supplied runtime input secrets are present in captured memory; no NIXON_RELEASE_PIN name or pin-mask residue was found because this capture used the historical baseline artifact without release-pin key binding. Absence of derived payload-key, output-vector, and decrypted-ELF residue is a separate operator pre-validation result. Memory-capture residue on the final stage-3 pin-bound artifact remains unmeasured."
+  }
 }

@@ -157,8 +157,8 @@ items; no uncited entries and no missing citation keys.
 | `jin2026robustness` | Robustness and trade-offs for code LLMs on protected code | arXiv 2609.04220 | metadata/abstract only | LLM/protected-code robustness |
 | `rfc8439` | Nir & Langley, ChaCha20 and Poly1305 for IETF Protocols | RFC 8439; DOI 10.17487/RFC8439 | official RFC metadata | ChaCha20-Poly1305 AEAD standard reference |
 | `rfc5869` | Krawczyk & Eronen, HMAC-based Extract-and-Expand Key Derivation Function (HKDF) | RFC 5869 (Informational); DOI 10.17487/RFC5869 | official RFC metadata | well-specified KDF recommendation beyond prototype |
-| `rfc6238` | M'Raihi, Machani, Pei & Rydell, TOTP: Time-Based One-Time Password Algorithm | RFC 6238 (Informational); DOI 10.17487/RFC6238 | official RFC metadata; author order corrected | TOTP admission-gate reference |
-| `rfc4226` | M'Raihi et al., HOTP: An HMAC-Based One-Time Password Algorithm | RFC 4226; DOI 10.17487/RFC4226 | official RFC metadata | HOTP/TOTP base standard |
+| `rfc6238` | M'Raihi, Machani, Pei & Rydell, TOTP: Time-Based One-Time Password Algorithm | RFC 6238 (Informational); DOI 10.17487/RFC6238 | official RFC metadata; author order corrected | TOTP (time-based) admission-gate reference; extends the HOTP construction |
+| `rfc4226` | M'Raihi et al., HOTP: An HMAC-Based One-Time Password Algorithm | RFC 4226; DOI 10.17487/RFC4226 | official RFC metadata | HOTP (counter-based) base construction underlying TOTP |
 | `nistsp80057` | Barker, Recommendation for Key Management: Part 1 -- General | NIST SP 800-57 Part 1 Rev. 5; DOI 10.6028/NIST.SP.800-57pt1r5 | official NIST CSRC metadata | key-management practice |
 | `nistsp800218` | Souppaya et al., Secure Software Development Framework (SSDF) Version 1.1 | NIST SP 800-218; DOI 10.6028/NIST.SP.800-218 | official NIST CSRC metadata | secure-development/supply-chain controls |
 | `slsa2023` | OpenSSF, Supply-chain Levels for Software Artifacts (SLSA), Version 1.0 | https://slsa.dev/spec/v1.0/ | official specification page | provenance/supply-chain framework |

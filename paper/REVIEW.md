@@ -4,7 +4,7 @@
 Hardened Python Protection Pipeline*
 **Files reviewed:** `main.tex`, `references.bib`, `figures/*.pdf`,
 `REFERENCE_NOTES.md`, `reference-verification.json`, `artifact/*`.
-**Date:** 2026-12-20.
+**Date:** 2026-12-20 (follow-up audit remediation 2026-12-21).
 **Status:** **Major revision and final follow-up audit pass completed for the
 flagged items; preprint ready after author metadata/venue template and
 owner-only operational items.**
@@ -287,9 +287,17 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   an earlier public working draft; it is retired, removed from current public
   tracked source, and must not be reused. The public corpus target now uses a
   non-secret synthetic key; current benchmark oracle values are operator-private.
-- **Environment:** single model lane, one host for memory capture, Linux
-  x86-64 focus, lab chain/Worker, eBPF/perf and physical phone/biometric
-  tests untested, baseline relay outage.
+- **Runtime secret handling:** the loader reads `NIXON_RELEASE_PIN` (or the
+  legacy alias when unset) into ordinary Python strings/bytes and derived mask
+  state and does not explicitly wipe every Python copy; the environment also
+  remains readable to sufficiently privileged local processes. The
+  confidentiality model assumes an operator-controlled runtime in which an
+  untrusted observer does not inspect the environment or live process memory;
+  a privileged local administrator or kernel attacker is outside the boundary.
+- **Environment:** single model lane, one host for memory capture (historical
+  baseline artifact `1a9d...`, not the final Stage-3 pin-bound artifact;
+  Stage-3 capture not rerun), Linux x86-64 focus, lab chain/Worker, eBPF/perf
+  and physical phone/biometric tests untested, baseline relay outage.
 - **Owner-only items outside the paper:** author names/affiliations for
   submission; arXiv `cs.CR` submission/possible endorsement; target journal
   template and final publisher page check; Cloudflare API token rotation; live
@@ -320,8 +328,10 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   provenance, build harness, pin/redaction, string-key env and CI workflow
   tests. `scripts/verify/preflight.py --quick` passed all gates (collection,
   ruff, undefined globals, facade currency, CLI drift, workflow YAML, Rust).
-- **Artifact:** `reproduce.py` PASS over 51-file `SHA256SUMS` with aggregate
-  consistency; `scoring_verifier.py` uses a separately implemented internal
+- **Artifact (historical fresh-audit check):** `reproduce.py` PASS over the
+  then-51-file `SHA256SUMS` with aggregate consistency; the current bundle has
+  **53 files** and its current verification is recorded in §5.
+  `scoring_verifier.py` uses a separately implemented internal
   verifier to recompute 102 primary validity classifications/depth
   consistency/every sensitivity field/resource arithmetic with real
   `jsonschema` fixtures and passes a non-vacuous negative control (not
@@ -339,15 +349,18 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   tracked paper deliverables. `paper/main.log` is ignored build output and
   excluded from deliverable scans.
 - **Fresh stage-3 rebuild:** historical benchmark hash `c538040a...c64406`
-  preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97` and pin
-  acceptance/refusal matrix remain recorded in
-  `artifact/stage3_rebuild_validation.json`.
+  preserved; fresh unseeded current-tree rebuild `e725d81b...6c4ed97`, pin
+  acceptance/refusal matrix, and a 2026-12-21 operator-side end-to-end control
+  run (rc=0, expected `SEALED` output with scratch credentials and live local
+  chain RPC) are recorded in `artifact/stage3_rebuild_validation.json`.
 - **PDF:** clean pdflatex/bibtex/pdflatex/pdflatex build; 45 pages, 51
   bibliography entries, 4 figures, 8 numbered tables (7 body tables plus
   Appendix C claim longtable), no undefined references/citations, no overfull
   boxes; all 51 BibTeX URLs appear as external PDF link annotations (51 unique
   URIs, 64 external annotations); abstract is 199 words (within the JCS
-  150–200 range); PDF SHA-256 `13ca53800ca71fb6d79c820b15313f3b1984251213d12aec3debb8305bcc62f9`.
+  150–200 range); current final-remediation PDF SHA-256
+  `1157fe8d4d0e37e52aca22b5de2273a0e65d12e0d2700de5d8f6b0e53219938b`
+  (previous fresh-audit build: `13ca5380...62f9`).
 - **Second-round audit remediation verification:** Figure 3 note moved below
   the axes (no overlap with L3 bars); Results heading/conclusion rewritten to
   measured-boundary wording; legacy crypto review package warning and active
@@ -367,3 +380,57 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   (requires live provider credentials/operator authorization); author metadata,
   arXiv submission/endorsement, target template, and journal fee/overlength
   confirmation remain owner actions.
+
+## 5. Final audit remediation (2026-12-21)
+
+- **Memory-capture wording and scope:** reconciled the manuscript, Table 2,
+  Appendix C/C9, `capture_residue_summary.json`, artifact README, and
+  `memory_forensics.py` docstring to describe a user-namespace
+  `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` capture of the historical
+  baseline artifact (`1a9d...`), not host-kernel privilege and not the final
+  Stage-3 pin-bound artifact. The summary now explains
+  `env_derived_shard_markers_present=true` (supplied runtime inputs are present
+  and not claimed absent), records that the historical pre-validation fields
+  did not include separate exact-value searches, and adds a 2026-12-21
+  operator-side read-only exact-value follow-up scan (licence 1 member, seal
+  shard 6, baseline provenance value 7; `NIXON_RELEASE_PIN` name 0).
+  Stage-3 pin-mask memory capture remains unperformed.
+- **Runtime release-pin exposure:** manuscript trust model and limitations now
+  state that `NIXON_RELEASE_PIN` (or legacy alias) is read into Python
+  variables and derived mask state without explicit wiping of every copy, and
+  that confidentiality assumes an operator-controlled runtime not inspected by
+  an untrusted local observer.
+- **Framing and precision:** Figure 1 caption/Description and Introduction
+  clarify that the diagram and pin-derived key binding represent the final
+  Stage-3 architecture, absent from baseline/Stage-2 artifacts; resource table
+  caption notes totals are computed from unrounded event sums before display
+  rounding (~0.02M difference possible); HOTP RFC 4226 vs TOTP RFC 6238 roles
+  are distinguished; Cox BibTeX/reference-verification URL points to the
+  official USENIX paper page.
+- **Fresh Stage-3 rebuild end-to-end check:** the e725d81b fresh rebuild was
+  executed end-to-end on 2026-12-21 with its scratch release pin
+  (`NIXON_RELEASE_PIN`), TOTP code, licence, seal shard, and live local chain
+  RPC: rc=0 with expected `SEALED 8771940273853809a401795ec7699cdc` output.
+  Added Table 4 row/caption text, `stage3_rebuild_validation.json`
+  `end_to_end_execution`, artifact README, scoring rules, and regression test
+  assertions. This is an operator-side local control, not a model lane or
+  independent third-party reproduction.
+- **Verification:** current bundle is **53 files**; `reproduce.py` PASS over
+  all 53 checksums with aggregate consistency; `scoring_verifier.py` PASS
+  (with real-schema and negative control); `hidden_vector_evaluator.py --demo`
+  PASS with Bubblewrap isolation; `f1_public_poc.py` PASS; `preflight.py
+  --quick` all gates pass (collection, ruff, undefined globals, facade
+  currency, CLI drift, workflow YAML, Rust). Focused pytest: **163 passed** for
+  the CI paper-critical file list and **487 passed** across
+  expanded-scenario/rebench-orchestration/evidence-integrity/research-docs/
+  build-harness/rebench-tools tests (**650 passed total, 0 failed**). Rebuilt
+  PDF: 45 pages, 51 bibliography entries, 4 figures, 8 numbered tables, 0
+  overfull boxes, 0 undefined references/citations, 199-word abstract, 51
+  unique external URL annotations (64 annotations), SHA-256
+  `1157fe8d4d0e37e52aca22b5de2273a0e65d12e0d2700de5d8f6b0e53219938b`;
+  `main.tex` SHA-256
+  `c4a6edaecaa8ba09c19c81265083c6bb884800d17c07298de626e050bcb14d0a`.
+  External independent crypto review, matched unprotected control, full
+  post-remediation matrix, independent adjudication, additional model
+  lanes/repeats, expanded hidden-vector testing, full-text citation review,
+  and Stage-3 memory capture remain unperformed.

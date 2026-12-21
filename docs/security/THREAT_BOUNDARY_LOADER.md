@@ -199,7 +199,13 @@ things follow, and both are stated rather than implied:
   enters payload key derivation. The embedded-key signature check below is
   retained only for no-pin backwards compatibility as accident detection;
   a pin is not extractable from the artefact, and licence+shard without the
-  pin cannot decrypt.
+  pin cannot decrypt. At runtime the loader reads the pin into ordinary
+  Python string/bytes and derived-mask variables and does not explicitly wipe
+  every Python copy; the environment also remains readable to sufficiently
+  privileged local processes. Confidentiality therefore assumes an
+  operator-controlled runtime not inspected by an untrusted local observer;
+  a privileged local administrator or kernel attacker is outside the claimed
+  boundary.
 * (legacy pin-as-pubkey construction, pre-2026-12-19) pinning the public key
   in the CLIENT is what made the signature meaningful. Out-of-band pinning
   via the legacy `NIXON_PROVENANCE_PUBKEY` interface was **measured** in that construction: a

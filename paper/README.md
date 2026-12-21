@@ -109,7 +109,16 @@ it to the directory containing all three files.
   independent third-party proof.
 - The separate five-lane stage-3 wave is reported as a focused regression
   check, not a full-matrix rerun; its source-assisted controls passed 4/4 from
-  source grants (one without runtime secrets).
+  source grants (one without runtime secrets). A fresh unseeded current-tree
+  rebuild validated the strict pin gate and completed a separate operator-side
+  end-to-end control run (rc=0, expected `SEALED` output) on 2026-12-21; this is
+  not an AI lane or independent third-party reproduction.
+- Memory-capture evidence came from the historical baseline artifact
+  (`1a9d...`), not the final Stage-3 pin-bound artifact; supplied runtime input
+  secrets (licence, seal shard, baseline provenance file) were present in
+  captured memory, while the operator scan found no derived payload-key,
+  output-vector, or decrypted-ELF residue. Stage-3 pin-mask memory capture was
+  not rerun.
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit

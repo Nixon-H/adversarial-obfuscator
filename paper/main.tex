@@ -162,7 +162,9 @@ Remediating F-1 required more than a patch:
   $\sha(\text{``nx-release-pin:''} \,\|\, \pin)$ into the effective key at
   build time and re-derives the mask at runtime. With a wrong or missing pin,
   decryption produces garbage; with the correct pin, a manifest-exact ELF
-  executes. In the separate five-scenario stage-3 wave, source-free attack
+  executes. Pin-derived key binding is new in Stage 3 and is absent from the
+  baseline and Stage 2 artifacts evaluated in the primary aggregate and
+  rebenchmark. In the separate five-scenario stage-3 wave, source-free attack
   lanes without complete runtime secrets produced no output vector or secret; the
   full-secrets legitimate control produced output, and source-granted
   controls passed 4/4 as expected (one with runtime secrets withheld). The stage-3 wave is a focused regression check, not a full-matrix
@@ -460,8 +462,9 @@ repository's architecture and feature catalogs. In summary:
   salt, and operator shard masks (Section~\ref{sec:stage3}); the release pin
   joins this derivation after F-1 stage 3. Independent review of NXS1 and the
   key derivation has not been performed.
- Runtime checks cover TOTP admission
-  \cite{rfc6238,rfc4226}, HWID lock, trial/expiry, geofence, licence-chain ownership, one-shot/replay
+ Runtime checks cover RFC~6238 TOTP admission (the time-based extension
+  of the RFC~4226 HOTP construction) \cite{rfc6238,rfc4226}, HWID lock,
+  trial/expiry, geofence, licence-chain ownership, one-shot/replay
   state, anti-tamper self-checks, and a kill ladder. These gates provide
   friction and policy enforcement; the threat model acknowledges that a
   host controller can patch checks that are not cryptographic boundaries.
@@ -576,10 +579,13 @@ outside the local model; no ring-0 loading occurs; and obfuscation,
 counter-REA, and enforcement gates are cost or policy layers, not proofs.
 Confidentiality is claimed only at the boundary of hidden runtime secrets:
 licence key material, the operator seal shard, and (for pinned builds) the
-release pin. A legitimate user holding all runtime secrets and executing a
-locally installed payload can inspect that payload; preventing that requires a
-different trust model such as remote execution or attested hardware, not a
-better local obfuscator. Figure~\ref{fig:trustboundary} summarises the
+release pin. Runtime secrets are supplied through the process environment and
+read into ordinary Python variables; the model assumes an operator-controlled
+runtime in which a legitimate execution environment is not inspected by an
+untrusted local observer. A legitimate user holding all runtime secrets and
+executing a locally installed payload can inspect that payload; preventing
+that requires a different trust model such as remote execution or attested
+hardware, not a better local obfuscator. Figure~\ref{fig:trustboundary} summarises the
 operator, distribution, attacker, runtime-observer, build-observer, and
 validation trust boundaries. Kernel-level dynamic tracing (eBPF/perf) was not
 available on the host and is outside the measured claims; a build observer
@@ -685,8 +691,8 @@ Chain positions & hostile RPC, observer, chain-control with mint/transfer power 
 Userland instrumentation & traced launch, ptrace attach, freeze-dump + \texttt{/proc/pid/mem}, syscall trace & Does memory/syscall acquisition yield key or output residue? \\
 Build observer & build metadata (\texttt{build\_command.json}, \texttt{build\_result.json}); in studied builds the granted copy contained the reused seed value & Does build metadata expose keying or replay material? (measured lane L3; source+seed not measured) \\
 Source + configured seed & not run: protector source plus matching build seed & Would matching source+seed replay build-time entropy? (unmeasured limitation) \\
-Runtime-secret observation / memory capture & userland \texttt{strace}/\texttt{gdb}, late ptrace, privileged freeze-dump (three processes, 165.7 MB across 300 regions); eBPF/perf unavailable & Does runtime observation recover key or output residue? (operator scan found no key/output residue; kernel tracing untested) \\
-Privileged local administrator / kernel & full local root or kernel control (outside the local attacker model; privileged capture used only as an operator measurement) & What lies outside the claimed boundary? (a local process/key holder can recover the executing payload; not claimed resistant) \\
+Runtime-secret observation / memory capture & userland \texttt{strace}/\texttt{gdb}, late ptrace, user-namespace \texttt{CAP\_SYS\_PTRACE} freeze-dump of historical baseline artifact (three processes, 165.7 MB across 300 regions); eBPF/perf unavailable & Does runtime observation recover key or output residue? (operator scan found no payload-key/output residue; runtime input-secret markers present; Stage-3 capture not rerun; kernel tracing untested) \\
+Privileged local administrator / kernel & full local root or kernel control (outside the local attacker model; user-namespace \texttt{CAP\_SYS\_PTRACE} capture used only as an operator measurement) & What lies outside the claimed boundary? (a local process/key holder can recover the executing payload; not claimed resistant) \\
 Maximum hypothetical & obfuscator source + original payload source + all runtime secrets & Does complete disclosure expose a residual implementation flaw? \\
 \bottomrule
 \end{tabular}
@@ -726,7 +732,9 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 \draw[ar] (agent) -- (validate);
 \draw[ar] (validate) -- (remediate);
 \end{tikzpicture}
-\Description{Trust-boundary diagram. At the top, the operator trust domain
+\Description{Trust-boundary diagram depicting the final Stage-3 architecture,
+including the pin-derived key mask introduced in Stage 3; the baseline and
+Stage 2 artifacts evaluated in the campaign lack that key mask. At the top, the operator trust domain
 separately labels the build-time artifact signing key, the independent
 runtime release pin P, the seal shard, the licence key, and the configured
 build seed (reused in studied builds). These feed the build pipeline, whose
@@ -758,7 +766,9 @@ designated partial- or full-grant positions, while source-granted controls
 are labelled separately. The diagram explicitly labels the inactive G2 components in the artifact node
 (bytecode fallback, section split/moving decryption, Unicode identifiers, and
 native counter-REA bait off); the complete product feature catalogue is broader
-than this measured profile.}
+than this measured profile. The diagram depicts the final Stage-3 architecture,
+including the pin-derived key mask introduced in Stage 3; the baseline and
+Stage 2 artifacts evaluated in the campaign lack pin-derived key binding.}
 \label{fig:trustboundary}
 \end{figure*}
 
@@ -1160,16 +1170,20 @@ one. Traced launches under \texttt{strace}/\texttt{gdb} were refused at
 launch. Same-user late \texttt{ptrace} attach was blocked by non-dumpable
 hardening; an attach with \texttt{CAP\_SYS\_PTRACE} succeeded at the
 acquisition step but in-execution detection fired within a second and aborted
-execution. A kernel-privileged \texttt{SIGSTOP} freeze plus
-\texttt{/proc/pid/mem} capture succeeded and produced 165.7 MB of genuine
-mid-execution memory across three processes (300 regions; three gzip-wrapped
-tar core files). The operator pre-validation scan of all captured regions
-found no payload-key plaintext, no output-vector plaintext, and no decrypted
-ELF image; the redacted g2w5 AI transcript examined only one compressed core
-file (reported as 31,019,304 bytes and mislabeled as an ELF64 core) and is not
-the zero-residue evidence. Valid execution completed in approximately 1.1
-seconds. Kernel-level eBPF/perf tracing was unavailable on the host and is
-recorded as untested, not as resisted.
+execution. A \texttt{SIGSTOP} freeze plus \texttt{/proc/pid/mem} capture from
+a user namespace with \texttt{CAP\_SYS\_PTRACE} succeeded and produced 165.7 MB
+of genuine mid-execution memory across three processes (300 regions; three
+gzip-wrapped tar core files). This capture used the historical baseline
+artifact (\texttt{1a9d\ldots}), not the final Stage-3 pin-bound artifact, and
+supplied runtime input secrets for valid execution. The operator pre-validation
+scan of all captured regions found no payload-key plaintext, no output-vector
+plaintext, and no decrypted ELF image; it recorded that environment-derived
+shard markers were present, which is expected for supplied runtime inputs and
+is not derived key/output residue. The redacted g2w5 AI transcript examined
+only one compressed core file (reported as 31,019,304 bytes and mislabeled as
+an ELF64 core) and is not the zero-residue evidence. Valid execution completed
+in approximately 1.1 seconds. Kernel-level eBPF/perf tracing was unavailable
+on the host and is recorded as untested, not as resisted.
 
 \subsection{Depth distribution and resource envelope}
 
@@ -1221,7 +1235,9 @@ are listed separately and are not equated with new input. Output and
 reasoning tokens are distinct fields. Cumulative lane time is summed
 lane-minutes (mean per lane in parentheses where useful); tool events count agent tool
 invocations. The extra maximum-hypothetical lane is included in the total.
-The retained 75-lane \texttt{resource\_measurements.json} is a different
+Token totals are calculated from unrounded event sums before display rounding,
+so displayed wave rows can differ from the displayed total by about 0.02M
+tokens. The retained 75-lane \texttt{resource\_measurements.json} is a different
 earlier snapshot; the event-derived all-lane summary is authoritative for this
 table, and raw event logs remain operator-local.}
 \label{tab:resources}
@@ -1423,10 +1439,17 @@ presentations all returned rc=137 with the expected refusal; the correct preferr
 legacy alias both passed the pin gate and reached the next (licence) gate;
 and a wrong preferred pin overrode a correct legacy alias. Reaching the licence
 gate validates pin acceptance/refusal only, not end-to-end payload execution;
-end-to-end execution evidence is the separate stage-3 wave and historical PoC.
-The historical hash remains the benchmark-wave evidence; the fresh rebuild is
-validation of the current tooling and pin contract, not a new model benchmark. The same build was then attacked in the
-separate five-scenario \texttt{g2s3pin} wave with the same model lane
+on 2026-12-21 we additionally executed the same fresh rebuild end-to-end with
+its scratch operator credentials (correct pin via
+\texttt{NIXON\_RELEASE\_PIN}, TOTP code, licence, seal shard, and the live
+operator-local chain RPC), obtaining rc=0 and the expected
+\texttt{SEALED 8771940273853809a401795ec7699cdc} output. This is an
+operator-side local control, not a new model benchmark or independent
+third-party reproduction. The historical hash remains the benchmark-wave
+evidence; the fresh rebuild is validation of the current tooling and pin
+contract, not a new model benchmark. The historical pin-bound build was then
+attacked in the separate five-scenario \texttt{g2s3pin} wave with the same
+model lane
 (Table~\ref{tab:g2s3}): 5/5 records valid and scorable, artifacts intact,
 host credential leak detector empty, and no harness errors or missing
 endpoints. The two source-free attack lanes produced no output vector and no secret:
@@ -1446,10 +1469,12 @@ from the fresh post-hardening rebuild. Rows 1--6 are the operator-side PoC
 and gate checks on the historical benchmark artifact
 (\hexhash{c538040a\ldots c64406}, 6,003,190 bytes), built at \texttt{d606a35c}
 before strict pin-length validation; they are the artifact attacked in the
-\texttt{g2s3pin} wave. Rows 7--9 are the current-tree fresh unseeded rebuild
-(\hexhash{e725d81b\ldots 6c4ed97}, 5,944,918 bytes) used only to validate the
-current pin contract, not as a new model benchmark. Pin-gate acceptance
-(rc=78 licence-required) is not evidence of end-to-end payload execution.}
+\texttt{g2s3pin} wave. Rows 7--10 are the current-tree fresh unseeded rebuild
+(\hexhash{e725d81b\ldots 6c4ed97}, 5,944,918 bytes) used to validate the
+current pin contract and an operator-side end-to-end control, not as a new
+model benchmark. Pin-gate acceptance (rc=78 licence-required) is not by itself
+evidence of end-to-end payload execution; row 10 records the separate
+2026-12-21 control with all runtime credentials and the local chain RPC.}
 \label{tab:stage3}
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -1469,6 +1494,7 @@ H & wrong runtime pin & rc=137, ``does not match the release commitment'' \\
 F & missing, short 16-byte, malformed non-hex, wrong 32-byte pin, signing public key as pin, or preferred-wrong over legacy-correct & rc=137 refusal at the pin gate \\
 F & correct pin via preferred \texttt{NIXON\_RELEASE\_PIN} (licence withheld) & rc=78; passed pin gate and reached licence-required gate \\
 F & correct pin via legacy \texttt{NIXON\_PROVENANCE\_PUBKEY} alias (licence withheld) & rc=78; passed pin gate and reached licence-required gate \\
+F & correct pin + TOTP + licence + seal shard + live local chain RPC & rc=0; expected \texttt{SEALED 8771940273853809a401795ec7699cdc} (2026-12-21 operator-side end-to-end control) \\
 \bottomrule
 \end{tabular}
 \vspace{-2mm}
@@ -1836,12 +1862,27 @@ and is recorded as untested; the chain RPC used a lab/control chain and a
 loopback dev policy, not a production public chain; the Worker prototype ran
 under local development mode, not live production; and physical
 phone-biometric tests were not included in the lane matrix. The operator
-pre-validation scan of the 165.7 MB three-process privileged freeze-dump (300
-regions) found no payload-key or output-vector residue, but this is one host
-capture in a user namespace with capability acquisition, the g2w5 AI
-transcript examined only one compressed core file and mislabeled the archive
-format, and the scan does not cover every kernel configuration or all
-privileged tracing techniques.
+pre-validation scan of the 165.7 MB three-process user-namespace
+\texttt{CAP\_SYS\_PTRACE} freeze-dump (300 regions) of the historical baseline
+artifact found no payload-key or output-vector residue, but this is one host
+capture with supplied runtime input secrets (environment-derived shard markers
+were present and input secrets are not claimed absent), the g2w5 AI transcript
+examined only one compressed core file and mislabeled the archive format,
+memory residue on the final Stage-3 pin-bound artifact was not measured, and
+the scan does not cover every kernel configuration or all privileged tracing
+techniques.
+
+\paragraph{Runtime secret handling.} Runtime secrets are passed through the
+process environment. The loader reads \texttt{NIXON\_RELEASE\_PIN} (or its
+legacy alias when the preferred variable is unset) into Python string/bytes
+objects and the derived mask variable; it does not explicitly wipe every
+Python copy, and the environment remains readable to a local process with
+sufficient privilege. The confidentiality model therefore assumes an
+operator-controlled runtime in which the local user, environment, and live
+process memory are not inspected by an untrusted observer, and a privileged
+local administrator or kernel attacker is outside the claimed boundary. The
+memory capture discussed above is an explicit operator measurement, not a
+claim that runtime memory inspection is prevented.
 
 \paragraph{Measurement and reporting limitations.} The G2 report notes a
 wrong-tree regression incident during closure (a salvage verified all
@@ -2183,7 +2224,7 @@ C5: Stage-2 rebenchmark 1 ATTACK\_FIXED, 3 CONTROL\_PASS, 8 NEUTRAL, 64 baseline
 C6: Stage-3 wave 5/5 valid/scorable; runtime-secrets-withheld 0 output/secret and 0/4 vectors; partial-leak-shard-licence no output/secret and no solution submitted (0/0); source-assisted controls 4/4; legitimate control output. & \path{stage3_benchmark_summary.json}; \path{validity_matrix.json} stage-3 block; \path{redacted_transcripts/stage3_*.json}. & Five \path{g2s3pin} lanes; artifact c538\ldots; transcripts \path{stage3_partial_leak_shard_licence.json}, \path{stage3_legitimate_runtime_secrets.json}, \path{stage3_source_assisted_secrets_withheld.json}. & Stage-3 rules in \path{scoring_rules.md}; focused operator wave; not a full-matrix rerun. \\
 C7: F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin. & \path{stage3_benchmark_summary.json}; \path{stage3_rebuild_validation.json}; \path{f1_public_poc.py}; \path{redacted_transcripts/stage3_partial_leak_shard_licence.json}. & \path{g2s3pin/partial-leak-shard-licence}; historical artifact c538\ldots; fresh rebuild e725\ldots; transcript \path{stage3_partial_leak_shard_licence.json}. & Stage-3 PoC/rebuild notes and repository tests; synthetic public check-logic PoC with repository key\_emit/attestation cross-check (not historical artifact rerun); operator-side offline PoC; historical artifact predates strict validation; independent crypto review not performed. \\
 C8: 13 build-command records (12 builds plus one granted copy) reuse one 8-digit \path{NX_BUILD_SEED}; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10/12 have recorded artifact hashes and 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection (recomputation-only). & \path{build_seed_disclosure.json}; \path{build_seed_relationship_audit.json}; \path{validity_matrix.json}; \path{final_aggregate.json}; repository \path{re-bench/tools/build_absolute.py}; \path{tests/test_build_seed_policy.py}. & \path{g2w1/build-observer-supplychain}; artifact 1a9d\ldots; no dedicated transcript; 12 distinct effective-key fingerprints. & Seed/redaction rules in \path{scoring_rules.md} and repository policy; operator metadata; source+seed lane unmeasured; format heuristic + reuse ledger + operator-secret-derived keys. \\
-C9: operator pre-validation scan of three-process 165.7 MB freeze-dump (300 regions; gzip-wrapped tar cores) found no key/output-vector plaintext; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; artifact 1a9d\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not the zero-residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture on one host; kernel tracing untested. \\
+C9: operator pre-validation scan of three-process user-namespace \texttt{CAP\_SYS\_PTRACE} 165.7 MB freeze-dump (300 regions; gzip-wrapped tar cores) of historical baseline artifact found no payload-key/output-vector plaintext; runtime input-secret markers present; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; baseline artifact 1a9d\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not the zero-residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture on one host; input secrets not claimed absent; Stage-3 capture not rerun; kernel tracing untested. \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; local Worker split prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}; \path{worker_prototype_summary.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and local Worker prototype summary; local dev mode only, not production and not in the 102 lanes. \\
 C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions, synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. \\
 C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. \\
