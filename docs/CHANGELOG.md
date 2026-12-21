@@ -1266,7 +1266,7 @@ or `exclude-rea-bio`.
   staging). No independent review/reproduction/AI campaign is claimed.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`.
+  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.
 
 
 ### Third external audit remediation (2026-12-22)
@@ -1283,4 +1283,19 @@ or `exclude-rea-bio`.
   integration tests) and updated claim matrix/docs.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined, 199-word abstract, SHA-256
-  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`.
+  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.
+
+
+### Fourth external audit remediation (2026-12-22)
+
+- Moved detailed authenticated-envelope implementation/performance/factor/
+  section-boundary material from Results II into Appendix `app:v2`; main
+  Discussion retains only a short scope-setting paragraph.
+- Expanded section-boundary tests to 15 (same-key emitted-loader substitution,
+  specific failure-class assertions, production self-check control/mutation
+  with normal integrity checks enabled).
+- Removed awkward flag-overlap wording; added +/-/yes legend to related-work
+  table; updated docs/claim matrix/hashes/desktop bundle.
+- Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
+  figures, 0 overfull/undefined, 199-word abstract, SHA-256
+  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`.

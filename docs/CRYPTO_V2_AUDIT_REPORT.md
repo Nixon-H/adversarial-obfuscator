@@ -170,9 +170,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
 
 ## 5a. Local verification results at handoff
 
-- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 13 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **154 passed** (56 v2 + 13 section + 16 seed + 41 paper + manifest/CLI).
+- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 15 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **156 passed**.
 - New-profile + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI-reference suite: **154 passed**.
+  manifest + CLI-reference suite: **156 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite
   (including NXS1, key_emit, operator shard, memory lifetime, native path,
   ChaCha20-Poly1305, AEAD migration, artifact tamper, section split): **141
@@ -195,9 +195,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
   0.10--0.50 s, none at 0.55/0.60 s or post-marker in that single-host sweep.
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256
-  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
+  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
   `main.tex` SHA-256
-  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.
+  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
 
 ## 5b. Second audit (2026-12-22) resolution status
 
@@ -208,7 +208,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 | C — memory scan blind spots / production config | Improved/documented | Added explicit partial-pattern, allocator-residue, mapping-context and production-provisioned-configuration limitations; `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` defines pending protocol. No fabricated production sweep. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
-| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (13 tests: six direct negative cases plus seven integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
+| F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (15 tests: six direct negative cases plus nine integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
 | Additional | Improved (local) | Added evidence-independence/assurance table (`tab:assurance`); non-constant-time caveat in conclusion; NXS1 labelled unauthenticated comparison; production/independent reproduction/review pending records; external validation staging directory separate from historical 54-file bundle. |
 
 Still open/unperformed (explicitly not claimed): independent cryptographic
@@ -248,3 +248,21 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   independent reproduction/adjudication, full v2 AI campaign, second model
   lane, matched unprotected control and complete post-remediation rerun. No
   external/independent claim is made.
+
+
+## 5d. Fourth audit (2026-12-22) resolution status
+
+- **Manuscript structure:** detailed authenticated-envelope material moved from
+  Results II into Appendix `app:v2`; main Discussion retains only a short
+  scope-setting paragraph. This keeps Campaign G2 as the singular empirical
+  study and treats the redesign as supplementary engineering evidence.
+- **Section integration coverage:** 15 tests now include emitted-loader
+  same-key substitution, exact expected failure assertions (137 silent for
+  structural pack failures; 6 + authentication diagnostic for v2 downgrade),
+  and a production self-check control/mutation test with normal integrity
+  checks enabled (no CI/version-skip env).
+- **Wording/table legend:** awkward flag-overlap phrase removed; +/-/yes
+  legend added to related-work table.
+- **Still open:** all external assurance/experiment/publication items remain
+  explicitly unperformed (see `docs/EXTERNAL_SECURITY_REVIEW.md`,
+  `docs/INDEPENDENT_REPRODUCTION.md`, `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`).

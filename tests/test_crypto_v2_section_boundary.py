@@ -25,7 +25,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from obfuscator.section_split import split_sealed, stream_join  # noqa: E402
-from obfuscator.core.pipeline import generate_hybrid_loader_script  # noqa: E402
+from obfuscator.core.pipeline import (
+    _stamp_hybrid_selfcheck,
+    generate_hybrid_loader_script,
+)  # noqa: E402
 from obfuscator.core.utils import fast_xor_bytes  # noqa: E402
 
 KEY_A = b"A" * 32
@@ -100,14 +103,16 @@ _BLANKS = {"windows": "", "linux": "", "darwin": ""}
 
 
 def _emit_v2_sectioned(tmp_path, name="artifact.py", key=KEY_A,
-                       marker="V2-SECTION-INTEGRATION-OK"):
+                       marker="V2-SECTION-INTEGRATION-OK", self_check=False):
     payload = "print(%r)\n" % marker
     blob = zlib.compress(marshal.dumps(compile(payload, "<section>", "exec")))
     enc = fast_xor_bytes(blob, key)
     src, _, _ = generate_hybrid_loader_script(
-        dict(_BLANKS), bytes(enc), key.hex(), self_check=False,
+        dict(_BLANKS), bytes(enc), key.hex(), self_check=self_check,
         section_split=True, section_count=4, crypto_profile="v2",
         build_id="v2-section-integration")
+    if self_check:
+        src = _stamp_hybrid_selfcheck(src, "11" * 32)
     path = tmp_path / name
     path.write_text(src, encoding="utf-8")
     return path, src
@@ -120,9 +125,12 @@ def _pack_from_src(src):
     return json.loads(base64.b85decode(m.group(1)).decode("utf-8")), m.group(1)
 
 
-def _run_artifact(path):
-    env = dict(os.environ, NIXON_LOG_REDIRECT="0",
-               NIXON_VERIFY_SKIP_VERSION_CHECK="1", NIXON_CI="1")
+def _run_artifact(path, *, production_env=False):
+    if production_env:
+        env = dict(os.environ, NIXON_LOG_REDIRECT="0")
+    else:
+        env = dict(os.environ, NIXON_LOG_REDIRECT="0",
+                   NIXON_VERIFY_SKIP_VERSION_CHECK="1", NIXON_CI="1")
     return subprocess.run([sys.executable, str(path)], capture_output=True,
                           text=True, timeout=60, env=env)
 
@@ -161,8 +169,34 @@ def test_v2_emitted_loader_rejects_mutated_section_pack(tmp_path, mutation):
     bad = tmp_path / ("bad-%s.py" % mutation)
     bad.write_text(_rewrite_pack(src, old, pack), encoding="utf-8")
     proc = _run_artifact(bad)
-    assert proc.returncode != 0, (mutation, proc.returncode, proc.stdout)
     assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
+    if mutation == "v2_downgrade":
+        # A v3 pack relabelled as v2 reaches section authentication and is
+        # refused by the artifact-core authentication contract.
+        assert proc.returncode == 6, (proc.returncode, proc.stdout, proc.stderr)
+        assert proc.stderr == "artifact core authentication failed\n"
+    else:
+        # Structural pack corruption (missing/duplicate/reordered section or
+        # missing v3 pack nonce) is rejected by the loader's documented
+        # generic kill ladder: silent exit 137 with no payload output.
+        assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+        assert proc.stdout == "" and proc.stderr == ""
+
+
+def test_v2_emitted_loader_rejects_same_key_section_substitution(tmp_path):
+    host_path, host_src = _emit_v2_sectioned(tmp_path, name="host.py", key=KEY_A)
+    _, donor_src = _emit_v2_sectioned(
+        tmp_path, name="donor.py", key=KEY_A, marker="DONOR-SAME-KEY-OK")
+    host_pack, old = _pack_from_src(host_src)
+    donor_pack, _ = _pack_from_src(donor_src)
+    host_pack["sections"][0] = copy.deepcopy(donor_pack["sections"][0])
+    bad = tmp_path / "same-key-substituted.py"
+    bad.write_text(_rewrite_pack(host_src, old, host_pack), encoding="utf-8")
+    proc = _run_artifact(bad)
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    assert proc.stdout == "" and proc.stderr == ""
+    assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
+    assert "DONOR-SAME-KEY-OK" not in proc.stdout
 
 
 def test_v2_emitted_loader_rejects_cross_build_section_splice(tmp_path):
@@ -175,6 +209,27 @@ def test_v2_emitted_loader_rejects_cross_build_section_splice(tmp_path):
     bad = tmp_path / "spliced.py"
     bad.write_text(_rewrite_pack(host_src, old, host_pack), encoding="utf-8")
     proc = _run_artifact(bad)
-    assert proc.returncode != 0, proc.returncode
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    assert proc.stdout == "" and proc.stderr == ""
     assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
     assert "DONOR-OK" not in proc.stdout
+
+
+def test_v2_emitted_loader_production_integrity_control_and_mutation(tmp_path):
+    """Production self-check path: valid artifact runs; mutation is caught."""
+    path, src = _emit_v2_sectioned(
+        tmp_path, name="production.py", self_check=True)
+    assert "_NX_SELF_STAMPED = True" in src
+    ok = _run_artifact(path, production_env=True)
+    assert ok.returncode == 0, ok.stderr[-2000:]
+    assert ok.stdout.count("V2-SECTION-INTEGRATION-OK") == 1
+
+    pack, old = _pack_from_src(src)
+    pack["sections"].pop()
+    bad = tmp_path / "production-mutated.py"
+    bad.write_text(_rewrite_pack(src, old, pack), encoding="utf-8")
+    proc = _run_artifact(bad, production_env=True)
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
+    assert "Self-check error:" in proc.stderr
+    assert "merkle expected=" in proc.stderr or "hmac expected=" in proc.stderr

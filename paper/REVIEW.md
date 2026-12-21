@@ -615,9 +615,9 @@ explicitly open.
   assumption table to the paper and docs; independent composition review
   remains pending.
 - **Section boundary (Finding F):** added
-  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and 13 tests in
+  `docs/CRYPTO_V2_SECTION_SECURITY.md`, `tab:v2boundaries`, and 15 tests in
   `tests/test_crypto_v2_section_boundary.py` (six direct negative cases plus
-  seven integration-level emitted-loader tests for valid execution, omission,
+  nine integration-level emitted-loader tests for valid execution, omission,
   duplication, reordering/relabelling, substitution, cross-build
   transplantation, and no silent v2 downgrade). The section layer remains a
   separate custom keyed-stream/MAC layer, not NXAE2 AEAD.
@@ -648,9 +648,9 @@ memory scan.
   third-party validation).
 - Rebuilt PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4
   figures, 0 overfull/undefined references/citations, 199-word abstract,
-  SHA-256 `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
+  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
   `main.tex` SHA-256
-  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.
+  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
 
 ## Third external audit response — 2026-12-22
 
@@ -683,6 +683,36 @@ memory scan.
   all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
   PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4 figures, 0
   overfull/undefined, 199-word abstract, SHA-256
-  `10f8993bc22d648712e75bbdcef504d51969bfe0d5ee34f9a92b7bd689a94787`;
+  `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
   `main.tex` SHA-256
-  `85dc52220b6b8ded8e3a4d6e8f0bdce85ab78a8d78b09a8f29581aff4711603b`.
+  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+
+
+## Fourth external audit response — 2026-12-22
+
+- **Manuscript structure:** moved the detailed authenticated-envelope
+  implementation/performance/factor/section-boundary material out of Results II
+  into Appendix `app:v2` ("Supplementary technical evidence: authenticated
+  payload-envelope redesign (not evaluated in G2)"). The main Discussion now
+  contains only a short paragraph noting the subsequent engineering development,
+  that it was not part of G2, and that independent review is absent.
+- **Section integration tests:** `tests/test_crypto_v2_section_boundary.py` now
+  has 15 tests, adding an emitted-loader same-key substitution test, specific
+  failure assertions (exit 137/silent kill ladder for structural/pack failures;
+  exit 6 + exact authentication diagnostic for v2-downgrade pack), and a
+  production self-check control/mutation test with normal integrity checks
+  enabled and no CI/version-skip environment.
+- **Wording/legends:** removed awkward "overlapped or cancelled" phrasing;
+  added explicit +/-/yes legend to the related-work comparison table; neutral
+  authenticated-envelope terminology retained with protocol identifiers only.
+- **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
+  consistency + manifest + CLI suite: **156 passed**; `preflight.py --quick` all gates pass; `reproduce.py` PASS;
+  `scoring_verifier.py` PASS. PDF: 55 pages, 51 bibliography entries, 14
+  numbered tables, 4 figures, 0 overfull/undefined, 199-word abstract,
+  SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f`;
+  `main.tex` SHA-256
+  `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b`.
+- **Still open:** independent cryptographic review, independent reproduction/
+  adjudication, second model/provider, matched unprotected control, complete
+  post-remediation rerun, production-provisioned multi-host performance/memory
+  studies, claim-level reference audit and venue-specific formatting.

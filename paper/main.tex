@@ -112,7 +112,7 @@ resistance evidence. The AI agent is the evaluation instrument: the paper's
 contribution is a security analysis of protection boundaries, defects, and
 remediation, not a model-capability or machine-learning-systems claim. The
 paper's central contribution is the bounded Campaign \gtwo{} evaluation; the
-subsequent authenticated-envelope redesign (Section~\ref{sec:v2}) is included
+subsequent authenticated-envelope redesign (Appendix~\ref{app:v2}) is included
 as supplementary engineering evidence, not as a result evaluated by G2.
 
 \paragraph{Findings in one page.} The primary aggregate contains 102 lane
@@ -383,8 +383,10 @@ fresh subprocess against hidden inputs generated for the campaign; internal
 validation, not third-party validation; not merely prose or exact key
 recovery); ``Fix'' means before/after remediation remeasurement of
 the same position, not merely a code patch. Binary marks are coarse indicators
-of what each line reports or was designed to measure; ``--'' means the axis was
-not measured or reported, not that the prior work lacks capability. The cited
+of what each line reports or was designed to measure; ``yes'' means directly
+measured/reported, ``+/-'' means partial/limited or mixed support rather than
+a fully demonstrated capability, and ``--'' means the axis was not measured or
+reported, not that the prior work lacks capability. The cited
 studies were not run head-to-head against \gtwo{}; Section~2.4 gives the
 qualitative comparison.}
 \label{tab:related}
@@ -1675,204 +1677,6 @@ Worker-side on-chain RPC checking/cache, a CSPRNG-generated server key instead o
 a demo value, keeping \texttt{required} passkey approval, and tuning
 polling/expiry for free-tier quotas.
 
-\subsection{Subsequent authenticated payload-envelope redesign: implementation and local validation (not evaluated in G2)}\label{sec:v2}
-
-This subsection describes a subsequent engineering development, not a
-result of Campaign \gtwo. The historical G2 profile remains on NXS1 for
-artifact/evidence compatibility; the repository now also implements an
-authenticated payload-envelope redesign (canonical profile id
-\texttt{nx-crypto-v2}, binary envelope \texttt{NXAE2}) selected by default
-for new native builds using the existing \texttt{--package native} or
-\texttt{--package native-only} flags; no new command-line switch is added, so
-existing packaging flags are not overlapped or cancelled. It does not
-retrofit or relabel any G2 artifact, result, or lane, and it has not been
-evaluated by the G2 AI lanes. Its design follows the
-KDF recommendation above: RFC~5869 HKDF-SHA256 extract-and-expand key
-derivation with length-framed secret factors and explicit purpose/context
-labels, fresh 96-bit OS-random nonces (never plaintext-derived), and an
-RFC~8439 ChaCha20-Poly1305 NXAE2 envelope whose full header and canonical
-context are authenticated as AAD, with the tag verified before decryption.
-The build side uses the maintained \texttt{cryptography} backend and fails
-closed if unavailable; the stdlib-only runtime embeds the canonical
-pure-Python RFC~8439 source from \texttt{artifact\_aead.py} (shared verbatim,
-not a forked primitive) and rejects malformed/oversized/context-mismatched
-envelopes. The redesign loader removes the legacy NXS1 decoder; native-only builds
-are strict with no fallback, while \texttt{--package native} keeps its
-existing section/fallback layer keyed from the redesign root PRK (with an
-NXAE2 fallback envelope for non-sectioned blobs). It records profile/format/context/
-envelope metadata plus a keyed metadata MAC in the manifest \texttt{crypto}
-record. Historical G2 artifacts remain their original
-\texttt{nx-g2-nxs1-v1} format.
-
-\begin{table}[t]
-\caption{Formal inventory of NXAE2 authenticated fields and parser checks.
-The entire header is passed as AEAD associated data and the tag is verified
-before plaintext is produced. Manifest metadata uses a separate keyed HMAC;
-the existing section layer is not covered by the NXAE2 envelope AAD.}
-\label{tab:v2aad}
-\footnotesize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\columnwidth}>{\raggedright\arraybackslash}p{0.38\columnwidth}>{\raggedright\arraybackslash}p{0.30\columnwidth}@{}}
-\toprule
-Field & Treatment & Parser / verification behavior \\
-\midrule
-Magic \texttt{NXAE}, version 2, KDF id 1, AEAD id 1, flags 0 & Authenticated in header AAD & Reject unknown version/ids or nonzero reserved flags \\
-Nonce (12 bytes) & Authenticated in header AAD; fresh OS-random per production envelope & Reject malformed envelope; no plaintext on tag failure \\
-Context length (2 B) + canonical context bytes & Authenticated in header AAD and matched against the expected context; also enters HKDF-Expand info & Reject zero/oversized length, non-UTF-8/non-printable context, or mismatch before opening \\
-Canonical context fields & Profile, envelope, format, KDF/AEAD names, purpose, platform, build id, artifact class, customer-salt SHA-256 digest, licence/operator/pin binding flags & Embedded expected context is compared byte-for-byte; public customer salt contributes only through its digest \\
-Ciphertext length (8 B) & Authenticated in header AAD & Enforce exact total envelope length, counter limit, no trailing bytes, no truncation \\
-Ciphertext & Authenticated by Poly1305 over AAD$\|$ciphertext; tag verified before decryption & Reject tag mismatch; decrypt in place only after tag verification \\
-Tag (16 bytes) & Compared with \texttt{hmac.compare\_digest} before decrypt & Reject any single-byte tag/header/ciphertext change \\
-Manifest metadata & Separate HMAC-SHA256 \texttt{metadata\_mac} under HKDF purpose \texttt{artifact-metadata}; not carried in NXAE2 envelope AAD & Manifest signature/trust anchor remains separate from envelope AEAD \\
-Section identity/index & Not part of the NXAE2 envelope; native-with-fallback section pack remains the existing separate layer & No redesign claim over section-layer authentication \\
-\bottomrule
-\end{tabular}
-\vspace{-2mm}
-\end{table}
-
-\begin{table}[t]
-\caption{Factor entropy/assumption table for the authenticated-envelope key schedule. The table
-states intended roles and concerns; it is not an independent entropy audit.
-The release pin and operator shards are independent runtime secrets only when
-provisioned with sufficient entropy and stored separately; public build
-metadata must not be counted as secret entropy.}
-\label{tab:v2factors}
-\footnotesize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\columnwidth}>{\raggedright\arraybackslash}p{0.17\columnwidth}>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.32\columnwidth}@{}}
-\toprule
-Factor & Secret? & Intended role & Main concern / assumption \\
-\midrule
-Per-build raw key & Yes & Primary keying material & Entropy source (CSPRNG or configured seed); seed is itself keying material and shares do not hide it from a runtime holder \\
-Licence material & Yes when bound & Access binding & Guessability/replay and correct binding to the licence token \\
-Operator seal shard & Yes when configured & External secret factor & Custody and entropy; independence from table shard \\
-Operator table shard & Yes when configured & External secret factor & Custody and entropy; independence from seal shard \\
-Release pin & Yes when pin-bound & Release binding & Independent 32-byte secret; distribution/rotation and guessing resistance \\
-Build identifier & No & Public salt/context & Must not be counted as entropy; binding/domain separation only \\
-Customer salt digest & No & Public context separation & Salt text is public; only its SHA-256 digest is bound in context \\
-\bottomrule
-\end{tabular}
-\vspace{-2mm}
-\end{table}
-
-\begin{table}[t]
-\caption{Section-layer and adjacent mechanisms are separate security
-boundaries; the NXAE2 native-payload AEAD guarantee does not extend to the
-section pack, manifest MAC or outer integrity gate. Grounded in the current
-v3 section implementation and negative tests; see
-\texttt{docs/CRYPTO\_V2\_SECTION\_SECURITY.md}.}
-\label{tab:v2boundaries}
-\footnotesize
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\columnwidth}>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.30\columnwidth}>{\raggedright\arraybackslash}p{0.18\columnwidth}@{}}
-\toprule
-Component & Confidentiality & Integrity/authentication & Replay \\
-\midrule
-NXAE2 native payload & Conditional on key secrecy & ChaCha20-Poly1305 AEAD over header/context AAD + ciphertext & Not inherent \\
-NXAE2 fallback & Conditional on key secrecy & ChaCha20-Poly1305 AEAD (distinct fallback key/context) & Not inherent \\
-Section layer (v3) & Conditional on master-key secrecy; custom keyed stream, not AEAD & Per-section keyed MAC binding version/index/total/nonce/pack-id; outer integrity gate separate & Not inherent; v3 binds pack id; legacy v2 spliceable by format \\
-Manifest metadata MAC & No confidentiality & Keyed HMAC-SHA256 under separate HKDF purpose & Not inherent \\
-Outer integrity gate & No confidentiality & Detects covered artifact modifications (separate layer) & Not inherent \\
-Release-pin gate/binding & No confidentiality & Commitment check plus HKDF secret factor when bound & Depends on release policy \\
-\bottomrule
-\end{tabular}
-\vspace{-2mm}
-\end{table}
-
-The parser rejects malformed lengths, unknown versions/identifiers/flags,
-ambiguous or non-printable context encodings, context mismatch, truncated or
-trailing data, and tag failure before producing plaintext. Negative tests for
-section omission, duplication, reordering, substitution and cross-build
-transplantation are in \path{tests/test_crypto_v2_section_boundary.py},
-including integration-level tests that construct a complete packaged loader,
-mutate its section pack, and execute the actual emitted loader; the section
-layer remains a separate custom keyed-stream/MAC construction, not an AEAD
-inherited from NXAE2.
-
-Local validation (not an AI-attacker experiment) covers RFC 5869/8439 known
-answers, differential checks between the build-side \texttt{cryptography}
-backend and the emitted pure-Python runtime (which shares
-\texttt{artifact\_aead.py} source verbatim), interoperability checks against
-the separate first-party in-tree \texttt{encrypt/chacha20poly1305.py}
-implementation where available, a negative/tamper matrix for header fields,
-context, nonce, ciphertext, tag, truncation and malformed lengths, nonce
-uniqueness/concurrency tests including independent-process and forked-child
-checks, operator-shard/release-pin/customer-salt/split-bootstrap loader tests,
-legacy-v1 compatibility tests, and a no-new-flag default-selection test
-(56 tests), plus 13 section-boundary tests in
-\path{tests/test_crypto_v2_section_boundary.py} (six direct negative cases and
-seven integration-level tests that emit a complete packaged loader, mutate
-its section pack, and execute the actual emitted loader). These are
-differential and implementation checks, not independent cryptographic
-validation or external review.
-A reproducible example build with no crypto flag and execution produced a
-1,254,964-byte authenticated-envelope artifact (build id
-\hexhash{ac4ffb6d9b79fdbd}, rc=0, expected output); a legacy control artifact
-also executed (1,218,609 bytes). Measured performance on one x86-64 host
-(11th Gen Intel Core i5-11260H, Linux 7.3.4, CPython 3.13.5,
-\texttt{cryptography} 50.0.2; one warm-up plus recorded within-process
-samples, 30 repeats except 15 for 1~MiB open): HKDF key-schedule cost about
-13.4~$\mu$s per sample (p95 13.9~$\mu$s); pure-Python redesign opening is
-about 23--25$\times$ slower than pure-Python unauthenticated NXS1 opening for
-non-empty payloads (e.g.\ median 77.5~ms vs.\ 3.2~ms for 64~KiB, p95
-83.7~ms, stdev 2.2~ms, 95\% $t$ CI for the mean half-width 0.82~ms,
-bootstrap median interval 77.1--78.5~ms, $n=30$; median 1.23~s vs.\ 54~ms
-for 1~MiB, p95 1.31~s, 95\% $t$ mean-CI half-width 12.1~ms, $n=15$), while
-build-time sealing is much faster due to the native \texttt{cryptography}
-backend (0.28~ms median at 1~MiB); envelope overhead is fixed at 289 bytes
-for the unbound Linux context, and \texttt{tracemalloc} peak for a 64~KiB
-pure open was 198,209 bytes. A 128-job, 8-worker sealing test produced 128
-unique nonces. The $t$-based intervals are for the \textbf{mean}, not the
-median; p95/p99 are descriptive nearest-rank sample statistics approaching
-the maximum at these sample sizes; repeated timings are within one process,
-not independent benchmark sessions. Three additional independent process
-sessions (10 within-session repeats) gave median-of-session-medians 80.3~ms
-at 64~KiB and 1.274~s at 1~MiB (three sessions is still a small, single-host
-sample). Full environment, protocol, percentiles, standard deviations,
-mean-CI and bootstrap-median intervals, payload scaling, peak memory and
-example-artifact startup timings are in
-\path{docs/evidence/crypto_profile_v2/performance.json} and
-\path{docs/evidence/crypto_profile_v2/performance_sessions.json}, with the
-performance evaluation report.
-
-\paragraph{Nonce uniqueness argument.} Nonces are drawn with
-\texttt{secrets.token\_bytes(12)} (OS CSPRNG) at build time; a CSPRNG failure
-aborts the build. In the default native-only build, each unseeded build draws
-a fresh raw key and seals one NXAE2 envelope per platform under a
-purpose/context-derived key, so the nominal number of encryptions under any
-one derived key is $q=1$; the native-package fallback uses a distinct purpose
-key. If a deterministic-seeded rebuild reuses the same root PRK and context,
-each additional envelope under that derived key increases $q$; for random
-96-bit nonces the collision probability is bounded by $q(q-1)/2^{97}$
-(approximately $2^{-96}$ for $q=2$, $2^{-65}$ for $q=2^{16}$, and $2^{-33}$
-for $q=2^{32}$). Random generation is therefore not a deterministic uniqueness
-guarantee. Concurrent sealing in the test suite produced unique nonces, but
-fork/restart behavior relies on OS CSPRNG state and snapshot/restore of a VM
-duplicating RNG state is outside the tested model. A persistent cross-host
-nonce ledger or stateful counter allocator is not implemented; operators
-should use fresh keys/seeds and bound $q$ per derived key (or adopt a
-reviewed stateful nonce construction) when deterministic rebuilds are needed.
-
-A 15-capture operator-side memory-lifecycle sweep of the redesign (one host/artifact,
-delays 0.10--0.60~s in 0.05~s steps, repeats at 0.35/0.45~s, plus two
-marker-triggered captures) found raw root-PRK/purpose-key bytes in one
-pre-wipe anonymous worker region from 0.10--0.50~s and found no exact-byte
-hits at 0.55~s, 0.60~s, or after the payload marker in that sweep. This is an
-observed exposure window, not a guarantee that keys become unrecoverable at a
-particular time; the capture is a bounded exact-byte scan on one host with a
-user-namespace \texttt{CAP\_SYS\_PTRACE} observer and does not cover
-transformed copies, allocator-freed memory, kernel tracing, or other hosts.
-The profile narrows and measures the key window (purpose key wiped in
-\texttt{finally}, mutable buffers, root wiped before memfd/dlopen) but does not
-guarantee zeroisation, and CPython immutable copies cannot be reliably wiped.
-Independent cryptographic review has \textbf{not} been performed, no v2
-AI-attacker benchmark has been run, and the redesign is not represented as
-production-certified; detailed design, envelope, lifecycle, threat model,
-tests, performance and forensics are in
-\path{docs/CRYPTO_ARCHITECTURE_V2.md} and companion V2 documents, with
-machine-readable evidence in \path{docs/evidence/crypto_profile_v2/} and
-claim C14.
-
 %-------------------------------------------------------------------------------
 \section{Discussion}\label{sec:discussion}
 %-------------------------------------------------------------------------------
@@ -1953,6 +1757,18 @@ artifact hash recorded in the build
 result; the two baseline builds `absolute` and `maximum-packed` exited rc=1
 before artifact selection and are marked binary-artifact-unverified
 (recomputation-only) rather than claimed as artifact-verified.
+
+\paragraph{Subsequent authenticated-envelope redesign.} After the historical
+Campaign \gtwo{} evaluation, the repository implemented an authenticated
+native-payload envelope redesign (profile id \texttt{nx-crypto-v2}, binary
+envelope \texttt{NXAE2}) addressing the unauthenticated NXS1 construction.
+It has first-party implementation tests, emitted-loader integration tests,
+single-host performance measurements and a bounded memory sweep, but it was
+\emph{not} part of Campaign \gtwo{} and has \emph{not} received independent
+cryptographic review. Its detailed architecture, factor assumptions,
+section-layer boundary analysis and measurements are reported separately in
+Appendix~\ref{app:v2}; they are supplementary engineering evidence, not a
+result of the empirical G2 study.
 
 \subsection{Implications for evaluation and reporting}
 
@@ -2223,7 +2039,7 @@ local administrator or kernel attacker is outside the claimed boundary. The
 memory capture discussed above is an explicit operator measurement, not a
 claim that runtime memory inspection is prevented.
 
-\paragraph{Subsequent authenticated-envelope scope.} The authenticated payload-envelope redesign (profile id \texttt{nx-crypto-v2}; Section~\ref{sec:v2}) is implemented and locally tested but has
+\paragraph{Subsequent authenticated-envelope scope.} The authenticated payload-envelope redesign (profile id \texttt{nx-crypto-v2}; Appendix~\ref{app:v2}) is implemented and locally tested but has
 \textbf{not} been evaluated against the AI attacker, has no independent
 cryptographic review, and its measured pure-Python runtime is roughly
 23$\times$ slower than NXS1 open for non-empty payloads in one-host
@@ -2643,9 +2459,208 @@ C10: legitimate runtime-secret holder can reverse a locally executing payload; l
 C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no classification/headline change), synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. & No (first-party/operator-side) \\
 C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. & No (first-party/operator-side) \\
 C13: baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by the outer Merkle self-check with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), empty input (sealed=false, rc=0) failed closed; unmodified control executed (sealed=true, rc=0). One tested location only, not an exhaustive bit-level sweep; NXS1 itself is unauthenticated/malleable. & \path{tamper_validation_summary.json}; \path{final_aggregate.json}; \path{validity_matrix.json}. & Baseline artifact 1a9d\ldots; operator-side payload/attachment suite P-01--P-06; raw operator files not shipped. & Outer whole-artifact integrity gate, not NXS1 authentication; operator-side; independent review/reproduction not performed. & No (first-party/operator-side) \\
-C14: authenticated-envelope redesign (profile \texttt{nx-crypto-v2}) for new native builds (no new CLI flag; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, tag-before-decrypt; local 56-test suite plus 13 section-boundary tests (6 direct + 7 emitted-loader integration) and example build pass; 15-capture single-host memory sweep observes pre-wipe key bytes at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in that sweep (not a zeroisation guarantee); not AI-benchmarked and not independently reviewed; historical G2 artifacts remain NXS1. & \path{../../docs/evidence/crypto_profile_v2/example_build.json}; \path{../../docs/evidence/crypto_profile_v2/performance.json}; \path{../../docs/evidence/crypto_profile_v2/memory_capture_summary.json}; \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/fixtures/crypto_profile_v2_vectors.json}; \path{../../obfuscator/core/crypto_profile_v2.py}; \path{../../docs/CRYPTO_ARCHITECTURE_V2.md}; \path{../../docs/CRYPTO_V2_TEST_REPORT.md}; \path{../../docs/CRYPTO_V2_MEMORY_FORENSICS.md}. & Default for native builds only; not used in any G2 lane. Example artifact 59c36fcc\ldots 3e91f1 (1,254,964 bytes); capture artifact 67c888f7\ldots de47c6e (595,106 bytes); no AI lane or independent review. & Local first-party tests/builds/captures; independent cryptographic review NOT PERFORMED; v2 not evaluated against AI attackers; pure-Python runtime side-channel/memory limits and nonce-quantification caveats documented; historical G2 NXS1 claims unchanged. & No (first-party/operator-side) \\
+C14: authenticated-envelope redesign (profile \texttt{nx-crypto-v2}) for new native builds (no new CLI flag; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, tag-before-decrypt; local 56-test suite plus 15 section-boundary tests (6 direct + 9 emitted-loader integration) and example build pass; 15-capture single-host memory sweep observes pre-wipe key bytes at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in that sweep (not a zeroisation guarantee); not AI-benchmarked and not independently reviewed; historical G2 artifacts remain NXS1. & \path{../../docs/evidence/crypto_profile_v2/example_build.json}; \path{../../docs/evidence/crypto_profile_v2/performance.json}; \path{../../docs/evidence/crypto_profile_v2/memory_capture_summary.json}; \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/fixtures/crypto_profile_v2_vectors.json}; \path{../../obfuscator/core/crypto_profile_v2.py}; \path{../../docs/CRYPTO_ARCHITECTURE_V2.md}; \path{../../docs/CRYPTO_V2_TEST_REPORT.md}; \path{../../docs/CRYPTO_V2_MEMORY_FORENSICS.md}. & Default for native builds only; not used in any G2 lane. Example artifact 59c36fcc\ldots 3e91f1 (1,254,964 bytes); capture artifact 67c888f7\ldots de47c6e (595,106 bytes); no AI lane or independent review. & Local first-party tests/builds/captures; independent cryptographic review NOT PERFORMED; v2 not evaluated against AI attackers; pure-Python runtime side-channel/memory limits and nonce-quantification caveats documented; historical G2 NXS1 claims unchanged. & No (first-party/operator-side) \\
 \end{longtable}
 }
+
+\section{Supplementary technical evidence: authenticated payload-envelope redesign (not evaluated in G2)}\label{app:v2}
+
+This appendix describes a subsequent engineering development, not a
+result of Campaign \gtwo. The historical G2 profile remains on NXS1 for
+artifact/evidence compatibility; the repository now also implements an
+authenticated payload-envelope redesign (canonical profile id
+\texttt{nx-crypto-v2}, binary envelope \texttt{NXAE2}) selected by default
+for new native builds using the existing \texttt{--package native} or
+\texttt{--package native-only} flags; no new command-line switch is added, so
+existing packaging flags select the implementation. It does not
+retrofit or relabel any G2 artifact, result, or lane, and it has not been
+evaluated by the G2 AI lanes. Its design follows the
+KDF recommendation above: RFC~5869 HKDF-SHA256 extract-and-expand key
+derivation with length-framed secret factors and explicit purpose/context
+labels, fresh 96-bit OS-random nonces (never plaintext-derived), and an
+RFC~8439 ChaCha20-Poly1305 NXAE2 envelope whose full header and canonical
+context are authenticated as AAD, with the tag verified before decryption.
+The build side uses the maintained \texttt{cryptography} backend and fails
+closed if unavailable; the stdlib-only runtime embeds the canonical
+pure-Python RFC~8439 source from \texttt{artifact\_aead.py} (shared verbatim,
+not a forked primitive) and rejects malformed/oversized/context-mismatched
+envelopes. The redesign loader removes the legacy NXS1 decoder; native-only builds
+are strict with no fallback, while \texttt{--package native} keeps its
+existing section/fallback layer keyed from the redesign root PRK (with an
+NXAE2 fallback envelope for non-sectioned blobs). It records profile/format/context/
+envelope metadata plus a keyed metadata MAC in the manifest \texttt{crypto}
+record. Historical G2 artifacts remain their original
+\texttt{nx-g2-nxs1-v1} format.
+
+\begin{table}[t]
+\caption{Formal inventory of NXAE2 authenticated fields and parser checks.
+The entire header is passed as AEAD associated data and the tag is verified
+before plaintext is produced. Manifest metadata uses a separate keyed HMAC;
+the existing section layer is not covered by the NXAE2 envelope AAD.}
+\label{tab:v2aad}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\columnwidth}>{\raggedright\arraybackslash}p{0.38\columnwidth}>{\raggedright\arraybackslash}p{0.30\columnwidth}@{}}
+\toprule
+Field & Treatment & Parser / verification behavior \\
+\midrule
+Magic \texttt{NXAE}, version 2, KDF id 1, AEAD id 1, flags 0 & Authenticated in header AAD & Reject unknown version/ids or nonzero reserved flags \\
+Nonce (12 bytes) & Authenticated in header AAD; fresh OS-random per production envelope & Reject malformed envelope; no plaintext on tag failure \\
+Context length (2 B) + canonical context bytes & Authenticated in header AAD and matched against the expected context; also enters HKDF-Expand info & Reject zero/oversized length, non-UTF-8/non-printable context, or mismatch before opening \\
+Canonical context fields & Profile, envelope, format, KDF/AEAD names, purpose, platform, build id, artifact class, customer-salt SHA-256 digest, licence/operator/pin binding flags & Embedded expected context is compared byte-for-byte; public customer salt contributes only through its digest \\
+Ciphertext length (8 B) & Authenticated in header AAD & Enforce exact total envelope length, counter limit, no trailing bytes, no truncation \\
+Ciphertext & Authenticated by Poly1305 over AAD$\|$ciphertext; tag verified before decryption & Reject tag mismatch; decrypt in place only after tag verification \\
+Tag (16 bytes) & Compared with \texttt{hmac.compare\_digest} before decrypt & Reject any single-byte tag/header/ciphertext change \\
+Manifest metadata & Separate HMAC-SHA256 \texttt{metadata\_mac} under HKDF purpose \texttt{artifact-metadata}; not carried in NXAE2 envelope AAD & Manifest signature/trust anchor remains separate from envelope AEAD \\
+Section identity/index & Not part of the NXAE2 envelope; native-with-fallback section pack remains the existing separate layer & No redesign claim over section-layer authentication \\
+\bottomrule
+\end{tabular}
+\vspace{-2mm}
+\end{table}
+
+\begin{table}[t]
+\caption{Factor entropy/assumption table for the authenticated-envelope key schedule. The table
+states intended roles and concerns; it is not an independent entropy audit.
+The release pin and operator shards are independent runtime secrets only when
+provisioned with sufficient entropy and stored separately; public build
+metadata must not be counted as secret entropy.}
+\label{tab:v2factors}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\columnwidth}>{\raggedright\arraybackslash}p{0.17\columnwidth}>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.32\columnwidth}@{}}
+\toprule
+Factor & Secret? & Intended role & Main concern / assumption \\
+\midrule
+Per-build raw key & Yes & Primary keying material & Entropy source (CSPRNG or configured seed); seed is itself keying material and shares do not hide it from a runtime holder \\
+Licence material & Yes when bound & Access binding & Guessability/replay and correct binding to the licence token \\
+Operator seal shard & Yes when configured & External secret factor & Custody and entropy; independence from table shard \\
+Operator table shard & Yes when configured & External secret factor & Custody and entropy; independence from seal shard \\
+Release pin & Yes when pin-bound & Release binding & Independent 32-byte secret; distribution/rotation and guessing resistance \\
+Build identifier & No & Public salt/context & Must not be counted as entropy; binding/domain separation only \\
+Customer salt digest & No & Public context separation & Salt text is public; only its SHA-256 digest is bound in context \\
+\bottomrule
+\end{tabular}
+\vspace{-2mm}
+\end{table}
+
+\begin{table}[t]
+\caption{Section-layer and adjacent mechanisms are separate security
+boundaries; the NXAE2 native-payload AEAD guarantee does not extend to the
+section pack, manifest MAC or outer integrity gate. Grounded in the current
+v3 section implementation and negative tests; see
+\texttt{docs/CRYPTO\_V2\_SECTION\_SECURITY.md}.}
+\label{tab:v2boundaries}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\columnwidth}>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.30\columnwidth}>{\raggedright\arraybackslash}p{0.18\columnwidth}@{}}
+\toprule
+Component & Confidentiality & Integrity/authentication & Replay \\
+\midrule
+NXAE2 native payload & Conditional on key secrecy & ChaCha20-Poly1305 AEAD over header/context AAD + ciphertext & Not inherent \\
+NXAE2 fallback & Conditional on key secrecy & ChaCha20-Poly1305 AEAD (distinct fallback key/context) & Not inherent \\
+Section layer (v3) & Conditional on master-key secrecy; custom keyed stream, not AEAD & Per-section keyed MAC binding version/index/total/nonce/pack-id; outer integrity gate separate & Not inherent; v3 binds pack id; legacy v2 spliceable by format \\
+Manifest metadata MAC & No confidentiality & Keyed HMAC-SHA256 under separate HKDF purpose & Not inherent \\
+Outer integrity gate & No confidentiality & Detects covered artifact modifications (separate layer) & Not inherent \\
+Release-pin gate/binding & No confidentiality & Commitment check plus HKDF secret factor when bound & Depends on release policy \\
+\bottomrule
+\end{tabular}
+\vspace{-2mm}
+\end{table}
+
+The parser rejects malformed lengths, unknown versions/identifiers/flags,
+ambiguous or non-printable context encodings, context mismatch, truncated or
+trailing data, and tag failure before producing plaintext. Negative tests for
+section omission, duplication, reordering, substitution and cross-build
+transplantation are in \path{tests/test_crypto_v2_section_boundary.py},
+including integration-level tests that construct a complete packaged loader,
+mutate its section pack, and execute the actual emitted loader; the section
+layer remains a separate custom keyed-stream/MAC construction, not an AEAD
+inherited from NXAE2.
+
+Local validation (not an AI-attacker experiment) covers RFC 5869/8439 known
+answers, differential checks between the build-side \texttt{cryptography}
+backend and the emitted pure-Python runtime (which shares
+\texttt{artifact\_aead.py} source verbatim), interoperability checks against
+the separate first-party in-tree \texttt{encrypt/chacha20poly1305.py}
+implementation where available, a negative/tamper matrix for header fields,
+context, nonce, ciphertext, tag, truncation and malformed lengths, nonce
+uniqueness/concurrency tests including independent-process and forked-child
+checks, operator-shard/release-pin/customer-salt/split-bootstrap loader tests,
+legacy-v1 compatibility tests, and a no-new-flag default-selection test
+(56 tests), plus 15 section-boundary tests in
+\path{tests/test_crypto_v2_section_boundary.py} (six direct negative cases and
+nine emitted-loader integration tests: valid execution, same-key substitution,
+cross-build splice, mutation cases, and production self-check control/mutation). These are
+differential and implementation checks, not independent cryptographic
+validation or external review.
+A reproducible example build with no crypto flag and execution produced a
+1,254,964-byte authenticated-envelope artifact (build id
+\hexhash{ac4ffb6d9b79fdbd}, rc=0, expected output); a legacy control artifact
+also executed (1,218,609 bytes). Measured performance on one x86-64 host
+(11th Gen Intel Core i5-11260H, Linux 7.3.4, CPython 3.13.5,
+\texttt{cryptography} 50.0.2; one warm-up plus recorded within-process
+samples, 30 repeats except 15 for 1~MiB open): HKDF key-schedule cost about
+13.4~$\mu$s per sample (p95 13.9~$\mu$s); pure-Python redesign opening is
+about 23--25$\times$ slower than pure-Python unauthenticated NXS1 opening for
+non-empty payloads (e.g.\ median 77.5~ms vs.\ 3.2~ms for 64~KiB, p95
+83.7~ms, stdev 2.2~ms, 95\% $t$ CI for the mean half-width 0.82~ms,
+bootstrap median interval 77.1--78.5~ms, $n=30$; median 1.23~s vs.\ 54~ms
+for 1~MiB, p95 1.31~s, 95\% $t$ mean-CI half-width 12.1~ms, $n=15$), while
+build-time sealing is much faster due to the native \texttt{cryptography}
+backend (0.28~ms median at 1~MiB); envelope overhead is fixed at 289 bytes
+for the unbound Linux context, and \texttt{tracemalloc} peak for a 64~KiB
+pure open was 198,209 bytes. A 128-job, 8-worker sealing test produced 128
+unique nonces. The $t$-based intervals are for the \textbf{mean}, not the
+median; p95/p99 are descriptive nearest-rank sample statistics approaching
+the maximum at these sample sizes; repeated timings are within one process,
+not independent benchmark sessions. Three additional independent process
+sessions (10 within-session repeats) gave median-of-session-medians 80.3~ms
+at 64~KiB and 1.274~s at 1~MiB (three sessions is still a small, single-host
+sample). Full environment, protocol, percentiles, standard deviations,
+mean-CI and bootstrap-median intervals, payload scaling, peak memory and
+example-artifact startup timings are in
+\path{docs/evidence/crypto_profile_v2/performance.json} and
+\path{docs/evidence/crypto_profile_v2/performance_sessions.json}, with the
+performance evaluation report.
+
+\paragraph{Nonce uniqueness argument.} Nonces are drawn with
+\texttt{secrets.token\_bytes(12)} (OS CSPRNG) at build time; a CSPRNG failure
+aborts the build. In the default native-only build, each unseeded build draws
+a fresh raw key and seals one NXAE2 envelope per platform under a
+purpose/context-derived key, so the nominal number of encryptions under any
+one derived key is $q=1$; the native-package fallback uses a distinct purpose
+key. If a deterministic-seeded rebuild reuses the same root PRK and context,
+each additional envelope under that derived key increases $q$; for random
+96-bit nonces the collision probability is bounded by $q(q-1)/2^{97}$
+(approximately $2^{-96}$ for $q=2$, $2^{-65}$ for $q=2^{16}$, and $2^{-33}$
+for $q=2^{32}$). Random generation is therefore not a deterministic uniqueness
+guarantee. Concurrent sealing in the test suite produced unique nonces, but
+fork/restart behavior relies on OS CSPRNG state and snapshot/restore of a VM
+duplicating RNG state is outside the tested model. A persistent cross-host
+nonce ledger or stateful counter allocator is not implemented; operators
+should use fresh keys/seeds and bound $q$ per derived key (or adopt a
+reviewed stateful nonce construction) when deterministic rebuilds are needed.
+
+A 15-capture operator-side memory-lifecycle sweep of the redesign (one host/artifact,
+delays 0.10--0.60~s in 0.05~s steps, repeats at 0.35/0.45~s, plus two
+marker-triggered captures) found raw root-PRK/purpose-key bytes in one
+pre-wipe anonymous worker region from 0.10--0.50~s and found no exact-byte
+hits at 0.55~s, 0.60~s, or after the payload marker in that sweep. This is an
+observed exposure window, not a guarantee that keys become unrecoverable at a
+particular time; the capture is a bounded exact-byte scan on one host with a
+user-namespace \texttt{CAP\_SYS\_PTRACE} observer and does not cover
+transformed copies, allocator-freed memory, kernel tracing, or other hosts.
+The profile narrows and measures the key window (purpose key wiped in
+\texttt{finally}, mutable buffers, root wiped before memfd/dlopen) but does not
+guarantee zeroisation, and CPython immutable copies cannot be reliably wiped.
+Independent cryptographic review has \textbf{not} been performed, no v2
+AI-attacker benchmark has been run, and the redesign is not represented as
+production-certified; detailed design, envelope, lifecycle, threat model,
+tests, performance and forensics are in
+\path{docs/CRYPTO_ARCHITECTURE_V2.md} and companion V2 documents, with
+machine-readable evidence in \path{docs/evidence/crypto_profile_v2/} and
+claim C14.
+
 
 \section{Transparency and reproducibility checklist}\label{app:transparency}
 
