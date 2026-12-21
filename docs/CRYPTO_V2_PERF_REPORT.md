@@ -15,7 +15,7 @@ Machine-readable results: `docs/evidence/crypto_profile_v2/performance.json`.
 | Cython | 3.3.2 |
 | gcc | gcc (Debian 14.2.0-19) 14.2.0 |
 | clang | Debian clang version 19.1.7 (3+b1) |
-| Benchmark date | 2026-12-21T15:37:23Z |
+| Benchmark date | 2026-12-21T16:48:00Z |
 
 Measurements use `time.perf_counter`, median of 5 repeats unless noted; pure
 Python 1 MiB open used a single timed open due runtime length. Build-time
@@ -28,7 +28,7 @@ included only for comparison (unauthenticated stream, digest-derived nonce).
 ### HKDF-SHA256 key schedule
 
 - Combined `root_prk` + `derive_purpose_key` on a fixed synthetic test key
-  (median over 100 samples): **13.15 µs** per sample, approximately **76,028
+  (median over 100 samples): **13.06 µs** per sample, approximately **76,552
   samples/s**.
 - This is negligible compared with payload decryption at realistic sizes.
 
@@ -36,11 +36,11 @@ included only for comparison (unauthenticated stream, digest-derived nonce).
 
 | Payload | v2 seal median | NXS1 seal median (comparison) |
 |---|---:|---:|
-| 0 B | 0.018 ms | 0.003 ms |
-| 1 KiB | 0.014 ms | 0.054 ms |
-| 64 KiB | 0.028 ms | 3.252 ms |
-| 256 KiB | 0.080 ms | 12.977 ms |
-| 1 MiB | 0.841 ms | 52.740 ms |
+| 0 B | 0.016 ms | 0.003 ms |
+| 1 KiB | 0.015 ms | 0.056 ms |
+| 64 KiB | 0.029 ms | 3.354 ms |
+| 256 KiB | 0.079 ms | 13.286 ms |
+| 1 MiB | 0.854 ms | 60.047 ms |
 
 Build-side v2 sealing is far faster than the stdlib NXS1 stream at large
 sizes because ChaCha20-Poly1305 runs in the native `cryptography` backend.
@@ -50,15 +50,15 @@ This does not reflect runtime client cost.
 
 | Payload | v2 pure-Python open median | NXS1 runtime open median | Ratio (v2/NXS1) |
 |---|---:|---:|---:|
-| 0 B | 0.097 ms | 0.002 ms | ~39.2x |
-| 1 KiB | 1.317 ms | 0.053 ms | ~24.9x |
-| 64 KiB | 77.091 ms | 3.221 ms | ~23.9x |
-| 256 KiB | 305.878 ms | 12.855 ms | ~23.8x |
-| 1 MiB | 1,241.807 ms | 53.468 ms | ~23.2x |
+| 0 B | 0.099 ms | 0.003 ms | ~33.0x |
+| 1 KiB | 1.310 ms | 0.056 ms | ~23.4x |
+| 64 KiB | 78.898 ms | 3.352 ms | ~23.5x |
+| 256 KiB | 310.625 ms | 13.286 ms | ~23.4x |
+| 1 MiB | 1,283.660 ms | 60.047 ms | ~21.4x |
 
 The pure-Python Poly1305/ChaCha implementation is intentionally conservative
 and interpreted; it is approximately one order of magnitude slower (about
-23--24x in these samples) than the already-pure-Python NXS1 SHA-256 streaming
+21--24x in these samples) than the already-pure-Python NXS1 SHA-256 streaming
 open, and is the dominant runtime cost for larger native blobs. The profile
 prioritizes authentication and stdlib-only deployability over speed; this is
 an honest tradeoff and a candidate for future optimization (e.g., vetted
@@ -117,24 +117,24 @@ settings (`native-only`, local Cython compile, unsigned manifest):
 
 | Artifact | Profile | Bytes | SHA-256 (recorded build) | Startup+run median (3 runs) |
 |---|---|---:|---|---:|
-| v1 default | `nx-g2-nxs1-v1` | 1,218,609 | `629fdda0...c537cc` | 0.2985 s |
-| v2 | `nx-crypto-v2` | 1,238,509 | `3aaa15bc...4e213b` | 1.1387 s |
+| v1 legacy control | `nx-g2-nxs1-v1` | 1,218,609 | `629fdda0...c537cc` | 0.3075 s |
+| v2 default (no flag) | `nx-crypto-v2` | 1,254,964 | `59c36fcc...3e91f1` | 1.1573 s |
 | v2 capture sample | `nx-crypto-v2` | 595,106 | `67c888f7...de47c6e` | not timed here (sleeping capture payload) |
 
-- v2 artifact is about 19.9 KB (~1.63%) larger than v1 for this trivial
+- v2 artifact is about 36.4 KB (~2.99%) larger than the legacy control artifact for this trivial
   payload (extra runtime source/contexts and tag/header plus different
   randomized embedded/native material; not solely envelope overhead).
 - v2 startup+run is about 3.8x slower on this payload due mostly to
   interpreted ChaCha20-Poly1305/Poly1305 over the native blob (~0.8 s extra);
   this is a visible client-side cost for large native blobs.
 - The v2 example build ran via `scripts/build_crypto_v2_example.py` in
-  **22.787 s** (single recorded run from `example_build.json`, includes
+  **23.504 s** (single recorded run from `example_build.json`, includes
   Cython/gcc compile, loader assembly, verification suite, manifest); build
   time is dominated by existing compilation/AST transforms, not the v2 HKDF
   or seal (microbenchmarked above).
 - Small payload (0 B / 1 KiB) overhead is dominated by parser/Python call
   overhead (0.1–1.3 ms pure open) rather than AES/ChaCha block work.
-- Large payload behavior scales approximately linearly (~1.24 s/MiB in pure
+- Large payload behavior scales approximately linearly (~1.28 s/MiB in pure
   Python open), with temporary peak roughly 3x payload in `tracemalloc`.
 
 ## 6. Trade-offs and recommendations
@@ -160,5 +160,5 @@ python3 scripts/benchmark/bench_crypto_profile_v2.py \
 ```
 
 The benchmark script also records environment identity and example artifact
-hashes when `crypto-v2-example2`/`crypto-v1-example` operator directories are
+hashes when `crypto-v2-example-default`/`crypto-v1-example` operator directories are
 present; it does not require network access.

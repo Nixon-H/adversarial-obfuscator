@@ -10,17 +10,19 @@ evaluation NOT performed. Historical G2 evidence/artifacts untouched.
 Traced from build-time key derivation to runtime authentication/decryption in
 the actual emitted example artifact:
 
-1. **CLI**: `build --crypto-profile v2` parsed by
-   `obfuscator/core/pipeline.py::build_parser`; `apply_unified_specs` defaults
-   `crypto_profile="v1"` when absent. `build_project` resolves alias with
-   `crypto_v2.resolve_profile_id()`; v2 requires a native-only build
-   (`--package native-only`).
+1. **CLI**: no new flag was added. `build_project` calls
+   `default_crypto_profile_for_args(args)`: `--package native` and
+   `--package native-only` select `nx-crypto-v2` automatically; other
+   packaging modes keep their existing path. Historical G2 artifacts remain
+   NXS1/self-contained.
 2. **Raw key**: `build_project` compiles native blob via `build_local_cython`;
    `blob_key = _build_bytes("pipeline.hybrid.blob-key", 32)`;
    `blob_key_hex` passed to `generate_hybrid_loader_script`.
-3. **Generator**: resolves `_crypto_profile_id = nx-crypto-v2`, forces strict
-   `native_only` semantics (fallback disabled, CI bypass off, fatal exit on
-   failed load). Computes operator/pin factor validation, raw key, build id;
+3. **Generator**: resolves `_crypto_profile_id = nx-crypto-v2`; native-only
+   keeps fallback disabled (CI bypass off, fatal exit on failed load), while
+   native package retains its section/fallback layer with v2 root PRK and
+   NXAE2 fallback envelope (no NXS1 decoder). Computes operator/pin factor
+   validation, raw key, build id;
    `_v2_root_prk = crypto_profile_v2.root_prk(...)`; builds per-platform
    canonical contexts. Packs each native blob via
    `crypto_profile_v2.seal_with_root_random(_v2_root_prk, "native-payload",
@@ -63,7 +65,7 @@ the actual emitted example artifact:
 | 3. Formal threat model and claims | `docs/CRYPTO_THREAT_MODEL_V2.md` |
 | 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
 | 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
-| 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; CLI `--crypto-profile v2` |
+| 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; default for native builds with no new CLI flag |
 | 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (54 tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
@@ -104,8 +106,8 @@ Added:
 Modified:
 
 - `obfuscator/core/pipeline.py`: import crypto v2 module; build parser
-  `--crypto-profile`; `apply_unified_specs` default; `build_project` v2
-  validation/pass-through/metadata sink/manifest crypto; generator signature
+  new CLI flag; `default_crypto_profile_for_args`; `build_project`
+  default selection/metadata sink/manifest crypto; generator signature
   `crypto_profile`, `crypto_metadata_sink`; strict mode for v2; v2 root
   derivation/contexts/envelope packing/metadata MAC; template constants/
   runtime source/helpers/branch/open line; legacy XOR decoder fail-closed stub
@@ -143,11 +145,12 @@ Modified:
 8. **Manifest metadata MAC verifiability.** Keyed metadata MAC requires build
    secret to verify; public verification relies on existing manifest
    signature/trust anchor. Documented rather than overclaimed.
-9. **v2 requires native-only packaging.** v2 is rejected at build time unless
-   `--package native-only` is selected (documented in guide/architecture). A
-   `--package native --crypto-profile v2` attempt in local testing hit the
-   pre-existing non-native-only hybrid loader obfuscation/verification path
-   and was rejected; only native-only is supported/tested end-to-end for v2.
+9. **Native-with-fallback packaging.** `--package native` keeps its existing
+   fallback/section layer: native payload is NXAE2 v2; section pack is keyed
+   from the v2 root PRK; non-section fallback gets an NXAE2 envelope; no NXS1
+   decoder is emitted. Native-only remains strict with no fallback. Both
+   packaging modes were built and executed successfully after removing the
+   extra flag/restriction.
 10. **Full repository test tree/large matrix not run** in this session; focused
     tests + focused paper/artifact tests were run. CI status not claimed green.
 
@@ -175,12 +178,12 @@ external reviewer; until then status remains **NOT REVIEWED**.
   `SHA256SUMS`.
 - `paper/artifact/scoring_verifier.py`: PASS (separately implemented internal
   verifier; not third-party validation).
-- Example v2 artifact (`3aaa15bc...4e213b`, 1,238,509 bytes) executed rc=0
+- Example v2 artifact (`59c36fcc...3e91f1`, 1,254,964 bytes) executed rc=0
   with expected output; default-profile v1 control artifact
   (`629fdda0...c537cc`, 1,218,609 bytes) executed rc=0.
 - Rebuilt PDF: 47 pages, 51 bibliography entries, 8 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256
-  `32b875abd23e4be108985bd05d8c8efd1eb34bf81948b1df4306c551423c4208`.
+  `d886c6d2837085a879805abc2eebd3f16a13bebaa6e2a2f09b598a5bd7d99635`.
 
 ## 6. Commit and branch details
 

@@ -57,7 +57,7 @@ def main() -> int:
     cmd = [
         sys.executable, "-m", "obfuscator.core.pipeline", "build",
         str(payload), "--skip-cloud", "--in-place",
-        "--package", "native-only", "--crypto-profile", "v2",
+        "--package", "native-only",
     ]
     build = subprocess.run(cmd, cwd=str(out), env=env,
                            capture_output=True, text=True, timeout=900)

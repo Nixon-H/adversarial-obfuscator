@@ -1,18 +1,19 @@
 # Cryptographic Architecture V2 — `nx-crypto-v2`
 
-**Status:** implemented opt-in profile; local internal verification and
-engineering review performed; **independent cryptographic review NOT
-performed**. **Not used in the historical Campaign G2 experiments.** The
-default build profile remains the historical `nx-g2-nxs1-v1` profile
-(unchanged) so existing artifacts, hashes, and benchmark evidence remain
-valid.
+**Status:** implemented built-in profile for new native builds (no new CLI
+flag); local internal verification and engineering review performed;
+**independent cryptographic review NOT performed**. **Not used in the
+historical Campaign G2 experiments.** Historical artifacts retain their
+original `nx-g2-nxs1-v1` NXS1 semantics and hashes, and the internal legacy
+path remains for compatibility tests/non-native packaging.
 
 ## 1. Goals and scope
 
 `nx-crypto-v2` is a separately versioned cryptographic protection profile for
-the native payload path. It replaces the historical native-only NXS1 envelope
-and legacy SHA-256 XOR mask key composition **only when explicitly selected**
-with `--crypto-profile v2` (canonical profile id `nx-crypto-v2`).
+the native payload path. Native builds default to it automatically (no new
+command-line flag): `--package native-only` and `--package native` select it
+through the existing packaging flags. Historical G2 artifacts and the
+internal legacy path keep `nx-g2-nxs1-v1` unchanged.
 
 Objectives:
 
@@ -74,9 +75,9 @@ AEAD/HKDF work lived on other layers.
 |---|---|---|
 | Profile module | `obfuscator/core/crypto_profile_v2.py` | Constants, HKDF-SHA256, key schedule, canonical context, NXAE v2 envelope sealing/parsing/opening, metadata MAC, profile alias resolution, canonical pure-Python runtime source |
 | Pure runtime source | `PURE_PYTHON_V2_RUNTIME_SOURCE` in module | Embeds `artifact_aead.PURE_PYTHON_AEAD_SOURCE` verbatim plus HKDF/envelope parsing/open functions; embedded verbatim into v2 loaders |
-| Pipeline integration | `obfuscator/core/pipeline.py` | `--crypto-profile` selection, v2 key-derivation branch, per-platform context map, envelope packing, loader runtime/helpers/branch emission, legacy decoder removal in v2, metadata sink |
+| Pipeline integration | `obfuscator/core/pipeline.py` | Default native profile selection in `default_crypto_profile_for_args`, v2 key-derivation branch, per-platform/fallback context map, envelope packing, loader runtime/helpers/branch emission, legacy decoder removal in v2, metadata sink |
 | Manifest integration | `obfuscator/build_manifest.py`, pipeline manifest write call | Optional top-level `crypto` record in signed manifest body |
-| CLI | `build --crypto-profile v1|v2` | Opt-in selection; default `v1` preserves historical behavior |
+| CLI | existing `--package` flags only | No new flag; native/native-only builds select v2 by default; non-native builds keep existing path |
 | Vectors | `tests/fixtures/crypto_profile_v2_vectors.json` | RFC 5869 cases 1–3, RFC 8439 vector, deterministic v2 envelope and key-schedule vectors (public test-only keys/nonces) |
 | Tests | `tests/test_crypto_profile_v2.py` | KAT/interoperability, negative/tamper matrix, nonce policy, loader integration, factors, split-bootstrap, manifest, legacy compatibility |
 | Example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py` | Reproducible build/verify procedure and recorded evidence |
@@ -210,10 +211,11 @@ root key, with the client-side limitation stated in the threat model.
 
 ## 8. Profile selection, metadata, and compatibility
 
-- CLI: `python3 -m obfuscator.core.pipeline build payload.py --package
-  native-only --crypto-profile v2`.
-- Default is `v1` (`nx-g2-nxs1-v1`), which reproduces historical NXS1/SHA-256
-  mask behavior; existing G2 artifact hashes/evidence are not modified.
+- Build: `python3 -m obfuscator.core.pipeline build payload.py --package
+  native-only` (or `--package native`); no new flag is added or required.
+- Native builds select `nx-crypto-v2` by default via
+  `default_crypto_profile_for_args`; non-native/portable builds keep their
+  existing path. Historical G2 artifacts and hashes are not modified.
 - The v2 profile appears as:
   - artifact constants `_NX_CRYPTO_PROFILE = "nx-crypto-v2"`,
     `_NX_CRYPTO_ENVELOPE_VERSION = 2`, `_NX_CRYPTO_CONTEXTS`, embedded
@@ -224,14 +226,14 @@ root key, with the client-side limitation stated in the threat model.
     `contexts`, per-platform envelope metadata, `metadata_mac`);
   - generated loader no longer contains the legacy NXS1 decoder body (it is
     replaced with a fail-closed stub) and `FALLBACK_BLOB = "DISABLED"`.
-- v2 requires a native-only build (`--package native-only`) and is strictly
-  fail-closed; authentication failure cannot fall back to NXS1, section packs,
-  or Python bytecode. Unsupported profiles and v2 requested without
-  `--package native-only` are rejected at build time with a clear error.
+- `--package native-only` is strictly fail-closed (no Python fallback, no
+  NXS1 decoder). `--package native` keeps its existing fallback/section layer
+  (section pack keyed by the v2 root PRK; non-section bytecode fallback gets
+  an NXAE2 fallback envelope), with no NXS1 decoder in the v2 loader.
 - Compatibility evidence: existing focused v1 tests continue to pass;
   `tests/test_crypto_profile_v2.py::test_historical_g2_default_profile_remains_nxs1`
-  pins the default path; an actual default-profile artifact was built and
-  executed separately (see `docs/CRYPTO_V2_TEST_REPORT.md`).
+  pins the internal legacy path; real default native-only and native builds
+  were run and executed (see `docs/CRYPTO_V2_TEST_REPORT.md`).
 
 ## 9. Internal adversarial design review summary
 

@@ -1,12 +1,12 @@
 {
   "artifact": {
-    "bytes": 1238509,
+    "bytes": 1254964,
     "name": "crypto_v2_demo_protected.py",
     "path": "dist/crypto_v2_demo_protected.py",
-    "sha256": "3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b"
+    "sha256": "59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1"
   },
   "bit_reproducibility_note": "Nonce is fresh OS-random by design, so repeated builds differ byte-for-byte; deterministic vectors are in tests/fixtures/crypto_profile_v2_vectors.json.",
-  "build_seconds": 22.787,
+  "build_seconds": 23.504,
   "checks": {
     "artifact_has_nxae_magic": true,
     "artifact_has_profile_id": true,
@@ -26,11 +26,9 @@
     "--skip-cloud",
     "--in-place",
     "--package",
-    "native-only",
-    "--crypto-profile",
-    "v2"
+    "native-only"
   ],
-  "date": "2026-12-21T16:02:30Z",
+  "date": "2026-12-21T16:45:47Z",
   "execution": {
     "returncode": 0,
     "stdout": [
@@ -38,18 +36,18 @@
     ]
   },
   "manifest": {
-    "build_id": "33ec7891c7072038",
+    "build_id": "ac4ffb6d9b79fdbd",
     "contexts": {
-      "linux": "profile=nx-crypto-v2|envelope=2|format=NXAE2|kdf=hkdf-sha256|aead=chacha20-poly1305|purpose=native-payload|platform=linux|build_id=33ec7891c7072038|artifact_class=native-only|customer_salt_sha256=none|licence_bound=0|operator_bound=0|pin_bound=0"
+      "linux": "profile=nx-crypto-v2|envelope=2|format=NXAE2|kdf=hkdf-sha256|aead=chacha20-poly1305|purpose=native-payload|platform=linux|build_id=ac4ffb6d9b79fdbd|artifact_class=native-only|customer_salt_sha256=none|licence_bound=0|operator_bound=0|pin_bound=0"
     },
     "envelope_format": "NXAE2",
-    "metadata_mac": "0ad1fddeaf9513c3aa4ed21664dc98739540d9c1e67b1d7cbe62889388173e46",
+    "metadata_mac": "b8747249bf87440b751a87632c3e1614fff21f683c70ff52c8b0194cc9438a37",
     "path": "dist/crypto_v2_demo_protected.py.build-manifest.json",
     "platforms": [
       "linux"
     ],
     "profile": "nx-crypto-v2",
-    "sha256": "35a2c1ed9b97052498f61bb8cea21a93297aeab8563caaceb9fca65f16a27d59"
+    "sha256": "9ca83c2a2fb86b7022267c480d51a4dea70b67b454c66cd793fc7f1a25b8b294"
   },
   "schema": "nx-crypto-v2-example-build/v1"
 }

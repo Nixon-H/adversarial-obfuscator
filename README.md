@@ -52,11 +52,12 @@ programme above:
   verifier (`reproduce.py`), a separately implemented internal validity/scoring
   recomputation (`scoring_verifier.py`; not third-party validation), and a
   public synthetic hidden-vector evaluator demo.
-- **Next-generation profile (opt-in, not used in Campaign G2):**
-  `--crypto-profile v2` selects `nx-crypto-v2` (RFC 5869 HKDF-SHA256,
-  ChaCha20-Poly1305 NXAE2 envelopes with context AAD, fresh random nonces,
-  tag-before-decrypt, no legacy NXS1 fallback). The default remains historical
-  `nx-g2-nxs1-v1`. Design, envelope, lifecycle, threat model, test, memory and
+- **Next-generation profile (built-in for native builds, not used in
+  Campaign G2):** `nx-crypto-v2` is selected automatically by existing
+  `--package native` / `--package native-only` flags (no new CLI switch): RFC
+  5869 HKDF-SHA256, ChaCha20-Poly1305 NXAE2 envelopes with context AAD, fresh
+  random nonces and tag-before-decrypt. Historical G2 artifacts remain their
+  original `nx-g2-nxs1-v1` NXS1 format. Design, envelope, lifecycle, threat model, test, memory and
   performance evidence: [`docs/CRYPTO_ARCHITECTURE_V2.md`](docs/CRYPTO_ARCHITECTURE_V2.md),
   [`docs/CRYPTO_ENVELOPE_V2.md`](docs/CRYPTO_ENVELOPE_V2.md),
   [`docs/CRYPTO_KEY_LIFECYCLE_V2.md`](docs/CRYPTO_KEY_LIFECYCLE_V2.md),

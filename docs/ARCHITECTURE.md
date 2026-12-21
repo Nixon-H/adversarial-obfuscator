@@ -16,13 +16,16 @@ malleable; not AEAD), while the artifact-core ChaCha20-Poly1305 AEAD path and
 section-splitting modules apply to other profiles. See the G2 profile activation
 table in `paper/main.tex` and `docs/CRYPTO_REVIEW.md` §2.11.
 
-**New opt-in cryptographic profile (2026-12-21).** `--crypto-profile v2`
-selects `nx-crypto-v2`: RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit
-random nonces, ChaCha20-Poly1305 NXAE2 envelopes with full header/context AAD,
-tag-before-decrypt verification, no legacy NXS1 fallback, and stricter key
-wipe points. The default remains `v1` (`nx-g2-nxs1-v1`, historical G2 NXS1
-behavior unchanged). `nx-crypto-v2` is locally tested and documented in
-`docs/CRYPTO_ARCHITECTURE_V2.md`; it has **not** been independently reviewed
+**Built-in cryptographic profile for new native builds (2026-12-21).**
+`nx-crypto-v2` is selected automatically by the existing `--package native`
+and `--package native-only` flags (no new CLI flag): RFC 5869 HKDF-SHA256 key
+derivation, fresh 96-bit random nonces, ChaCha20-Poly1305 NXAE2 envelopes
+with full header/context AAD, tag-before-decrypt verification, and stricter
+key wipe points. Native-only builds have no fallback; native package keeps
+its existing section/fallback layer keyed from the v2 root PRK, with no
+legacy NXS1 decoder. Historical G2 artifacts remain their original
+`nx-g2-nxs1-v1` NXS1 format. `nx-crypto-v2` is locally tested and documented
+in `docs/CRYPTO_ARCHITECTURE_V2.md`; it has **not** been independently reviewed
 or used in Campaign G2 measurements.
 
 Related: [`EMITTER_PIPELINE.md`](EMITTER_PIPELINE.md) (pass order inside the

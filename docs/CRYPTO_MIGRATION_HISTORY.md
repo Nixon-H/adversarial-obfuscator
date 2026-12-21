@@ -87,8 +87,9 @@ historical artifacts. Independent cryptographic review has not been performed.
 
 ## 4. v2 migration decision
 
-The new profile is an **explicit opt-in** (`--crypto-profile v2`, canonical
-id `nx-crypto-v2`):
+The new profile is built-in for new native builds (no new CLI flag;
+canonical id `nx-crypto-v2`), selected automatically from the existing
+`--package native` / `--package native-only` flags:
 
 - Build and runtime use an HKDF-SHA256 extract-and-expand schedule over the
   same secret-factor roles (raw per-build key, licence material, operator
@@ -100,16 +101,19 @@ id `nx-crypto-v2`):
 - The v2 loader accepts only `NXAE2` envelopes for the native payload,
   verifies the tag before releasing plaintext, wipes the purpose key in a
   `finally` block, removes the legacy NXS1 decoder body (fail-closed stub),
-  disables fallback, and exits fatal (78) on failure.
-- Historical default `v1` code and artifacts are left unchanged. Previous
-  artifact hashes and Campaign G2 benchmark evidence remain valid.
+  and exits fatal (78) on failure; native-only has no fallback and native
+  package keeps its existing section/fallback layer keyed from the v2 root
+  PRK.
+- Historical `nx-g2-nxs1-v1` artifacts and benchmark evidence remain valid;
+  the legacy code path remains internal for compatibility tests/non-native
+  packaging.
 
 ## 5. Compatibility record
 
-- Default profile remains `nx-g2-nxs1-v1`: existing generated loader source
-  and legacy tests (`test_key_emit`, `test_operator_blob_key`,
-  `test_stream_xor_nxs1`, `test_memory_lifetime`, `test_native_path_live`,
-  etc.) continue to pass; no historical artifact was modified.
+- Historical G2 artifacts remain `nx-g2-nxs1-v1`; internal legacy generator
+  tests (`test_key_emit`, `test_operator_blob_key`, `test_stream_xor_nxs1`,
+  `test_memory_lifetime`, `test_native_path_live`, etc.) continue to pass; no
+  historical artifact was modified. New native builds default to v2.
 - v2 artifacts are distinguishable by profile id, envelope magic, manifest
   `crypto` record, and loader constants. Cross-profile envelopes are rejected
   (tests in `tests/test_crypto_profile_v2.py`).

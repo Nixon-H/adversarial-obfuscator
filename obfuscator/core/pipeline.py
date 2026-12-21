@@ -2890,13 +2890,6 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
     _v2_profile = (_crypto_profile_id == _crypto_v2.PROFILE_ID)
     _requested_native_only = bool(native_only)
     _artifact_class = "native-only" if _requested_native_only else "native"
-    # The v2 profile has no legacy fallback/downgrade path: in v2 the loader
-    # behaves strictly like a native-only artifact (FALLBACK_BLOB DISABLED,
-    # CI bypass off, fatal exit if the authenticated blob cannot load), even
-    # when the requested packaging kept a fallback.  This is the fail-closed
-    # contract for an authenticated profile, not a silent packaging change.
-    if _v2_profile:
-        native_only = True
     #
     # identity_gate/self_check default ON through the None sentinel (the
     # kwarg defaults are None, not True/False) so a test session can flip
@@ -3687,6 +3680,7 @@ __NX_CRYPTO_V2_RUNTIME__
 _NX_CRYPTO_PROFILE = "__NX_CRYPTO_PROFILE_ID__"
 _NX_CRYPTO_ENVELOPE_VERSION = __NX_CRYPTO_ENVELOPE_VERSION__
 _NX_CRYPTO_CONTEXTS = __NX_CRYPTO_CONTEXTS__
+_NX_CRYPTO_FALLBACK_CONTEXT = __NX_CRYPTO_FALLBACK_CONTEXT__
 NATIVE_BLOBS = "__NATIVE_BLOBS_PLACEHOLDER__"
 FALLBACK_BLOB = "{fallback_blob_val}"
 # Batch-3 key emission (XOR-split shares + per-build salt). Placeholders are
@@ -4291,7 +4285,7 @@ def _exec_fallback():
                 globals()["_NX_PAYLOAD_RO"] = False
         else:
             encrypted = bytearray(base64.b85decode(FALLBACK_BLOB))
-            compressed = bytearray(_xor_decrypt(bytes(encrypted), _NX_EFF_KEY))
+            __NX_CRYPTO_FALLBACK_OPEN_LINE__
         # Batch-2 compress contest: backend-ID envelope (0x00=zlib,
         # 0x01=bz2, 0x02=lzma, 0x03=zstd) with backward compat for legacy
         # prefix-less zlib blobs. stdlib-only on the loader path.
@@ -4524,7 +4518,7 @@ def _load_native():
     # emitted as reachable at all.
     def _nx_ci_bypass_ok():
         try:
-            if __NX_NATIVE_ONLY_GUARD__:
+            if __NX_NATIVE_ONLY_GUARD__ or _NX_CRYPTO_PROFILE == "nx-crypto-v2":
                 return False
             _e = os.environ
             if not _e.get('NIXON_VERIFY_SKIP_VERSION_CHECK'):
@@ -5013,6 +5007,7 @@ if __name__ in ("__main__", "__mp_main__"):
     _eff_key = None
     _v2_root_prk = None
     _v2_contexts = {}
+    _v2_fallback_context = ""
     if _v2_profile:
         # New profile key schedule: HKDF-SHA256 extract-and-expand over the
         # secret factors, with every secret factor length-framed and folded
@@ -5051,6 +5046,18 @@ if __name__ in ("__main__", "__mp_main__"):
                     licence_bound=bool(licence_bound),
                     operator_bound=_operator_bound,
                     pin_bound=_pin_bound)
+        # Non-native-only packaging keeps its existing fallback/section layer;
+        # the v2 root PRK keys that separate layer (native payload itself uses
+        # a purpose/context-derived NXAE2 key below). The bytecode fallback
+        # blob, when not sectioned, also gets an authenticated NXAE2 envelope.
+        if not native_only:
+            _eff_key = _v2_root_prk
+            _v2_fallback_context = _crypto_v2.canonical_context(
+                platform="fallback", purpose="fallback",
+                build_id=build_id, artifact_class=_artifact_class,
+                customer_salt=_customer_salt,
+                licence_bound=bool(licence_bound),
+                operator_bound=_operator_bound, pin_bound=_pin_bound)
     else:
         _eff_key = _ke_pin_mask(
             _ke_operator_mask(
@@ -5090,14 +5097,20 @@ if __name__ in ("__main__", "__mp_main__"):
     if bytecode_fallback and not native_only:
         try:
             _plain = _ke_xor(bytes(bytecode_fallback), _raw_key)
-            bytecode_fallback = _ke_stream_envelope(_plain, _eff_key, context=b"fallback")
+            if _v2_profile:
+                _fb_env, _fb_nonce = _crypto_v2.seal_with_root_random(
+                    _v2_root_prk, "fallback", _v2_fallback_context, _plain)
+                bytecode_fallback = _fb_env
+            else:
+                bytecode_fallback = _ke_stream_envelope(_plain, _eff_key, context=b"fallback")
         except Exception as _fb_exc:
-            # Fail-closed: the loader unwraps the fallback as an NXS1 envelope.
-            # A blob that failed rewrapping is handed to a consumer expecting
-            # envelope format — that is a build defect, not a degrade path.
+            # Fail-closed: the loader unwraps the fallback as an NXS1 envelope
+            # (v1) or NXAE2 envelope (v2). A blob that failed rewrapping is
+            # handed to a consumer expecting envelope format — that is a build
+            # defect, not a degrade path.
             raise SystemExit(
-                "fallback envelope rewrap failed: %s (loader expects NXS1 "
-                "format; shipping a mismatched blob must not happen)" % (_fb_exc,))
+                "fallback envelope rewrap failed: %s (loader expects a valid "
+                "envelope; shipping a mismatched blob must not happen)" % (_fb_exc,))
     # NATIVE BLOBS MUST BE PACKED WITH THE SAME KEY THE LOADER DERIVES
     # (audit 2026-11-18).  The packed-loader branch XORs its blobs against
     # _key_raw (+core mix, +customer mask) at pipeline.py:4636 -- but this
@@ -6028,11 +6041,17 @@ def _nx_v2_open_native(_envelope, _root_prk, _expected_context):
         _crypto_native_open_line = (
             "_plain = _nx_v2_open_native("
             "_cand, _NX_EFF_KEY, _NX_CRYPTO_CONTEXTS.get(blob_key, \"\"))")
+        _crypto_fallback_open_line = (
+            "compressed = _nx_v2_open_envelope("
+            "bytes(encrypted), _NX_EFF_KEY, \"fallback\", "
+            "_NX_CRYPTO_FALLBACK_CONTEXT)")
     else:
         _v2_runtime_source = ""
         _v2_key_helpers = ""
         _v2_reconstruct_branch = ""
         _crypto_native_open_line = "_plain = _xor_decrypt(_cand, _NX_EFF_KEY)"
+        _crypto_fallback_open_line = (
+            "compressed = bytearray(_xor_decrypt(bytes(encrypted), _NX_EFF_KEY))")
     _loader_replacements = {
         "__LOCAL_TOKEN_SEARCH__": _local_token_search,
         "__NX_CHAIN_OWNER_DEF__": _chain_owner_def,
@@ -6053,9 +6072,12 @@ def _nx_v2_open_native(_envelope, _root_prk, _expected_context):
         "__NX_CRYPTO_ENVELOPE_VERSION__": str(
             _crypto_v2.ENVELOPE_VERSION if _v2_profile else 1),
         "__NX_CRYPTO_CONTEXTS__": repr(_v2_contexts if _v2_profile else {}),
+        "__NX_CRYPTO_FALLBACK_CONTEXT__": repr(
+            _v2_fallback_context if _v2_profile else ""),
         "__NX_CRYPTO_V2_KEY_HELPERS__": _v2_key_helpers,
         "__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__": _v2_reconstruct_branch,
         "__NX_CRYPTO_NATIVE_OPEN_LINE__": _crypto_native_open_line,
+        "__NX_CRYPTO_FALLBACK_OPEN_LINE__": _crypto_fallback_open_line,
     }
     _loader_sub_re = re.compile(
         "|".join(re.escape(_k) for _k in sorted(
@@ -6091,7 +6113,9 @@ def _nx_v2_open_native(_envelope, _root_prk, _expected_context):
             "__NX_CRYPTO_ENVELOPE_VERSION__", "__NX_CRYPTO_CONTEXTS__",
             "__NX_CRYPTO_V2_KEY_HELPERS__",
             "__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__",
-            "__NX_CRYPTO_NATIVE_OPEN_LINE__"):
+            "__NX_CRYPTO_NATIVE_OPEN_LINE__",
+            "__NX_CRYPTO_FALLBACK_CONTEXT__",
+            "__NX_CRYPTO_FALLBACK_OPEN_LINE__"):
         if _v2_stale in loader_src:
             raise RuntimeError("stale crypto placeholder %s" % _v2_stale)
     if _v2_profile:
@@ -6825,20 +6849,23 @@ def provision_totp_enrollment(args, out_dir, artifact_stem):
     return os.path.abspath(target)
 
 
+def default_crypto_profile_for_args(args):
+    """Select the built-in crypto profile for a build without adding a flag.
+
+    Native builds (--package native/native-only) default to the
+    authenticated nx-crypto-v2 profile. Non-native/portable builds keep the
+    historical profile so existing packaging modes keep their semantics.
+    """
+    if getattr(args, 'native', False) or getattr(args, 'native_only', False):
+        return _crypto_v2.PROFILE_ID
+    return _crypto_v2.LEGACY_G2_PROFILE_ID
+
+
 def build_project(args):
     source = args.source
-    try:
-        _requested_crypto_profile = _crypto_v2.resolve_profile_id(
-            getattr(args, 'crypto_profile', 'v1'))
-    except ValueError as _cp_exc:
-        raise SystemExit(str(_cp_exc))
+    _requested_crypto_profile = default_crypto_profile_for_args(args)
     _v2_requested = (_requested_crypto_profile == _crypto_v2.PROFILE_ID)
     args._crypto_profile_id = _requested_crypto_profile
-    if _v2_requested and not getattr(args, 'native_only', False):
-        raise SystemExit(
-            "--crypto-profile v2 requires --package native-only (a native "
-            "payload with no Python fallback); the v2 profile is strict and "
-            "fail-closed without legacy fallback")
     if bool(getattr(args, 'hwid_lock', False)) and not str(
             getattr(args, 'hwid', '') or ''):
         raise SystemExit(
@@ -7519,7 +7546,8 @@ def build_project(args):
                 UI.warn("Maximum Security: Fallback Mechanism DISABLED")
             if _v2_requested:
                 UI._out(" %sℹ Crypto profile: %s (HKDF-SHA256 + "
-                        "ChaCha20-Poly1305 AEAD; no legacy fallback)%s"
+                        "ChaCha20-Poly1305 AEAD; built-in default for "
+                        "native builds)%s"
                         % (UI.CYAN, _crypto_v2.PROFILE_ID, UI.RESET))
             # CLASSIFY THE BLOBS BEFORE THE GENERATOR PACKS THEM (2026-11-20).
             # The Output-Generation pack block classifies, then XOR-packs, in
@@ -8306,7 +8334,11 @@ def _VERIFY_INTEGRITY():
                         decoded_source = re.sub(r'def _xor_decrypt\(.*?\):[\s\S]*?return.*?(?=\n\S)', xor_dec_source.strip(), decoded_source, count=1)
                     cur_opts = ast_options.copy()
                     cur_opts['symbol_rename'] = True
-                    cur_opts['strip_meta'] = False
+                    # Protection passes are unconditional; passing False for
+                    # strip_meta/rename_internal made apply_ast_mutation reject
+                    # the loader in --package native hybrid builds.
+                    cur_opts['strip_meta'] = True
+                    cur_opts['rename_internal'] = True
                     # The rename log is the obfuscated->original symbol
                     # table. Writing it beside the payload on every build
                     # hands every customer (and every analyst who copies
@@ -9902,8 +9934,6 @@ def apply_unified_specs(args):
     for dest, default in package_defaults.items():
         if not hasattr(args, dest):
             setattr(args, dest, default)
-    if not hasattr(args, "crypto_profile"):
-        args.crypto_profile = "v1"
     for item in (getattr(args, "package", None) or []):
         item = str(item).strip()
         low = item.lower()
@@ -10112,12 +10142,6 @@ def build_parser():
                             'compile (native/compile/cloud) is NOT part of all: '
                             'it needs build-farm credentials — add it explicitly '
                             'for cloud builds')
-    build.add_argument('--crypto-profile', dest='crypto_profile', default='v1',
-                       help='Cryptographic protection profile: v1 (default) = '
-                            'historical Campaign G2 NXS1 profile, unchanged; '
-                            'v2 = nx-crypto-v2 (HKDF-SHA256 + ChaCha20-Poly1305 '
-                            'AEAD, context binding, random nonces, no legacy '
-                            'fallback; requires a native build)')
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')

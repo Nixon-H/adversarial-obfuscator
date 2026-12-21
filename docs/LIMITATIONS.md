@@ -23,12 +23,13 @@ The only architectural answer that holds against a capable adversary is to move
 the secret and the trust decision to a server. The repository's licensing design
 is explicitly "the client half" of that; it is not a replacement.
 
-### 1.1a Opt-in nx-crypto-v2 profile is locally tested, not independently reviewed
+### 1.1a Built-in nx-crypto-v2 native profile is locally tested, not independently reviewed
 
-`--crypto-profile v2` (`nx-crypto-v2`, docs/CRYPTO_ARCHITECTURE_V2.md)
-adds HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context
-AAD and fail-closed no-fallback behavior for new builds. It does not alter the
-historical G2 NXS1 profile or evidence. Limits: no independent cryptographic
+`nx-crypto-v2` (docs/CRYPTO_ARCHITECTURE_V2.md) is the default for new native
+builds with no new flag: HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes,
+random nonces and context AAD; native-only has no fallback and native package
+keeps its existing section/fallback layer. It does not alter historical G2
+NXS1 artifacts/evidence. Limits: no independent cryptographic
 review; no AI-attacker benchmark for v2; pure-Python runtime is not
 constant-time and is ~23x slower than NXS1 open in measured samples; pre-wipe
 memory capture still found raw root/purpose key bytes in worker memory;

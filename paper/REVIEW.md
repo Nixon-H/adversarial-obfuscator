@@ -451,25 +451,27 @@ Local verification after the fixes: the full CI paper-critical test list plus th
   lanes/repeats, expanded hidden-vector testing, full-text citation review,
   and memory-capture timing sweep/multi-host replication remain unperformed.
 
-## Opt-in next-generation crypto profile (`nx-crypto-v2`) — 2026-12-21
+## Built-in next-generation native crypto profile (`nx-crypto-v2`) — 2026-12-21
 
-The repository now includes a separately selected `--crypto-profile v2`
-profile outside the historical Campaign G2 evidence: RFC 5869 HKDF-SHA256 key
-derivation, ChaCha20-Poly1305 NXAE2 envelopes, fresh random 96-bit nonces,
-full-header/context AAD, tag-before-decrypt, strict no-fallback loading,
-manifest `crypto` metadata, and reduced mutable-key windows. It does not alter
-the default `nx-g2-nxs1-v1` profile, any historical artifact hash, or the 54-file
-bundle's historical measurements. New-profile evidence lives under
-`docs/evidence/crypto_profile_v2/`; the manuscript adds the opt-in v2
-subsection (`sec:v2`), a profile-table row, a limitations paragraph, and claim C14 (with matching
-`claim_evidence_matrix.json` entry). Local verification: 54 new tests passed;
-v2 example build 1,238,509 bytes (`3aaa15bc...4e213b`) executed rc=0; default v1
-control 1,218,609 bytes executed rc=0; pre-wipe v2 memory capture found raw
-root/purpose key bytes at 0.35/0.45 s while post-marker capture found none in
-one run. Independent cryptographic review and AI-attacker evaluation of v2
-remain **unperformed**; pure-Python runtime performance/side-channel and
-memory-zeroisation limits are documented. The paper bundle remains **54
-files** (claim matrix updated and SHA256SUMS regenerated). Rebuilt PDF: 47
-pages, 51 bibliography entries, 4 figures, 8 numbered tables, 0 overfull or
-undefined references/citations, 199-word abstract, SHA-256
-`32b875abd23e4be108985bd05d8c8efd1eb34bf81948b1df4306c551423c4208`.
+The repository now makes `nx-crypto-v2` the built-in profile for new native
+builds selected through existing `--package native` / `--package native-only`
+flags, with **no new CLI flag**: RFC 5869 HKDF-SHA256 key derivation,
+ChaCha20-Poly1305 NXAE2 envelopes, fresh random 96-bit nonces,
+full-header/context AAD, tag-before-decrypt, native-only strict fail-closed
+loading (native package retains its existing section/fallback layer keyed from
+the v2 root PRK), manifest `crypto` metadata, and reduced mutable-key windows.
+It does not alter historical G2 artifacts/hashes or the 54-file bundle's
+historical measurements (those remain NXS1). New-profile evidence lives under
+`docs/evidence/crypto_profile_v2/`; the manuscript adds the v2 subsection
+(`sec:v2`), a profile-table row, a limitations paragraph, and claim C14 (with
+matching `claim_evidence_matrix.json` entry). Local verification: 54 new
+tests passed; default no-flag v2 example build 1,254,964 bytes
+(`59c36fcc...3e91f1`) executed rc=0; legacy control 1,218,609 bytes executed
+rc=0; pre-wipe v2 memory capture found raw root/purpose key bytes at
+0.35/0.45 s while post-marker capture found none in one run. Independent
+cryptographic review and AI-attacker evaluation of v2 remain **unperformed**;
+pure-Python runtime performance/side-channel and memory-zeroisation limits are
+documented. The paper bundle remains **54 files** (claim matrix updated and
+SHA256SUMS regenerated). Rebuilt PDF: 47 pages, 51 bibliography entries, 4
+figures, 8 numbered tables, 0 overfull or undefined references/citations,
+199-word abstract, SHA-256 updated after rebuild.

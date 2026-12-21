@@ -566,15 +566,16 @@ and the goal is per-build authenticated string seals, not TLS interop. Why not
 `cryptography`: not a project dependency, auditor builds may be offline. The
 same core is emitted verbatim as `STUB_TEMPLATE` into payloads.
 
-### `obfuscator/core/crypto_profile_v2.py` — opt-in `nx-crypto-v2` profile (2026-12-21)
+### `obfuscator/core/crypto_profile_v2.py` — built-in `nx-crypto-v2` profile (2026-12-21)
 
-Implements the separately selectable `--crypto-profile v2` native payload
-protection: RFC 5869 HKDF-SHA256 extract/expand key schedule, canonical
-context binding, fresh random 96-bit nonces, NXAE2 ChaCha20-Poly1305 envelope
-sealing/parsing/opening (build side uses `cryptography`; stdlib-only runtime
-reuses canonical `artifact_aead.py` RFC 8439 source verbatim), metadata MAC,
-and profile alias resolution. Default remains historical `nx-g2-nxs1-v1`.
-Locally tested (`tests/test_crypto_profile_v2.py`, 54 tests, vectors in
+Implements the default native payload protection (no new CLI flag): RFC 5869
+HKDF-SHA256 extract/expand key schedule, canonical context binding, fresh
+random 96-bit nonces, NXAE2 ChaCha20-Poly1305 envelope sealing/parsing/opening
+(build side uses `cryptography`; stdlib-only runtime reuses canonical
+`artifact_aead.py` RFC 8439 source verbatim), metadata MAC, and profile alias
+resolution. Native builds select it via existing `--package native` /
+`--package native-only`; historical G2 artifacts remain NXS1. Locally tested
+(`tests/test_crypto_profile_v2.py`, 54 tests, vectors in
 `tests/fixtures/crypto_profile_v2_vectors.json`); independent cryptographic
 review is NOT performed and the profile is not used in Campaign G2 evidence.
 See `docs/CRYPTO_ARCHITECTURE_V2.md`, `docs/CRYPTO_ENVELOPE_V2.md`,

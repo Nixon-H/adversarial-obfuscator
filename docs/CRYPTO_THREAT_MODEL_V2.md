@@ -1,9 +1,9 @@
 # Cryptographic Threat Model V2 — `nx-crypto-v2`
 
 **Status:** internal threat model; independent review NOT performed. This
-model applies only to artifacts built with `--crypto-profile v2`. Historical
-Campaign G2 artifacts and results remain under the NXS1 threat model and are
-not retroactively covered by this document.
+model applies to new native builds, which default to `nx-crypto-v2` with no
+new flag. Historical Campaign G2 artifacts and results remain under the NXS1
+threat model and are not retroactively covered by this document.
 
 ## 1. System and trust boundaries
 
@@ -82,9 +82,10 @@ are secure:
    build is produced by normal builds (except by external nonce collision,
    negligible probability).
 5. **No downgrade**: v2 loader accepts only NXAE2 envelopes; legacy NXS1
-   decoder is removed/fail-closed; the build requires `--package native-only`
-   and fallback content is disabled; authentication failure terminates without
-   executing a fallback.
+   decoder is removed/fail-closed; native-only builds have no fallback,
+   while `--package native` retains its existing fallback/section layer keyed
+   from the v2 root PRK (NXAE2 for non-section fallback); authentication
+   failure on the native payload does not downgrade through the NXS1 path.
 6. **Metadata authenticity (internal)**: manifest `crypto` metadata carries a
    keyed `metadata_mac` under a distinct HKDF purpose key; signed manifests
    also carry the existing Ed25519 signature.

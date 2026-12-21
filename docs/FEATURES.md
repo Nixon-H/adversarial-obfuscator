@@ -34,16 +34,17 @@ compatibility as accident detection only. See
 [`MAXIMUM_SECURITY.md`](MAXIMUM_SECURITY.md) §5.6 and commit range
 `9a63342f`–`d606a35c`.
 
-**2026-12-21 opt-in crypto profile amendment (`nx-crypto-v2`).**
-`--crypto-profile v2` selects a new native payload profile: HKDF-SHA256 key
-schedule, fresh random 96-bit nonces, ChaCha20-Poly1305 NXAE2 envelope with
-full header/context AAD, tag-before-decrypt, strict no-fallback loader, and
-manifest `crypto` metadata (including keyed `metadata_mac`). It is locally
-tested (`tests/test_crypto_profile_v2.py`, 54 tests), documented in
-`docs/CRYPTO_ARCHITECTURE_V2.md` and companion V2 docs, and is **not** used in
-the historical Campaign G2 measurements. The default remains `v1`
-(`nx-g2-nxs1-v1`); independent cryptographic review is NOT PERFORMED and no v2
-AI-attacker benchmark exists.
+**2026-12-21 built-in native crypto profile amendment (`nx-crypto-v2`).**
+Native builds (`--package native` / `--package native-only`) default to
+`nx-crypto-v2` with no new flag: HKDF-SHA256 key schedule, fresh random 96-bit
+nonces, ChaCha20-Poly1305 NXAE2 envelope with full header/context AAD,
+tag-before-decrypt, strict native-only no-fallback (native package retains its
+fallback/section layer), and manifest `crypto` metadata (including keyed
+`metadata_mac`). It is locally tested (`tests/test_crypto_profile_v2.py`, 54
+tests), documented in `docs/CRYPTO_ARCHITECTURE_V2.md` and companion V2 docs,
+and is **not** used in historical Campaign G2 measurements. Historical G2
+artifacts remain NXS1; independent cryptographic review is NOT PERFORMED and
+no v2 AI-attacker benchmark exists.
 
 **Citation convention.** Code citations use stable repo-relative
 repo-relative file path plus `::` plus a symbol name and are validated with
@@ -79,7 +80,7 @@ as safety.
 | Optimization ladder | `obfuscator/opt_levels.py::ALL_FLAGS` | user-facing compilation posture |
 | Semantic lowering | `obfuscator/lowering.py::resolve_families` | opt-in lowering path |
 | Function virtualization | `obfuscator/vm_dispatch.py::VMDispatchTransformer` | wired hardening path in the current non-final default posture |
-| Packed artifact cryptography | `obfuscator/core/artifact_aead.py`, `obfuscator/core/crypto_profile_v2.py`, `obfuscator/section_split.py`, `obfuscator/split_bootstrap.py` | packed-loader artifact production; `--crypto-profile v2` opts into HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 native payloads (historical default remains NXS1; see `docs/CRYPTO_ARCHITECTURE_V2.md`) |
+| Packed artifact cryptography | `obfuscator/core/artifact_aead.py`, `obfuscator/core/crypto_profile_v2.py`, `obfuscator/section_split.py`, `obfuscator/split_bootstrap.py` | packed-loader artifact production; native builds default to HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 payloads via existing packaging flags (historical G2 artifacts remain NXS1; see `docs/CRYPTO_ARCHITECTURE_V2.md`) |
 | Runtime integrity and access gates | `obfuscator/memguard.py`, `obfuscator/kill_ladder.py`, `obfuscator/licensing.py`, `obfuscator/hostguard.py` | emitted into generated loaders where enabled |
 | Counter-REA/deception | `obfuscator/anti_rea.py::AntiReaInjector` plus focused modules | source-level counter-analysis families |
 | Split execution/server trust | `obfuscator/remote_exec.py`, `obfuscator/cloudflare_remote.py` | remote transform and operator-side deployment |

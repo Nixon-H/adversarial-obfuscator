@@ -353,7 +353,7 @@
     },
     {
       "claim_id": "C14",
-      "claim": "The opt-in nx-crypto-v2 profile (not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD, tag-before-decrypt and strict no-fallback loading. Local verification covers RFC vectors/interoperability, tamper/negative matrix, factor/loader/manifest integration and an executable example build; the default historical G2 profile remains unchanged. It has not been evaluated against AI attackers and independent cryptographic review has not been performed.",
+      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/interoperability, tamper/negative matrix, factor/loader/manifest integration and an executable example build; historical G2 artifacts remain NXS1/unchanged. It has not been evaluated against AI attackers and independent cryptographic review has not been performed.",
       "evidence_paths": [
         "../../docs/evidence/crypto_profile_v2/example_build.json",
         "../../docs/evidence/crypto_profile_v2/performance.json",
@@ -370,10 +370,10 @@
         "../../docs/CRYPTO_V2_AUDIT_REPORT.md"
       ],
       "lane_ids": [
-        "None: opt-in profile outside all Campaign G2 lanes and stage-3 wave"
+        "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
       ],
       "artifact_sha256": [
-        "3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b",
+        "59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1",
         "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e"
       ],
       "transcript_ids": [],

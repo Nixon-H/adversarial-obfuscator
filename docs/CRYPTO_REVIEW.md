@@ -24,11 +24,13 @@ was worse than a scoped one; an external review remains open.
 > surrounding analysis of *key placement* (§2) is unaffected, because the
 > key-beside-ciphertext ceiling is independent of the cipher.
 >
-> **New opt-in v2 profile (2026-12-21, not independently reviewed).**
-> `--crypto-profile v2` (profile id `nx-crypto-v2`) selects RFC 5869
-> HKDF-SHA256 key derivation and ChaCha20-Poly1305 NXAE2 envelopes with fresh
-> random nonces, full-header/context AAD, tag-before-decrypt, and no legacy
-> NXS1 fallback; the default build remains the historical G2 NXS1 profile.
+> **Built-in v2 profile for new native builds (2026-12-21, not independently
+> reviewed).** `nx-crypto-v2` is selected by existing `--package native` /
+> `--package native-only` flags with no new CLI switch: RFC 5869 HKDF-SHA256
+> key derivation and ChaCha20-Poly1305 NXAE2 envelopes with fresh random
+> nonces, full-header/context AAD and tag-before-decrypt; historical G2
+> artifacts retain their original NXS1 format and the legacy path remains
+> internal for compatibility tests/non-native builds.
 > See `docs/CRYPTO_ARCHITECTURE_V2.md`, `docs/CRYPTO_ENVELOPE_V2.md`,
 > `docs/CRYPTO_KEY_LIFECYCLE_V2.md`, `docs/CRYPTO_THREAT_MODEL_V2.md`,
 > `docs/CRYPTO_V2_TEST_REPORT.md`, and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`.
@@ -46,7 +48,7 @@ sealing, licence binding, and the key-material paths that touch them.
 |---|---|---|---|
 | Active G2 native-only payload envelope | **NXS1** custom SHA-256 counter-mode keyed XOR stream (`obfuscator/core/utils.py`: `stream_xor_envelope`/`stream_xor_open`), `magic ‖ 16-byte nonce ‖ ciphertext`; nonce derived from key + context + plaintext digest; **no authentication tag/MAC**; not ChaCha20-Poly1305 | Per-build effective blob key (split/XOR shares, build id, optional customer salt, operator shard and release-pin masks) | **None from NXS1**; ciphertext is malleable and modified ciphertext opens as modified plaintext. Separate outer artifact checks / provenance do not turn NXS1 into an AEAD. |
 | Artifact-core payload blob (other/non-hybrid packaging; inactive in G2 native-only) | ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag comparison via `hmac.compare_digest` before any plaintext is released; pure-Python limb arithmetic is **not** constant-time; loader integrity check on `nixon_core.so` |
-| Opt-in v2 native payload (new profile, not G2 default) | ChaCha20-Poly1305 RFC 8439 AEAD over native blob in NXAE2 envelope (`obfuscator/core/crypto_profile_v2.py`); 12-byte fresh random nonce; full header/context as AAD; no legacy fallback | HKDF-SHA256 extract/expand over raw key + optional licence material/operator shards/release pin; build id in salt/context; purpose/context-specific keys | Poly1305 tag `compare_digest` verified before in-place decrypt; stdlib pure-Python runtime reuses canonical `artifact_aead.py` RFC 8439 source; independent review **NOT PERFORMED**; see `docs/CRYPTO_ARCHITECTURE_V2.md` |
+| Built-in v2 native payload for new native builds (not G2 default) | ChaCha20-Poly1305 RFC 8439 AEAD over native blob in NXAE2 envelope (`obfuscator/core/crypto_profile_v2.py`); 12-byte fresh random nonce; full header/context as AAD; no legacy fallback | HKDF-SHA256 extract/expand over raw key + optional licence material/operator shards/release pin; build id in salt/context; purpose/context-specific keys | Poly1305 tag `compare_digest` verified before in-place decrypt; stdlib pure-Python runtime reuses canonical `artifact_aead.py` RFC 8439 source; independent review **NOT PERFORMED**; see `docs/CRYPTO_ARCHITECTURE_V2.md` |
 | String literals | ChaCha20 + HMAC-SHA256 (truncated 16-byte tag) | Per-string key from `secrets`, embedded in the artefact | HMAC tag verified before decrypt |
 | Section split | AES/CTR-equivalent seal with per-section nonce | Same effective loader key | `HMAC(key||nonce, part)` per section; `compare_digest` both sides |
 | Licence binding | Ed25519 signature at issue/verify; `key_material` masks payload key | Token `key_material` (issuer-derived, shipped in signed token) | Signature verified outside the artefact; loader uses material as capability |

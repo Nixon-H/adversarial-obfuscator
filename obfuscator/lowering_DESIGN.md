@@ -85,11 +85,11 @@ Three cipher helpers exist; they are LAYERED, not duplicated:
 
 Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); blobs → NXS1
 envelope (historical default); artifact core → ChaCha20-Poly1305 AEAD; never
-swap the layers. The opt-in `--crypto-profile v2` (`nx-crypto-v2`) profile
-adds a separately versioned native-blob path: HKDF-SHA256 key derivation and
-ChaCha20-Poly1305 NXAE2 envelopes with context AAD and no legacy fallback.
-It does not alter the default historical NXS1 profile; see
-`docs/CRYPTO_ARCHITECTURE_V2.md`.
+swap the layers. The built-in `nx-crypto-v2` profile for new native builds
+(no new flag) adds a separately versioned native-blob path: HKDF-SHA256 key
+derivation and ChaCha20-Poly1305 NXAE2 envelopes with context AAD; native-only
+has no fallback. Historical G2 artifacts remain their original NXS1 format;
+see `docs/CRYPTO_ARCHITECTURE_V2.md`.
 
 ## Operation registry (20 families)
 

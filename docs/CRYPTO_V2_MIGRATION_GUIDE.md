@@ -2,20 +2,33 @@
 
 ## 1. Current profile matrix
 
-| Profile CLI | Canonical id | Native payload envelope | Key derivation | Runtime fallback | Status |
-|---|---|---|---|---|---|
-| `v1` (default) | `nx-g2-nxs1-v1` | NXS1 custom unauthenticated stream | Legacy SHA-256 XOR masks | Existing hybrid fallback rules | Historical G2; unchanged; kept for compatibility |
-| `v2` / `nx-crypto-v2` | `nx-crypto-v2` | NXAE2 ChaCha20-Poly1305 AEAD | HKDF-SHA256 extract/expand | None (strict fail-closed) | New opt-in profile; locally verified; independent review pending |
+There is **no new command-line switch**. Native builds (`--package
+native-only` and `--package native`) use `nx-crypto-v2` by default. Historical
+G2 artifacts remain loadable as self-contained files with their original NXS1
+semantics, and the internal `nx-g2-nxs1-v1` code path remains for historical
+compatibility tests/non-native packaging; it is not selected by a new flag.
 
-Unknown profiles are rejected at build time (`SystemExit` with clear
-message). v2 requires `--package native-only` (a native payload with no
-Python fallback; other packaging modes are rejected when v2 is requested).
+| Build mode | Canonical profile | Native payload envelope | Key derivation | Runtime fallback |
+|---|---|---|---|---|
+| `--package native-only` | `nx-crypto-v2` | NXAE2 ChaCha20-Poly1305 AEAD | HKDF-SHA256 extract/expand | None (strict fail-closed) |
+| `--package native` | `nx-crypto-v2` | NXAE2 ChaCha20-Poly1305 AEAD | HKDF-SHA256 extract/expand | Existing section/fallback layer retained (section pack keyed by v2 root PRK; non-section blob gets an NXAE2 fallback envelope); no NXS1 decoder in the loader |
+| Non-native/portable build | historical artifact-core/section paths | not the native blob profile | existing path | existing behavior unchanged |
+| Historical G2 artifacts already built | `nx-g2-nxs1-v1` | NXS1 custom unauthenticated stream | Legacy SHA-256 XOR masks | historical format unchanged |
 
 ## 2. Building a v2 artifact
 
+No new flag is required or accepted. Use the existing packaging flags:
+
 ```bash
 python3 -m obfuscator.core.pipeline build payload.py \
-  --skip-cloud --in-place --package native-only --crypto-profile v2
+  --skip-cloud --in-place --package native-only
+```
+
+For the native-with-fallback packaging:
+
+```bash
+python3 -m obfuscator.core.pipeline build payload.py \
+  --skip-cloud --in-place --package native
 ```
 
 Reproducible example/verification procedure:
@@ -54,7 +67,9 @@ Artifact loader embeds:
 - pure-Python runtime source (HKDF + envelope parse/open + shared RFC 8439
   primitive source);
 - `NATIVE_BLOBS` entries containing base64 NXAE2 envelopes (`magic NXAE`);
-- `FALLBACK_BLOB = "DISABLED"` and fail-closed legacy `_xor_decrypt` stub.
+- native-only: `FALLBACK_BLOB = "DISABLED"` and fail-closed legacy
+  `_xor_decrypt` stub; native package: existing fallback/section data remains
+  present, with no legacy NXS1 decoder in the v2 loader.
 
 Manifest top-level `crypto` field (inside signed body when manifest signing is
 enabled) contains:
@@ -76,8 +91,8 @@ recorded separately under `crypto.platforms.<platform>.envelope_sha256`.
 
 - Historical G2 artifacts already shipped are self-contained loader files;
   this change does not modify them or their evidence.
-- Default `--crypto-profile v1` preserves historical NXS1 emission and legacy
-  key-mask semantics; existing v1 focused tests pass.
+- The internal legacy v1 path preserves historical NXS1 emission and legacy
+  key-mask semantics for focused regression tests; existing v1 tests pass.
 - Non-hybrid artifact-core ChaCha20-Poly1305 path (`artifact_aead.py`) is
   unchanged and independent.
 - Do not relabel historical G2 artifacts/results as v2, and do not retrofit v2
@@ -89,7 +104,7 @@ recorded separately under `crypto.platforms.<platform>.envelope_sha256`.
 ## 5. Verification checklist for operators
 
 1. Inspect artifact for `_NX_CRYPTO_PROFILE = "nx-crypto-v2"`, `NXAE` magic,
-   absence of legacy NXS1 decoder (fail-closed stub), and
+   and absence of the legacy NXS1 decoder body; native-only should also show
    `FALLBACK_BLOB = "DISABLED"`.
 2. Inspect artifact manifest `crypto.profile == "nx-crypto-v2"`,
    `crypto.envelope_format == "NXAE2"`, KDF/AEAD fields, contexts, and
@@ -104,12 +119,11 @@ recorded separately under `crypto.platforms.<platform>.envelope_sha256`.
 
 ## 6. Rollback / rotation notes
 
-- Rollback to v1 is a deliberate build-time choice (`--crypto-profile v1`);
-  it returns to the historical unauthenticated NXS1 profile and is not
-  recommended for new deployments.
+- There is no public flag to switch new native builds back to historical v1;
+  v1 remains internal for legacy compatibility tests and historical artifacts.
 - Rotate by rebuilding with a new build id/per-build raw key and rotated
   pin/licence/shards. Old artifacts require old factor values.
-- If an auth failure occurs, there is no v2 fallback; fix the runtime factor
-  or rebuild; do not patch the loader to reintroduce NXS1.
+- If an auth failure occurs, v2 native-only fails closed; fix the runtime
+  factor or rebuild; do not patch the loader to reintroduce NXS1.
 - Existing manifest validity/pin distribution and artifact rollback controls
   remain separate; v2 envelope AEAD is not a replay/rollback protocol.

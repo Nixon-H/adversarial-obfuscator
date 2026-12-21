@@ -14,12 +14,13 @@
 > cryptographic review; the material below is first-party historical
 > documentation, not independent review.
 >
-> **New opt-in v2 profile (2026-12-21).** `--crypto-profile v2` selects
-> `nx-crypto-v2` (HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random
-> nonces, context AAD, strict no-fallback), documented in
+> **Built-in v2 profile for new native builds (2026-12-21).** Native builds
+> use `nx-crypto-v2` by default (no new CLI flag): HKDF-SHA256 +
+> ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, native-only
+> no-fallback (native package retains existing fallback layer), documented in
 > [`docs/CRYPTO_ARCHITECTURE_V2.md`](../CRYPTO_ARCHITECTURE_V2.md) and
 > companion V2 docs. It has **not** received independent cryptographic review
-> and is not part of the historical G2 NXS1 measurements.
+> and is not part of historical G2 NXS1 measurements.
 
 **Purpose.** This is the evidence bundle for the register's P1 row *independent
 cryptographic review of the production section encryption*. It is written to

@@ -10,8 +10,8 @@ committed; only derived counts/booleans are in
 
 - Sample payload: `capture_payload.py` (sleeps 8 s after writing a marker;
   sleeps so captures can be taken during payload execution without finishing).
-- Build: real pipeline, local Cython, `--package native-only
-  --crypto-profile v2`, unsigned (no release policy/pin/licence/shards), so
+- Build: real pipeline, local Cython, `--package native-only` (v2 is the
+  default native profile; no flag), unsigned (no release policy/pin/licence/shards), so
   provenance pin gate inactive, secret factors: only per-build raw key;
   split-bootstrap armed by default (shares embed `raw ^ R`, fragments carry R).
 - Capture artifact: `capture_payload_protected.py`, **595,106 bytes**,
@@ -143,5 +143,5 @@ python3 scripts/analyze_crypto_v2_memory_capture.py \
 The capture script automatically re-execs under `unshare -Ur` when the current
 namespace lacks CAP_SYS_PTRACE; if user namespaces are unavailable it will
 fail closed/skip (no unprivileged guarantee). The capture payload should be
-built separately with `--crypto-profile v2`; the committed demo payload
+built separately with the default native-only profile; the committed demo payload
 (`examples/crypto_v2_demo.py`) exits too quickly for reliable marker capture.

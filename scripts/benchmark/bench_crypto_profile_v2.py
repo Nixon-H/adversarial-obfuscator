@@ -242,7 +242,7 @@ def main():
     # Artifact-size/startup comparison on the actual example artifacts from
     # the reproducible example build, when present (read-only, optional).
     candidates = {
-        "v2": ROOT.parent / "crypto-v2-example2" / "dist" / "crypto_v2_demo_protected.py",
+        "v2": ROOT.parent / "crypto-v2-example-default" / "dist" / "crypto_v2_demo_protected.py",
         "v1": ROOT.parent / "crypto-v1-example" / "dist" / "crypto_v2_demo_protected.py",
     }
     existing = {k: p for k, p in candidates.items() if p.exists()}

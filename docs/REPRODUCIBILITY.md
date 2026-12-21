@@ -394,9 +394,9 @@ each one.
 
 ## 9. `nx-crypto-v2` profile reproducibility (2026-12-21)
 
-The opt-in `--crypto-profile v2` profile deliberately draws a fresh OS-random
-96-bit nonce for every envelope, so repeated builds are semantically equivalent
-but not byte-identical. Deterministic reproducibility of the construction is
+The built-in `nx-crypto-v2` native profile deliberately draws a fresh
+OS-random 96-bit nonce for every envelope, so repeated builds are semantically
+equivalent but not byte-identical. Deterministic reproducibility of the construction is
 provided by `tests/fixtures/crypto_profile_v2_vectors.json` (RFC 5869/8439
 vectors and deterministic test-only envelope/key-schedule vectors) and
 `tests/test_crypto_profile_v2.py`. The reproducible example build procedure is

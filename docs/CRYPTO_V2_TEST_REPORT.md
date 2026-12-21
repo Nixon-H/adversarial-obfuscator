@@ -81,10 +81,12 @@ Coverage:
    - v2 `crypto` metadata includes profile/format/KDF/AEAD/contexts/platform
      nonce/envelope metadata and `metadata_mac`; `write_manifest` carries it
      in the manifest body.
-8. **Historical compatibility / CLI**
-   - Default generator profile `nx-g2-nxs1-v1` keeps NXS1 envelope and legacy
-     effective-key derivation; CLI parser exposes `--crypto-profile` with v1
-     default; unsupported profile aliases rejected.
+8. **Historical compatibility / default selection**
+   - Internal generator legacy profile `nx-g2-nxs1-v1` keeps NXS1 envelope and
+     legacy effective-key derivation; no `--crypto-profile` CLI flag exists;
+     `default_crypto_profile_for_args` selects v2 for `--package native` and
+     `--package native-only`, and legacy for non-native builds; unsupported
+     aliases are rejected by `resolve_profile_id`.
 
 ## 2. Existing/historical regression suites
 
@@ -100,8 +102,8 @@ TMPDIR=<writable-tmp> python3 -m pytest -q \
 ```
 
 Result at implementation checkout: **95 passed, 1 skipped** (the skipped test
-is the opt-in full native E2E build requiring `NIXON_E2E_NATIVE=1`; a real
-native example build was run separately below).
+is the opt-in full native E2E build requiring `NIXON_E2E_NATIVE=1`; real
+native builds were run separately below).
 
 New-profile + paper/artifact consistency + manifest + CLI-reference suite:
 
@@ -129,13 +131,13 @@ python3 scripts/build_crypto_v2_example.py \
 
 Result (recorded in `docs/evidence/crypto_profile_v2/example_build.json`):
 
-- Build return code 0, build wall time **22.787 s** (single recorded run).
-- Artifact: `crypto_v2_demo_protected.py`, **1,238,509 bytes**, SHA-256
-  `3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b`.
+- Build return code 0, build wall time **23.504 s** (single recorded run).
+- Artifact: `crypto_v2_demo_protected.py`, **1,254,964 bytes**, SHA-256
+  `59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1`.
 - Manifest SHA-256
-  `35a2c1ed9b97052498f61bb8cea21a93297aeab8563caaceb9fca65f16a27d59`;
-  build id `33ec7891c7072038`; metadata MAC
-  `0ad1fddeaf9513c3aa4ed21664dc98739540d9c1e67b1d7cbe62889388173e46`.
+  `9ca83c2a2fb86b7022267c480d51a4dea70b67b454c66cd793fc7f1a25b8b294`;
+  build id `ac4ffb6d9b79fdbd`; metadata MAC
+  `b8747249bf87440b751a87632c3e1614fff21f683c70ff52c8b0194cc9438a37`.
 - Checks all true: artifact contains NXAE/profile id; manifest profile
   `nx-crypto-v2`/format `NXAE2`/KDF `hkdf-sha256`/AEAD `chacha20-poly1305`;
   metadata MAC present; fallback disabled sentinel present.
@@ -145,8 +147,12 @@ Result (recorded in `docs/evidence/crypto_profile_v2/example_build.json`):
 
 ### Historical v1 default-profile control build
 
-A second artifact was built from the same tiny payload with the default
-profile (`--package native-only` without `--crypto-profile v2`):
+Historical compatibility was checked by exercising the internal legacy
+generator path/tests; the new default build path uses `--package native-only`
+without any extra flag (the prior example build command was updated to remove
+the deleted flag). A separate default legacy control artifact was built with
+the prior code before the flag removal and executed rc=0; its recorded hash is
+kept as historical compatibility evidence.
 
 - Artifact: `crypto_v2_demo_protected.py`, **1,218,609 bytes**, SHA-256
   `629fdda07071ac9722d6d839a568398f9be6bb37ccf7d29debca7afc47c537cc`.

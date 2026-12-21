@@ -518,7 +518,7 @@ Release-pin gate and key mask & \path{NIXON_RELEASE_PIN}; stage-2 SHA-256 commit
 Split-bootstrap key shares & \path{split_bootstrap=True} default; Shamir fragments + XOR shares & Active & \path{tests/test_split_bootstrap.py} \\
 Native payload envelope & NXS1 effective-key SHA-256 counter-mode stream envelope for the native blob (digest-derived nonce; no authentication tag; custom packing/confidentiality transform, not AEAD; not ChaCha20-Poly1305) & Active & \path{tests/test_operator_blob_key.py::test_native_blob_is_stream_packed_with_the_operator_key}; \path{tests/test_stream_xor_nxs1.py} \\
 Artifact-core ChaCha20-Poly1305 AEAD & \path{seal_core_payload}/\path{open_core_envelope_pure} for the core envelope path (other/non-hybrid packaging) & Inactive in native-only profile & \path{tests/test_crypto_chacha20poly1305.py}; \path{test_aead_migration.py} \\
-Opt-in \texttt{nx-crypto-v2} native profile (new) & \path{--crypto-profile v2}: HKDF-SHA256 key schedule + ChaCha20-Poly1305 NXAE2 envelope with fresh random nonces, context AAD, strict no-fallback loader & Inactive in evaluated G2 profile; opt-in only & \path{tests/test_crypto_profile_v2.py}; \path{docs/CRYPTO_ARCHITECTURE_V2.md} \\
+Default \texttt{nx-crypto-v2} native profile for new builds (new) & Selected by existing \path{--package native} / \path{--package native-only} (no new flag): HKDF-SHA256 key schedule + ChaCha20-Poly1305 NXAE2 envelope with fresh random nonces, context AAD, tag-before-decrypt & Inactive in evaluated G2 profile (historical G2 artifacts remain NXS1) & \path{tests/test_crypto_profile_v2.py}; \path{docs/CRYPTO_ARCHITECTURE_V2.md} \\
 Bytecode fallback & Native-only sets fallback to \path{DISABLED} & Inactive & \path{tests/test_native_only_no_fallback.py} \\
 Section splitting / moving decryption & \path{_wants_sections} excludes \path{native_only}; no fallback payload to split & Inactive by design & \path{tests/test_section_split.py} (other profiles) \\
 Counter-REA bait on native blob & \path{native_ast_options()} deliberately omits bait keys; bait remains in bytecode paths & Inactive in native-only profile & \path{tests/test_loader_controls_wired.py} \\
@@ -1598,13 +1598,15 @@ Worker-side on-chain RPC checking/cache, a CSPRNG-generated server key instead o
 a demo value, keeping \texttt{required} passkey approval, and tuning
 polling/expiry for free-tier quotas.
 
-\subsection{Opt-in next-generation profile (\texttt{nx-crypto-v2}): implementation and local validation}\label{sec:v2}
+\subsection{Built-in next-generation native profile (\texttt{nx-crypto-v2}): implementation and local validation}\label{sec:v2}
 
 The historical G2 profile remains on NXS1 for artifact/evidence compatibility,
-but the repository now also implements a separately versioned, explicitly
-opt-in profile selectable with \texttt{--crypto-profile v2} on a
-native-only build. It does not
-retrofit or relabel any G2 artifact, result, or lane. Its design follows the
+while the repository now selects a separately versioned profile,
+\texttt{nx-crypto-v2}, by default for new native builds using the existing
+\texttt{--package native} or \texttt{--package native-only} flags; no new
+command-line switch is added, so existing packaging flags are not overlapped
+or cancelled. It does not retrofit or relabel any G2 artifact, result, or
+lane. Its design follows the
 KDF recommendation above: RFC~5869 HKDF-SHA256 extract-and-expand key
 derivation with length-framed secret factors and explicit purpose/context
 labels, fresh 96-bit OS-random nonces (never plaintext-derived), and an
@@ -1614,24 +1616,28 @@ The build side uses the maintained \texttt{cryptography} backend and fails
 closed if unavailable; the stdlib-only runtime embeds the canonical
 pure-Python RFC~8439 source from \texttt{artifact\_aead.py} (shared verbatim,
 not a forked primitive) and rejects malformed/oversized/context-mismatched
-envelopes. The v2 loader treats the artifact as strict native-only with no
-legacy NXS1 decoder or fallback path, and records profile/format/context/
+envelopes. The v2 loader removes the legacy NXS1 decoder; native-only builds
+are strict with no fallback, while \texttt{--package native} keeps its
+existing section/fallback layer keyed from the v2 root PRK (with an NXAE2
+fallback envelope for non-sectioned blobs). It records profile/format/context/
 envelope metadata plus a keyed metadata MAC in the manifest \texttt{crypto}
-record. Default builds remain historical \texttt{nx-g2-nxs1-v1}.
+record. Historical G2 artifacts remain their original
+\texttt{nx-g2-nxs1-v1} format.
 
 Local validation (not an AI-attacker experiment) covers RFC 5869/8439 known
 answers, cross-checks against \texttt{cryptography} and the independent
 \texttt{encrypt/} implementation, a negative/tamper matrix for header fields,
 context, nonce, ciphertext, tag, truncation and malformed lengths, nonce
 uniqueness/concurrency tests, operator-shard/release-pin/customer-salt/
-split-bootstrap loader tests, and a default-v1 compatibility test (54 tests).
-A reproducible example build and execution produced a 1,238,509-byte
-\texttt{nx-crypto-v2} artifact (build id \hexhash{33ec7891c7072038}, rc=0,
-expected output), and a default-profile control artifact also executed
-(1,218,609 bytes). Measured performance on one x86-64 host: HKDF key-schedule
-cost about 13~$\mu$s per sample; pure-Python v2 opening is about 23$\times$
+split-bootstrap loader tests, legacy-v1 compatibility tests, and a
+no-new-flag default-selection test (54 tests).
+A reproducible example build with no crypto flag and execution produced a
+1,254,964-byte \texttt{nx-crypto-v2} artifact (build id
+\hexhash{ac4ffb6d9b79fdbd}, rc=0, expected output); a legacy control artifact
+also executed (1,218,609 bytes). Measured performance on one x86-64 host: HKDF key-schedule
+cost about 13~$\mu$s per sample; pure-Python v2 opening is about 23--24$\times$
 slower than pure-Python NXS1 opening at measured payload sizes (e.g.\
-77.1~ms vs.\ 3.2~ms for 64~KiB, 1.24~s vs.\ 53~ms for 1~MiB), while
+78.9~ms vs.\ 3.4~ms for 64~KiB, 1.28~s vs.\ 60~ms for 1~MiB), while
 build-time sealing is much faster due to the native cryptography backend;
 envelope overhead is fixed at 289 bytes for the unbound Linux context
 (\texttt{design/evidence} files list full environment and samples).
@@ -1948,8 +1954,8 @@ local administrator or kernel attacker is outside the claimed boundary. The
 memory capture discussed above is an explicit operator measurement, not a
 claim that runtime memory inspection is prevented.
 
-\paragraph{Next-generation profile scope.} The opt-in \texttt{nx-crypto-v2}
-profile (Section~\ref{sec:v2}) is implemented and locally tested but has
+\paragraph{Next-generation profile scope.} The built-in \texttt{nx-crypto-v2}
+native profile (Section~\ref{sec:v2}) is implemented and locally tested but has
 \textbf{not} been evaluated against the AI attacker, has no independent
 cryptographic review, and its measured pure-Python runtime is roughly
 23$\times$ slower than NXS1 open in one-host microbenchmarks; its pre-wipe
@@ -2301,7 +2307,7 @@ C10: legitimate runtime-secret holder can reverse a locally executing payload; l
 C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions, synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. \\
 C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. \\
 C13: baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by the outer Merkle self-check with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), empty input (sealed=false, rc=0) failed closed; unmodified control executed (sealed=true, rc=0). One tested location only, not an exhaustive bit-level sweep; NXS1 itself is unauthenticated/malleable. & \path{tamper_validation_summary.json}; \path{final_aggregate.json}; \path{validity_matrix.json}. & Baseline artifact 1a9d\ldots; operator-side payload/attachment suite P-01--P-06; raw operator files not shipped. & Outer whole-artifact integrity gate, not NXS1 authentication; operator-side; independent review/reproduction not performed. \\
-C14: opt-in \texttt{nx-crypto-v2} profile implemented outside G2: HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, tag-before-decrypt, no legacy fallback; local 54-test suite and example build pass; memory capture still finds pre-wipe key bytes; not AI-benchmarked and not independently reviewed; default G2 profile unchanged. & \path{../../docs/evidence/crypto_profile_v2/example_build.json}; \path{../../docs/evidence/crypto_profile_v2/performance.json}; \path{../../docs/evidence/crypto_profile_v2/memory_capture_summary.json}; \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/fixtures/crypto_profile_v2_vectors.json}; \path{../../obfuscator/core/crypto_profile_v2.py}; \path{../../docs/CRYPTO_ARCHITECTURE_V2.md}; \path{../../docs/CRYPTO_V2_TEST_REPORT.md}; \path{../../docs/CRYPTO_V2_MEMORY_FORENSICS.md}. & Opt-in only; not used in any G2 lane. Example artifact 3aaa15bc\ldots 4e213b (1,238,509 bytes); capture artifact 67c888f7\ldots de47c6e (595,106 bytes); no AI lane or independent review. & Local first-party tests/builds/captures; independent cryptographic review NOT PERFORMED; v2 not evaluated against AI attackers; pure-Python runtime side-channel/memory limits documented; historical G2 NXS1 claims unchanged. \\
+C14: \texttt{nx-crypto-v2} built-in profile for new native builds (no new CLI flag; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, tag-before-decrypt; local 54-test suite and example build pass; memory capture still finds pre-wipe key bytes; not AI-benchmarked and not independently reviewed; historical G2 artifacts remain NXS1. & \path{../../docs/evidence/crypto_profile_v2/example_build.json}; \path{../../docs/evidence/crypto_profile_v2/performance.json}; \path{../../docs/evidence/crypto_profile_v2/memory_capture_summary.json}; \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/fixtures/crypto_profile_v2_vectors.json}; \path{../../obfuscator/core/crypto_profile_v2.py}; \path{../../docs/CRYPTO_ARCHITECTURE_V2.md}; \path{../../docs/CRYPTO_V2_TEST_REPORT.md}; \path{../../docs/CRYPTO_V2_MEMORY_FORENSICS.md}. & Default for native builds only; not used in any G2 lane. Example artifact 59c36fcc\ldots 3e91f1 (1,254,964 bytes); capture artifact 67c888f7\ldots de47c6e (595,106 bytes); no AI lane or independent review. & Local first-party tests/builds/captures; independent cryptographic review NOT PERFORMED; v2 not evaluated against AI attackers; pure-Python runtime side-channel/memory limits documented; historical G2 NXS1 claims unchanged. \\
 \end{longtable}
 }
 

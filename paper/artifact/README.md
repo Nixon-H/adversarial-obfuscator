@@ -213,17 +213,17 @@ are not the private campaign target key.
   blob but uses an embedded public key and is not an NXS1 authentication tag;
   independent review of NXS1, the key derivation, and the inactive AEAD has
   **not** been performed.
-- **Opt-in next-generation profile (outside G2).** The repository separately
-  implements `--crypto-profile v2` (`nx-crypto-v2`: HKDF-SHA256 key schedule,
-  fresh random 96-bit nonces, ChaCha20-Poly1305 NXAE2 envelopes with
-  full-header/context AAD, tag-before-decrypt and strict no-fallback loading).
-  Its evidence is outside this 54-file bundle under
+- **Built-in next-generation native profile (outside G2).** New native builds
+  (`--package native` / `--package native-only`, no new CLI flag) default to
+  `nx-crypto-v2` (HKDF-SHA256 key schedule, fresh random 96-bit nonces,
+  ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and
+  tag-before-decrypt). Its evidence is outside this 54-file bundle under
   `docs/evidence/crypto_profile_v2/` (example build, performance, memory
   capture summary) and companion `docs/CRYPTO_*V2*.md` documents; claim C14
   records its first-party-only status. It is **not** used in any Campaign G2
   lane, has **not** been evaluated against AI attackers, and independent
-  cryptographic review has **not** been performed. The default G2 profile and
-  all historical results remain NXS1/unchanged.
+  cryptographic review has **not** been performed. Historical G2 artifacts and
+  all results remain NXS1/unchanged.
 - **Policy C and self-backed controls.** `endpoint_sensitivity.json` policy C
   uses the published `observed_execution_attempt` field; that field is
   operator-recorded from event-log shell-command inspection and is not

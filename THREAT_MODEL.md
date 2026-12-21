@@ -25,11 +25,12 @@ review has been performed for any in-tree construction: legacy wording such as
 "crypto-reviewed" in older documentation refers only to first-party internal
 review notes in `docs/CRYPTO_REVIEW.md`, not to independent review.
 
-**Opt-in v2 profile (2026-12-21).** `--crypto-profile v2` (`nx-crypto-v2`)
-selects an explicit new native payload profile (HKDF-SHA256,
-ChaCha20-Poly1305 NXAE2 envelopes with context AAD, fresh random nonces,
-tag-before-decrypt, no legacy fallback). It is implemented and locally tested
-but not used in Campaign G2 and not independently reviewed. Its threat model,
+**Built-in v2 profile for new native builds (2026-12-21).** Native builds
+(`--package native` / `--package native-only`, no new flag) use
+`nx-crypto-v2` by default (HKDF-SHA256, ChaCha20-Poly1305 NXAE2 envelopes
+with context AAD, fresh random nonces, tag-before-decrypt; native-only has no
+fallback). It is implemented and locally tested but not used in Campaign G2
+and not independently reviewed. Its threat model,
 assumptions, guarantees, and accepted limits are in
 `docs/CRYPTO_THREAT_MODEL_V2.md`; the profile does not move trust off the
 client and does not provide guaranteed memory zeroisation.

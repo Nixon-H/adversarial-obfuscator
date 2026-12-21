@@ -68,6 +68,7 @@ def _loader_with_packed_elf(monkeypatch=None, **kwargs):
     blobs["linux"] = base64.b64encode(RAW_ELF).decode("ascii")
     meta = {}
     kwargs.setdefault("build_id", "v2-loader-elf")
+    kwargs.setdefault("native_only", True)
     kwargs.setdefault("identity_gate", False)
     kwargs.setdefault("self_check", False)
     kwargs.setdefault("crypto_profile", "v2")
@@ -619,13 +620,20 @@ def test_historical_g2_default_profile_remains_nxs1():
             v2ns["_NX_CRYPTO_CONTEXTS"]["linux"])
 
 
-def test_v2_generator_requires_native_build_and_resolves_profiles():
+def test_v2_is_default_without_adding_or_overriding_flags():
     assert c.resolve_profile_id("v1") == c.LEGACY_G2_PROFILE_ID
     assert c.resolve_profile_id("v2") == c.PROFILE_ID
     assert c.resolve_profile_id("nx-crypto-v2") == c.PROFILE_ID
     with pytest.raises(ValueError):
         c.resolve_profile_id("v3")
-    # build_project validation is covered by direct source contract too.
     from obfuscator.core import pipeline as p
+    from argparse import Namespace
     parser, sub = p.build_parser()
-    assert "--crypto-profile" in sub.choices["build"].format_help()
+    help_text = sub.choices["build"].format_help()
+    assert "--crypto-profile" not in help_text
+    assert p.default_crypto_profile_for_args(
+        Namespace(native=False, native_only=False)) == c.LEGACY_G2_PROFILE_ID
+    assert p.default_crypto_profile_for_args(
+        Namespace(native=True, native_only=False)) == c.PROFILE_ID
+    assert p.default_crypto_profile_for_args(
+        Namespace(native=False, native_only=True)) == c.PROFILE_ID

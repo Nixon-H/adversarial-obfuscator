@@ -12,10 +12,13 @@ checks they agree).
 
 ## Unreleased
 
-### Next-generation crypto profile `nx-crypto-v2` (opt-in, 2026-12-21)
+### Next-generation crypto profile `nx-crypto-v2` (default for native builds, 2026-12-21)
 
-- **New profile:** added `--crypto-profile v2` (canonical `nx-crypto-v2`) in
-  `obfuscator/core/crypto_profile_v2.py` and pipeline integration. It uses RFC
+- **New profile:** added `nx-crypto-v2` in
+  `obfuscator/core/crypto_profile_v2.py` and pipeline integration; native
+  builds (`--package native` / `--package native-only`) select it by default
+  with **no new CLI flag** (the temporary `--crypto-profile` switch was
+  removed so it cannot overlap/cancel existing packaging flags). It uses RFC
   5869 HKDF-SHA256 extract/expand key derivation over raw key + optional
   licence material/operator shards/release pin, fresh 96-bit random nonces,
   and ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD,
@@ -41,13 +44,13 @@ checks they agree).
   independent crypto review remains NOT PERFORMED.
 - Verification (local): new suite 54 passed; focused historical crypto/loader
   suites 95 passed, 1 skipped (new+paper+manifest+CLI reference 124 passed);
-  v2 example build 1,238,509 bytes, SHA-256
-  `3aaa15bc...4e213b`, execution rc=0 `CRYPTO_V2_DEMO_OK`; default v1 control
+  v2 example build 1,254,964 bytes, SHA-256
+  `59c36fcc...3e91f1`, execution rc=0 `CRYPTO_V2_DEMO_OK`; default v1 control
   artifact 1,218,609 bytes executed rc=0; memory capture: pre-wipe key bytes
   found at 0.35/0.45 s, no exact key hits at payload-marker 0.57 s (bounded
   one-host result). Rebuilt paper PDF: 47 pages, 51 references, 199-word
   abstract, 8 tables, 0 overfull/undefined, SHA-256
-  `32b875ab...3c4208`; bundle remains 54 files with updated `SHA256SUMS`.
+  `d886c6d2...99635`; bundle remains 54 files with updated `SHA256SUMS`.
 
 ### Final paper audit remediation (2026-12-21)
 
