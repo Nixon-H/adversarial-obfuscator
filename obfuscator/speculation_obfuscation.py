@@ -11,6 +11,7 @@ class SpeculationObfuscator(ast.NodeTransformer):
         self.gadget_count = 0
         self.inserted_vars: Set[str] = set()
         self._array_sizes: dict = {}
+        self._function_depth = 0
         # Line audit LA-168: generated names are deterministic stems like
         # ``_spec_train_0`` — a payload already binding those spellings had
         # its variables overwritten and its control/data flow altered.
@@ -237,6 +238,17 @@ class SpeculationObfuscator(ast.NodeTransformer):
         return outer_if
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.FunctionDef:
+        depth = self._function_depth
+        if depth > 0 and (node.name.startswith(("_h_", "_vmd_", "_vmf_")) or node.name in {
+                "_unbound", "_kwfn", "_kwmerge"}):
+            # VM-B emits dozens of tiny interpreter handler closures inside
+            # every virtualized dispatcher.  They are runtime machinery, not
+            # payload logic.  Instrumenting each one multiplied the artifact
+            # by an order of magnitude (the same failure class attention
+            # poisoning already excludes), while adding no meaningful
+            # deception about the payload itself.
+            return node
+        self._function_depth = depth + 1
         self.gadget_count = 0
         self.inserted_vars.clear()
         self._array_sizes.clear()
@@ -280,7 +292,9 @@ class SpeculationObfuscator(ast.NodeTransformer):
             node.body.insert(pos, gadget)
             self.gadget_count += 1
 
-        return self.generic_visit(node)
+        result = self.generic_visit(node)
+        self._function_depth = depth
+        return result
 
     def visit_If(self, node: ast.If) -> ast.If:
         node = self.generic_visit(node)

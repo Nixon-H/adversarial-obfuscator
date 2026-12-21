@@ -786,6 +786,13 @@ class FalseConfidenceDetector:
         out = {p.pattern_name: [] for p in patterns}
         for fpath in self._candidate_files():
             try:
+                # Cap by stat BEFORE reading.  The trees being audited can
+                # contain multi-hundred-MB generated .py artifacts; reading
+                # one merely to discover len(content) exceeds the cap makes
+                # the audit dominate the whole build in exactly the way the
+                # cap exists to prevent.
+                if os.path.getsize(fpath) > 200_000:
+                    continue
                 with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
                     content = f.read()
             except Exception as _fe:

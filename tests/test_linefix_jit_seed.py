@@ -38,3 +38,16 @@ def test_unseeded_path_uses_fresh_entropy():
 def test_real_functions_iterated():
     src = open(STAGE).read()
     assert "for func in module.functions:" in src
+
+
+def test_pipeline_ir_module_is_reused(tmp_path, monkeypatch):
+    """stage_ir_compile already holds the large module in memory; JIT
+    generation must not parse/compile it a second time."""
+    from irgen.compile import compile_py_to_ir
+    from scripts.stages import stage07_advanced_protection as stage07
+
+    module = compile_py_to_ir("def f(x):\n    return x + 1\n")
+    monkeypatch.setattr(stage07, "BUILD_DIR", str(tmp_path))
+    missing_source = str(tmp_path / "missing.py")
+    stage07.stage_jit_generate(missing_source, {"seed": 123}, ir_module=module)
+    assert (tmp_path / "template.jit").is_file()

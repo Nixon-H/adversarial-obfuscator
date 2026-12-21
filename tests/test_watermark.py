@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
+
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -30,6 +32,22 @@ from scripts.watermark.semantic_watermark import (
 # Native execution helper used by the semantic-preservation test
 # ---------------------------------------------------------------------------
 
+@lru_cache(maxsize=4)
+def _clang_opaque_pointer_flags(clang):
+    """Return the LLVM-14 transition flag only when this clang needs it."""
+    probe = "define ptr @f(ptr %p) {\n  ret ptr %p\n}\n"
+    for flags in ([], ["-mllvm", "-opaque-pointers"]):
+        try:
+            result = subprocess.run(
+                [clang, *flags, "-x", "ir", "-c", "-o", os.devnull, "-"],
+                input=probe, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0:
+            return flags
+    return []
+
+
 def _compile_ir_executable(module, workdir, stem):
     """Lower an IR module and link it into a runnable test executable."""
     pytest.importorskip("llvmgen.lower")
@@ -47,7 +65,8 @@ def _compile_ir_executable(module, workdir, stem):
         '#include <stdio.h>\n'
         'void __builtin_print(int x) { printf("%d\\n", x); }\n')
     subprocess.run(
-        [clang, "-O0", str(ll_path), str(runtime_path), "-o", str(exe_path)],
+        [clang, "-O0", *_clang_opaque_pointer_flags(clang),
+         str(ll_path), str(runtime_path), "-o", str(exe_path)],
         check=True, capture_output=True, text=True, timeout=120)
     return exe_path
 

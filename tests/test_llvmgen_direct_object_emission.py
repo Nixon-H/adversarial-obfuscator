@@ -60,3 +60,14 @@ def test_object_contains_machine_code(tmp_path):
     # x86 ret instruction (0xC3) must appear in the object — proof the
     # object carries compiled machine code, not just structure.
     assert b"\xc3" in data, "no x86 machine code in object"
+
+
+def test_opaque_pointer_ir_assembles_on_transition_llvm(tmp_path):
+    opaque_ir = """\
+target triple = "x86_64-pc-linux-gnu"
+define ptr @f(ptr %p) {
+  ret ptr %p
+}
+"""
+    out = assemble(opaque_ir, str(tmp_path / "opaque.o"))
+    assert open(out, "rb").read(4) == b"\x7fELF"
