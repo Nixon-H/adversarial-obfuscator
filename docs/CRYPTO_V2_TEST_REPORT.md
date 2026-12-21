@@ -226,8 +226,9 @@ or parse/context errors before plaintext release).
   and refuses same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`;
   `tests/test_crypto_v2_section_boundary.py` adds 15 section-boundary tests:
   six direct negative cases plus nine integration-level emitted-loader tests
-  (valid execution, omission, duplication, reordering, substitution,
-  cross-build transplantation, no silent v2 downgrade).
+  (valid execution, omission, duplication, reordering, same-key substitution,
+  cross-build transplantation, missing-nonce/v2 downgrade, and production
+  self-check control/mutation).
 - **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
   (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
   marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key

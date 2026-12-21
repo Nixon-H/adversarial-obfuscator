@@ -66,7 +66,7 @@ the actual emitted example artifact:
 | 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
 | 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
 | 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; default for native builds with no new CLI flag |
-| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (13 boundary/integration tests) |
+| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (15 boundary/integration tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
 | 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
@@ -187,9 +187,10 @@ external reviewer; until then status remains **NOT REVIEWED**.
 - Example v2 artifact (`59c36fcc...3e91f1`, 1,254,964 bytes) executed rc=0
   with expected output; legacy-profile v1 control artifact
   (`629fdda0...c537cc`, 1,218,609 bytes) executed rc=0.
-- v2 performance evidence refreshed with one warm-up plus 10 repeats
-  (5 for 1 MiB open), median/p95/p99/stdev/CI half-width, environment identity,
-  peak memory and 128/128 parallel nonce uniqueness.
+- v2 performance evidence refreshed with one warm-up plus 30 repeats
+  (15 for 1 MiB open), median/p95/p99/stdev/mean-CI half-width, separate
+  bootstrap median intervals, environment identity, peak memory and 128/128
+  parallel nonce uniqueness; three independent process sessions also recorded.
 - v2 memory sweep: 15 captures (0.10--0.60 s in 0.05 s steps, repeats at
   0.35/0.45 s, two marker-triggered); raw root/purpose key bytes at
   0.10--0.50 s, none at 0.55/0.60 s or post-marker in that single-host sweep.
@@ -221,7 +222,8 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
 
 - Branch: `crypto-profile-v2` created from `remediation-pin-anchor`
   (`36405b20`); historical commits/artifacts untouched; branch pushed to the
-  origin repository for external audit access (feature branch only, not main).
+  origin repository for external audit access and fast-forward merged into
+  `master` at commit `77669320` (both remote refs at `77669320`).
 - New commits are clean, reviewable, and contain no tool/agent attribution or
   co-author trailers. Final commit hashes are reported in the completion
   report response.
@@ -240,8 +242,9 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   citation/spacing fixed; product-feature catalogue shortened; "premier"
   wording replaced.
 - **Section integration:** `tests/test_crypto_v2_section_boundary.py` expanded
-  to 13 tests including seven emitted-loader integration tests for valid
-  execution and mutated/spliced section packs.
+  to 15 tests including nine emitted-loader integration tests (valid,
+  same-key substitution, cross-build splice, mutation cases, production
+  self-check control/mutation).
 - **Still pending/open:** snapshot/clone/cross-host nonce uniqueness,
   production-provisioned memory and performance experiments,
   partial-pattern/allocator memory scanning, independent cryptographic review,

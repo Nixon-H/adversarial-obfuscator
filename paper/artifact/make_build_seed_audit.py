@@ -22,7 +22,7 @@ from obfuscator.key_emit import (  # noqa: E402
 )
 
 G2 = Path(os.environ.get("G2_EVIDENCE_ROOT", str(Path.home() / "absmax-bench-g2")))
-S3 = Path(os.environ.get("G2_STAGE3_ROOT", str(Path.home() / "absmax-tmp" / "stage3-val")))
+S3 = Path(os.environ.get("G2_STAGE3_ROOT", str(Path.home() / "absmax-bench-g2" / "stage3-val")))
 
 
 def blob_key(seed):

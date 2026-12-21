@@ -1,0 +1,87 @@
+# Local Audit Status — 2026-12-22
+
+**Scope:** local repository/paper/evidence audit at commit `77669320`
+(`crypto-profile-v2` and `master` both at this commit after the audit fixes
+described below). This is a first-party audit; it is **not** independent
+cryptographic review, independent reproduction, or third-party adjudication.
+
+## 1. Provenance and artifact integrity
+
+| Check | Result |
+|---|---|
+| Git working tree | Clean at audit start; branch `crypto-profile-v2`, `master` fast-forwarded and pushed |
+| Remote refs | `origin/master` = `origin/crypto-profile-v2` = `77669320` |
+| Paper PDF | 55 pages, SHA-256 `b5beb42c7619095efab27c4cc5eb3f7fa4b4606e3a06d1ef015bcba056e2531f` |
+| `paper/main.tex` | SHA-256 `0aeb9bc04bb2e1698229f056a4ff6be9cac78bf709c30083dc1e75b136e4d71b` |
+| LaTeX build | 0 overfull boxes, 0 undefined references/citations, 51 bibliography entries, 14 tables, 4 figures, 199-word abstract |
+| Paper bundle | 54 files; `reproduce.py` PASS; `scoring_verifier.py` PASS; `hidden_vector_evaluator.py --demo` PASS (Bubblewrap active) |
+| Claim-to-evidence matrix | 14 claims; all evidence paths exist; artifact hashes present |
+| Bibliography | 51 BibTeX keys = 51 cited keys; no missing/uncited keys; structural checks pass |
+| Desktop bundle | Synced; PDF matches worktree; `SHA256SUMS` OK; zip rebuilt |
+
+## 2. Fixed items (verified locally)
+
+- Campaign G2 provenance, F-1/F-1b evidence separation, validity/scorable
+  denominator and remediation scoping are documented and pinned by tests.
+- P2 generation scoping table, TOTP non-independence, F-1 public-key/signature
+  terminology, NXAE2 AAD/parser inventory, validator 13/15 reconciliation,
+  build-seed threat analysis, source-emitter/packed-loader scope.
+- v2 benchmark statistics: `ci95_mean_halfwidth_s` with
+  `ci95_estimand=mean`, Student's t critical values (exact table df<=30,
+  Cornish-Fisher approximation df>30), separate percentile-bootstrap 95%
+  median intervals, descriptive p95/p99 caveats, within-process correlation
+  note; independently recomputed 21/21 benchmark records from stored samples.
+- Nonce/seed operational guards: independent-process (8x4) and forked-child
+  (8) nonce tests; seed-use ledger file-locked and rejects same-artifact /
+  same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; bounded q(q-1)/2^97 claims.
+- Section-layer boundary: separate security analysis and matrix; 15 tests
+  including six direct negative cases and nine emitted-loader integration
+  tests (valid control, omission, duplication, reordering, same-key
+  substitution, cross-build transplantation, missing-nonce/v2-downgrade,
+  production self-check control/mutation), with exact expected failure
+  classes (137 silent structural kill ladder; 6 + auth diagnostic for v2
+  downgrade).
+- Manuscript structure: detailed authenticated-envelope material moved to
+  Appendix `app:v2`; main Discussion has only a short scope-setting paragraph
+  stating it was not part of G2 and lacks independent review.
+- Memory/performance/review pending records:
+  `docs/EXTERNAL_SECURITY_REVIEW.md`, `docs/INDEPENDENT_REPRODUCTION.md`,
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`,
+  `docs/evidence/external_validation/`; no independent claim fabricated.
+- Minor path cleanup: `paper/artifact/make_build_seed_audit.py` no longer
+  contains the operator-local `absmax-tmp` default path.
+
+## 3. Still open / not performed (not claimed)
+
+1. Independent cryptographic review of HKDF composition, ChaCha20/Poly1305
+   runtime, parser, side channels, key lifecycle, manifest MAC and section
+   layer (pending record exists; no sign-off).
+2. Independent reproduction and independent lane/validity adjudication
+   (pending template exists; no external results).
+3. Full `nx-crypto-v2` AI-attacker matrix; second model/provider lane;
+   matched unprotected control; complete post-remediation rerun.
+4. Production-provisioned (signed/licence/shard/pin) multi-host performance
+   and memory-lifecycle experiments; partial-pattern and allocator-residue
+   scanning.
+5. Snapshot/clone/cross-host nonce and seed reuse testing; shared-filesystem
+   locking semantics beyond tested local workloads.
+6. Complete claim-level source verification against full texts for
+   metadata/abstract-only references; venue-specific formatting/template and
+   submission actions.
+
+## 4. Verification commands run
+
+- Focused suite: 156 passed (v2 56, section boundary 15, seed policy 16,
+  paper/artifact consistency 41, manifest/CLI remainder).
+- Historical/section/research suite (earlier run at this revision family):
+  141 passed, 1 skipped (not rerun after doc-only edits).
+- `scripts/verify/preflight.py --quick`: all gates pass.
+- `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
+  `hidden_vector_evaluator.py --demo`: PASS.
+
+## 5. Audit limitations
+
+This audit inspected local source/evidence and ran first-party checks; it did
+not commission external reviewers, execute new AI attack lanes, rebuild from
+an external clean room, or verify every cited claim against full publisher
+texts. Those remain external/publication work.

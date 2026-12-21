@@ -463,7 +463,7 @@ the v2 root PRK), manifest `crypto` metadata, and reduced mutable-key windows.
 It does not alter historical G2 artifacts/hashes or the 54-file bundle's
 historical measurements (those remain NXS1). New-profile evidence lives under
 `docs/evidence/crypto_profile_v2/`; the manuscript adds the v2 subsection
-(`sec:v2`), a profile-table row, a limitations paragraph, and claim C14 (with
+(`app:v2`), a profile-table row, a limitations paragraph, and claim C14 (with
 matching `claim_evidence_matrix.json` entry). Local verification: 54 new
 tests passed; default no-flag v2 example build 1,254,964 bytes
 (`59c36fcc...3e91f1`) executed rc=0; legacy control 1,218,609 bytes executed
@@ -638,7 +638,7 @@ memory scan.
 ### Verification of this revision
 
 - Focused v2 + section-boundary + seed-policy + paper/artifact consistency +
-  manifest + CLI suite: **154 passed**.
+  manifest + CLI suite: **156 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite:
   **141 passed, 1 skipped**.
 - `scripts/verify/preflight.py --quick`: all gates pass.
@@ -670,16 +670,17 @@ memory scan.
   fixed; "premier variant" replaced with primary evaluated configuration; the
   introduction product-feature list was shortened.
 - **Section integration tests:** `tests/test_crypto_v2_section_boundary.py`
-  now has 13 tests, including seven integration-level tests that emit a
+  now has 15 tests, including nine integration-level tests that emit a
   complete packaged loader, mutate its section pack, and execute the actual
-  emitted loader (valid, omission, duplication, reordering, substitution,
-  cross-build transplantation, no silent v2 downgrade).
+  emitted loader (valid, omission, duplication, reordering, same-key
+  substitution, cross-build transplantation, missing-nonce/v2-downgrade, and
+  production self-check control/mutation).
 - **Nonce/memory/review boundaries:** snapshot/clone/cross-host nonce limits,
   production-provisioned memory experiments, partial-pattern/allocator
   scanning and independent cryptographic review remain explicitly pending as
   documented in the second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`.
 - **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
-  consistency + manifest + CLI suite: **154 passed**; `preflight.py --quick`
+  consistency + manifest + CLI suite: **156 passed**; `preflight.py --quick`
   all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
   PDF: 55 pages, 51 bibliography entries, 14 numbered tables, 4 figures, 0
   overfull/undefined, 199-word abstract, SHA-256
