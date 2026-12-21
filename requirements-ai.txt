@@ -11,7 +11,7 @@
 # money, so they are opt-in by construction.
 
 # HTTP client used by scripts/evaluation/{ai_resistance,deobf_models,ai_proof}.py
-httpx==0.28.1
+httpx==0.29.0
 
 # Local HuggingFace model path (ai-obfuscator.py).  Optional: the tool
 # works against a hosted API without them.
