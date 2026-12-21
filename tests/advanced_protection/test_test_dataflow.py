@@ -130,8 +130,18 @@ class TestHonestyFixes:
         except RuntimeError:
             pass
 
-    def test_mba_encode_value_is_gone(self):
+    def test_mba_encode_value_is_exact_deterministic_and_context_separated(self):
+        import ast as _ast
         import obfuscator.dataflow as d
-        assert not hasattr(d, "mba_encode_value"), (
-            "the mathematically broken dead function must not come back; "
-            "use _mba_chain_wrap on the original expression instead")
+
+        # The 2026-11-29 version was deleted for being mathematically wrong
+        # (a nonlinear function of the input, not an identity). The current
+        # implementation wraps the constant in _mba_chain_wrap identities, so
+        # it must evaluate exactly to the input for arbitrary ints.
+        for value in (0, 1, -1, 42, -42, 2 ** 63, -(2 ** 63), 2 ** 200, -(2 ** 200)):
+            expr = d.mba_encode_value(value, b"seed", "ctx")
+            tree = _ast.fix_missing_locations(_ast.Expression(expr))
+            assert eval(compile(tree, "<mba>", "eval"), {}) == value, value
+        a = _ast.dump(d.mba_encode_value(7, b"s", "a"))
+        assert a == _ast.dump(d.mba_encode_value(7, b"s", "a"))
+        assert a != _ast.dump(d.mba_encode_value(7, b"s", "b"))

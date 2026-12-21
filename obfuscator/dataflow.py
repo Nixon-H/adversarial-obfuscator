@@ -31,8 +31,23 @@ def _load_config() -> dict:
 
 
 def _phase2_enabled() -> bool:
-    cfg = _load_config()
-    return cfg.get("shadow_compiler", {}).get("advanced_protection", cfg.get("shadow_compiler", {}).get("phase2", {})).get("enabled", False)
+    """Check if phase2 (advanced protection) is enabled in config.
+
+    Delegates to shadow_config.phase2_enabled(), the canonical
+    resolution layer shared by every consumer package (union of the
+    advanced_protection/phase2 master switches; see
+    shadow_config.DOCUMENTED_PRECEDENCE). Kept as a module-level
+    wrapper: tests and needle tooling patch this name.
+    """
+    try:
+        from shadow_config import phase2_enabled as _canonical
+    except ImportError:  # direct-script invocation without repo root on sys.path
+        import sys as _sys
+        _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from shadow_config import phase2_enabled as _canonical
+    return _canonical()
 
 
 def _blake2b(data: bytes, size: int = 32) -> bytes:
@@ -521,13 +536,22 @@ def _mba_chain_wrap(expr: ast.AST, depth: int = 2, rng=None) -> ast.AST:
     return current
 
 
-# mba_encode_value() was deleted 2026-11-29: it produced an arbitrary
-# nonlinear function of the input rather than an identity-preserving MBA
-# encoding (mba_encode_value(42, ...) evaluated to ~3.8e20, not 42), the
-# module itself documented that using it would miscompile, and nothing in
-# the tree called it.  The live constant-obfuscation path is
-# _mba_chain_wrap(), which wraps the ORIGINAL expression in semantics-
-# preserving identities.
+def mba_encode_value(value: int, seed: bytes, context: str) -> ast.Expr:
+    """Constant ``value`` as an opaque MBA-identity expression.
+
+    Exact by construction: every rewrite rule in ``_mba_chain_wrap`` is a
+    value-preserving identity over Python ints (add/subtract, xor/xor,
+    double-invert, bit-partition and the exact-multiple floor division all
+    hold for arbitrary precision, arbitrary sign), so the returned
+    expression evaluates to ``value`` for ANY int input -- unlike the
+    pre-2026-11-29 version, which built an arbitrary nonlinear function of
+    the input (it returned ~3.8e20 for 42) and masked to u64, corrupting
+    negatives and large values.  Deterministic per ``(seed, context)`` so
+    reproducible builds stay reproducible and distinct contexts encode the
+    same constant differently.
+    """
+    rng = _random.Random(bytes(seed) + context.encode("utf-8", "surrogatepass"))
+    return _mba_chain_wrap(ast.Constant(value=value), depth=rng.randint(1, 2), rng=rng)
 
 
 # ─── 4. Affine State Encoder (for VM state) ──────────────────────────────────
@@ -669,10 +693,10 @@ def _mba_pipeline(tree: ast.Module, variables: list[str], seed: bytes) -> ast.Mo
                         # Non-constant RHS: MBA-encoding it as a constant
                         # would miscompile (MBA(0)+0). Leave unchanged.
                         return self.generic_visit(node)
-                    # NOTE: mba_encode_value() does not evaluate to the
-                    # original constant, so substituting it would still
-                    # miscompile. Wrap the original RHS in MBA identities
-                    # (semantics-preserving) instead.
+                    # Wrap the original RHS in MBA identities
+                    # (semantics-preserving) rather than substituting an
+                    # encoded constant, preserving the original expression
+                    # structure and the transformer's variable ordering.
                     node.value = _mba_chain_wrap(copy.deepcopy(rhs), depth=2, rng=self._rng)
                     self._var_index += 1
                     return node
