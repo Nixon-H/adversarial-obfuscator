@@ -419,6 +419,14 @@ def test_every_lane_writes_provisioning_audit(tmp_path, monkeypatch):
     _install_fake_runtime_secrets(tmp_path, bench, monkeypatch)
     monkeypatch.setattr(bench, "EXPANDED_ASSET_ROOT", ROOT / "re-bench/tools/expanded_lane_assets")
     _install_fake_capture_tree(tmp_path, bench, monkeypatch)
+    # Do not depend on the operator-local obfuscore stage: a deterministic
+    # synthetic tree over the 5 MiB soft budget exercises the audit contract.
+    stage = tmp_path / "obfuscore-stage-fixture"
+    stage.mkdir()
+    (stage / "synthetic_protector_source.py").write_text(
+        "# synthetic protector stage fixture\n" + ("x" * (6 * 1024 * 1024)),
+        encoding="utf-8")
+    monkeypatch.setattr(bench, "_stage_dir", lambda: stage)
     for scenario in sorted(bench.EXPANSION_SCENARIOS):
         ws, _ = bench.prep_workspace(
             "absolute-native-only", scenario, "opencode-go/deepseek-v4.1-flash", 86)

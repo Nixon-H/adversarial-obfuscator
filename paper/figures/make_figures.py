@@ -12,9 +12,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 HERE = Path(__file__).resolve().parent
 BASE = Path(os.environ.get("G2_EVIDENCE_ROOT", str(HERE.parent / "artifact")))
@@ -44,6 +41,12 @@ if metadata_path.is_file():
         raise SystemExit(
             "Evidence metadata digest mismatch between %s and validity_matrix.json"
             % metadata_path)
+# Plotting imports happen only after the evidence-root checks above: a
+# missing/mixed root or metadata mismatch must be diagnosable without the
+# optional plotting stack installed in CI.
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 levels = ["L3", "L4", "L5", "L6"]
 tot = [depth["distribution"].get(str(i), 0) for i in range(3, 7)]

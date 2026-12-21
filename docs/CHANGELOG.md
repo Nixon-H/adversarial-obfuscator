@@ -12,6 +12,13 @@ checks they agree).
 
 ## Unreleased
 
+### CI failure remediation (2026-12-21)
+
+- **Figure guard without plotting dependency:** moved matplotlib imports after evidence-root/metadata validation in `paper/figures/make_figures.py`; tests exercise the refusal paths without matplotlib and skip only successful rendering when it is unavailable. No hash-pinned dependency added.
+- **Behavioral tolerant-validation regression:** replaced the stale `'vectors' in cand` source-text assertion with a test that feeds noisy stdout, ignores an earlier `vectors` object, parses the final candidate-output document, and requires `unparseable` when no candidate document exists.
+- **Deterministic provisioning-audit fixture:** replaced dependence on the operator-local obfuscore stage with a synthetic >5 MiB protector-stage tree in the test.
+- Local paper-critical suite: **592 passed**. A fresh CI run is required; the previous run is not green.
+
 ### Fresh source-audit remediation (2026-12-21)
 
 - **Hidden-vector oracle isolation:** validator keeps target key/expected outputs in the trusted parent; candidate solution runs in the Bubblewrap-isolated subprocess with public inputs only; adversarial oracle-access regression added.

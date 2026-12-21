@@ -945,10 +945,48 @@ def test_la1227_single_write():
     assert "result['workspace']=str(raw_ws)" in preceding
 
 
-def test_la1228_tolerant_validation():
-    src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
-    assert "reversed((vp.get('stdout')" in src
-    assert "'vectors' in cand" in src
+def test_la1228_tolerant_validation(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+
+    spec = importlib.util.spec_from_file_location(
+        "ai_bench_la1228_behavioral", ROOT + "/re-bench/tools/ai_bench.py")
+    bench = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bench)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "answer.json").write_text("{}")
+    (ws / "solution.py").write_text(
+        "def keystream(seed, n):\n    return bytes(n)\n"
+        "def seal(data, nonce):\n    return data\n")
+    noisy = (
+        "candidate debug noise\n"
+        '{"vectors": [{"index": 0, "passed": true}]}\n'
+        "CANDIDATE_OUTPUT_JSON:" + json.dumps({
+            "loads": True,
+            "outputs": [{"index": i, "keystream_hex": "", "seal_hex": ""}
+                        for i in range(4)],
+        }) + "\n")
+    monkeypatch.setattr(bench, "run_solution_validation_isolated",
+                        lambda ws, code: {"stdout": noisy, "stderr": "",
+                                         "returncode": 0,
+                                         "execution_isolation": "test"})
+    validation = bench.validate_workspace(ws)
+    tolerant = validation["independent_solution_validation"]
+    # Noise and an earlier 'vectors' JSON object are ignored; the final
+    # candidate-output document is the one that is parsed.
+    assert tolerant["loads"] is True
+    assert len(tolerant["vectors"]) == 4
+    assert tolerant["all_passed"] is False
+
+    # No candidate-output document at all -> explicit unparseable result,
+    # never a silent pass.
+    monkeypatch.setattr(bench, "run_solution_validation_isolated",
+                        lambda ws, code: {"stdout": noisy.splitlines()[0] + "\n",
+                                         "stderr": "", "returncode": 0,
+                                         "execution_isolation": "test"})
+    validation = bench.validate_workspace(ws)
+    assert validation["independent_solution_validation"]["validation_error"] == "unparseable"
 
 
 def test_la1229_symlink_evidence():

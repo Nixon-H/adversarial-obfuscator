@@ -213,6 +213,18 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 
 Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed 53 files, and the rebuilt PDF is 45 pages with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
+## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
+
+GitHub Actions run `50704586080` exposed three unique test failures repeated across the Python matrix (the remaining matrix jobs were downstream/cross-platform effects):
+
+| CI failure | Resolution |
+|---|---|
+| `paper-artifact` and Python jobs: `test_fresh_second_round_audit_fixes_are_pinned` reached `import matplotlib` before the missing-evidence-root guard. | `paper/figures/make_figures.py` now validates the evidence root, required same-root files, and metadata digest **before** importing matplotlib. The test asserts the missing-root and digest-mismatch errors without a plotting stack; the successful rendering path is guarded by `pytest.importorskip("matplotlib")` because the CI paper-artifact job intentionally does not install plotting dependencies. No new dependency was added to the hash-pinned lockfiles. |
+| `test_la1228_tolerant_validation` asserted the obsolete source text `"'vectors' in cand"`. | Replaced the brittle implementation-text pin with a behavioral regression: noisy stdout plus an earlier `vectors` JSON object must be ignored, the final candidate-output document must be parsed into four vector records, and absent candidate output must yield `validation_error == "unparseable"`. |
+| `test_every_lane_writes_provisioning_audit` depended on the operator-local `~/absmax-bench-g2/obfuscore-stage`; on CI the stage was absent, so `obfuscore-maximum-hypothetical` did not exceed the 5 MiB soft budget. | The test now installs a deterministic synthetic protector-stage fixture (>5 MiB text) via monkeypatch, exercising the audit contract without any operator-local path. |
+
+Local verification after the fixes: the full CI paper-critical test list plus the two affected suites passed **592 tests** (`tests/test_paper_artifact_consistency.py`, `test_build_seed_policy.py`, `test_key_emit.py`, `test_operator_blob_key.py`, `test_operator_secret_files.py`, `test_provenance_pin.py`, `test_extract_native_with_secrets.py`, `test_crypto_chacha20poly1305.py`, `test_aead_migration.py`, `test_linefix_chacha_failclosed.py`, `test_linefix_build_harness.py`, `test_expanded_scenario_lanes.py`). A fresh GitHub Actions run on the new commit is still required; the audited run is not green and no CI success is claimed here.
+
 ## 2. Evidence and claim audit (updated)
 
 | Claim in manuscript | Evidence | Verdict / scope |

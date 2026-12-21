@@ -906,9 +906,23 @@ def test_fresh_second_round_audit_fixes_are_pinned(tmp_path):
                                   capture_output=True, text=True, timeout=60)
     assert missing_proc.returncode != 0
     assert "missing required same-root inputs: validity_matrix.json" in (missing_proc.stderr + missing_proc.stdout)
+    assert "matplotlib" not in (missing_proc.stderr + missing_proc.stdout)
     assert not (figdir / "depth_distribution.pdf").exists()
-    for name in ("validity_matrix.json", "scenario_metadata.json"):
+    # A same-root validity matrix plus a mismatched metadata snapshot must be
+    # refused by digest before plotting is imported.
+    for name in ("validity_matrix.json",):
         (ev / name).write_bytes((ARTIFACT / name).read_bytes())
+    meta = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
+    meta["metadata_sha256"] = "0" * 64
+    (ev / "scenario_metadata.json").write_text(json.dumps(meta))
+    digest_proc = subprocess.run([sys.executable, str(fig_script)], env=env,
+                                 capture_output=True, text=True, timeout=60)
+    assert digest_proc.returncode != 0
+    assert "Evidence metadata digest mismatch" in (digest_proc.stderr + digest_proc.stdout)
+    (ev / "scenario_metadata.json").write_bytes((ARTIFACT / "scenario_metadata.json").read_bytes())
+    # Successful rendering needs the optional plotting stack; the guard tests
+    # above do not. CI's paper-artifact job intentionally does not install it.
+    pytest.importorskip("matplotlib")
     good_proc = subprocess.run([sys.executable, str(fig_script)], env=env,
                                capture_output=True, text=True, timeout=60)
     assert good_proc.returncode == 0, good_proc.stderr
