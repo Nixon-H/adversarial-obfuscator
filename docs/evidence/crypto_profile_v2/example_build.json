@@ -1,0 +1,55 @@
+{
+  "artifact": {
+    "bytes": 1238509,
+    "name": "crypto_v2_demo_protected.py",
+    "path": "dist/crypto_v2_demo_protected.py",
+    "sha256": "3aaa15bc3633e6dde33e1d9b76f58f2ca07f74a755871ba4d9cb4c85764e213b"
+  },
+  "bit_reproducibility_note": "Nonce is fresh OS-random by design, so repeated builds differ byte-for-byte; deterministic vectors are in tests/fixtures/crypto_profile_v2_vectors.json.",
+  "build_seconds": 22.787,
+  "checks": {
+    "artifact_has_nxae_magic": true,
+    "artifact_has_profile_id": true,
+    "manifest_aead_chacha": true,
+    "manifest_envelope_v2": true,
+    "manifest_kdf_hkdf": true,
+    "manifest_profile_v2": true,
+    "metadata_mac_present": true,
+    "no_legacy_fallback_sentinel": true
+  },
+  "command": [
+    "/usr/bin/python3",
+    "-m",
+    "obfuscator.core.pipeline",
+    "build",
+    "<operator-local>/crypto_v2_demo.py",
+    "--skip-cloud",
+    "--in-place",
+    "--package",
+    "native-only",
+    "--crypto-profile",
+    "v2"
+  ],
+  "date": "2026-12-21T16:02:30Z",
+  "execution": {
+    "returncode": 0,
+    "stdout": [
+      "CRYPTO_V2_DEMO_OK"
+    ]
+  },
+  "manifest": {
+    "build_id": "33ec7891c7072038",
+    "contexts": {
+      "linux": "profile=nx-crypto-v2|envelope=2|format=NXAE2|kdf=hkdf-sha256|aead=chacha20-poly1305|purpose=native-payload|platform=linux|build_id=33ec7891c7072038|artifact_class=native-only|customer_salt_sha256=none|licence_bound=0|operator_bound=0|pin_bound=0"
+    },
+    "envelope_format": "NXAE2",
+    "metadata_mac": "0ad1fddeaf9513c3aa4ed21664dc98739540d9c1e67b1d7cbe62889388173e46",
+    "path": "dist/crypto_v2_demo_protected.py.build-manifest.json",
+    "platforms": [
+      "linux"
+    ],
+    "profile": "nx-crypto-v2",
+    "sha256": "35a2c1ed9b97052498f61bb8cea21a93297aeab8563caaceb9fca65f16a27d59"
+  },
+  "schema": "nx-crypto-v2-example-build/v1"
+}

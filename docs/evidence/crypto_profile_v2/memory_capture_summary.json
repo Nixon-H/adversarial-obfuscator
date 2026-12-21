@@ -1,0 +1,195 @@
+{
+  "artifact": "capture_payload_protected.py",
+  "artifact_profile": "nx-crypto-v2",
+  "artifact_sha256": "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e",
+  "artifact_split_bootstrap": true,
+  "captures": [
+    {
+      "capture_dir": "capture-035",
+      "delay_arg": 0.35,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.3505,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-045",
+      "delay_arg": 0.45,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.4505,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-marker",
+      "delay_arg": null,
+      "dumped_bytes_total": 110850048,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.5688,
+      "post_marker_delay": 0.05,
+      "regions_total": 302,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 2,
+            "member_hits": 2,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 5,
+            "member_hits": 5,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          }
+        }
+      },
+      "wait_marker": "<operator-local>/v2-capture-marker"
+    }
+  ],
+  "method": "bounded exact-byte memcmp scan over gzipped region dumps; counts/booleans only, raw keys/capture bytes not published",
+  "purpose_key_count": 1,
+  "schema": "nx-crypto-v2-memory-forensics/v1"
+}
