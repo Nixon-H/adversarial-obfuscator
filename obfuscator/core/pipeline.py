@@ -19,6 +19,7 @@ from .utils import (
 STRING_SESSION_KEY = _build_bytes("pipeline.string-session-key", 32)
 from .transforms import get_random_var_name
 from .artifact_aead import CORE_NONCE_SIZE, seal_core_payload
+from . import crypto_profile_v2 as _crypto_v2
 from .license_ntru import (
     generate_sparse_ntru_keypair as _generate_ntru_v2_keypair,
     validate_private_key_object as _validate_ntru_v2_private_key,
@@ -2879,10 +2880,23 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
                                    licence_token_hash="",
                                    protection_level=None,
                                    totp=False,
-                                   totp_seed=None):
+                                   totp_seed=None,
+                                   crypto_profile="v1",
+                                   crypto_metadata_sink=None):
     # Phase-4 wiring: all new kwargs default to current behavior (no change
     # when absent). vm/secure-temp snippets are always appended (report-only,
     # safe); hostguard only when requested (changes exec semantics).
+    _crypto_profile_id = _crypto_v2.resolve_profile_id(crypto_profile)
+    _v2_profile = (_crypto_profile_id == _crypto_v2.PROFILE_ID)
+    _requested_native_only = bool(native_only)
+    _artifact_class = "native-only" if _requested_native_only else "native"
+    # The v2 profile has no legacy fallback/downgrade path: in v2 the loader
+    # behaves strictly like a native-only artifact (FALLBACK_BLOB DISABLED,
+    # CI bypass off, fatal exit if the authenticated blob cannot load), even
+    # when the requested packaging kept a fallback.  This is the fail-closed
+    # contract for an authenticated profile, not a silent packaging change.
+    if _v2_profile:
+        native_only = True
     #
     # identity_gate/self_check default ON through the None sentinel (the
     # kwarg defaults are None, not True/False) so a test session can flip
@@ -3669,6 +3683,10 @@ _ctypes_pythonapi = _ct_loader.pythonapi
 _ctypes_c_char_p = _ct_loader.c_char_p
 _ctypes_c_ssize_t = _ct_loader.c_ssize_t
 _ctypes_py_object = _ct_loader.py_object
+__NX_CRYPTO_V2_RUNTIME__
+_NX_CRYPTO_PROFILE = "__NX_CRYPTO_PROFILE_ID__"
+_NX_CRYPTO_ENVELOPE_VERSION = __NX_CRYPTO_ENVELOPE_VERSION__
+_NX_CRYPTO_CONTEXTS = __NX_CRYPTO_CONTEXTS__
 NATIVE_BLOBS = "__NATIVE_BLOBS_PLACEHOLDER__"
 FALLBACK_BLOB = "{fallback_blob_val}"
 # Batch-3 key emission (XOR-split shares + per-build salt). Placeholders are
@@ -3861,6 +3879,7 @@ def _nx_operator_secret(_secret_env, _file_env, _filename):
     return _nx_sec_os.environ.get(_secret_env, "") or ""
 
 
+__NX_CRYPTO_V2_KEY_HELPERS__
 def _nx_customer_mask(_key):
     """Apply customer/licence and operator-held masks to a derived key.
 
@@ -3982,6 +4001,7 @@ def _nx_key_reconstruct():
     _s1 = bytearray(base64.b64decode(_BLOB_S1))
     _raw = bytearray(_a ^ _b for _a, _b in zip(_s0, _s1))
 __NX_SB_COMBINE_HOOK__
+__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__
     import hashlib as _nx_hk
     _mask = _nx_hk.sha256(_NX_BUILD_ID.encode()).digest()
     _key = bytearray(_b ^ _mask[_i % len(_mask)] for _i, _b in enumerate(_raw))
@@ -4560,7 +4580,7 @@ def _load_native():
                     else _dec(_bx)
             except Exception:
                 continue
-            _plain = _xor_decrypt(_cand, _NX_EFF_KEY)
+            __NX_CRYPTO_NATIVE_OPEN_LINE__
             if _NX_HWID_LOCK != "DISABLED":
                 try:
                     _plain = _nx_hwid_unlock(_plain)
@@ -4987,13 +5007,56 @@ if __name__ in ("__main__", "__mp_main__"):
     # pre-execution check that offline analysis walks around.
     _release_pin_env = str(os.environ.get("NIXON_RELEASE_PIN", "") or "")
     _pin_bound = bool(_release_pin_env)
+    _release_pin_bytes = b""
     if _pin_bound:
-        _ke_validate_pin(_release_pin_env)
-    _eff_key = _ke_pin_mask(
-        _ke_operator_mask(
-            _ke_derive(_raw_key, build_id, _seal_salt_local),
-            _seal_shard_env, _table_shard_env),
-        _release_pin_env)
+        _release_pin_bytes = _ke_validate_pin(_release_pin_env)
+    _eff_key = None
+    _v2_root_prk = None
+    _v2_contexts = {}
+    if _v2_profile:
+        # New profile key schedule: HKDF-SHA256 extract-and-expand over the
+        # secret factors, with every secret factor length-framed and folded
+        # through successive extractions (never a bare hash of a concat).
+        # Public metadata (build id, platform, context) enters salt/info.
+        from obfuscator.key_emit import (
+            parse_operator_shard_hex as _ke_parse_shard,
+        )
+        _seal_shard_bytes = b""
+        _table_shard_bytes = b""
+        if _operator_bound:
+            _seal_raw = _ke_parse_shard(
+                _seal_shard_env, name="NX_SEAL_SHARD", allow_empty=True)
+            _table_raw = _ke_parse_shard(
+                _table_shard_env, name="NX_TABLE_SHARD", allow_empty=True)
+            _seal_shard_bytes = (_seal_raw.hex().encode("ascii")
+                                 if _seal_raw is not None else b"")
+            _table_shard_bytes = (_table_raw.hex().encode("ascii")
+                                  if _table_raw is not None else b"")
+        _licence_material_bytes = (str(_seal_salt_local).encode("utf-8")
+                                   if licence_bound else b"")
+        _v2_root_prk = _crypto_v2.root_prk(
+            _raw_key, build_id,
+            licence_material=_licence_material_bytes,
+            seal_shard=_seal_shard_bytes,
+            table_shard=_table_shard_bytes,
+            release_pin=_release_pin_bytes)
+        for _cplat, _cb64 in (native_blobs or {}).items():
+            if _cb64:
+                _v2_contexts[_cplat] = _crypto_v2.canonical_context(
+                    platform=_cplat,
+                    purpose=_crypto_v2.PURPOSE_NATIVE_PAYLOAD,
+                    build_id=build_id,
+                    artifact_class=_artifact_class,
+                    customer_salt=_customer_salt,
+                    licence_bound=bool(licence_bound),
+                    operator_bound=_operator_bound,
+                    pin_bound=_pin_bound)
+    else:
+        _eff_key = _ke_pin_mask(
+            _ke_operator_mask(
+                _ke_derive(_raw_key, build_id, _seal_salt_local),
+                _seal_shard_env, _table_shard_env),
+            _release_pin_env)
     # LA-1577: when split-bootstrap is armed the shares embed
     # xor(raw_key, R) -- extraction of the shares alone yields key material
     # masked by a random R that exists ONLY inside the Shamir fragments.
@@ -5014,7 +5077,7 @@ if __name__ in ("__main__", "__mp_main__"):
         _reconstructed_raw = _ke_combine(_s0, _s1)
     if not (_reconstructed_raw == _raw_key):
         raise RuntimeError("masked share reconstruction failed")
-    if not (_ke_pin_mask(
+    if not _v2_profile and not (_ke_pin_mask(
             _ke_operator_mask(
                 _ke_derive(_reconstructed_raw, build_id, _seal_salt_local),
                 _seal_shard_env, _table_shard_env),
@@ -5047,6 +5110,7 @@ if __name__ in ("__main__", "__mp_main__"):
     # Re-pack here, mirroring the loader's own derivation (raw -> build-id
     # salt -> customer/licence mask) so the two cannot drift.
     _nb_packed = {}
+    _v2_platform_metadata = {}
     for _plat, _b64 in (native_blobs or {}).items():
         if not _b64:
             _nb_packed[_plat] = ""
@@ -5075,12 +5139,90 @@ if __name__ in ("__main__", "__mp_main__"):
                 import json as _nb_json
                 _nb_seal = _nb_json.dumps(
                     _nb_lock(_nb_raw, hwid), sort_keys=True).encode("utf-8")
-            _nb_packed[_plat] = base64.b64encode(
-                _ke_stream_envelope(_nb_seal, _eff_key, context=("native:"+str(_plat)).encode())).decode("ascii")
+            if _v2_profile:
+                _ctx = _v2_contexts.get(_plat)
+                if not _ctx:
+                    raise ValueError(
+                        "missing canonical context for platform %r" % (_plat,))
+                _env, _nonce = _crypto_v2.seal_with_root_random(
+                    _v2_root_prk, _crypto_v2.PURPOSE_NATIVE_PAYLOAD,
+                    _ctx, _nb_seal)
+                _nb_packed[_plat] = base64.b64encode(_env).decode("ascii")
+                _v2_platform_metadata[_plat] = (
+                    _crypto_v2.envelope_metadata(_env))
+            else:
+                _nb_packed[_plat] = base64.b64encode(
+                    _ke_stream_envelope(_nb_seal, _eff_key, context=("native:"+str(_plat)).encode())).decode("ascii")
         except Exception as _nb_exc:
             raise RuntimeError(
                 "native blob packing failed for %s: %s" % (_plat, _nb_exc)) from _nb_exc
     native_blobs = _nb_packed
+    if _v2_profile:
+        _crypto_meta = {
+            "profile": _crypto_v2.PROFILE_ID,
+            "profile_version": _crypto_v2.PROFILE_VERSION,
+            "envelope_format": "NXAE2",
+            "envelope_version": _crypto_v2.ENVELOPE_VERSION,
+            "kdf": _crypto_v2.KDF_NAME,
+            "kdf_id": _crypto_v2.KDF_HKDF_SHA256,
+            "aead": _crypto_v2.AEAD_NAME,
+            "aead_id": _crypto_v2.AEAD_CHACHA20_POLY1305,
+            "build_id": str(build_id),
+            "artifact_class": _artifact_class,
+            "nonce_policy": (
+                "fresh 96-bit OS-random nonce per envelope; never "
+                "plaintext-derived"),
+            "key_schedule": {
+                "extract": "HKDF-Extract-SHA256(salt=SHA256('nx-crypto-v2|root-salt|v1\\x00'||build_id), IKM=raw_key)",
+                "chained_extracts": [
+                    "licence", "operator-seal", "operator-table",
+                    "release-pin",
+                ],
+                "expand": "HKDF-Expand-SHA256(PRK, info=profile|purpose|envelope|kdf|aead|ctxlen|context, L=32)",
+                "purposes": [
+                    _crypto_v2.PURPOSE_NATIVE_PAYLOAD,
+                    _crypto_v2.PURPOSE_ARTIFACT_METADATA,
+                ],
+                "public_salt_note": (
+                    "build_id and customer-salt digest are public context, "
+                    "not secret key material"),
+            },
+            "contexts": dict(_v2_contexts),
+            "platforms": _v2_platform_metadata,
+            "historical_g2_unchanged": True,
+        }
+        try:
+            _crypto_meta["metadata_mac"] = _crypto_v2.derive_metadata_mac(
+                _v2_root_prk, build_id=str(build_id),
+                artifact_class=_artifact_class,
+                customer_salt=_customer_salt,
+                licence_bound=bool(licence_bound),
+                operator_bound=_operator_bound, pin_bound=_pin_bound,
+                metadata=_crypto_meta)
+        except Exception as _v2m_exc:
+            raise RuntimeError(
+                "v2 metadata authentication failed: %s" % (_v2m_exc,)) from _v2m_exc
+    else:
+        _crypto_meta = {
+            "profile": _crypto_v2.LEGACY_G2_PROFILE_ID,
+            "profile_version": 1,
+            "envelope_format": "NXS1",
+            "envelope_version": 1,
+            "kdf": "legacy SHA-256 XOR masks (not HKDF)",
+            "aead": "none (unauthenticated SHA-256 counter-mode stream)",
+            "build_id": str(build_id),
+            "artifact_class": _artifact_class,
+            "historical_g2_unchanged": True,
+            "contexts": {
+                _p: ("native:" + str(_p))
+                for _p, _v in (native_blobs or {}).items() if _v},
+        }
+    if crypto_metadata_sink is not None:
+        try:
+            crypto_metadata_sink.clear()
+            crypto_metadata_sink.update(_crypto_meta)
+        except Exception:
+            pass
     # The emitted FALLBACK_BLOB carries the EFFECTIVE-key ciphertext
     # (b85 text) so the loader decrypt path works without further wiring;
     # the second return value stays the same b85 string for callers/tests.
@@ -5786,6 +5928,111 @@ def _nx_self_check():
         _nx_sb_hook_text = (
             "    pass  # split-bootstrap not armed: XOR shares alone carry the key"
         )
+    if _v2_profile:
+        _v2_runtime_source = _crypto_v2.PURE_PYTHON_V2_RUNTIME_SOURCE
+        _v2_key_helpers = r'''
+def _nx_v2_reconstruct_root(_raw_key):
+    import os as _v2_os
+    _lic_buf = None
+    _seal_buf = None
+    _table_buf = None
+    _pin_buf = None
+    _root_buf = None
+    try:
+        if _NX_LICENCE_BOUND:
+            _mat = _nx_licence_key()
+            if _mat:
+                _lic_buf = bytearray(str(_mat).encode("utf-8"))
+        if _NX_OPERATOR_BOUND:
+            _seal = str(_nx_operator_secret(
+                "NX_SEAL_SHARD", "NX_SEAL_SHARD_FILE",
+                "nx_seal_shard.hex") or "")
+            _table = str(_nx_operator_secret(
+                "NX_TABLE_SHARD", "NX_TABLE_SHARD_FILE",
+                "nx_table_shard.hex") or "")
+            for _sh_name, _sh_val in (
+                    ("NX_SEAL_SHARD", _seal),
+                    ("NX_TABLE_SHARD", _table)):
+                if _sh_val:
+                    if (len(_sh_val) != 64 or any(
+                            _sh_c not in "0123456789abcdefABCDEF"
+                            for _sh_c in _sh_val)):
+                        raise ValueError(
+                            _sh_name + " must be exactly 64 hex characters (32 bytes)")
+                    _sh_counts = {}
+                    for _sh_b in bytes.fromhex(_sh_val):
+                        _sh_counts[_sh_b] = _sh_counts.get(_sh_b, 0) + 1
+                    if (len(_sh_counts) < 8
+                            or max(_sh_counts.values()) > 12):
+                        raise ValueError(
+                            _sh_name + " has insufficient byte diversity; "
+                            "generate it with a CSPRNG")
+            if _seal:
+                _seal_buf = bytearray(
+                    bytes.fromhex(_seal).hex().encode("ascii"))
+            if _table:
+                _table_buf = bytearray(
+                    bytes.fromhex(_table).hex().encode("ascii"))
+        if _NX_PIN_BOUND:
+            _pin_hex = str(
+                _v2_os.environ.get("NIXON_RELEASE_PIN", "") or "")
+            if not _pin_hex:
+                _pin_hex = str(
+                    _v2_os.environ.get("NIXON_PROVENANCE_PUBKEY", "") or "")
+            if (len(_pin_hex) != 64 or any(
+                    _pin_c not in "0123456789abcdefABCDEF"
+                    for _pin_c in _pin_hex)):
+                raise ValueError(
+                    "release pin is malformed (must be exactly 64 hex "
+                    "characters / 32 bytes)")
+            _pin_buf = bytearray.fromhex(_pin_hex)
+        _root_buf = bytearray(_raw_key)
+        _prk = _nx_v2_root_prk(
+            _root_buf, _NX_BUILD_ID,
+            _lic_buf if _lic_buf is not None else b"",
+            _seal_buf if _seal_buf is not None else b"",
+            _table_buf if _table_buf is not None else b"",
+            _pin_buf if _pin_buf is not None else b"")
+        return bytearray(_prk)
+    finally:
+        for _buf in (_lic_buf, _seal_buf, _table_buf, _pin_buf, _root_buf):
+            if _buf is not None:
+                try:
+                    _nx_wipe(_buf)
+                except Exception:
+                    pass
+
+
+def _nx_v2_open_native(_envelope, _root_prk, _expected_context):
+    if not isinstance(_expected_context, str) or not _expected_context:
+        raise ValueError("missing expected context for v2 native envelope")
+    return _nx_v2_open_envelope(
+        _envelope, _root_prk, "native-payload", _expected_context)
+
+'''
+        _v2_reconstruct_branch = (
+            "    if _NX_CRYPTO_PROFILE == \"nx-crypto-v2\":\n"
+            "        _v2_key = None\n"
+            "        try:\n"
+            "            _v2_key = _nx_v2_reconstruct_root(_raw)\n"
+            "            try:\n"
+            "                _nx_mlock(_v2_key)\n"
+            "            except Exception:\n"
+            "                pass\n"
+            "            return _v2_key\n"
+            "        finally:\n"
+            "            _nx_wipe(_s0)\n"
+            "            _nx_wipe(_s1)\n"
+            "            _nx_wipe(_raw)\n"
+        )
+        _crypto_native_open_line = (
+            "_plain = _nx_v2_open_native("
+            "_cand, _NX_EFF_KEY, _NX_CRYPTO_CONTEXTS.get(blob_key, \"\"))")
+    else:
+        _v2_runtime_source = ""
+        _v2_key_helpers = ""
+        _v2_reconstruct_branch = ""
+        _crypto_native_open_line = "_plain = _xor_decrypt(_cand, _NX_EFF_KEY)"
     _loader_replacements = {
         "__LOCAL_TOKEN_SEARCH__": _local_token_search,
         "__NX_CHAIN_OWNER_DEF__": _chain_owner_def,
@@ -5801,6 +6048,14 @@ def _nx_self_check():
         "{share1}": _nx_dq_escape(_s1),
         "__NX_SB_COMBINE_HOOK__": _nx_sb_hook_text,
         "{fallback_blob_val}": _nx_dq_escape(fallback_blob_val),
+        "__NX_CRYPTO_V2_RUNTIME__": _v2_runtime_source,
+        "__NX_CRYPTO_PROFILE_ID__": _crypto_profile_id,
+        "__NX_CRYPTO_ENVELOPE_VERSION__": str(
+            _crypto_v2.ENVELOPE_VERSION if _v2_profile else 1),
+        "__NX_CRYPTO_CONTEXTS__": repr(_v2_contexts if _v2_profile else {}),
+        "__NX_CRYPTO_V2_KEY_HELPERS__": _v2_key_helpers,
+        "__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__": _v2_reconstruct_branch,
+        "__NX_CRYPTO_NATIVE_OPEN_LINE__": _crypto_native_open_line,
     }
     _loader_sub_re = re.compile(
         "|".join(re.escape(_k) for _k in sorted(
@@ -5831,6 +6086,29 @@ def _nx_self_check():
         raise RuntimeError("stale licence token pin placeholder")
     if "__LOCAL_TOKEN_SEARCH__" in loader_src:
         raise RuntimeError("stale local-token-search placeholder")
+    for _v2_stale in (
+            "__NX_CRYPTO_V2_RUNTIME__", "__NX_CRYPTO_PROFILE_ID__",
+            "__NX_CRYPTO_ENVELOPE_VERSION__", "__NX_CRYPTO_CONTEXTS__",
+            "__NX_CRYPTO_V2_KEY_HELPERS__",
+            "__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__",
+            "__NX_CRYPTO_NATIVE_OPEN_LINE__"):
+        if _v2_stale in loader_src:
+            raise RuntimeError("stale crypto placeholder %s" % _v2_stale)
+    if _v2_profile:
+        # Remove the legacy NXS1/legacy-XOR decoder entirely from the v2
+        # artifact: there is no unauthenticated path, not even dead code.  A
+        # fail-closed stub keeps the symbol shape for unrelated diagnostics.
+        _xd_start = loader_src.find("def _xor_decrypt(data, key):")
+        _xd_end = loader_src.find("def _ct_unmarshal(raw):", _xd_start)
+        if _xd_start < 0 or _xd_end < 0 or _xd_end <= _xd_start:
+            raise RuntimeError(
+                "v2 loader could not isolate legacy _xor_decrypt definition")
+        loader_src = (
+            loader_src[:_xd_start]
+            + "def _xor_decrypt(data, key):\n"
+              "    raise ValueError("
+              "\"legacy stream decryption disabled in nx-crypto-v2\")\n\n"
+            + loader_src[_xd_end:])
     # §1 CFI: fill the expected chain HERE, at generation time.
     #
     # The production path stamps it later in _stamp_hybrid_selfcheck (which
@@ -6549,6 +6827,18 @@ def provision_totp_enrollment(args, out_dir, artifact_stem):
 
 def build_project(args):
     source = args.source
+    try:
+        _requested_crypto_profile = _crypto_v2.resolve_profile_id(
+            getattr(args, 'crypto_profile', 'v1'))
+    except ValueError as _cp_exc:
+        raise SystemExit(str(_cp_exc))
+    _v2_requested = (_requested_crypto_profile == _crypto_v2.PROFILE_ID)
+    args._crypto_profile_id = _requested_crypto_profile
+    if _v2_requested and not getattr(args, 'native_only', False):
+        raise SystemExit(
+            "--crypto-profile v2 requires --package native-only (a native "
+            "payload with no Python fallback); the v2 profile is strict and "
+            "fail-closed without legacy fallback")
     if bool(getattr(args, 'hwid_lock', False)) and not str(
             getattr(args, 'hwid', '') or ''):
         raise SystemExit(
@@ -7227,6 +7517,10 @@ def build_project(args):
             is_native_only = getattr(args, 'native_only', False)
             if is_native_only:
                 UI.warn("Maximum Security: Fallback Mechanism DISABLED")
+            if _v2_requested:
+                UI._out(" %sℹ Crypto profile: %s (HKDF-SHA256 + "
+                        "ChaCha20-Poly1305 AEAD; no legacy fallback)%s"
+                        % (UI.CYAN, _crypto_v2.PROFILE_ID, UI.RESET))
             # CLASSIFY THE BLOBS BEFORE THE GENERATOR PACKS THEM (2026-11-20).
             # The Output-Generation pack block classifies, then XOR-packs, in
             # one pass -- but a native-only build never reaches that block:
@@ -7242,11 +7536,12 @@ def build_project(args):
             if not _loadable_now:
                 _detail_now = "; ".join(
                     "%s: %s" % (p, r) for p, r in sorted(_rejected_now.items()))
-                if is_native_only:
+                if is_native_only or _v2_requested:
                     raise SystemExit(
                         "Native requested but no platform blob is a loadable "
                         "object file (%s). Refusing to label this artefact "
-                        "native." % (_detail_now,))
+                        "native%s." % (_detail_now,
+                                       " or emit crypto profile v2" if _v2_requested else ""))
                 UI.warn("Native blob is not a loadable object file (%s); "
                         "staying in Python mode" % (_detail_now,))
             # Record what is about to be EMBEDDED, while `blobs` still holds
@@ -7269,6 +7564,7 @@ def build_project(args):
                 _rb_level = (_build_protection_level() if _build_seed_configured()
                              else int(time.time_ns()))
                 args._protection_level = _rb_level
+            _crypto_meta_sink = {}
             hybrid_loader_src, real_blobs_dict, real_fallback_str = generate_hybrid_loader_script(
                 blobs, real_fallback_enc, blob_key_hex, native_only=is_native_only,
                 hwid=_w_hwid, trial_seconds=_w_trial_seconds,
@@ -7294,7 +7590,10 @@ def build_project(args):
                 protection_level=_rb_level,
                 totp=_w_totp,
                 totp_seed=_w_totp_seed,
+                crypto_profile=_requested_crypto_profile,
+                crypto_metadata_sink=_crypto_meta_sink,
             )
+            args._crypto_metadata = dict(_crypto_meta_sink)
             if getattr(args, 'section_split', False):
                 # The split needs a fallback payload to split, and there
                 # is no fallback at all in --native-only mode.  Say so
@@ -9603,6 +9902,8 @@ def apply_unified_specs(args):
     for dest, default in package_defaults.items():
         if not hasattr(args, dest):
             setattr(args, dest, default)
+    if not hasattr(args, "crypto_profile"):
+        args.crypto_profile = "v1"
     for item in (getattr(args, "package", None) or []):
         item = str(item).strip()
         low = item.lower()
@@ -9811,6 +10112,12 @@ def build_parser():
                             'compile (native/compile/cloud) is NOT part of all: '
                             'it needs build-farm credentials — add it explicitly '
                             'for cloud builds')
+    build.add_argument('--crypto-profile', dest='crypto_profile', default='v1',
+                       help='Cryptographic protection profile: v1 (default) = '
+                            'historical Campaign G2 NXS1 profile, unchanged; '
+                            'v2 = nx-crypto-v2 (HKDF-SHA256 + ChaCha20-Poly1305 '
+                            'AEAD, context binding, random nonces, no legacy '
+                            'fallback; requires a native build)')
     build.add_argument('--skip-cloud', action='store_true', help='Skip the cloud build farm: build the artifact locally even if --package compile/cloud would send it to the farm')
     build.add_argument('--resume', help='Resume waiting for a specific GitHub Run ID (skip upload)')
     build.add_argument('--public', action='store_true', help='Legacy flash-mode alias; farm repos are deleted by default after use')
@@ -10455,6 +10762,7 @@ def main():
                         },
                         build_id=str(getattr(args, "_build_id", "") or ""),
                         protection_level=getattr(args, "_protection_level", None),
+                        crypto=getattr(args, "_crypto_metadata", None),
                         # §7: the environment that produced this artefact,
                         # including any drift from requirements.lock. Recorded
                         # in the SIGNED manifest so "which Cython built this"

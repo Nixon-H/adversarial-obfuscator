@@ -96,7 +96,8 @@ def _source_files(source_path):
 
 def build_manifest(artefact_path, source_path=None, *, transforms=None,
                    native_blob_path=None, native_blobs=None, seed_classes=None,
-                   build_id=None, extra=None, protection_level=None):
+                   build_id=None, extra=None, protection_level=None,
+                   crypto=None):
     """Assemble the manifest dict. Never raises on missing optional inputs.
 
     ``native_blobs`` is the alternative to ``native_blob_path`` for the normal
@@ -231,6 +232,8 @@ def build_manifest(artefact_path, source_path=None, *, transforms=None,
         },
         "signed": False,
     }
+    if crypto is not None:
+        manifest["crypto"] = crypto
     if extra:
         manifest["extra"] = extra
     return manifest

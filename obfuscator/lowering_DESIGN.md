@@ -84,7 +84,12 @@ Three cipher helpers exist; they are LAYERED, not duplicated:
   as dead code on 2026-11-29 (see `docs/failure-modes.md` row 1).
 
 Rule of thumb: strings → ChaCha20 (AEAD, allowlisted); blobs → NXS1
-envelope; artifact core → ChaCha20-Poly1305 AEAD; never swap the layers.
+envelope (historical default); artifact core → ChaCha20-Poly1305 AEAD; never
+swap the layers. The opt-in `--crypto-profile v2` (`nx-crypto-v2`) profile
+adds a separately versioned native-blob path: HKDF-SHA256 key derivation and
+ChaCha20-Poly1305 NXAE2 envelopes with context AAD and no legacy fallback.
+It does not alter the default historical NXS1 profile; see
+`docs/CRYPTO_ARCHITECTURE_V2.md`.
 
 ## Operation registry (20 families)
 

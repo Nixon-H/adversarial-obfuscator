@@ -253,7 +253,7 @@ if _nx_prov_pk_s and _nx_prov_sig_s:
                        "prefix (artefact re-signed with a different key)")
         _nx_prov_sig_b = _nx_prov_b64.b64decode({sig})
         # EMBEDDED-KEY SIGNATURE CHECK. This verifies the artefact text
-        # (including the native/NXS1 blob) against the public key embedded in
+        # (including the native payload blob) against the public key embedded in
         # the artefact. It is self-referential by construction: an attacker
         # who edits and re-signs with their own key, or who removes both slot
         # lines, is not stopped by provenance alone. The release-pin
