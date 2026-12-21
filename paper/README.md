@@ -4,9 +4,11 @@
 strategy; generic single-column preprint format, not ACM conference format).
 Submission/fee/anonymity notes are in [`JOURNAL_SUBMISSION.md`](JOURNAL_SUBMISSION.md).
 The manuscript is suitable for an arXiv `cs.CR` submission (cross-list
-`cs.SE`) and subsequent journal submission (primary target IEEE TDSC;
-zero-fee fallback Journal of Computer Security); no conference attendance is
-planned. Keep separate submission builds: (1) an arXiv version with actual
+`cs.SE`) followed by a journal submission: **Journal of Computer Security**
+is the primary target, **Computers & Security** the second, **Journal of
+Information Security and Applications** a practical-security alternative, and
+IEEE TDSC only after substantial shortening and further independent
+validation; no conference attendance is planned. Keep separate submission builds: (1) an arXiv version with actual
 owner-provided author names/affiliations; (2) for JCS, an anonymized main
 manuscript with identifying information removed plus a separate title page not
 sent to reviewers, following the publisher's explicit file-submission
@@ -19,7 +21,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 47 pages (v2 subsection added 2026-12-21), 4 figures, 8 numbered tables (7 body tables including formal depth criteria table, plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 52 pages (2026-12-22 audit revision adding P2-scope, AAD-inventory, and revalidation tables; the earlier pre-v2 revision was 46 pages), 4 figures, 11 numbered tables (10 body tables plus the Appendix C claim-to-evidence longtable), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
@@ -122,8 +124,12 @@ it to the directory containing all three files.
   the recovered key decrypts the native blob offline to a valid ELF. The loader
   zeroizes key material after native-blob decryption and before memfd/dlopen;
   the earlier zero-payload-key-residue claim is withdrawn. Supplied runtime
-  input secrets are present in captured memory; no timing sweep or multi-host
-  replication was performed.
+  input secrets are present in captured memory; no fine-grained timing sweep
+  or multi-host replication was performed for the historical captures (the v2
+  15-capture single-host lifecycle sweep is a separate limited run: raw
+  root/purpose key bytes were observed at 0.10--0.50 s and absent at
+  0.55/0.60 s and post-marker in that sweep, which is not a zeroisation
+  guarantee).
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit

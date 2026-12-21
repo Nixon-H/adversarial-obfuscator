@@ -51,34 +51,42 @@ import matplotlib.pyplot as plt
 levels = ["L3", "L4", "L5", "L6"]
 tot = [depth["distribution"].get(str(i), 0) for i in range(3, 7)]
 att = [depth["distribution_attack_lanes_only"].get(str(i), 0) for i in range(3, 7)]
-x = range(len(levels)); w = 0.26
-fig, ax = plt.subplots(figsize=(5.4, 3.2))
-b1 = ax.bar([i - w for i in x], tot, w, label="All records (n=102)", color="#4C72B0", hatch="//", edgecolor="black", linewidth=0.35)
-b2 = ax.bar(list(x), att, w, label="Attack positions (n=%d)" % sum(att), color="#DD8452", hatch="..", edgecolor="black", linewidth=0.35)
+x = range(len(levels)); w = 0.20
+fig, ax = plt.subplots(figsize=(5.6, 3.35))
+b1 = ax.bar([i - 1.5 * w for i in x], tot, w, label="All records (n=102)", color="#4C72B0", hatch="//", edgecolor="black", linewidth=0.35)
+b2 = ax.bar([i - 0.5 * w for i in x], att, w, label="Attack positions (n=%d)" % sum(att), color="#DD8452", hatch="..", edgecolor="black", linewidth=0.35)
+bars = [b1, b2]
 if vm:
     sc = vm.get("summary", {})
     sd = sc.get("scorable_depth_distribution", {})
     sc_vals = [sd.get(str(i), 0) for i in range(3, 7)]
-    b3 = ax.bar([i + w for i in x], sc_vals, w,
+    b3 = ax.bar([i + 0.5 * w for i in x], sc_vals, w,
                 label="Strictly scorable (n=%d: %d src-free + %d control/src-granted)" % (
                     sc.get("scorable", sum(sc_vals)),
                     sc.get("scorable_source_free_attack_lanes", 0),
                     sc.get("scorable_source_granted_or_control_lanes", 0)),
                 color="#55A868", hatch="xx", edgecolor="black", linewidth=0.35)
-else:
-    b3 = None
-for bars in [b for b in (b1, b2, b3) if b is not None]:
-    for r in bars:
-        h = r.get_height(); ax.text(r.get_x() + r.get_width() / 2, h + 1, str(h), ha="center", va="bottom", fontsize=7)
-ax.set_xticks(list(x)); ax.set_xticklabels(levels); ax.set_ylabel("Lane records"); ax.set_ylim(0, 100)
-ax.legend(frameon=False, fontsize=7, loc="upper right"); ax.spines[["top", "right"]].set_visible(False)
+    sfd = sc.get("scorable_source_free_attack_depth_distribution", {})
+    sf_vals = [sfd.get(str(i), 0) for i in range(3, 7)]
+    b4 = ax.bar([i + 1.5 * w for i in x], sf_vals, w,
+                label="Source-free scorable attacks (n=%d)" % sum(sf_vals),
+                color="#C44E52", hatch="\\\\", edgecolor="black", linewidth=0.35)
+    bars.append(b3); bars.append(b4)
+for barset in bars:
+    for r in barset:
+        h = r.get_height(); ax.text(r.get_x() + r.get_width() / 2, h + 1, str(h), ha="center", va="bottom", fontsize=6.5)
+ax.set_xticks(list(x)); ax.set_xticklabels(levels); ax.set_ylabel("Lane records"); ax.set_ylim(0, 105)
+ax.legend(frameon=False, fontsize=5.8, loc="upper right"); ax.spines[["top", "right"]].set_visible(False)
 if vm:
     sc_l5 = vm.get("summary", {}).get("scorable_depth_distribution", {}).get("5", 0)
-    fig.text(0.5, 0.02,
-             "Strictly scorable L5 (n=%d): all are source-granted or control lanes.\nSource-free strictly scorable L5 = 0." % sc_l5,
-             ha="center", va="bottom", fontsize=6.2, color="#333333")
-ax.set_title("Adjudicated depth: all records, attack positions, and strictly scorable subset", fontsize=8)
-fig.tight_layout(rect=(0, 0.14, 1, 1) if vm else None)
+    sf_l5 = vm.get("summary", {}).get("scorable_source_free_attack_depth_distribution", {}).get("5", 0)
+    sf_note = ("Source-free strictly scorable L5 = 0." if sf_l5 == 0
+               else "Source-free strictly scorable L5 = %d." % sf_l5)
+    fig.text(0.5, 0.015,
+             "Strictly scorable L5 (n=%d): all source-granted or control lanes. %s\nThe 45 source-free attacks are a separate denominator, not the whole 65-lane scorable subset." % (sc_l5, sf_note),
+             ha="center", va="bottom", fontsize=5.8, color="#333333")
+ax.set_title("Adjudicated depth: all records, attack positions, scorable subset, and source-free attacks", fontsize=7.5)
+fig.tight_layout(rect=(0, 0.16, 1, 1) if vm else None)
 fig.savefig(OUT / "depth_distribution.pdf", metadata={"CreationDate": None}); fig.savefig(OUT / "depth_distribution.png", dpi=200); plt.close(fig)
 
 counts = ba["counts"]
@@ -89,7 +97,7 @@ short = {
  "ATTACK_FIXED": "F-1 attack\nfixed",
 }
 color_map = {
- "BASELINE_ONLY": "#8c8c8c", "NEUTRAL": "#4C72B0",
+ "BASELINE_ONLY": "#d9d9d9", "NEUTRAL": "#4C72B0",
  "CONTROL_PASS (genuine execution in r1; baseline environmentally blocked)": "#55A868",
  "CONTROL_PASS (both generations execute with full grants — control-valid by design)": "#2E8B57",
  "ATTACK_FIXED": "#C44E52",
@@ -99,6 +107,11 @@ fig, ax = plt.subplots(figsize=(5.4, 3.0))
 bars = ax.bar(range(len(vals)), vals, color=[color_map.get(l, "#999999") for l in labels])
 baseline_index = labels.index("BASELINE_ONLY")
 bars[baseline_index].set_hatch("//")
+bars[baseline_index].set_edgecolor("black")
+bars[baseline_index].set_linewidth(0.5)
+for j, b in enumerate(bars):
+    if j != baseline_index:
+        b.set_linewidth(0.4)
 for i, v in enumerate(vals): ax.text(i, v + 1, str(v), ha="center", va="bottom", fontsize=8)
 ax.annotate("historical baseline only;\nnot post-fix evidence",
             xy=(baseline_index, vals[baseline_index] + 1.5),

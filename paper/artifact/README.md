@@ -35,7 +35,7 @@ scenario/prompt metadata, figure inputs, and a checksum manifest.
 | `stage3_capture_residue_summary.json` | Derived operator-side summary of the 2026-12-21 three-process user-namespace `CAP_SYS_PTRACE` +0.85 s freeze-dump of the fresh Stage-3 rebuild `e725...` (168.4 MB across 306 regions): target application secret/output vector absent, raw native-blob effective-key bytes present in one pre-wipe worker anonymous region, offline decrypt to valid ELF with artifact constants; supplied input-secret markers present; no timing sweep; raw captures operator-local |
 | `worker_prototype_summary.json` | Derived operator-side summary of the local free-tier Cloudflare Worker split prototype validation (outside the 102 lanes; local development mode only; not production) |
 | `tamper_validation_summary.json` | Sanitized derived summary of operator payload/attachment checks P-01--P-06 on the 5,996,537-byte baseline artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by outer Merkle self-check rc=137; truncation/appended/random/empty fail closed; one tested location only, outer gate not NXS1 authentication |
-| `validator_revalidation_summary.json` | Sanitized revalidation of 22 retained canonical `solution.py` files under the corrected parent-only-oracle validator: 15 all-passing (all source-granted/control), 6 failed, 1 unparseable/crash, 0 source-free/non-control passes; not a new AI model run and historical depth/L5 adjudications are unchanged |
+| `validator_revalidation_summary.json` | Sanitized revalidation of 22 retained canonical `solution.py` files under the corrected parent-only-oracle validator: 15 all-passing (all source-granted/control), 6 failed, 1 unparseable/crash, 0 source-free/non-control passes; reconciliation shows 13 primary-aggregate passes plus 2 separately reported stage-3 source-assisted passes, with no historical depth/L5 or headline change; not a new AI model run |
 | `make_artifact_bundle.py` | Rebuilds the core aggregate JSON files from `G2_EVIDENCE_ROOT` |
 | `make_scenario_metadata.py` | Exports canonical `scenario_metadata.json` from `re-bench/tools/ai_bench.py` (set `ABSMAX_REPO_ROOT` if copied outside the repo) |
 | `make_position_matrix.py` | Derives `position_matrix.json` from canonical scenario metadata |
@@ -194,7 +194,9 @@ are not the private campaign target key.
   expected outputs in the trusted parent process and sends only public inputs
   to the isolated candidate process; `answer_schema.json` restricts
   `recovered_secret` to string or null; `validator_revalidation_summary.json`
-  records the local revalidation of retained candidate files. Full new
+  records the local revalidation of retained candidate files and reconciles the
+  15 passes as 13 primary-aggregate passes plus 2 separate stage-3
+  source-assisted passes (no classification or source-free headline change). Full new
   AI/provider matrix runs require credentials/operator authorization and are
   not performed here.
 - **Cryptographic scope of the measured profile.** The evaluated G2

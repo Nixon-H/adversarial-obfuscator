@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Microbenchmark for the opt-in nx-crypto-v2 profile.
+"""Microbenchmark for the built-in nx-crypto-v2 native profile.
 
 Measures the production build-side primitives (HKDF key schedule +
 ``cryptography`` ChaCha20-Poly1305 sealing), the emitted stdlib-only pure
@@ -80,16 +80,36 @@ def _env_identity():
     }
 
 
-def _measure(fn, repeats=5):
-    samples = []
+def _percentile(samples, pct):
+    """Nearest-rank percentile (no interpolation); returns seconds."""
+    if not samples:
+        return None
+    ordered = sorted(samples)
+    idx = max(0, min(len(ordered) - 1, int((pct / 100.0) * len(ordered) + 0.999999) - 1))
+    return ordered[idx]
+
+
+def _measure(fn, repeats=5, warmup=1):
+    """Time fn after unrecorded warm-up runs; report median/percentiles/spread."""
     result = None
+    for _ in range(max(0, warmup)):
+        result = fn()
+    samples = []
     for _ in range(repeats):
         start = time.perf_counter()
         result = fn()
         samples.append(time.perf_counter() - start)
+    stdev = statistics.stdev(samples) if len(samples) > 1 else 0.0
+    ci95 = (1.96 * stdev / (len(samples) ** 0.5)) if len(samples) > 1 else 0.0
     return {
         "repeats": repeats,
+        "warmup_runs": max(0, warmup),
+        "mean_s": statistics.mean(samples),
         "median_s": statistics.median(samples),
+        "p95_s": _percentile(samples, 95),
+        "p99_s": _percentile(samples, 99),
+        "stdev_s": stdev,
+        "ci95_halfwidth_s": ci95,
         "min_s": min(samples),
         "max_s": max(samples),
         "samples_s": samples,
@@ -129,6 +149,7 @@ def main():
             "Runtime open uses the emitted stdlib-only pure-Python RFC 8439 source.",
             "Production nonces are fresh OS-random 96-bit values.",
             "NXS1 numbers are the historical unauthenticated Campaign G2 stream envelope for comparison only.",
+            "Each timed cell uses one unrecorded warm-up call followed by recorded perf_counter samples; p95/p99 are nearest-rank percentiles, stdev and ci95_halfwidth are sample statistics (not a confidence guarantee).",
         ],
     }
 
@@ -163,32 +184,24 @@ def main():
         assert parsed["ciphertext_len"] == len(pt)
         # Pure runtime open (same envelope, deterministic content; nonce differs
         # in the envelope but cost is length-dominated).
-        if len(pt) <= 256 * 1024:
-            reps_open = args.repeats if len(pt) <= 64 * 1024 else max(2, args.repeats - 2)
-            ostats, opened = _measure(
-                lambda env=env: c.open_envelope_with_key(purpose_key, env, context),
-                repeats=reps_open)
-            assert bytes(opened) == pt
-            open_results[name] = ostats
-        else:
-            # Single timed open for 1 MiB (pure Python is intentionally slow).
-            start = time.perf_counter()
-            opened = c.open_envelope_with_key(purpose_key, env, context)
-            elapsed = time.perf_counter() - start
-            assert bytes(opened) == pt
-            open_results[name] = {
-                "repeats": 1, "median_s": elapsed, "min_s": elapsed,
-                "max_s": elapsed, "samples_s": [elapsed]}
+        # Pure runtime open. 1 MiB is slow but still repeated to report spread.
+        reps_open = args.repeats if len(pt) <= 256 * 1024 else max(3, args.repeats // 2)
+        ostats, opened = _measure(
+            lambda env=env: c.open_envelope_with_key(purpose_key, env, context),
+            repeats=reps_open)
+        assert bytes(opened) == pt
+        open_results[name] = ostats
         # Historical NXS1 comparison (unauthenticated stream, deterministic nonce).
         nx_env = stream_xor_envelope(pt, purpose_key, context=context.encode())
+        nreps = args.repeats if len(pt) <= 64 * 1024 else max(3, args.repeats // 2)
         nstats, _ = _measure(
             lambda pt=pt, nx_env=nx_env: stream_xor_open(nx_env, purpose_key),
-            repeats=min(reps, 3) if len(pt) <= 64 * 1024 else 1)
+            repeats=nreps)
         nxs1_open[name] = nstats
         n_s, _ = _measure(
             lambda pt=pt: stream_xor_envelope(pt, purpose_key,
                                               context=context.encode()),
-            repeats=min(reps, 3) if len(pt) <= 64 * 1024 else 1)
+            repeats=nreps)
         nxs1_seal[name] = n_s
         overhead[name] = {
             "plaintext_bytes": len(pt),
@@ -258,7 +271,7 @@ def main():
             # payload; 3 repeats, median).
             if label in ("v1", "v2"):
                 times = []
-                for _ in range(3):
+                for _ in range(5):
                     env = dict(os.environ, NIXON_LOG_REDIRECT="0")
                     start = time.perf_counter()
                     r = subprocess.run([sys.executable, p.name],
@@ -269,7 +282,10 @@ def main():
                     rec["last_returncode"] = r.returncode
                     rec["last_stdout"] = r.stdout.strip().splitlines()[-3:]
                 rec["startup_run_samples_s"] = times
+                rec["startup_run_repeats"] = len(times)
                 rec["startup_run_median_s"] = statistics.median(times)
+                rec["startup_run_p95_s"] = _percentile(times, 95)
+                rec["startup_run_stdev_s"] = statistics.stdev(times) if len(times) > 1 else 0.0
             report["example_artifacts"][label] = rec
 
     text = json.dumps(report, indent=2, sort_keys=True)

@@ -23,16 +23,19 @@ Coverage:
    - RFC 5869 HKDF-SHA256 Test Cases 1, 2, 3: PRK and OKM match published
      vectors; cross-checked with `cryptography` `HKDF`.
    - RFC 8439 ChaCha20-Poly1305 test vector matches published ciphertext/tag,
-     cross-checked with the independent in-tree `encrypt.chacha20poly1305`
-     implementation.
+     cross-checked with the separate first-party in-tree
+     `encrypt.chacha20poly1305` implementation (differential check, not
+     independent cryptographic validation).
    - Deterministic NXAE2 envelope vector (header, ciphertext, tag, full
      envelope hex/SHA-256) and deterministic key-schedule/metadata-MAC vector
      in `tests/fixtures/crypto_profile_v2_vectors.json`.
 2. **Interoperability**
    - Build-side `cryptography` seal opens with pure-Python runtime, and
      pure-Python/cryptography opens agree.
-   - Independent `encrypt/chacha20poly1305.py` seals/opens NXAE2 header/AAD
-     and ciphertext/tag bytes identically.
+   - Separate first-party `encrypt/chacha20poly1305.py` seals/opens NXAE2
+     header/AAD and ciphertext/tag bytes identically (interoperability check,
+     not independent review; the runtime shares `artifact_aead.py` source
+     verbatim).
    - `PURE_PYTHON_V2_RUNTIME_SOURCE` starts with the canonical
      `PURE_PYTHON_AEAD_SOURCE` verbatim (no forked primitive implementation).
 3. **Key schedule**
@@ -196,3 +199,27 @@ or parse/context errors before plaintext release).
 - No claim of constant-time execution or guaranteed memory zeroisation; see
   `docs/CRYPTO_V2_MEMORY_FORENSICS.md` and threat model.
 - No full-matrix/provider rerun; no third-party reproduction.
+
+## 9. External-audit remediation measurements (2026-12-22)
+
+- **Performance protocol:** `scripts/benchmark/bench_crypto_profile_v2.py
+  --repeats 10` now runs one unrecorded warm-up per cell and records median,
+  nearest-rank p95/p99, sample standard deviation, 95% CI half-width, repeat
+  counts and environment identity. Results are in
+  `docs/evidence/crypto_profile_v2/performance.json` and
+  `docs/CRYPTO_V2_PERF_REPORT.md` (e.g. 64 KiB pure open median 77.1 ms,
+  p95 77.9 ms, stdev 0.4 ms; 1 MiB median 1.266 s over 5 repeats; HKDF
+  median 13.8 us over 200 samples; 128/128 unique nonces across 8 workers).
+- **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
+  (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
+  marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key
+  at 0.15--0.50 s, no exact raw-key hits, and no exact root/purpose key hits
+  at 0.55/0.60 s or post-marker in that single-host run. Full counts and
+  caveats are in `docs/evidence/crypto_profile_v2/memory_capture_summary.json`
+  and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`; this is an observed exposure
+  window, not a zeroisation guarantee.
+- **Validator reconciliation:** `paper/artifact/validator_revalidation_summary.json`
+  now records the 15 corrected-validator passes as 13 primary-aggregate
+  passes plus 2 separately reported source-assisted stage-3 wave passes, with
+  no classification/headline change; the manuscript adds Table
+  `tab:revalidation`.

@@ -169,8 +169,10 @@ root key, with the client-side limitation stated in the threat model.
   decrypting. The pure-Python Poly1305 limb arithmetic is **not claimed
   constant-time**; timing/cache side channels remain outside the
   self-contained stdlib implementation's guarantee. Interoperability is
-  tested against both `cryptography` and the independent in-tree
-  `encrypt/chacha20poly1305.py` implementation and RFC 8439 vectors.
+  tested against both `cryptography` and the separate first-party in-tree
+  `encrypt/chacha20poly1305.py` implementation and RFC 8439 vectors; these
+  are differential/interoperability checks, not independent cryptographic
+  validation.
 - **Alternative considered:** an audited native crypto dependency at runtime
   would improve side-channel posture, but would violate the artifact's
   stdlib-only deployment constraint and add a supply-chain dependency on
@@ -200,10 +202,17 @@ root key, with the client-side limitation stated in the threat model.
   reproducibility is provided by the pinned test vectors. Reusing a seed
   across entirely separate artifact generations is discouraged and remains a
   disclosed operator risk.
-- Nonce collision probability for random 96-bit nonces is negligible for
-  expected build counts, but no persistent cross-host nonce ledger is
-  provided; per-build key rotation bounds the consequence of a nonce
-  collision to one build's key.
+- Nonce collision probability for random 96-bit nonces is bounded by
+  q(q-1)/2^97 for q envelopes under one derived key (about 2^-96 for q=2,
+  2^-65 for q=2^16, and 2^-33 for q=2^32); it is **not** a deterministic
+  uniqueness guarantee. In the default native-only build q=1 per
+  platform/purpose key, and unseeded builds draw a fresh raw key. Deterministic
+  seeded rebuilds can reuse a derived key across rebuilds, so operators must
+  bound q or rotate keys/seeds; no persistent cross-host nonce ledger or
+  stateful counter allocator is provided. Nonce generation uses
+  `secrets.token_bytes(12)`; CSPRNG failure aborts sealing. Fork/restart
+  behavior relies on OS CSPRNG state, and snapshot/restore of duplicated RNG
+  state is outside the tested model.
 - AEAD does not itself prevent replay of a previously valid envelope.
   Artifact rollback/replay policy is handled by the existing separate rollback
   mark/provenance gates; the v2 envelope spec records this limitation rather

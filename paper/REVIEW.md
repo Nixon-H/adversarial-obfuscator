@@ -475,3 +475,122 @@ documented. The paper bundle remains **54 files** (claim matrix updated and
 SHA256SUMS regenerated). Rebuilt PDF: 47 pages, 51 bibliography entries, 4
 figures, 8 numbered tables, 0 overfull or undefined references/citations,
 199-word abstract, SHA-256 updated after rebuild.
+
+## External cybersecurity research audit response — 2026-12-22
+
+An external 47-page/LaTeX/bibliography/repository audit returned "promising and
+unusually transparent case study, but not yet publication-ready" with major
+revision required. The revision addressed the locally actionable paper/evidence
+items while preserving the historical G2 record and its limitations; external
+review and new AI-attacker experiments remain unperformed and are not claimed.
+
+### Addressed in the 2026-12-22 manuscript revision
+
+- **Release provenance / branch visibility:** the `crypto-profile-v2` branch
+  is pushed to the origin repository for inspection; the paper records source
+  revision provenance (baseline `7cf1c8b1`, Stage 2 `12b70ec7`, Stage 3
+  `d606a35c`, v2 on `crypto-profile-v2`) and the audit notes that the earlier
+  uploaded PDF corresponded to the historical branch snapshot.
+- **Central result wording:** the abstract and conclusion now state the two
+  facts together: within the 45 scorable source-free attack lanes the tested
+  single model/provider lane produced zero exact-key recoveries and zero
+  hidden-vector passes, while one baseline provenance boundary defeat (F-1)
+  was separately adjudicated from the event log and operator-side reproduction
+  and lies outside the scorable subset.
+- **P2 version scoping:** new Table `tab:p2scope` distinguishes baseline G2
+  (embedded-key equality, F-1), Stage 2 (independent commitment, no key
+  binding, F-1b), Stage 3 (commitment plus pin-derived key binding), and
+  `nx-crypto-v2` (HKDF secret factor/context AAD; local tests only).
+- **TOTP independence:** the paper now explicitly states that both TOTP
+  artifacts embed the same base32 seed, so possession of both is not two
+  independent authentication factors and TOTP is an admission gate, not
+  payload-key entropy.
+- **F-1 terminology:** a dedicated paragraph distinguishes the public
+  verification key, private signing key, signature, trust anchor, and runtime
+  pin; F-1 was an equality-check/trust-anchor failure, not signature forgery
+  or private-key recovery.
+- **v2 AAD inventory and parser checks:** new Table `tab:v2aad` itemises every
+  authenticated header/context field, nonce, lengths, ciphertext, tag, the
+  separate manifest MAC, and the fact that the existing section layer is not
+  covered by NXAE2 AAD; parser rejection rules are listed.
+- **Nonce policy quantification:** the paper gives the q(q-1)/2^97 bound per
+  derived key, notes nominal q=1 for default unseeded native-only builds,
+  states that random generation is not deterministic uniqueness, and
+  discusses seeded rebuilds, CSPRNG failure, concurrency, fork/restart and
+  snapshot/restore limits and the absence of a stateful cross-host nonce
+  ledger/counter allocator.
+- **Differential vs independent implementation:** wording now distinguishes
+  the build-side `cryptography` backend, the stdlib runtime sharing
+  `artifact_aead.py` source verbatim, and the separate first-party in-tree
+  `encrypt/` differential check from independent cryptographic validation.
+- **Performance protocol and statistics:** benchmark script and
+  `docs/evidence/crypto_profile_v2/performance.json` now record environment
+  identity, one warm-up plus 10 repeats (5 for 1 MiB open), median, p95, p99,
+  sample standard deviation, CI half-width, payload scaling, peak memory,
+  128/128 parallel nonce uniqueness, and 5-run artifact startup medians;
+  Tables/text in `docs/CRYPTO_V2_PERF_REPORT.md` and the manuscript updated.
+- **Memory exposure lifecycle:** a new 15-capture single-host v2 sweep
+  (0.10--0.60 s in 0.05 s steps, repeats at 0.35/0.45 s, two marker-triggered
+  captures) found raw root PRK/purpose key bytes at 0.10--0.50 s and no
+  exact-byte hits at 0.55/0.60 s or post-marker in that sweep. The paper,
+  `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, evidence JSON, and claim C14 now state
+  this as a bounded observed exposure window, not a zeroisation guarantee.
+- **Validator 13-to-15 reconciliation:** `validator_revalidation_summary.json`
+  and new Table `tab:revalidation` reconcile the 15 corrected-validator passes
+  as 13 primary-aggregate historical passes plus 2 separately reported
+  source-assisted stage-3 wave passes, with no historical depth/L5 or
+  source-free headline change; one stage-3 legitimate-control retained
+  candidate failed and one g2w1 control candidate was unparseable/crashed.
+- **Build-seed threat analysis:** the limitations section now states the
+  source-plus-seed combined-position analysis (build-time draws reproducible;
+  remaining runtime factors; baseline/Stage-2 implications) while retaining
+  that the combined lane was not executed and is an open threat.
+- **Figures/tables/references:** Figure 1 is split into baseline/Stage-2 and
+  final Stage-3 panels; Figure 3 adds the separate 45-source-free series;
+  Figure 4 visually separates the 64 not-rerun scenarios; Table 7 adds
+  validity and solution-submitted columns; Table 8 adds an independent-review
+  column and source-commit provenance; Table 5 clarifies independent rounding;
+  `REFERENCE_NOTES.md` removes the stale Collberg exclusion and uses Elsevier
+  article identifiers; journal strategy now prioritises Journal of Computer
+  Security, then Computers & Security/JISA, with TDSC after shortening and
+  independent validation.
+- **Source-emitter vs packed-loader scope:** the manuscript now states that
+  the repository has both producers and that G2 evaluates only the packed
+  native-only path; product-catalogue features outside Table 2 are not
+  measured.
+
+### Still unperformed (not claimed as resolved)
+
+- Independent cryptographic review of `crypto_profile_v2.py`,
+  `artifact_aead.py`, the key schedule, nonce construction and side channels.
+- Independent third-party reproduction and independent adjudication of
+  endpoint/source/contamination/scorable classifications.
+- A full new AI-attacker matrix on the final v2 profile, a second
+  model/provider lane, a conventional static-analysis baseline, and human
+  baseline; these require credentials/operator authorization and are not
+  fabricated here.
+- Matched unprotected-artifact control and a full post-remediation rerun of
+  all 102 lanes; the paper continues to scope remediation to tested decisive
+  lanes.
+- Independent validation of exact source-to-claim support for all
+  metadata/abstract-only references; the claim-source matrix records review
+  depth and limits.
+- Final owner actions (author metadata, arXiv/journal submission, fee checks,
+  live Worker/phone checks).
+
+### Verification of this revision
+
+- Focused v2 + paper/artifact consistency + manifest + CLI suite: **124
+  passed**.
+- Focused historical crypto/loader/artifact/research-numbers suite: **106
+  passed, 1 skipped**.
+- `scripts/verify/preflight.py --quick`: all gates pass.
+- `paper/artifact/reproduce.py`: PASS over the 54-file bundle with updated
+  `SHA256SUMS`.
+- `paper/artifact/scoring_verifier.py`: PASS (separate internal verifier, not
+  third-party validation).
+- Rebuilt PDF: 52 pages, 51 bibliography entries, 11 numbered tables, 4
+  figures, 0 overfull/undefined references/citations, 199-word abstract,
+  SHA-256 `7f2d98066f5d1d8e2a8c60b5ea1a56c9443086d301f155a4fca45301b04572d5`;
+  `main.tex` SHA-256
+  `64f9da67998a4c17b7de31e6c64f2b10809acbaea2246185676d76c82854f086`.

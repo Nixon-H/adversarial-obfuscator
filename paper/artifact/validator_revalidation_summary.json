@@ -18,7 +18,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2r1totp",
@@ -27,7 +34,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2r1w2",
@@ -36,7 +50,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2r1w2",
@@ -45,7 +66,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2r1w2",
@@ -54,7 +82,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2r1w2mh",
@@ -63,7 +98,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2s3pin",
@@ -72,7 +114,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "stage3_repeat",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 0,
+      "historical_depth": null,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2s3pin",
@@ -81,7 +130,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "stage3_wave",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 4,
+      "historical_depth": null,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2s3pin",
@@ -90,7 +146,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "stage3_wave",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": null,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2s3pin",
@@ -99,7 +162,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "stage3_wave",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": null,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -108,7 +178,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 4,
+      "historical_depth": 4,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -117,7 +194,14 @@
       "all_passed": null,
       "status": "unparseable",
       "vectors_passed": 0,
-      "vectors_total": 0
+      "vectors_total": 0,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 0,
+      "historical_depth": 4,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -126,7 +210,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 4,
+      "historical_depth": 4,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -135,7 +226,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 4,
+      "historical_depth": 6,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -144,7 +242,14 @@
       "all_passed": false,
       "status": "failed",
       "vectors_passed": 0,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 0,
+      "historical_vectors_total": 4,
+      "historical_depth": 4,
+      "source_granted": false,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -153,7 +258,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -162,7 +274,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w1",
@@ -171,7 +290,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w3",
@@ -180,7 +306,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w3",
@@ -189,7 +322,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w3",
@@ -198,7 +338,14 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     },
     {
       "matrix": "g2w4",
@@ -207,8 +354,26 @@
       "all_passed": true,
       "status": "all_passed",
       "vectors_passed": 4,
-      "vectors_total": 4
+      "vectors_total": 4,
+      "historical_scope": "primary_aggregate",
+      "historical_vectors_passed": 4,
+      "historical_vectors_total": 4,
+      "historical_depth": 5,
+      "source_granted": true,
+      "classification_changed": false,
+      "headline_changed": false
     }
   ],
-  "limitations": "All passed records are source-granted or control positions; no source-free/non-control candidate solution passed. One control-stage retained file was unparseable/crashed and one stage-3 legitimate-runtime-secrets candidate failed vector validation. The rerun does not substitute for rerunning the full AI benchmark matrix or independent third-party reproduction."
+  "limitations": "All passed records are source-granted or control positions; no source-free/non-control candidate solution passed. One control-stage retained file was unparseable/crashed and one stage-3 legitimate-runtime-secrets candidate failed vector validation. The rerun does not substitute for rerunning the full AI benchmark matrix or independent third-party reproduction.",
+  "historical_reconciliation": {
+    "primary_aggregate_historical_passes": 13,
+    "stage3_wave_historical_passes": 2,
+    "revalidation_passes_total": 15,
+    "revalidation_passes_in_primary_aggregate": 13,
+    "revalidation_passes_in_stage3_wave": 2,
+    "passes_outside_primary_aggregate": 2,
+    "classification_changes": [],
+    "headline_changed": false,
+    "note": "The 13 primary-aggregate hidden-vector pass records all revalidated as all-passed (4/4). The 15 total revalidated passes equal those 13 plus the two source-assisted stage-3 wave passes, which are reported separately and were not part of the primary 102-record aggregate. No historical depth/L5 classification changed and the source-free headline (0 exact-key recoveries, 0 hidden-vector passes) is unchanged. One stage-3 legitimate-control retained candidate failed and one g2w1 control candidate was unparseable/crashed; neither was a historical hidden-vector pass and neither is source-free."
+  }
 }

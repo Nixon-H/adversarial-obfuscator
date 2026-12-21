@@ -5,7 +5,377 @@
   "artifact_split_bootstrap": true,
   "captures": [
     {
-      "capture_dir": "capture-035",
+      "capture_dir": "capture-010",
+      "delay_arg": 0.1,
+      "dumped_bytes_total": 109154304,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.1005,
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 3,
+            "member_hits": 3,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-015",
+      "delay_arg": 0.15,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.1504,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-020",
+      "delay_arg": 0.2,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.2005,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-025",
+      "delay_arg": 0.25,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.2505,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-030",
+      "delay_arg": 0.3,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.3005,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-035a",
+      "delay_arg": 0.35,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.3506,
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-035b",
       "delay_arg": 0.35,
       "dumped_bytes_total": 109936640,
       "frozen_processes": 3,
@@ -67,11 +437,11 @@
       "wait_marker": null
     },
     {
-      "capture_dir": "capture-045",
-      "delay_arg": 0.45,
+      "capture_dir": "capture-040",
+      "delay_arg": 0.4,
       "dumped_bytes_total": 109936640,
       "frozen_processes": 3,
-      "launch_to_capture_s": 0.4505,
+      "launch_to_capture_s": 0.4005,
       "post_marker_delay": null,
       "regions_total": 295,
       "scan": {
@@ -129,11 +499,317 @@
       "wait_marker": null
     },
     {
-      "capture_dir": "capture-marker",
+      "capture_dir": "capture-045a",
+      "delay_arg": 0.45,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.4505,
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-045b",
+      "delay_arg": 0.45,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.4506,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-050",
+      "delay_arg": 0.5,
+      "dumped_bytes_total": 109936640,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.5006,
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-055",
+      "delay_arg": 0.55,
+      "dumped_bytes_total": 110850048,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.5507,
+      "post_marker_delay": null,
+      "regions_total": 302,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 2,
+            "member_hits": 2,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 5,
+            "member_hits": 5,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-060",
+      "delay_arg": 0.6,
+      "dumped_bytes_total": 110850048,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.6006,
+      "post_marker_delay": null,
+      "regions_total": 302,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 2,
+            "member_hits": 2,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 5,
+            "member_hits": 5,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          }
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-marker-a",
       "delay_arg": null,
       "dumped_bytes_total": 110850048,
       "frozen_processes": 3,
-      "launch_to_capture_s": 0.5688,
+      "launch_to_capture_s": 0.5898,
       "post_marker_delay": 0.05,
       "regions_total": 302,
       "scan": {
@@ -186,10 +862,71 @@
           }
         }
       },
-      "wait_marker": "<operator-local>/v2-capture-marker"
+      "wait_marker": "<operator-local>/marker-marker-a"
+    },
+    {
+      "capture_dir": "capture-marker-b",
+      "delay_arg": null,
+      "dumped_bytes_total": 110850048,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.5951,
+      "post_marker_delay": 0.05,
+      "regions_total": 299,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 2,
+            "member_hits": 2,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 5,
+            "member_hits": 5,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          }
+        }
+      },
+      "wait_marker": "<operator-local>/marker-marker-b"
     }
   ],
   "method": "bounded exact-byte memcmp scan over gzipped region dumps; counts/booleans only, raw keys/capture bytes not published",
   "purpose_key_count": 1,
-  "schema": "nx-crypto-v2-memory-forensics/v1"
+  "schema": "nx-crypto-v2-memory-forensics/v1",
+  "sweep_note": "Lifecycle sweep on one Linux x86-64 host and one v2 native-only capture artifact; delays 0.10-0.60 s plus two marker-triggered captures; two repeats at 0.35 s and 0.45 s. Raw archives are operator-local; only counts/booleans published."
 }

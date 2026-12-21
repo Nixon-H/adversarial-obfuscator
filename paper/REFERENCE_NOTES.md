@@ -1,6 +1,6 @@
 # Reference Verification and Reading Notes
 
-**Date:** 2026-12-21
+**Date:** 2026-12-22
 **Scope:** all references used in `paper/main.tex`.
 
 ## Verification method
@@ -73,7 +73,7 @@ items; no uncited entries and no missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 47 pages (after 2026-12-21 v2 subsection); 51 `\bibitem` entries; all 51 BibTeX URLs
+- **Compiled PDF links:** 52 pages (after the 2026-12-22 audit revision; the earlier 46-page count refers to the pre-v2 revision and 47 to the 2026-12-21 v2 revision); 51 `\bibitem` entries; all 51 BibTeX URLs
   appear as external PDF link annotations (51 unique URIs, 64 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
@@ -110,7 +110,12 @@ items; no uncited entries and no missing citation keys.
   arXiv technical report; DEBRA is the SURE '25 workshop paper (pages
   76--88). The only remaining BibTeX page warning is `pucher2022ofci`, whose
   authoritative metadata exposes no page range. `xu2020layered` carries its
-  verified article number and page count (`Article 9, 18 pages`).
+  verified article number and page count (`Article 9, 18 pages`);
+  `regano2026empirical` and `jelodar2026llmsecurity` use their Elsevier
+  article identifiers (`104881`, `104390`) rather than apparent one-page
+  ranges. `collberg1997taxonomy` is included in the bibliography after
+  metadata verification (it was previously, incorrectly, left in the
+  excluded-candidates table).
 
 ## References used (all 51)
 
@@ -211,7 +216,6 @@ items; no uncited entries and no missing citation keys.
 
 | Candidate | Reason not cited in the paper |
 |---|---|
-| Collberg, Thomborson & Low, *A Taxonomy of Obfuscating Transformations* (Auckland TR 148, 1997) | Foundational taxonomy, but no programmatic publisher/DOI metadata was retrievable through the APIs used here; the repository's verified literature matrix records it, and current taxonomy coverage is cited through Xu et al. and Schrittwieser et al. |
 | Chow et al., *White-Box Cryptography and an AES Implementation* (2002) and Billet et al. (2004) | Key-extraction role is covered by the verified Michiels/Lepoint/De Mulder cryptanalysis entries; adding older entries would require a further metadata check and does not change the claim. |
 | *SoK: Fired, Not Fed* (Zenodo preprint/2026) | Appeared in a keyword search but is a non-peer-reviewed Zenodo preprint with an unusual scope; not used as load-bearing evidence. |
 | *SoK: Acoustic Side Channels*, *SATURN follow-ups*, and many off-topic OpenAlex hits | Irrelevant to the artifact/key-boundary question, or already covered by a cited work; excluded by screening. |

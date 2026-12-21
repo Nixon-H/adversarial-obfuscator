@@ -12,11 +12,17 @@ earlier ACM `sigconf` output.
    submitting author needs an arXiv endorsement for `cs.CR` before upload.
    The Campaign G2 artifact bundle is referenced in the manuscript; do not
    include withheld operator secrets or seed values in the upload source.
-2. **Journal — IEEE Transactions on Dependable and Secure Computing (TDSC)**
-   primary target; **Journal of Computer Security (JCS)** zero-fee fallback is
-   to be confirmed with the publisher before submission (see fee checks
-   below). No conference attendance or conference proceedings submission is
-   planned.
+2. **Journal — Journal of Computer Security (JCS)** is the primary target
+   (strong scope fit, preprints accepted, standard route reported fee-free;
+   confirm current publisher policy and fees at submission time).
+   **Computers & Security** is the second target (subscription route reported
+   without author publication fee; optional OA APC), and **Journal of
+   Information Security and Applications** is a practical-security
+   alternative. **IEEE TDSC** is the most ambitious option and should be
+   considered only after the manuscript is shortened to its 12-page regular
+   limit and the independent-review/reproduction gaps are addressed (TDSC
+   currently lists mandatory overlength charges beyond 12 pages). No
+   conference attendance or conference proceedings submission is planned.
 
 ## JCS-specific constraints
 
@@ -65,7 +71,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 47 pages in generic
+open-access APC of $2,800. Because the manuscript is 52 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.
@@ -96,10 +102,15 @@ charges.
 
 - Author names/affiliations, title-page data, arXiv endorsement/submission,
   target-journal template/cover letter, and fee acceptance are owner actions.
-- Independent cryptographic review of `obfuscator/core/artifact_aead.py` and the
-  key schedule.
-- Independent third-party reproduction/security certification.
-- A full new AI benchmark matrix (requires live provider credentials and
-  operator authorization); no live credentials are assumed in this repository.
+- Independent cryptographic review of `obfuscator/core/crypto_profile_v2.py`,
+  `obfuscator/core/artifact_aead.py`, and the key schedule; until then the
+  paper remains a bounded empirical case study, not a cryptographic security
+  guarantee.
+- Independent third-party reproduction/security certification, including
+  adjudication of `endpoint_required`, `source_granted`, contamination, and
+  `scorable` fields by a second reviewer.
+- A full new AI benchmark matrix on the final v2 profile (requires live
+  provider credentials and operator authorization); no live credentials are
+  assumed in this repository.
 - Cloudflare API token rotation, live Worker rollout, and physical
   phone/biometric validation remain owner-only.

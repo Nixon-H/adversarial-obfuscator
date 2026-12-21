@@ -788,7 +788,7 @@ def test_claim_matrix_c1_uses_only_primary_artifact_hashes():
     tex = (ROOT / "paper" / "main.tex").read_text()
     assert "three primary artifact hashes" in tex
     assert "C12:" in tex
-    assert "partial-leak-shard-licence} & no & partial & no & no & 0/0" in tex
+    assert "partial-leak-shard-licence} & yes & no & no & partial & no & no & 0/0 & 217" in tex
     assert "low-diversity, or signing-pubkey-derived pins" not in tex
     assert "nine access axes" not in tex
     assert "dynamic execution allowed and it is not a" not in tex

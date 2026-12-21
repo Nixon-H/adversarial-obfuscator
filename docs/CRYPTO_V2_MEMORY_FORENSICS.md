@@ -1,9 +1,9 @@
 # Memory-Forensics Results — `nx-crypto-v2`
 
-**Status:** operator-side, single-host, three-timing-point freeze capture of a
-sample v2 artifact; bounded exact-byte scan. Internal evidence only; no
-independent replication. Raw capture archives are operator-local and not
-committed; only derived counts/booleans are in
+**Status:** operator-side, single-host, 15-capture lifecycle sweep of a sample
+v2 artifact; bounded exact-byte scan. Internal evidence only; no independent
+replication. Raw capture archives are operator-local and not committed; only
+derived counts/booleans are in
 `docs/evidence/crypto_profile_v2/memory_capture_summary.json`.
 
 ## 1. Artifact under test
@@ -47,51 +47,81 @@ freeze-capture method used for the historical G2 and Stage-3 captures).
    key/root/purpose key, hex/base64 representations, build-id text and payload
    marker text; report counts/member hits/process hits only.
 
-Captures:
+Capture sweep (same artifact, same host; 15 runs):
 
-| Label | Trigger | Launch-to-capture | Frozen processes | Regions | Dumped bytes | Archive files |
-|---|---|---:|---:|---:|---:|---|
-| pre-wipe-0.35 | fixed 0.35 s delay | 0.3505 s | 3 | 295 | 109,936,640 (~109.9 MB) | core.p0/p1/p2.gz |
-| pre-wipe-0.45 | fixed 0.45 s delay | 0.4505 s | 3 | 295 | 109,936,640 (~109.9 MB) | core.p0/p1/p2.gz |
-| payload-marker | wait marker + 0.05 s | 0.5688 s | 3 | 302 | 110,850,048 (~110.9 MB) | core.p0/p1/p2.gz |
+| Label | Trigger | Launch-to-capture | Frozen processes | Regions | Dumped bytes |
+|---|---|---:|---:|---:|---:|
+| delay-0.10 | fixed 0.10 s delay | 0.1005 s | 3 | 292 | 109,154,304 (~109.2 MB) |
+| delay-0.15 | fixed 0.15 s delay | 0.1504 s | 3 | 295 | 109,936,640 |
+| delay-0.20 | fixed 0.20 s delay | 0.2005 s | 3 | 295 | 109,936,640 |
+| delay-0.25 | fixed 0.25 s delay | 0.2505 s | 3 | 295 | 109,936,640 |
+| delay-0.30 | fixed 0.30 s delay | 0.3005 s | 3 | 295 | 109,936,640 |
+| delay-0.35a | fixed 0.35 s delay | 0.3506 s | 3 | 292 | 109,936,640 |
+| delay-0.35b | repeat 0.35 s | 0.3505 s | 3 | 295 | 109,936,640 |
+| delay-0.40 | fixed 0.40 s delay | 0.4005 s | 3 | 295 | 109,936,640 |
+| delay-0.45a | fixed 0.45 s delay | 0.4505 s | 3 | 292 | 109,936,640 |
+| delay-0.45b | repeat 0.45 s | 0.4506 s | 3 | 295 | 109,936,640 |
+| delay-0.50 | fixed 0.50 s delay | 0.5006 s | 3 | 292 | 109,936,640 |
+| delay-0.55 | fixed 0.55 s delay | 0.5507 s | 3 | 302 | 110,850,048 (~110.9 MB) |
+| delay-0.60 | fixed 0.60 s delay | 0.6006 s | 3 | 302 | 110,850,048 |
+| marker-a | wait marker + 0.05 s | 0.5898 s | 3 | 302 | 110,850,048 |
+| marker-b | repeat marker + 0.05 s | 0.5951 s | 3 | 299 | 110,850,048 |
 
-Payload marker appeared around 0.53 s after launch in a separate timing
-probe; the payload-marker capture is after the loader finished decrypting and
-started the payload (`V2_CAPTURE_PAYLOAD_RUNNING` marker text observed in
-captured memory).
+Payload marker text was observed in captured memory only at 0.55 s, 0.60 s,
+and the two marker-triggered captures (the payload starts around 0.53 s in a
+separate timing probe); at 0.50 s and earlier the marker was absent.
 
 ## 3. Results
 
 Exact-byte scan results from `memory_capture_summary.json`:
 
-| Needle | pre-wipe-0.35 | pre-wipe-0.45 | payload-marker |
-|---|---:|---:|---:|
-| root PRK raw 32 B | **1 hit, 1 member, anon `rw-p` worker** | **1 hit, 1 member, anon `rw-p` worker** | **0** |
-| purpose key raw 32 B | **1 hit, 1 member, anon `rw-p` worker** | **1 hit, 1 member, anon `rw-p` worker** | **0** |
-| raw key raw 32 B | 0 | 0 | 0 |
-| root/purpose key hex/base64 | 0 | 0 | 0 |
-| build id text (positive control) | 6 members across 3 cores | 6 members | 5 members |
-| payload marker text | 0 (payload not started) | 0 | **present in 2 members** (text/encoded representation) |
+| Label | root PRK raw 32 B | purpose key raw 32 B | raw key raw 32 B | payload marker |
+|---|---:|---:|---:|---:|
+| delay-0.10 | **1 hit** (anon `rw-p` worker) | 0 | 0 | 0 |
+| delay-0.15 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.20 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.25 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.30 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.35a | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.35b | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.40 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.45a | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.45b | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.50 | **1 hit** | **1 hit** | 0 | 0 |
+| delay-0.55 | 0 | 0 | 0 | **present** |
+| delay-0.60 | 0 | 0 | 0 | **present** |
+| marker-a | 0 | 0 | 0 | **present** |
+| marker-b | 0 | 0 | 0 | **present** |
+
+Positive controls: build-id text was found in every capture (3--6 members
+across the three cores); payload marker text was found only in the captures
+at/after payload start; raw-key bytes were not found in any capture; hex/base64
+representations of root/purpose keys were not found.
 
 Interpretation:
 
-- At both pre-wipe timing points the mutable root PRK and derived purpose key
-  byte sequences exist raw in one anonymous writable worker region. This is
-  the expected live-buffer window during derivation/decryption in CPython;
-  v2 does **not** achieve zero key residue before the wipe points. The raw
+- Under this capture instrument, the mutable root PRK is observable from the
+  earliest tested point (0.10 s) through 0.50 s, and the derived purpose key
+  from 0.15 s through 0.50 s, in one anonymous writable worker region. This is
+  the expected live-buffer window during derivation/decryption in CPython; v2
+  does **not** achieve zero key residue before the wipe points. The raw
   combined key itself was not found, consistent with shares/raw being wiped
-  after root derivation in the tested run.
-- At the payload-marker capture (loader finished open, purpose key wiped in
-  `finally`, root wiped before memfd/dlopen), no exact root/purpose key bytes
-  were found in the captured regions. This is a bounded negative result on
-  one host/time, not proof of absence at all timings or on all hosts.
-- Positive controls: build id text was found across all cores; payload marker
-  text was found only in the post-marker capture; the scanner detects known
-  byte patterns and distinguishes pre/post payload execution.
+  after root derivation in the tested runs.
+- At 0.55 s, 0.60 s, and the two payload-marker captures (after loader open,
+  purpose key wiped in `finally`, root wiped before memfd/dlopen), no exact
+  root/purpose key bytes were found in the captured regions. The observed
+  exposure window for this artifact/host is therefore approximately
+  0.10--0.50 s after launch, with repeatable presence at 0.35 s and 0.45 s and
+  repeatable absence at 0.55 s/0.60 s/marker in this sweep.
+- This is a bounded exact-byte result on one host, one artifact, and the
+  tested timing grid, not proof of absence at all times, in transformed
+  copies, in allocator-freed memory, or on other hosts. The 0.05 s grid does
+  not establish an exact wipe timestamp; it bounds the observed transition
+  between 0.50 s and 0.55 s for this run.
 - The capture artifact's payload did not contain a target application secret
-  or output vector (it is a synthetic sleeping demo); therefore this run
-  says nothing about historical target-secret/vector presence. Historical
-  C9 findings remain separate.
+  or output vector (it is a synthetic sleeping demo); therefore this run says
+  nothing about historical target-secret/vector presence. Historical C9
+  findings remain separate.
 - Compared with historical G2 captures at +0.85 s (raw native-blob effective
   key found in one pre-wipe worker region), v2 reduces the post-decrypt
   purpose-key lifetime to one open call with a `finally` wipe and removes
@@ -101,9 +131,10 @@ Interpretation:
 
 ## 4. Limitations and threats to validity
 
-- One host (Linux x86-64, kernel 7.3.4), one v2 artifact, three capture
-  timings; no timing sweep at fine granularity and no multi-host replication.
-- User-namespace CAP_SYS_PTRACE capture, not true host-kernel privilege;
+- One host (Linux x86-64, kernel 7.3.4), one v2 artifact, 15 capture runs at
+  0.05 s spacing plus two repeats at 0.35 s and 0.45 s and two marker-triggered
+  captures; no multi-host replication and no finer than 0.05 s timing sweep.
+- User-namespace `CAP_SYS_PTRACE` capture, not true host-kernel privilege;
   privileged local administrator/kernel attacker is outside the local
   attacker model. Historical paper language corrected to avoid
   "kernel-privileged".

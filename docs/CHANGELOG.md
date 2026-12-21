@@ -1214,3 +1214,30 @@ shadow business logic, an aliasing illusion, crash-trace decoys and diagnostic
 rabbit holes. Classifier-directed bait layers are on by default and disabled
 with `exclude-rea`, `exclude-rea-compliance`, `exclude-rea-cognitive`
 or `exclude-rea-bio`.
+
+### External audit remediation (2026-12-22)
+
+- Paper revised to address external cybersecurity audit: abstract/conclusion
+  F-1 pairing, P2 generation-scope table, TOTP non-independence, F-1
+  public-key/signature terminology, NXAE2 AAD/parser inventory table, nonce
+  quantitative bound and lifecycle caveats, differential-vs-independent
+  implementation wording, expanded performance statistics, 15-capture v2
+  memory sweep, validator 13-to-15 reconciliation table, source-plus-seed
+  threat analysis, split baseline/Stage-3 Figure 1, source-free Figure 3
+  series, Figure 4 visual emphasis, Table 7 validity/submitted columns,
+  Table 8 independent-review column/source-commit provenance, Table 5
+  rounding note, reference notes Collberg/article-number corrections, and
+  updated journal strategy (JCS primary, C&S/JISA alternatives, TDSC later).
+- Evidence/tools updated: `paper/artifact/validator_revalidation_summary.json`
+  reconciliation fields, `paper/artifact/claim_evidence_matrix.json` C11/C14,
+  `docs/evidence/crypto_profile_v2/performance.json` (warm-up, repeats,
+  p95/p99/stdev/CI, 5-run startup), `docs/evidence/crypto_profile_v2/memory_capture_summary.json`
+  (15 captures), `scripts/benchmark/bench_crypto_profile_v2.py`,
+  `paper/figures/make_figures.py`.
+- Rebuilt PDF: 52 pages, 51 bibliography entries, 11 numbered tables, 4
+  figures, 0 overfull/undefined references/citations, 199-word abstract,
+  SHA-256 `7f2d98066f5d1d8e2a8c60b5ea1a56c9443086d301f155a4fca45301b04572d5`.
+- Unperformed external items remain explicitly disclosed: independent
+  cryptographic review, independent adjudication/reproduction, full v2
+  AI-attacker matrix, second model lane, matched unprotected control, full
+  post-remediation rerun.

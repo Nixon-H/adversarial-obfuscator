@@ -125,21 +125,26 @@ Modified:
 2. **AI-attacker evaluation not run for v2.** Historical G2 results measure
    NXS1 only; no new benchmark lanes/matrix were run. Paper must keep v2
    claims separate as implementation/local validation.
-3. **Pre-wipe memory exposure remains.** Measured pre-wipe captures still
-   contain raw root PRK and purpose key bytes in worker anonymous memory;
-   post-marker capture found no exact-byte hits in one run, but CPython
-   immutable copies/allocator retention/hostile host cannot be wiped. No
-   guaranteed zeroisation claim.
+3. **Pre-wipe memory exposure remains (measured lifecycle window).** A
+   15-capture single-host sweep (delays 0.10--0.60 s plus repeats and
+   marker-triggered captures) found raw root PRK/purpose key bytes at
+   0.10--0.50 s and no exact-byte hits at 0.55/0.60 s or post-marker in that
+   sweep; CPython immutable copies/allocator retention/hostile hosts cannot be
+   wiped, transformed/freed copies were not scanned, and this is an observed
+   exposure window, not a guaranteed zeroisation timestamp.
 4. **Pure-Python runtime side-channel limitation.** No constant-time claim;
-   runtime is ~23x slower than NXS1 open at measured sizes. Consider vetted
-   native crypto runtime for future deployment/profile version.
+   runtime is ~23x slower than NXS1 open for non-empty payloads in measured
+   one-host samples (e.g. median 77 ms vs 3.4 ms at 64 KiB; 1.27 s vs 55 ms
+   at 1 MiB). Consider vetted native crypto runtime for future
+   deployment/profile version.
 5. **Client-side key ceiling.** Artifact alone still contains shares/fragments
    enough to reconstruct raw key when unbound; bound factors add capability
    checks but legitimate client can decrypt. Not server-side secrecy.
 6. **Random nonce breaks bit-reproducible builds.** Deliberate security
-   trade-off; deterministic test vectors provided. Seeded builds still have
-   deterministic key material and fresh nonces; seed reuse remains operator
-   risk.
+   trade-off; deterministic test vectors provided. Random 96-bit nonces give a
+   q(q-1)/2^97 collision bound per derived key, not deterministic uniqueness;
+   seeded builds still have deterministic key material and fresh nonces; seed
+   reuse remains operator risk and q must be bounded or keys rotated.
 7. **Replay/rollback not part of envelope.** Existing separate gates; no
    false anti-replay claim.
 8. **Manifest metadata MAC verifiability.** Keyed metadata MAC requires build
@@ -168,9 +173,10 @@ external reviewer; until then status remains **NOT REVIEWED**.
 - `tests/test_crypto_profile_v2.py`: **54 passed**.
 - New-profile + paper/artifact consistency + manifest + CLI-reference suite:
   **124 passed**.
-- Focused historical crypto/loader/artifact suite (including NXS1, key_emit,
-  operator shard, memory lifetime, native path, ChaCha20-Poly1305, AEAD
-  migration, artifact tamper): **95 passed, 1 skipped**.
+- Focused historical crypto/loader/artifact/research-numbers suite
+  (including NXS1, key_emit, operator shard, memory lifetime, native path,
+  ChaCha20-Poly1305, AEAD migration, artifact tamper): **106 passed, 1
+  skipped**.
 - `scripts/verify/preflight.py --quick`: **all gates pass** (collection, ruff,
   undefined globals, core facade currency, CLI reference drift, workflow YAML,
   cargo runtime/relay).
@@ -181,14 +187,21 @@ external reviewer; until then status remains **NOT REVIEWED**.
 - Example v2 artifact (`59c36fcc...3e91f1`, 1,254,964 bytes) executed rc=0
   with expected output; legacy-profile v1 control artifact
   (`629fdda0...c537cc`, 1,218,609 bytes) executed rc=0.
-- Rebuilt PDF: 47 pages, 51 bibliography entries, 8 numbered tables, 0
+- v2 performance evidence refreshed with one warm-up plus 10 repeats
+  (5 for 1 MiB open), median/p95/p99/stdev/CI half-width, environment identity,
+  peak memory and 128/128 parallel nonce uniqueness.
+- v2 memory sweep: 15 captures (0.10--0.60 s in 0.05 s steps, repeats at
+  0.35/0.45 s, two marker-triggered); raw root/purpose key bytes at
+  0.10--0.50 s, none at 0.55/0.60 s or post-marker in that single-host sweep.
+- Rebuilt PDF: 52 pages, 51 bibliography entries, 11 numbered tables, 0
   overfull/undefined references/citations, 199-word abstract, SHA-256
-  `d886c6d2837085a879805abc2eebd3f16a13bebaa6e2a2f09b598a5bd7d99635`.
+  `7f2d98066f5d1d8e2a8c60b5ea1a56c9443086d301f155a4fca45301b04572d5`.
 
 ## 6. Commit and branch details
 
 - Branch: `crypto-profile-v2` created from `remediation-pin-anchor`
-  (`36405b20`); historical commits/artifacts untouched.
+  (`36405b20`); historical commits/artifacts untouched; branch pushed to the
+  origin repository for external audit access (feature branch only, not main).
 - New commits are clean, reviewable, and contain no tool/agent attribution or
   co-author trailers. Final commit hashes are reported in the completion
   report response.
