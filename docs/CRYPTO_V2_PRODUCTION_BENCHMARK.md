@@ -13,6 +13,16 @@ marker (with matching 8-byte partial-fragment hits). These remain single-host
 spot checks and must not be extrapolated to multi-host or fully
 licence/chain/signing-provisioned releases.
 
+A follow-up multi-host attempt provisioned three separate Devin cloud sandbox
+hosts. The pure-Python NXAE2 open primitive was measured on all three (64 KiB
+median 0.1169/0.1387/0.1341 s; peak RSS 34.9/52.7/52.9 MB), but the
+production-provisioned protected artifact could not run there: it exits
+rc=137 with `Self-check error: native enforcement failed to apply` (also as
+root) under the sandbox's restricted container capabilities. The three-host
+numbers are therefore primitive-only, and production-artifact multi-host
+performance remains open. Evidence:
+`docs/evidence/crypto_profile_v2/performance_multihost_primitive.json`.
+
 ## What is missing
 
 - A release-bound, signed artifact with licence, operator shard(s), release

@@ -212,3 +212,27 @@ and `CRYPTO_V2_DEMO_OK` (median 1.171 s, min 1.125 s, max 1.297 s, stdev
 multi-host benchmark; full protocol remains in
 `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`. Evidence:
 `docs/evidence/crypto_profile_v2/performance_production.json`.
+
+
+## 9. Multi-host primitive spot check (2026-12-22)
+
+Three separate Devin cloud sandbox hosts (distinct sessions; 8 vCPU, 31 GiB,
+AWS kernel 6.8, CPython 3.12.16) were provisioned through the Devin CLI. On each,
+the pure-Python NXAE2 open primitive for a 64 KiB payload (HKDF-SHA256
+purpose-key derivation plus ChaCha20-Poly1305 verification/decryption) was run
+for 30 repeats:
+
+| Host | Median (s) | Stdev (s) | Min (s) | Max (s) | Peak RSS (KB) |
+|---|---:|---:|---:|---:|---:|
+| cloud-1 | 0.1169 | 0.0026 | 0.1128 | 0.1249 | 34,904 |
+| cloud-2 | 0.1387 | 0.0286 | 0.1252 | 0.2318 | 52,744 |
+| cloud-3 | 0.1341 | 0.0221 | 0.1174 | 0.2127 | 52,876 |
+
+This is a primitive-only cross-host measurement, not a full production-artifact
+benchmark: the production-provisioned protected artifact
+(`12392fce...02f3`) fails closed in the cloud sandboxes with rc=137 and
+`Self-check error: native enforcement failed to apply` (also as root), because
+the sandbox container does not provide the required native-enforcement
+capabilities. Production-artifact multi-host performance therefore remains
+unmeasured. Evidence:
+`docs/evidence/crypto_profile_v2/performance_multihost_primitive.json`.

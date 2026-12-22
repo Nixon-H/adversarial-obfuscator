@@ -121,7 +121,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": null,
       "evidence_required": "multi-host (>=3) and full production-provisioned performance results",
-      "notes": "Single-host production-provisioned (random release pin + operator seal shard; unsigned manifest, no licence/chain/signing) spot check: 10/10 rc=0, median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes. Multi-host/full-production protocol remains pending. Environment check 2026-12-22: only one physical host is available in this session; docker/podman/qemu exist but containers or VMs on the same host are not multi-host evidence, and no >=3 host access is provisioned.",
+      "notes": "Single-host production-provisioned (random release pin + operator seal shard; unsigned manifest, no licence/chain/signing) spot check: 10/10 rc=0, median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes. Multi-host/full-production protocol remains pending. Environment check 2026-12-22: only one physical host is available in this session; docker/podman/qemu exist but containers or VMs on the same host are not multi-host evidence, and no >=3 host access is provisioned. Devin cloud sandboxes were used to provision three real separate hosts (8 vCPU/31 GiB, AWS kernel 6.8): the pure-Python NXAE2 open primitive (64 KiB) measured medians 0.1169/0.1387/0.1341 s with 34.9/52.7/52.9 MB peak RSS (docs/evidence/crypto_profile_v2/performance_multihost_primitive.json). The production-provisioned protected artifact fails closed in those sandboxes (rc=137, native enforcement failed to apply, also as root), so production-artifact multi-host timing remains unmeasured.",
       "closure_commit": null
     },
     {
@@ -137,11 +137,11 @@
     {
       "id": "B14",
       "title": "Nonce snapshot/clone/cross-host operational testing",
-      "status": "NOT_RESOLVED",
+      "status": "PARTIALLY_RESOLVED",
       "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
+      "reviewer": "Devin CLI (SWE-2.1 free model) autonomous QEMU experiment; operator workstation snapshot",
       "evidence_required": "operational test report and documented guarantees",
-      "notes": "CRIU is installed but `criu check` reports it needs CAP_SYS_ADMIN or CAP_CHECKPOINT_RESTORE; `sudo -n` fails (a password is required, which the agent cannot supply), and no accessible VM images exist for snapshot/clone testing. Multiprocess/fork/local ledger tests only; operational snapshot/clone/cross-host testing remains blocked pending operator capability or a provided snapshot environment.",
+      "notes": "A real QEMU VM snapshot/restore experiment was run locally: after `loadvm`, the probe sequence counter replayed 11-16 (proving restore) but all 23 captured getrandom values were unique -- no nonce reuse observed in one TCG run (docs/evidence/ai_assurance/vm_snapshot_nonce_test.md). Limitations: one run, TCG only (no KVM), modern host kernel, immediate in-process restore; live migration, external snapshots, cross-host restore and older kernels remain untested. A CRIU attempt on a cloud host installed CRIU and dumped successfully, but restore segfaulted; CRIU also does not snapshot kernel RNG state, so it is not a substitute for VM snapshots. Cross-host nonce testing remains open.",
       "closure_commit": null
     },
     {
