@@ -150,6 +150,11 @@ def test_peak_rss_excludes_the_harness_footprint(tmp_path):
     assert len(ballast) == 128 << 20
 
 
+def test_peak_rss_unit_is_normalised_per_platform():
+    assert measure._rss_kib(2048, "linux") == 2048
+    assert measure._rss_kib(2048 * 1024, "darwin") == 2048
+
+
 def test_run_once_reports_failure(tmp_path):
     sample = _run(tmp_path, "import sys; sys.exit(3)")
     assert not sample.ok

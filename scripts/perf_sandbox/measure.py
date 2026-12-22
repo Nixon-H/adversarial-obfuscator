@@ -62,6 +62,11 @@ class MeasurementError(RuntimeError):
     """A workload could not be measured (spawn failure or non-zero exit)."""
 
 
+def _rss_kib(max_rss: int, platform: str) -> int:
+    """Normalise ``ru_maxrss``, which macOS reports in bytes, to KiB."""
+    return max_rss // 1024 if platform == "darwin" else max_rss
+
+
 def run_once(argv: Sequence[str], cwd: str, env: Mapping[str, str],
              stdout_path: str, stderr_path: str, timeout_s: float) -> Sample:
     """Run ``argv`` once and return its resource usage.
@@ -94,7 +99,7 @@ def run_once(argv: Sequence[str], cwd: str, env: Mapping[str, str],
         wall_ns=wall_ns,
         user_ns=user_ns,
         sys_ns=sys_ns,
-        max_rss_kib=max_rss,
+        max_rss_kib=_rss_kib(max_rss, sys.platform),
         exit_code=os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1,
         signal_number=os.WTERMSIG(status) if os.WIFSIGNALED(status) else 0,
         timed_out=bool(timed_out),
