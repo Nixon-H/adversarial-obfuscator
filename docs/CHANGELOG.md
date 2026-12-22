@@ -101,6 +101,11 @@ checks they agree).
   remediation diff and found one F-2 opt-in inconsistency (missing-version
   legacy packs), now fixed with a cross-path regression test
   (`docs/evidence/ai_assurance/crypto_fix_review_free_ai.md`).
+- **Free-model adjudication replication:** Iceman Contributor Free
+  independently re-derived Policy A/B from the blinded inputs and matched all
+  aggregate counts with 0 semantic per-lane disagreements; depth overrides
+  and the non-computable Policy C are documented
+  (`docs/evidence/ai_assurance/independent_adjudication_free_ai.{md,json}`).
 - **Free-model clean-worktree reproduction at HEAD:** Iceman Contributor Free
   in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused

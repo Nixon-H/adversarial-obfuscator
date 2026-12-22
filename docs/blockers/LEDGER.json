@@ -69,9 +69,9 @@
       "title": "Independent lane/validity adjudication",
       "status": "PARTIALLY_RESOLVED",
       "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagent (blinded independent context); human external adjudicator pending",
+      "reviewer": "AI subagents (blinded independent context, including a free OpenCode model lane); human external adjudicator pending",
       "evidence_required": "AI-assisted adjudication JSON/report plus independent human adjudication and disagreement table",
-      "notes": "AI-assisted blinded adjudication completed: Policy A/B aggregate counts and 14 per-lane fields matched with 0 disagreements; 3 timeout exclusion_reasons wording differences and 2 depth override differences documented; Policy C observed flag not independently computable from blinded bundle. Human external adjudication remains pending.",
+      "notes": "AI-assisted blinded adjudication completed: Policy A/B aggregate counts and 14 per-lane fields matched with 0 disagreements; 3 timeout exclusion_reasons wording differences and 2 depth override differences documented; Policy C observed flag not independently computable from blinded bundle. Human external adjudication remains pending. A second free-model adjudicator (Iceman Contributor Free) independently re-derived Policy A/B from the four blinded inputs: all aggregate counts matched (A 48/33, B 65/45), 0 semantic per-lane disagreements over the compared validity/scoring fields, 62 null-vs-empty representation differences, and 2 documented depth overrides plus 1 ambiguous contaminated-secret case; Policy C remained non-computable from blinded inputs. Report docs/evidence/ai_assurance/independent_adjudication_free_ai.md.",
       "closure_commit": null
     },
     {

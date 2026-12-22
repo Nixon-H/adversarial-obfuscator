@@ -17,7 +17,8 @@ these pending files as completed evidence.
   `docs/evidence/ai_assurance/`: clean-worktree reproduction
   (`independent_reproduction_ai.md` and the free-model HEAD rerun
   `independent_reproduction_free_ai.md`), blinded adjudication
-  (`independent_adjudication_ai.{md,json}`), cryptographic source review
+  (`independent_adjudication_ai.{md,json}` and the free-model replication
+  `independent_adjudication_free_ai.{md,json}`), cryptographic source review
   (`crypto_review_ai.md` and the free-model fix re-review
   `crypto_fix_review_free_ai.md`), claim-level reference audit
   (`reference_claim_audit_ai.md`) and an invalidated matched-control pilot

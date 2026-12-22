@@ -770,6 +770,13 @@ memory scan.
   rejected by emitted loaders). It was fixed and covered by a cross-path
   regression test. Report:
   `docs/evidence/ai_assurance/crypto_fix_review_free_ai.md`.
+- **Free-model adjudication replication:** an Iceman Contributor Free lane
+  independently re-derived Policy A/B from the four blinded inputs and matched
+  all aggregate counts (A 48/33, B 65/45), with 0 semantic per-lane
+  disagreements, 62 representation-only null-vs-empty differences, and the
+  same documented depth overrides (plus one ambiguous contaminated-secret
+  case); Policy C remained non-computable from blinded inputs. Reports:
+  `docs/evidence/ai_assurance/independent_adjudication_free_ai.{md,json}`.
 - **Free-model reproduction at HEAD:** an Iceman Contributor Free lane in a
   detached clean worktree at `98ae0199` re-verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
