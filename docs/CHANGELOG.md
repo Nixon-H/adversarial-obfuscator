@@ -91,11 +91,16 @@ checks they agree).
   `block || 0x01` encoding is correct. A regression KAT pins it; no code change.
 - **AI-only matched-control pilot (bounded, not G2):** the unprotected lane
   recovered the secret; an unbound protected arm did too (expected
-  client-side ceiling; invalid comparison); a pin+shard-bound arm returned
-  `null`/`null` from one lane because the withheld factors prevented key
-  derivation. One synthetic target, one lane, static-only. Record:
-  `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08 is
-  PARTIALLY_RESOLVED and the full campaign remains open.
+  client-side ceiling; invalid comparison); on a pin+shard-bound arm, three
+  free OpenCode model families (Beam Contributor, Iceman Contributor Free,
+  SubQ Savant 1.4 Free) each returned `null`/`null` because the withheld
+  factors prevented key derivation. One synthetic target, static-only.
+  Record: `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08
+  is PARTIALLY_RESOLVED and the full campaign remains open.
+- **Free-model clean-worktree reproduction at HEAD:** Iceman Contributor Free
+  in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
+  `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
+  tests (`docs/evidence/ai_assurance/independent_reproduction_free_ai.md`).
 - Verification: focused 7-file suite **170 passed**; 27-file
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
@@ -103,9 +108,9 @@ checks they agree).
   partition 499 passed, both rc=0; `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
   hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
-  `e22052b9551d386265715a0966fa05f13f6478fd2df862f4d02ea2222b5d1337`;
+  `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;
   `main.tex` SHA-256
-  `806b66db0741134b65d22bb45cce6ae3683f6792c0decd322c289ca41958e0be`.
+  `3a5b64cb890b8edf784df9b34425805564c59d6534f523c6eb23b5b6d6c5ac6d`.
   Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)

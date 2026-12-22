@@ -10,8 +10,8 @@ cryptographic review, independent reproduction, or third-party adjudication.
 |---|---|
 | Git working tree | Clean at audit start; branch `crypto-profile-v2`, `master` fast-forwarded and pushed |
 | Remote refs | `origin/master` = `origin/crypto-profile-v2` = `77669320` |
-| Paper PDF | 56 pages, SHA-256 `e22052b9551d386265715a0966fa05f13f6478fd2df862f4d02ea2222b5d1337` |
-| `paper/main.tex` | SHA-256 `806b66db0741134b65d22bb45cce6ae3683f6792c0decd322c289ca41958e0be` |
+| Paper PDF | 56 pages, SHA-256 `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea` |
+| `paper/main.tex` | SHA-256 `3a5b64cb890b8edf784df9b34425805564c59d6534f523c6eb23b5b6d6c5ac6d` |
 | LaTeX build | 0 overfull boxes, 0 undefined references/citations, 51 bibliography entries, 14 tables, 4 figures, 199-word abstract |
 | Paper bundle | 54 files; `reproduce.py` PASS; `scoring_verifier.py` PASS; `hidden_vector_evaluator.py --demo` PASS (Bubblewrap active) |
 | Claim-to-evidence matrix | 14 claims; all evidence paths exist; artifact hashes present |

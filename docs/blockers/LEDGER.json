@@ -61,7 +61,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": "AI subagent (independent context); human external reviewer pending",
       "evidence_required": "AI-assisted clean-worktree report plus independent human/third-party report and discrepancy log",
-      "notes": "AI-assisted independent-context clean-worktree reproduction completed: reproduce.py PASS, scoring_verifier PASS, hidden_vector demo PASS, 164 focused tests passed; report docs/evidence/ai_assurance/independent_reproduction_ai.md. Human external reproduction remains pending.",
+      "notes": "AI-assisted independent-context clean-worktree reproduction completed: reproduce.py PASS, scoring_verifier PASS, hidden_vector demo PASS, 164 focused tests passed; report docs/evidence/ai_assurance/independent_reproduction_ai.md. Human external reproduction remains pending. A second AI-assisted clean-worktree reproduction at HEAD 98ae0199 (free OpenCode model lane) re-verified SHA256SUMS (54/54), reproduce.py, scoring_verifier.py, hidden-vector demo and 170 focused tests; report docs/evidence/ai_assurance/independent_reproduction_free_ai.md. Human external reproduction remains pending.",
       "closure_commit": null
     },
     {
@@ -87,11 +87,11 @@
     {
       "id": "B09",
       "title": "Second model/provider attacker lane",
-      "status": "NOT_RESOLVED",
+      "status": "PARTIALLY_RESOLVED",
       "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
+      "reviewer": "AI subagents: Beam Contributor, Iceman Contributor Free, SubQ Savant 1.4 Free (all free OpenCode models)",
       "evidence_required": "pinned model/provider metadata + results under same protocol",
-      "notes": "Only one model/provider lane exists",
+      "notes": "Three distinct free OpenCode model families completed the bounded bound-artifact matched-control pilot (docs/evidence/ai_assurance/matched_control_pilot.md), all returning null/null. Model/agent metadata is recorded, but this is the pilot protocol, not Campaign G2; a pinned second lane under the G2 protocol remains open.",
       "closure_commit": null
     },
     {
@@ -111,7 +111,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": null,
       "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1",
-      "notes": "Authenticated-envelope redesign not AI-benchmarked",
+      "notes": "Authenticated-envelope redesign not AI-benchmarked as a full campaign. A bounded pilot on a pin+shard-bound v2 native artifact was attempted by three free OpenCode model lanes (Beam, Iceman, SubQ Savant); all returned null/null without the withheld pin/shards. This is not a versioned full v2 campaign dataset; G2 NXS1 evidence remains separate.",
       "closure_commit": null
     },
     {

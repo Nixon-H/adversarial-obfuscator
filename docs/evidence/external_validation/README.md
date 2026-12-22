@@ -15,7 +15,8 @@ these pending files as completed evidence.
   `docs/INDEPENDENT_REPRODUCTION.md`.
 - AI-assisted (not human-independent) assurance reports live under
   `docs/evidence/ai_assurance/`: clean-worktree reproduction
-  (`independent_reproduction_ai.md`), blinded adjudication
+  (`independent_reproduction_ai.md` and the free-model HEAD rerun
+  `independent_reproduction_free_ai.md`), blinded adjudication
   (`independent_adjudication_ai.{md,json}`), cryptographic source review
   (`crypto_review_ai.md`), claim-level reference audit
   (`reference_claim_audit_ai.md`) and an invalidated matched-control pilot

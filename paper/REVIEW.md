@@ -756,11 +756,17 @@ memory scan.
 - **Matched-control pilot (AI-only, bounded):** the unprotected source lane
   recovered the secret; an unbound protected artifact was also recovered
   (expected client-side ceiling, INVALID comparison); a pin+shard-bound
-  native-only rebuild ran with the secrets and failed closed without them,
-  and its AI lane returned `null`/`null` (confidence 0.8) because the withheld
-  pin/shard prevented key derivation. One synthetic target, one lane,
-  static-only -- not the G2 matched-control experiment. Record:
-  `docs/evidence/ai_assurance/matched_control_pilot.md`; B08 remains partial.
+  native-only rebuild ran with the secrets and failed closed without them.
+  Three free OpenCode model families (Beam Contributor, Iceman Contributor
+  Free, SubQ Savant 1.4 Free) each returned `null`/`null` on that bound
+  artifact, with the withheld pin/shards preventing key derivation. One
+  synthetic target, three lanes, static-only -- not the G2 matched-control
+  experiment. Record: `docs/evidence/ai_assurance/matched_control_pilot.md`;
+  B08 and the pilot portion of B09 are partial.
+- **Free-model reproduction at HEAD:** an Iceman Contributor Free lane in a
+  detached clean worktree at `98ae0199` re-verified SHA256SUMS (54/54),
+  `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
+  tests; report `docs/evidence/ai_assurance/independent_reproduction_free_ai.md`.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
   27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
   suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
@@ -768,9 +774,9 @@ memory scan.
   `licensing-updates` 499 passed (both rc=0); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
-  `e22052b9551d386265715a0966fa05f13f6478fd2df862f4d02ea2222b5d1337`;
+  `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;
   `main.tex` SHA-256
-  `806b66db0741134b65d22bb45cce6ae3683f6792c0decd322c289ca41958e0be`.
+  `3a5b64cb890b8edf784df9b34425805564c59d6534f523c6eb23b5b6d6c5ac6d`.
 - **Still not human-independent / not publication-closed:** human external
   cryptographic review, human reproduction/adjudication, matched unprotected
   control campaign, second model/provider, full post-remediation campaign and
