@@ -2457,9 +2457,11 @@ performed a cryptographic source review of the frozen baseline: it found no
 Critical/High defect in the NXAE2 core, and its nine filed findings were
 triaged and remediated with regression tests except F-4, which the RFC 7539
 Poly1305 known-answer vector showed to be a false positive. A small AI-only
-matched-control pilot was invalidated (the unbound protected arm recovered the
-secret as expected for the client-side ceiling, and the pin+shard-bound arm's
-attacker lane did not complete), so it is not resistance evidence. These are
+matched-control pilot is also recorded: the unprotected source lane recovered
+the secret, an unbound protected arm did too (the expected client-side
+ceiling, so that comparison is invalid), and a pin+shard-bound arm returned no
+secret from one lane. That is a bounded one-lane signal, not the Campaign
+\gtwo{} matched-control experiment or a statistical result. These are
 AI-assisted checks, not independent human or third-party cryptographic
 review/reproduction/adjudication.
 

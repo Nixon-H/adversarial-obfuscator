@@ -89,11 +89,13 @@ checks they agree).
   against the RFC 7539 §2.5.2 known-answer vector
   (`a8061dc1305136c6c22b8baf0c0127a9`); the original little-endian
   `block || 0x01` encoding is correct. A regression KAT pins it; no code change.
-- **AI-only matched-control pilot invalidated** (not resistance evidence): the
-  unbound protected arm recovered the secret as expected for the client-side
-  ceiling, and the pin+shard-bound arm's attacker lane did not complete due to
-  provider allowance. Record: `docs/evidence/ai_assurance/matched_control_pilot.md`;
-  ledger B08 remains open.
+- **AI-only matched-control pilot (bounded, not G2):** the unprotected lane
+  recovered the secret; an unbound protected arm did too (expected
+  client-side ceiling; invalid comparison); a pin+shard-bound arm returned
+  `null`/`null` from one lane because the withheld factors prevented key
+  derivation. One synthetic target, one lane, static-only. Record:
+  `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08 is
+  PARTIALLY_RESOLVED and the full campaign remains open.
 - Verification: focused 7-file suite **170 passed**; 27-file
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
@@ -101,9 +103,9 @@ checks they agree).
   partition 499 passed, both rc=0; `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
   hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
-  `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;
+  `e22052b9551d386265715a0966fa05f13f6478fd2df862f4d02ea2222b5d1337`;
   `main.tex` SHA-256
-  `8e9a9ddc877736b2f554632b715e89073a7532d65e1623ab73c951a1631de59f`.
+  `806b66db0741134b65d22bb45cce6ae3683f6792c0decd322c289ca41958e0be`.
   Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)

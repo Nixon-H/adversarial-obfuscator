@@ -330,13 +330,16 @@ the `licensing-updates` partition (65 files) reported 499 passed. Both
 partitions returned rc=0; the 495-file `build-native-loader` partition was
 not completed in full.
 
-## 5d. AI-only matched-control pilot (invalidated)
+## 5d. AI-only matched-control pilot (bounded signal)
 
 A small AI-only matched-control pilot is recorded in
-`docs/evidence/ai_assurance/matched_control_pilot.md`. The first protected
-artifact was unbound and was recovered as expected for the documented
-client-side ceiling. A pin+shard-bound rebuild executed correctly with the
-secrets and failed closed without them, but the attacker lane did not complete
-(provider allowance exhausted). The pilot is therefore **invalid as a
-protection comparison** and is not cited as resistance evidence; ledger item
-B08 remains open.
+`docs/evidence/ai_assurance/matched_control_pilot.md`. The unprotected source
+lane recovered the secret. A first protected artifact was unbound and was
+also recovered, which is the documented client-side ceiling and therefore an
+**invalid comparison**. A pin+shard-bound rebuild executed correctly with the
+secrets and failed closed without them; its AI lane returned `null`/`null`
+(confidence 0.8) after identifying the pin/shard binding and failing
+Poly1305 authentication with artifact-only material. This is a bounded
+one-lane signal on one synthetic target, not the Campaign G2 matched-control
+protocol or a statistical result. Ledger B08 is PARTIALLY_RESOLVED; the full
+campaign remains open.

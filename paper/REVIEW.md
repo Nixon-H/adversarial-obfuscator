@@ -753,12 +753,14 @@ memory scan.
   after the RFC 7539 Poly1305 known-answer vector. Report:
   `docs/evidence/ai_assurance/crypto_review_ai.md`. This is supplementary
   AI-assisted evidence; B05 human review remains open.
-- **Matched-control pilot (AI-only) INVALIDATED:** the first protected
-  artifact was unbound and recovered as expected for the client-side ceiling;
-  a pin+shard-bound rebuild ran correctly with the secrets and failed closed
-  without them, but the AI attacker lane did not complete (provider allowance
-  exhausted). It is not resistance evidence. Record:
-  `docs/evidence/ai_assurance/matched_control_pilot.md`.
+- **Matched-control pilot (AI-only, bounded):** the unprotected source lane
+  recovered the secret; an unbound protected artifact was also recovered
+  (expected client-side ceiling, INVALID comparison); a pin+shard-bound
+  native-only rebuild ran with the secrets and failed closed without them,
+  and its AI lane returned `null`/`null` (confidence 0.8) because the withheld
+  pin/shard prevented key derivation. One synthetic target, one lane,
+  static-only -- not the G2 matched-control experiment. Record:
+  `docs/evidence/ai_assurance/matched_control_pilot.md`; B08 remains partial.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
   27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
   suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
@@ -766,9 +768,9 @@ memory scan.
   `licensing-updates` 499 passed (both rc=0); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
-  `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;
+  `e22052b9551d386265715a0966fa05f13f6478fd2df862f4d02ea2222b5d1337`;
   `main.tex` SHA-256
-  `8e9a9ddc877736b2f554632b715e89073a7532d65e1623ab73c951a1631de59f`.
+  `806b66db0741134b65d22bb45cce6ae3683f6792c0decd322c289ca41958e0be`.
 - **Still not human-independent / not publication-closed:** human external
   cryptographic review, human reproduction/adjudication, matched unprotected
   control campaign, second model/provider, full post-remediation campaign and

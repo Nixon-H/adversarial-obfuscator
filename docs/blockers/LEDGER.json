@@ -77,11 +77,11 @@
     {
       "id": "B08",
       "title": "Matched unprotected control",
-      "status": "NOT_RESOLVED",
+      "status": "PARTIALLY_RESOLVED",
       "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "frozen protocol + both-arm results and uncertainty intervals",
-      "notes": "AI-only matched-control pilot attempted and INVALIDATED (docs/evidence/ai_assurance/matched_control_pilot.md): first protected artifact was unbound and recovered as expected client-side ceiling; the pin+shard-bound rebuild ran locally (rc=0 with secrets, fatal without) but the AI attacker lane could not complete (provider allowance exhausted). No protection comparison is claimed; a completed bound-artifact attacker lane remains open.",
+      "reviewer": "AI subagent (independent context); full frozen-protocol campaign pending",
+      "evidence_required": "AI-assisted bounded pilot plus frozen protocol + both-arm results and uncertainty intervals",
+      "notes": "AI-only bounded pilot completed (docs/evidence/ai_assurance/matched_control_pilot.md): unprotected source lane recovered SECRET and hidden(3); an unbound protected artifact was also recovered (invalid, expected client-side ceiling); a pin+shard-bound native-only artifact (SHA-256 501eb75b...7127) returned null/null from one AI lane (confidence 0.8), with key derivation failing without the withheld pin/shard. One synthetic target, one lane, static-only, no uncertainty intervals; not the Campaign G2 matched-control protocol. Full campaign remains open.",
       "closure_commit": null
     },
     {
