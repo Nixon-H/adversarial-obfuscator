@@ -201,7 +201,7 @@ def test_the_shipped_construction_is_v2_keystream_xor_plus_bound_hmac():
 
 
 def test_a_v1_pack_still_verifies_through_stream_join():
-    """Old artefacts must stay loadable: the legacy path is preserved.
+    """Old artefacts remain loadable only through explicit legacy opt-in.
 
     A pack built by the pre-v2 scheme (single derived key, MAC over the
     plaintext only, no "v" field) is reconstructed here exactly as that
@@ -228,7 +228,10 @@ def test_a_v1_pack_still_verifies_through_stream_join():
             "key_hint": hashlib.sha256(key).hexdigest()[:16],
             "per_section": True,
             "state": _state_digest(sections, n, len(payload))}
-    joined = stream_join(pack, key)
+    # Default posture refuses pre-v3 packs; legacy compatibility is explicit.
+    with pytest.raises(ValueError, match="legacy section pack refused"):
+        stream_join(pack, key)
+    joined = stream_join(pack, key, allow_legacy_v2=True)
     assert bytes(joined) == payload
     # The v1 MAC is hmac(skey + nonce, plaintext) -- asserted here so the
     # legacy path in stream_join stays exactly the pre-v2 scheme.
@@ -316,12 +319,12 @@ def test_every_emitted_loader_snippet_compiles_and_matches_the_v2_scheme():
                     emit_moving_snippet(),
                     emit_stream_snippet()):
         compile(snippet, "<emitted-snippet>", "exec")
-        # The version dispatch must exist and must treat 2 as legacy-but-
-        # loadable, not as the current scheme ...
+        # The version dispatch must exist and must treat v1/v2 as legacy
+        # (gated behind explicit allow_legacy_v2), not as the current scheme ...
         assert "_pv == 3" in snippet, (
             "the emitted loader must branch on the v3 scheme")
         assert "_pv == 2" in snippet, (
-            "the emitted loader must still accept v2 packs")
+            "the emitted loader carries the explicit legacy-v2 path")
         # ... derive BOTH role keys from the identical basis the packer
         # uses (master || index4 || nonce) ...
         assert 'b"nx-section-enc:"' in snippet
@@ -477,6 +480,83 @@ def test_the_full_framing_tamper_matrix_is_rejected():
             "tamper case %r was ACCEPTED by stream_join" % name)
 
 
+def _build_genuine_v2_pack(payload, key, seed):
+    import hashlib
+    import hmac
+    n = 2
+    chunk = (len(payload) + n - 1) // n
+    secs = []
+    for i in range(n):
+        part = payload[i * chunk:(i + 1) * chunk]
+        nonce = hashlib.sha256(b"f2-v2:" + seed + i.to_bytes(4, "big")).digest()[:16]
+        basis = key + i.to_bytes(4, "big") + nonce
+        skey = hashlib.sha256(b"nx-section-enc:" + basis).digest()
+        mkey = hashlib.sha256(b"nx-section-mac:" + basis).digest()
+        ctx = (b"\x00\x00\x00\x02" + i.to_bytes(4, "big")
+               + len(payload).to_bytes(4, "big") + nonce)
+        tag = hmac.new(mkey, ctx + part, hashlib.sha256).digest()
+        body = tag + part
+        ks = b""
+        c = 0
+        while len(ks) < len(body):
+            ks += hashlib.sha256(
+                skey + nonce + c.to_bytes(8, "big")).digest()
+            c += 1
+        enc = bytes(x ^ y for x, y in zip(body, ks))
+        secs.append({"i": i, "salt": "0" * 16, "nonce": nonce.hex(),
+                     "data": enc.hex()})
+    from obfuscator.pack_state import state_digest
+    return {"sections": secs, "count": n, "total": len(payload),
+            "key_hint": hashlib.sha256(key).hexdigest()[:16],
+            "per_section": True, "v": 2,
+            "state": state_digest(secs, n, len(payload))}
+
+
+def test_emitted_loaders_refuse_spliceable_v2_by_default_and_honor_opt_in():
+    """F-2 regression: a genuine v2 pack must not reach the default emitted
+    loader; only the explicit allow_legacy_v2 build accepts it."""
+    import base64
+    import json
+    from obfuscator.section_split import (
+        emit_loader_snippet, emit_moving_snippet, emit_stream_snippet,
+        JOIN_FUNC)
+    import zlib
+    key = b"Q" * 32
+    payload = b"genuine-v2-payload" * 4
+    pack = _build_genuine_v2_pack(payload, key, b"seed")
+    stream_payload = b"\x00" + zlib.compress(payload)
+    stream_pack = _build_genuine_v2_pack(stream_payload, key, b"seed2")
+    stream_b85 = base64.b85encode(json.dumps(
+        stream_pack, sort_keys=True).encode("utf-8")).decode("ascii")
+    b85 = base64.b85encode(
+        json.dumps(pack, sort_keys=True).encode("utf-8")).decode("ascii")
+
+    def load(src, name):
+        ns = {}
+        exec(compile(src, "<" + name + ">", "exec"), ns)
+        return ns[name]
+
+    # Default emitted snippets refuse the genuine v2 pack.
+    assert load(emit_loader_snippet(JOIN_FUNC), JOIN_FUNC)(b85, key) is None
+    seen = []
+    assert load(emit_moving_snippet(), "_nx_section_walk")(
+        b85, key, seen.append) is False and seen == []
+    assert load(emit_stream_snippet(), "_nx_section_stream")(b85, key) is None
+    # Explicit legacy opt-in restores the documented v2 compatibility path.
+    assert bytes(load(emit_loader_snippet(JOIN_FUNC, allow_legacy_v2=True),
+                       JOIN_FUNC)(b85, key)) == payload
+    opted = []
+    assert load(emit_moving_snippet(allow_legacy_v2=True),
+                "_nx_section_walk")(b85, key, opted.append) is True
+    assert b"".join(opted) == payload
+    assert bytes(load(emit_stream_snippet(allow_legacy_v2=True),
+                      "_nx_section_stream")(stream_b85, key)) == payload
+    # require_v2 overrides the opt-in and still refuses legacy.
+    assert load(emit_loader_snippet(JOIN_FUNC, require_v2=True,
+                                    allow_legacy_v2=True),
+                JOIN_FUNC)(b85, key) is None
+
+
 def test_release_mode_loader_snippets_refuse_v1_packs():
     """NIXON_REQUIRE_PACK_V2 bakes a RETIRED-SCHEME refusal into the loader.
 
@@ -504,10 +584,10 @@ def test_release_mode_loader_snippets_refuse_v1_packs():
         compile(emit, "<v2-required>", "exec")
         assert "_NX_PACK_V2_REQUIRED = True" in emit
         # Refuses RETIRED schemes, not everything that is not exactly 2.
-        assert 'int(pack.get("v") or 0) < 2' in emit, (
+        assert 'int(pack.get("v") or 0) < 3' in emit, (
             "the release gate must compare against the OLDEST supported "
             "scheme; a literal `!= 2` refuses the scheme the builder emits")
-        assert 'pack.get("v") != 2' not in emit, (
+        assert 'pack.get("v") != 3' not in emit, (
             "the literal-version comparison is back, and it rejects the "
             "current pack format")
     for emit in (emit_loader_snippet(JOIN_FUNC),

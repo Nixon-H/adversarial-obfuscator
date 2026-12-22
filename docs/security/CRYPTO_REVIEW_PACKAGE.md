@@ -27,8 +27,9 @@ cryptographic review of the production section encryption*. It is written to
 be handed to a reviewer who has not seen this codebase, and it is written to
 help them find problems rather than to persuade them there are none.
 
-**Status of the review itself: NOT PERFORMED.** This document is the
-commissioning package. No independent cryptographer has examined this
+**Status of the review itself: NOT PERFORMED** (independent human review;
+AI-assisted source review is recorded separately and is not a substitute).
+This document is the commissioning package. No independent cryptographer has examined this
 construction. Everything below is the maintainers' own description plus
 measured test output, and the register treats it as such.
 
@@ -72,13 +73,16 @@ An independent reviewer should check, and record a verdict on:
 - **Tag/AAD/padding and release ordering:** exact AAD binding, envelope
   parse bounds (empty, truncated, oversized), tag-before-decrypt ordering, and
   no plaintext released on failure; no fallback/downgrade path.
-- **Nonce uniqueness and deterministic seeds:** core key/nonce derive from
-  `_build_bytes("pipeline.pack.core-key", 32)` and
-  `_build_bytes("pipeline.pack.core-nonce", 12)`. Unseeded builds use fresh
-  `secrets`; configured `NX_BUILD_SEED` builds are deterministic, so a repeated
-  seed repeats the nonce under the same key. Review the documented seed-as-key
-  policy and the new 128-bit benchmark-seed floor, and recommend whether nonce
-  derivation should change.
+- **Nonce uniqueness and deterministic seeds:** the core key derives from
+  `_build_bytes("pipeline.pack.core-key", 32)`. Unseeded builds use fresh
+  `secrets`; configured `NX_BUILD_SEED` builds are deterministic. The
+  artifact-core nonce is no longer an independent seeded draw: it is
+  `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+  compressed_plaintext)[:12]`, so same-input rebuilds stay reproducible while
+  distinct plaintexts under one seeded key get distinct nonces (AI review
+  finding F-9). Review the documented seed-as-key policy and the 128-bit
+  benchmark-seed floor; section-layer nonces similarly bind key and payload
+  digest.
 - **Key wiping/memory and side channels:** every key, nonce, Poly1305 one-time
   key and keystream copy in CPython (immutable `bytes`, transient lists/tuples);
   compare with loader `_nx_wipe` and measured memory-residue tests. The

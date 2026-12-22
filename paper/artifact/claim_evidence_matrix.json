@@ -282,7 +282,7 @@
     },
     {
       "claim_id": "C11",
-      "claim": "Artifact bundle integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no historical depth/L5 or source-free headline change), synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not.",
+      "claim": "Artifact bundle integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no historical depth/L5 or source-free headline change), synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not. AI-assisted clean-worktree reproduction and blinded adjudication were also performed (reported separately; not independent human validation).",
       "evidence_paths": [
         "SHA256SUMS",
         "reproduce.py",
@@ -292,7 +292,10 @@
         "synthetic_vectors.json",
         "model_runtime_provenance.json",
         "position_matrix.json",
-        "validator_revalidation_summary.json"
+        "validator_revalidation_summary.json",
+        "../../docs/evidence/ai_assurance/independent_reproduction_ai.md",
+        "../../docs/evidence/ai_assurance/independent_adjudication_ai.md",
+        "../../docs/evidence/ai_assurance/independent_adjudication_ai.json"
       ],
       "lane_ids": [],
       "artifact_sha256": [
@@ -304,7 +307,7 @@
       ],
       "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
       "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
-      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run. Evaluator revalidation covers retained operator solution.py files only (22 canonical files: 15 all-passing source-granted/control, 6 failed, 1 unparseable/crash, 0 source-free passes) and does not replace rerunning the original AI lanes. The 15 revalidated passes equal the 13 primary-aggregate historical passes plus the two separately reported source-assisted stage-3 wave passes; no classification changed."
+      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run. Evaluator revalidation covers retained operator solution.py files only (22 canonical files: 15 all-passing source-granted/control, 6 failed, 1 unparseable/crash, 0 source-free passes) and does not replace rerunning the original AI lanes. The 15 revalidated passes equal the 13 primary-aggregate historical passes plus the two separately reported source-assisted stage-3 wave passes; no classification changed. AI-assisted clean-worktree reproduction (164 tests, reproduce/scoring/demo PASS) and blinded adjudication (Policy A/B counts and 14 per-lane fields matched; 3 timeout reason wording and 2 depth override differences; Policy C flag not independently derivable) are not human independent review."
     },
     {
       "claim_id": "C12",
@@ -353,7 +356,7 @@
     },
     {
       "claim_id": "C14",
-      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, and a 15-capture single-host memory sweep observing pre-wipe key bytes at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in that sweep (not a zeroisation guarantee); historical G2 artifacts remain NXS1/unchanged. It has not been evaluated against AI attackers and independent cryptographic review has not been performed.",
+      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, a 15-capture single-host memory sweep (with 8-byte partial-fragment scan) and a single-host production-provisioned pin+shard spot check; pre-wipe key bytes are observed at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in those sweeps (not a zeroisation guarantee); historical G2 artifacts remain NXS1/unchanged. An AI-assisted independent-context source review at the frozen baseline found no Critical/High defect in the NXAE2 core and its actionable findings were remediated with regression tests (one withdrawn after an RFC 7539 known-answer check); this is not independent human cryptographic review. It has not been evaluated against AI attackers and independent human cryptographic review has not been performed.",
       "evidence_paths": [
         "../../docs/evidence/crypto_profile_v2/example_build.json",
         "../../docs/evidence/crypto_profile_v2/performance.json",
@@ -373,7 +376,11 @@
         "../../docs/EXTERNAL_SECURITY_REVIEW.md",
         "../../docs/INDEPENDENT_REPRODUCTION.md",
         "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md",
-        "../../tests/test_crypto_v2_section_boundary.py"
+        "../../tests/test_crypto_v2_section_boundary.py",
+        "../../docs/evidence/crypto_profile_v2/performance_production.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json",
+        "../../docs/evidence/ai_assurance/crypto_review_ai.md",
+        "../../docs/evidence/ai_assurance/matched_control_pilot.md"
       ],
       "lane_ids": [
         "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
@@ -384,18 +391,20 @@
       ],
       "transcript_ids": [],
       "scoring_rules": [
-        "tests/test_crypto_profile_v2.py (56 tests; not a scoring rule for G2 lanes)",
+        "tests/test_crypto_profile_v2.py (62 tests; not a scoring rule for G2 lanes)",
         "tests/test_crypto_v2_section_boundary.py (22 section-boundary tests (6 direct + 16 emitted-loader integration))",
         "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
       ],
       "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",
-      "independence": "first-party only; independent cryptographic review NOT PERFORMED; no third-party reproduction",
-      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee; partial-pattern/allocator-residue/production-provisioned sweeps not performed); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md).",
+      "independence": "first-party only; AI-assisted independent-context source review performed at the baseline, but independent human cryptographic review NOT PERFORMED; no third-party reproduction",
+      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee; 8-byte partial-fragment scan performed on existing captures with no extra partial-only hits, but transformed/encoded fragments, allocator-residue and multi-host/full-production sweeps not performed; a single-host production-provisioned pin+shard spot check was performed (no licence/chain/signing/multi-host)); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md). An AI-only matched-control pilot was invalidated and is not resistance evidence.",
       "machine_readable_metadata": [
         "../../docs/evidence/crypto_profile_v2/performance.json",
         "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
         "../../tests/fixtures/crypto_profile_v2_vectors.json",
-        "../../docs/evidence/crypto_profile_v2/performance_sessions.json"
+        "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
+        "../../docs/evidence/crypto_profile_v2/performance_production.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json"
       ]
     }
   ]

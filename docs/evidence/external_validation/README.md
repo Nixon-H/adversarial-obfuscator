@@ -13,3 +13,11 @@ these pending files as completed evidence.
   pending manifest only.
 - Review/reproduction records live at `docs/EXTERNAL_SECURITY_REVIEW.md` and
   `docs/INDEPENDENT_REPRODUCTION.md`.
+- AI-assisted (not human-independent) assurance reports live under
+  `docs/evidence/ai_assurance/`: clean-worktree reproduction
+  (`independent_reproduction_ai.md`), blinded adjudication
+  (`independent_adjudication_ai.{md,json}`), cryptographic source review
+  (`crypto_review_ai.md`), claim-level reference audit
+  (`reference_claim_audit_ai.md`) and an invalidated matched-control pilot
+  (`matched_control_pilot.md`). Human external review/reproduction/
+  adjudication remains pending and is not replaced by these.

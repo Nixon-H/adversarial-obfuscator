@@ -405,11 +405,14 @@ def test_native_only_bypass_is_disabled():
     loader = _native_only_loader()
     marker = "def _nx_ci_bypass_ok():"
     body = loader.split(marker, 1)[1][:400]
-    assert "if True:" in body, (
+    # The emitted guard may carry an additional profile disjunct after the
+    # compile-time True (e.g. "if True or _NX_CRYPTO_PROFILE == ..."), which
+    # still short-circuits to False before any environment read.
+    assert "if True" in body, (
         "the native-only loader does not hard-disable the CI bypass; its "
         "failure paths would still reach the Python payload")
     # the guard must precede the environment read
-    assert body.index("if True:") < body.index("NIXON_VERIFY_SKIP_VERSION_CHECK")
+    assert body.index("if True") < body.index("NIXON_VERIFY_SKIP_VERSION_CHECK")
 
 
 def test_failed_native_import_has_no_python_path_left():
@@ -446,9 +449,9 @@ def test_failed_native_import_has_no_python_path_left():
         "a _exec_fallback call site is not gated by _nx_ci_bypass_ok: "
         "%d guarded of %d call sites" % (len(guarded), len(calls)))
     helper = loader.split("def _nx_ci_bypass_ok():", 1)[1][:300]
-    assert "if True:" in helper, (
+    assert "if True" in helper, (
         "the native-only profile does not compile the bypass shut")
-    assert helper.index("if True:") < helper.index(
+    assert helper.index("if True") < helper.index(
         "NIXON_VERIFY_SKIP_VERSION_CHECK"), (
         "the compiled-shut guard must precede the environment read, or an "
         "env pair would still open the gate")

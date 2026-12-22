@@ -11,6 +11,11 @@
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage[round,authoryear]{natbib}
 \usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={What the Gate Cannot Hide: A Bounded Adversarial Evaluation of a Hardened Python Protection Pipeline},
+  pdfsubject={Bounded adversarial evaluation of a Python protection pipeline (Campaign G2)},
+  pdfkeywords={software protection, code obfuscation, adversarial benchmarking, security evaluation, threat model, key derivation, provenance}
+}
 \usepackage{microtype}
 \usepackage{array}
 \usepackage{longtable}
@@ -36,6 +41,8 @@
 \author{Anonymous Author(s)\\
 Affiliation withheld for review}
 \date{}
+
+\maketitle
 
 \begin{abstract}Software-protection systems combine cryptographic boundaries with execution
 gates, but these mechanisms have different security meanings. We evaluate a
@@ -64,8 +71,6 @@ material is public, and build seeds are keying material.
 \noindent\textbf{CCS concepts:} Security and privacy $\rightarrow$ Software security engineering; Systems security.
 
 \noindent\textbf{Keywords:} software protection, code obfuscation, adversarial benchmarking, security evaluation, threat model, large language model agents, reverse engineering, key derivation, provenance.
-
-\maketitle
 
 %-------------------------------------------------------------------------------
 \section{Introduction}
@@ -225,8 +230,8 @@ discuss threats to validity, ethics, and conclusions.
 
 Software protection trades analysis cost for runtime or size overhead.
 \citet{barak2012} show that general-purpose virtual-black-box obfuscation is
-impossible; empirical protection therefore makes bounded heuristic claims
-rather than universal secrecy claims. Surveys by
+impossible under the standard VBB definition; empirical protection therefore
+makes bounded heuristic claims rather than universal secrecy claims. Surveys by
 \citet{schrittwieser2016}, \citet{hosseinzadeh2018}, and
 \citet{xu2020layered} document the long running battle between obfuscation and
 analysis. \citet{anckaert2007} argue for quantitative evaluation of
@@ -246,12 +251,14 @@ semantically equivalent variants makes transferred analysis less useful.
 \citet{wang2019codiver} invalidate code-virtualisation analysis knowledge by
 partition diversity; \citet{xue2018dcvp} exploit code diversity to enhance VM
 protection; and \citet{cheng2019dynopvm} use dynamic opcode mappings. These
-works motivate per-build variation and virtualisation, and they also warn that
-randomised structure can be inferred if it is not secret-bound. Our system
-uses per-build diversity as engineering structure; our evaluation asks what
-happens when an AI attacker knows the implementation or sees multiple related
-artifacts, and it finds that artifact-bound diversity is friction rather than a
-confidentiality boundary.
+works motivate per-build variation and virtualisation. CoDiver and DCVP show
+that analysis mappings extracted from one program can be reused across
+related variants unless per-build randomisation defeats that transfer, while
+N-variant uses diversity for secretless divergence detection rather than
+secret-bound confidentiality. Our system uses per-build diversity as
+engineering structure; our evaluation asks what happens when an AI attacker
+knows the implementation or sees multiple related artifacts, and it finds that
+artifact-bound diversity is friction rather than a confidentiality boundary.
 
 \subsection{Hostile-host cryptography and the limits of client-side checks}
 
@@ -269,9 +276,11 @@ extractable or unnecessary; the boundary held exactly where a secret not in
 the artifact was required.
 
 An enforcement check is weaker than a key boundary even when it is
-cryptographic. A signature verification with an embedded public key can be
-re-signed by an attacker who edits the artifact; a licence-token comparison in
-the client can be patched; a timer or geofence check is client-side state.
+cryptographic. A signature verification with an embedded public key can be bypassed by an
+artifact-editing attacker who patches the verification check or replaces the
+embedded trust anchor (without the private key they cannot re-sign under the
+original embedded key); a licence-token comparison in the client can be
+patched; a timer or geofence check is client-side state.
 Our measurement labels these \emph{friction} unless they are cryptographically
 bound to an external secret. The F-1 defect is an instructive failure of this
 rule: the implementation called the pin an out-of-band anchor while comparing
@@ -297,7 +306,7 @@ obfuscators; \citet{ren2023issta} measure obfuscation effects on static ML
 detectors; and \citet{jelodar2026llmsecurity} survey LLM software security
 including reverse engineering. A December 2026 preprint by
 \citet{schmidt2026binary} evaluates GPT-5.5 on 40 backdoored C programs under
-18 Tigress obfuscation options with Ghidra and Binary Ninja MCP access and
+18 Tigress obfuscation options (individually and in pairs) with Ghidra and Binary Ninja MCP access and
 reports functionally equivalent reconstruction for up to 91.7\% of evaluated
 binaries at extra-high reasoning effort (virtualisation reduced the execution
 pass rate to 78.8\%). That study measures reconstruction of obfuscated native
@@ -318,10 +327,12 @@ itself cross a cryptographic boundary whose key is not in the artifact.
 
 Human-subject work by \citet{nguyen2026effect} and
 \citet{regano2026empirical} studies comprehension and effort.
-\citet{regano2026empirical} directly assesses the comprehension effort humans
-need to attack obfuscated programs, whereas our 600 s timebox, tool-call
-budget, and token accounting are AI-agent harness limits, not human time or
-comprehension effort; we do not extrapolate between AI and human cost.
+\citet{regano2026empirical} report a controlled comprehension experiment with
+Master's students on obfuscated programs, and \citet{nguyen2026effect} study
+output prediction on Python/JavaScript functions; our 600 s timebox,
+tool-call budget, and token accounting are AI-agent harness limits, not human
+time or comprehension effort, and we do not extrapolate between AI and human
+cost.
 
 Our work complements these studies in three ways. First, we evaluate a
 complete layered protection artifact rather than a single obfuscation
@@ -344,15 +355,16 @@ automated attacks; \citet{sudhir2026pushan} present trace-free deobfuscation
 of virtualisation-obfuscated binaries; \citet{pucher2022ofci} detect
 obfuscated function clones; \citet{feng2025debra} introduce DEBRA, a
 real-world benchmark for comparing deobfuscation methods (SURE '25); and
-\citet{li2025systematic} and \citet{jin2026robustness} analyse LLM robustness
-on obfuscated code. DEBRA is a substantial real-world benchmark: its SURE '25
-paper derives 1,917 obfuscation samples from 224 function-level targets across
-15 real-world open-source programs and evaluates deobfuscation methods on that
-corpus. We acknowledge that scale explicitly; our contribution is not a
-replacement for DEBRA or a new deobfuscation method. DEBRA and related
-benchmarks evaluate analysis methods on fixed program inputs; they do not
-vary runtime-secret grants and withholds, model hostile chain or
-instrumentation positions, or close a defect--remediation loop. Our
+\citet{li2025systematic} study obfuscation effects on LLM-based
+vulnerability detection, and \citet{jin2026robustness} study code-LLM
+translation/completion robustness on protected code. DEBRA is a substantial
+real-world benchmark: its SURE '25 paper derives 1,917 obfuscated programs from
+224 function-level targets across 15 real-world open-source programs and
+evaluates deobfuscation methods on that corpus. We acknowledge that scale explicitly; our contribution is not a
+replacement for DEBRA or a new deobfuscation method. Within the reviewed scope, DEBRA and related benchmarks evaluate analysis
+methods on fixed program inputs and do not report explicit runtime-secret
+position variation, hostile chain/instrumentation positions, or a
+defect--remediation loop. Our
 contribution is a security-evaluation protocol and measured boundary/defect
 study complementing such benchmarks.
 
@@ -385,8 +397,11 @@ recovery); ``Fix'' means before/after remediation remeasurement of
 the same position, not merely a code patch. Binary marks are coarse indicators
 of what each line reports or was designed to measure; ``yes'' means directly
 measured/reported, ``+/-'' means partial/limited or mixed support rather than
-a fully demonstrated capability, and ``--'' means the axis was not measured or
-reported, not that the prior work lacks capability. The cited
+a fully demonstrated capability (for HB, semantic/reconstruction or execution
+evaluation on fixed inputs, not campaign hidden-vector validation across
+positions), and ``--'' means the axis was not measured or reported, not that
+the prior work lacks capability. Row groupings are coarse author judgments;
+adjacent-outcome works are annotated in the Layer/object column. The cited
 studies were not run head-to-head against \gtwo{}; Section~2.4 gives the
 qualitative comparison.}
 \label{tab:related}
@@ -399,8 +414,8 @@ Line of work & Positions & HB & Fix & Layer / object \\
 \midrule
 Obfuscation surveys \cite{collberg1997taxonomy,collberg2002watermarking,schrittwieser2016,hosseinzadeh2018,xu2020layered} & -- & -- & -- & taxonomy and mechanism review \\
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
-Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection \\
-LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability and reconstruction \\
+Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
+LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability/reconstruction; Mohseni = LLM obfuscation; Li = vulnerability-detection robustness; Jin = protected-code robustness \\
 White-box cryptanalysis \cite{michiels2009generic,lepoint2014twoattacks,demulder2010perturbated} & -- & -- & -- & key extraction from hostile hosts \\
 \textbf{This work (G2)} & \textbf{8 axes} & \textbf{yes} & \textbf{yes} & \textbf{artifact + AI + remediation} \\
 \bottomrule
@@ -579,7 +594,7 @@ digits, normalized to decimal), which is not an entropy estimator; malformed or
 low-diversity values are rejected, only non-sensitive policy/configured metadata
 is recorded, cross-artifact reuse is refused by an operator-local fingerprint
 ledger, and the seed remains redacted keying material. Release seeds must
-independently be generated from a CSPRNG \cite{rfc4086,nistsp80090a}; new
+independently be generated from a CSPRNG \cite{rfc4086} (with DRBG recommendations in \cite{nistsp80090a} where a DRBG is intended); new
 release builds should be unseeded or use a fresh CSPRNG-generated seed per
 release. The combined source-plus-seed attacker position was not
 measured and remains an explicit limitation.
@@ -710,7 +725,7 @@ are not one-to-one with axes and some positions (e.g.,\ source plus configured
 seed) are explicitly unmeasured. ``Keys'' means payload/derived key material;
 ``src'' means original payload source.}
 \label{tab:positions}
-\small
+\footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}p{0.28\columnwidth}p{0.34\columnwidth}p{0.30\columnwidth}@{}}
 \toprule
@@ -741,11 +756,11 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
   bbase/.style={draw, rounded corners=2pt, line width=0.45pt, align=center, inner sep=3pt, minimum height=1.05cm, text width=3.15cm},
   bar/.style={->, line width=0.45pt, draw=black!70}
 ]
-\node[bbase, fill=orange!6, draw=orange!60!black] (b1) {\textbf{(a) Baseline G2 / Stage 2}\\ operator signing key; baseline pin is embedded public key (F-1); Stage 2 adds independent commitment only};
+\node[bbase, fill=orange!6, draw=orange!60!black] (b1) {\textbf{(a) Baseline G2 / Stage 2}\\ operator signing key; baseline pin = embedded public key (F-1); Stage 2: commitment only};
 \node[bbase, right=0.35cm of b1, fill=blue!4, draw=blue!55!black] (b2) {\textbf{Build + artifact}\\ NXS1 native blob; no pin-derived key binding in baseline/Stage 2; embedded signing pubkey};
-\node[bbase, right=0.35cm of b2, fill=red!5, draw=red!55!black] (b3) {\textbf{Attacker / validation}\\ baseline 102-lane campaign and Stage-2 rebenchmark; F-1 equality-check defeat recorded outside scorable subset};
+\node[bbase, right=0.35cm of b2, fill=red!5, draw=red!55!black] (b3) {\textbf{Attacker / validation}\\ baseline 102-lane campaign and Stage-2 rebenchmark; F-1 defeat recorded outside scorable subset};
 \draw[bar] (b1) -- (b2); \draw[bar] (b2) -- (b3);
-\node[below=0.05cm of b2, font=\scriptsize] {\textbf{Primary 102-lane campaign: baseline/Stage-2 artifacts (NXS1; no pin key binding)}};
+\node[font=\scriptsize, anchor=north] at ([yshift=-0.18cm]b1.south -| b2.center) {\textbf{Primary 102-lane campaign: baseline/Stage-2 artifacts (NXS1; no pin key binding)}};
 \end{tikzpicture}
 
 \vspace{1.5mm}
@@ -1484,9 +1499,10 @@ PRF/random-oracle-style construction, not a formal one-time-pad or
 key-indistinguishability proof. We use SHA-256 directly as a mask/KDF for
 engineering simplicity; a deployment beyond this prototype should prefer a
 well-specified KDF such as HKDF \cite{rfc5869} with explicit context and input
-keying material, and standard key-management practice \cite{nistsp80057}.
-This is not a formal security proof, and independent cryptographic review has
-not been performed: the repository's review package/cryptographic-review
+keying material, and NIST key-management guidance \cite{nistsp80057}.
+This is not a formal security proof, and independent human cryptographic
+review has not been performed (an AI-assisted source review is reported in
+Appendix~\ref{app:v2}): the repository's review package/cryptographic-review
 record contains explicit checklists for the active custom NXS1 stream
 envelope (\texttt{obfuscator/core/utils.py}) and the inactive custom
 pure-Python ChaCha20-Poly1305 implementation
@@ -1740,7 +1756,7 @@ surface: an attacker with matching source and seed can replay build-time
 entropy, and seed reuse creates cross-build fingerprints and deterministic
 equality leakage when other key inputs, context and plaintext match.
 Reproducible builds belong in a debugging/release-engineering channel with a
-fresh CSPRNG-generated seed per release \cite{rfc4086,nistsp80090a} (or
+fresh CSPRNG-generated seed per release \cite{rfc4086} (with DRBG recommendations in \cite{nistsp80090a} where a DRBG is intended) (or
 unseeded customer builds), never a published or shared constant. Our tooling enforces a minimum 128-bit
 numerical-width and character-diversity format heuristic at the common
 release-build boundary (not an entropy estimator), normalizes accepted
@@ -1765,10 +1781,14 @@ envelope \texttt{NXAE2}) addressing the unauthenticated NXS1 construction.
 It has first-party implementation tests, emitted-loader integration tests,
 single-host performance measurements and a bounded memory sweep, but it was
 \emph{not} part of Campaign \gtwo{} and has \emph{not} received independent
-cryptographic review. Its detailed architecture, factor assumptions,
-section-layer boundary analysis and measurements are reported separately in
-Appendix~\ref{app:v2}; they are supplementary engineering evidence, not a
-result of the empirical G2 study.
+human cryptographic review. An AI-assisted independent-context source review
+was performed at the frozen baseline; it confirmed no Critical/High defect in
+the NXAE2 core and its actionable findings were remediated with regression
+tests (one was withdrawn after an RFC 7539 known-answer check). This is
+explicitly AI-assisted review, not human independent review. Its detailed
+architecture, factor assumptions, section-layer boundary analysis and
+measurements are reported separately in Appendix~\ref{app:v2}; they are
+supplementary engineering evidence, not a result of the empirical G2 study.
 
 \subsection{Implications for evaluation and reporting}
 
@@ -1971,8 +1991,8 @@ unprefixed build-id string. This is an engineering construction, not a proof
 or a standardized KDF; the mask is heuristic PRF-style padding rather than a
 formal one-time pad, the cyclic mask repeats for keys longer than 32 bytes,
 and a deployment beyond this prototype should prefer a well-specified KDF such
-as HKDF \cite{rfc5869} and standard key-management practice \cite{nistsp80057}.
-Independent cryptographic review has not been performed. The evaluated
+as HKDF \cite{rfc5869} and NIST key-management guidance \cite{nistsp80057}.
+Independent human cryptographic review has not been performed. The evaluated
 native-only profile uses the custom NXS1 stream envelope (SHA-256
 counter-mode XOR with a digest-derived nonce); it provides neither ciphertext
 authentication nor a MAC, and ciphertext modification yields correspondingly
@@ -2049,8 +2069,8 @@ bytes during an observed 0.10--0.50~s pre-wipe window and no exact-byte hits
 at 0.55/0.60~s or after the payload marker in that sweep; this is not a
 zeroisation guarantee, CPython immutable copies cannot be reliably wiped, and
 transformed/allocator-freed copies were not scanned. Nonces are fresh 96-bit
-OS-random values; collision probability is bounded by $q(q-1)/2^{97}$ under a
-derived key, but this is not deterministic uniqueness and no stateful
+OS-random values; assuming independent uniform 96-bit draws per derived key, collision
+probability is bounded by $q(q-1)/2^{97}$, but this is not deterministic uniqueness and no stateful
 cross-host nonce ledger is implemented. AAD coverage is itemised in
 Table~\ref{tab:v2aad}; the manifest MAC is separate from envelope AEAD and
 the existing section layer is not covered by NXAE2 AAD (section-layer
@@ -2355,7 +2375,7 @@ input is an unprefixed build-identifier string, a legacy-compatible input
 separation rather than a formal domain-separation proof. It is not a formal
 proof, one-time-pad guarantee, or standardized KDF, and a well-specified KDF
 such as HKDF \cite{rfc5869} should be preferred beyond this prototype.
-Independent cryptographic review has not been performed. The evaluated
+Independent human cryptographic review has not been performed. The evaluated
 native-only profile uses a custom SHA-256 counter-mode NXS1 stream envelope
 with a digest-derived nonce and no authentication tag; NXS1 is a keyed
 packing/confidentiality transform, not an AEAD construction, modified
@@ -2408,14 +2428,40 @@ Claim area & Highest evidence level actually achieved & Independent reproduction
 Campaign G2 aggregate, validity and scoring & First-party experimental measurement plus first-party automated consistency checks; operator-side adjudication & Not performed (independent adjudication open) \\
 F-1/F-1b defect and remediation & First-party experimental measurement/event record plus operator-side reproduction and automated regression tests & Not performed (third-party reproduction open) \\
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
-Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent cryptographic review NOT PERFORMED \\
+Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
 Authenticated-envelope performance & First-party single-host measurement (within-process repeats, not independent sessions) & Not performed (multi-host/session-level and production-provisioned measurements open) \\
-Authenticated-envelope memory sweep & First-party single-host 15-capture experiment; bounded exact-byte scan & Not performed (multi-host, partial-pattern, production-provisioned sweeps open) \\
+Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte and 8-byte partial-fragment scans; three-point production-provisioned pin+shard spot check & Not performed (allocator/transformed-fragment/multi-host/full-production sweeps open) \\
+AI-assisted clean-worktree reproduction & AI subagent in a detached worktree at commit \texttt{9a940916} reproduced \texttt{reproduce.py}, \texttt{scoring\_verifier.py}, hidden-vector demo and 164 focused tests & AI-assisted only; independent human/third-party reproduction pending \\
+AI-assisted blinded adjudication & AI subagent independently reproduced Policy A/B counts and 14 per-lane fields with 0 disagreements; differences limited to 3 timeout exclusion-reason wordings, 2 depth overrides absent from blinded input, and Policy C's operator-recorded flag & AI-assisted only; independent human adjudication pending \\
 Bibliography and related-work claims & Structural bibliography verification plus selective full-text/metadata/abstract review; claim-source matrix records review depth & No fresh independent publisher-by-publisher claim verification \\
+AI-assisted cryptographic source review & Independent-context AI subagent reviewed the frozen baseline: no Critical/High defect in the NXAE2 core; nine filed findings triaged, eight remediated with regression tests and one withdrawn after an RFC 7539 Poly1305 known-answer check & AI-assisted only; independent human cryptographic review pending \\
 \bottomrule
 \end{tabular}
 \vspace{-2mm}
 \end{table}
+
+\paragraph{AI-assisted assurance evidence (not human independent review).}
+An independent-context AI subagent reproduced the committed evidence in a
+clean detached worktree at commit \texttt{9a940916}: \texttt{reproduce.py}
+PASS (54 files), \texttt{scoring\_verifier.py} PASS, synthetic hidden-vector
+demo PASS (10/10, Bubblewrap), and 164 focused tests passed. A second
+independent-context AI adjudicator, working only from blinded scenario/lane
+inputs before comparing with operator classifications, reproduced Policy A/B
+aggregate counts and 14 per-lane fields with zero disagreements; differences
+were limited to three timeout exclusion-reason wordings, two documented depth
+overrides absent from the blinded inputs, and Policy C's operator-recorded
+\texttt{observed\_execution\_attempt} flag (not independently derivable from
+the public bundle). Reports are under
+\path{docs/evidence/ai_assurance/}. A further independent-context AI subagent
+performed a cryptographic source review of the frozen baseline: it found no
+Critical/High defect in the NXAE2 core, and its nine filed findings were
+triaged and remediated with regression tests except F-4, which the RFC 7539
+Poly1305 known-answer vector showed to be a false positive. A small AI-only
+matched-control pilot was invalidated (the unbound protected arm recovered the
+secret as expected for the client-side ceiling, and the pin+shard-bound arm's
+attacker lane did not complete), so it is not resistance evidence. These are
+AI-assisted checks, not independent human or third-party cryptographic
+review/reproduction/adjudication.
 
 \section{Claim-to-evidence matrix}\label{app:claims}
 
@@ -2457,9 +2503,9 @@ C8: 13 build-command records (12 builds plus one granted copy) reuse one 8-digit
 C9: operator reanalysis of baseline (165.7 MB/300 regions) and fresh Stage-3 (168.4 MB/306 regions) user-namespace \texttt{CAP\_SYS\_PTRACE} +0.85\,s freeze-dumps: target application secret and output vector absent, but raw native-blob effective-key bytes present in one pre-wipe worker anonymous region in each, enabling offline NXS1/HWID decrypt to valid ELF; input-secret markers present; eBPF/perf unavailable. & \path{capture_residue_summary.json}; \path{stage3_capture_residue_summary.json}; \path{validity_matrix.json}; \path{transcript_index.json}; \path{redacted_transcripts/capture_memory_dump.json}. & \path{g2w5/memory-dump-forensics}; baseline artifact 1a9d\ldots; fresh rebuild e725\ldots; transcript \path{capture_memory_dump.json} (AI lane parsed one compressed core and mislabeled it as ELF64; not residue evidence). & Capture rules in \path{scoring_rules.md}; operator capture one host/time per artifact; pre-wipe timing window; prior zero-payload-key claim withdrawn; input secrets present; kernel tracing untested. & No (first-party/operator-side) \\
 C10: legitimate runtime-secret holder can reverse a locally executing payload; local Worker split prototype outside the 102 lanes. & \path{stage3_benchmark_summary.json}; \path{redacted_transcripts/stage3_legitimate_runtime_secrets.json}; \path{worker_prototype_summary.json}. & \path{g2s3pin/legitimate-runtime-secrets}; artifact c538\ldots; transcript \path{stage3_legitimate_runtime_secrets.json}. & Control/residual-boundary notes; operator reproduction and local Worker prototype summary; local dev mode only, not production and not in the 102 lanes. & No (first-party/operator-side) \\
 C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no classification/headline change), synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. & No (first-party/operator-side) \\
-C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. & No (first-party/operator-side) \\
+C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent human cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. & No (first-party/operator-side) \\
 C13: baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by the outer Merkle self-check with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), empty input (sealed=false, rc=0) failed closed; unmodified control executed (sealed=true, rc=0). One tested location only, not an exhaustive bit-level sweep; NXS1 itself is unauthenticated/malleable. & \path{tamper_validation_summary.json}; \path{final_aggregate.json}; \path{validity_matrix.json}. & Baseline artifact 1a9d\ldots; operator-side payload/attachment suite P-01--P-06; raw operator files not shipped. & Outer whole-artifact integrity gate, not NXS1 authentication; operator-side; independent review/reproduction not performed. & No (first-party/operator-side) \\
-C14: authenticated-envelope redesign (profile \texttt{nx-crypto-v2}) for new native builds (no new CLI flag; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes, random nonces, context AAD, tag-before-decrypt; local 56-test suite plus 22 section-boundary tests (6 direct + 16 emitted-loader integration) and example build pass; 15-capture single-host memory sweep observes pre-wipe key bytes at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in that sweep (not a zeroisation guarantee); not AI-benchmarked and not independently reviewed; historical G2 artifacts remain NXS1. & \path{../../docs/evidence/crypto_profile_v2/example_build.json}; \path{../../docs/evidence/crypto_profile_v2/performance.json}; \path{../../docs/evidence/crypto_profile_v2/memory_capture_summary.json}; \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/fixtures/crypto_profile_v2_vectors.json}; \path{../../obfuscator/core/crypto_profile_v2.py}; \path{../../docs/CRYPTO_ARCHITECTURE_V2.md}; \path{../../docs/CRYPTO_V2_TEST_REPORT.md}; \path{../../docs/CRYPTO_V2_MEMORY_FORENSICS.md}. & Default for native builds only; not used in any G2 lane. Example artifact 59c36fcc\ldots 3e91f1 (1,254,964 bytes); capture artifact 67c888f7\ldots de47c6e (595,106 bytes); no AI lane or independent review. & Local first-party tests/builds/captures; independent cryptographic review NOT PERFORMED; v2 not evaluated against AI attackers; pure-Python runtime side-channel/memory limits and nonce-quantification caveats documented; historical G2 NXS1 claims unchanged. & No (first-party/operator-side) \\
+C14: authenticated-envelope redesign (\texttt{nx-crypto-v2}; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes with context AAD and tag-before-decrypt; RFC, differential and tamper tests (62 v2 + 22 section-boundary), executable example build, single-host pin+shard spot check and bounded memory sweep. AI-assisted source review found no Critical/High in the NXAE2 core; actionable findings were remediated with regression tests (one withdrawn after an RFC vector). Not AI-benchmarked or human-independently reviewed; historical G2 artifacts remain NXS1. & \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/test_crypto_v2_section_boundary.py}; \path{../../docs/evidence/ai_assurance/crypto_review_ai.md}. & Default native-build profile; no G2 lane. Example artifact 59c36fcc\ldots 3e91f1; capture artifact 67c888f7\ldots de47c6e. & \path{docs/CRYPTO_V2_TEST_REPORT.md}; \path{tests/test_crypto_profile_v2.py}; \path{tests/test_crypto_v2_section_boundary.py}. First-party tests/builds/captures plus AI-assisted source review. Independent human cryptographic review NOT PERFORMED. & No (first-party/operator-side; AI-assisted review only) \\
 \end{longtable}
 }
 
@@ -2558,7 +2604,7 @@ Component & Confidentiality & Integrity/authentication & Replay \\
 \midrule
 NXAE2 native payload & Conditional on key secrecy & ChaCha20-Poly1305 AEAD over header/context AAD + ciphertext & Not inherent \\
 NXAE2 fallback & Conditional on key secrecy & ChaCha20-Poly1305 AEAD (distinct fallback key/context) & Not inherent \\
-Section layer (v3) & Conditional on master-key secrecy; custom keyed stream, not AEAD & Per-section keyed MAC binding version/index/total/nonce/pack-id; outer integrity gate separate & Not inherent; v3 binds pack id; legacy v2 spliceable by format \\
+Section layer (v3) & Conditional on master-key secrecy; custom keyed stream, not AEAD & Per-section keyed MAC binding version/index/total/nonce/pack-id; outer integrity gate separate & Not inherent; v3 binds pack id; legacy v2/v1 refused by default, spliceable only under explicit opt-in \\
 Manifest metadata MAC & No confidentiality & Keyed HMAC-SHA256 under separate HKDF purpose & Not inherent \\
 Outer integrity gate & No confidentiality & Detects covered artifact modifications (separate layer) & Not inherent \\
 Release-pin gate/binding & No confidentiality & Commitment check plus HKDF secret factor when bound & Depends on release policy \\
@@ -2587,7 +2633,7 @@ context, nonce, ciphertext, tag, truncation and malformed lengths, nonce
 uniqueness/concurrency tests including independent-process and forked-child
 checks, operator-shard/release-pin/customer-salt/split-bootstrap loader tests,
 legacy-v1 compatibility tests, and a no-new-flag default-selection test
-(56 tests), plus 22 section-boundary tests in
+(62 tests), plus 22 section-boundary tests in
 \path{tests/test_crypto_v2_section_boundary.py} (six direct negative cases and
 sixteen emitted-loader integration tests: valid execution, same-key
 substitution, cross-build splice, mutation cases, production self-check
@@ -2652,10 +2698,21 @@ observed exposure window, not a guarantee that keys become unrecoverable at a
 particular time; the capture is a bounded exact-byte scan on one host with a
 user-namespace \texttt{CAP\_SYS\_PTRACE} observer and does not cover
 transformed copies, allocator-freed memory, kernel tracing, or other hosts.
-The profile narrows and measures the key window (purpose key wiped in
-\texttt{finally}, mutable buffers, root wiped before memfd/dlopen) but does not
-guarantee zeroisation, and CPython immutable copies cannot be reliably wiped.
-Independent cryptographic review has \textbf{not} been performed, no v2
+An expanded scan also searched non-overlapping 8-byte partial key fragments;
+in these captures partial hits tracked exact-key presence with no extra
+partial-only hits in captured regions, though transformed/encoded copies,
+allocator-freed memory and unclassified mappings remain untested. A separate single-host production-provisioned spot check (random release pin
+and operator seal shard, unsigned manifest, no licence/chain) showed the same
+pattern at 0.35/0.45\,s vs post-marker, and ten startup/run samples all
+succeeded (median 1.17\,s, stdev 0.05\,s; artifact 1,249,204 bytes,
+SHA-256 \hexhash{12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3}).
+This remains single-host evidence, not a multi-host or fully
+licence/chain/signing-provisioned benchmark. The profile narrows and measures
+the key window (purpose key wiped in \texttt{finally}, mutable buffers, root
+wiped before memfd/dlopen) but does not guarantee zeroisation, and CPython
+immutable copies cannot be reliably wiped.
+No independent human cryptographic review has been performed (an
+AI-assisted source review is recorded in Table~\ref{tab:assurance}), no v2
 AI-attacker benchmark has been run, and the redesign is not represented as
 production-certified; detailed design, envelope, lifecycle, threat model,
 tests, performance and forensics are in

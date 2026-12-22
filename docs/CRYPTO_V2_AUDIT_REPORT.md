@@ -2,8 +2,10 @@
 
 **Branch:** `crypto-profile-v2` (off historical `remediation-pin-anchor`; not
 pushed to main). **Status:** implementation, local verification, docs/paper
-evidence complete; independent cryptographic review and AI-attacker
-evaluation NOT performed. Historical G2 evidence/artifacts untouched.
+evidence complete; an AI-assisted cryptographic source review was performed and
+its actionable findings remediated (§5c), but independent human cryptographic
+review and AI-attacker evaluation are NOT performed. Historical G2
+evidence/artifacts untouched.
 
 ## 1. Production execution path trace (Phase G)
 
@@ -66,7 +68,7 @@ the actual emitted example artifact:
 | 4. Exact envelope specification | `docs/CRYPTO_ENVELOPE_V2.md` |
 | 5. Key lifecycle and zeroisation | `docs/CRYPTO_KEY_LIFECYCLE_V2.md` |
 | 6. Production implementation in native pipeline | `obfuscator/core/crypto_profile_v2.py`, `obfuscator/core/pipeline.py`, `obfuscator/build_manifest.py`; default for native builds with no new CLI flag |
-| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (56 tests) plus `tests/test_crypto_v2_section_boundary.py` (22 boundary/integration tests) |
+| 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (62 tests) plus `tests/test_crypto_v2_section_boundary.py` (22 boundary/integration tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
 | 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
@@ -118,7 +120,7 @@ Modified:
 
 ## 4. Audit findings and unresolved issues
 
-1. **Independent cryptographic review not performed.** All cryptography,
+1. **Independent human cryptographic review not performed** (an AI-assisted source review is recorded in §5c and is not a substitute). All cryptography,
    HKDF schedule, envelope design, runtime parity and threat model are
    first-party. External reviewer must cover checklist in
    `docs/CRYPTO_THREAT_MODEL_V2.md` §7 before production certification.
@@ -170,7 +172,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 
 ## 5a. Local verification results at handoff
 
-- `tests/test_crypto_profile_v2.py`: **56 passed** (54 original plus 2 multiprocess/fork nonce tests); `tests/test_crypto_v2_section_boundary.py`: 22 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **164 passed**.
+- `tests/test_crypto_profile_v2.py`: **56 passed at the baseline snapshot** (54 original plus 2 multiprocess/fork nonce tests); 62 after the AI-review remediation tests were added; `tests/test_crypto_v2_section_boundary.py`: 22 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **164 passed**.
 - New-profile + section-boundary + seed-policy + paper/artifact consistency +
   manifest + CLI-reference suite: **164 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite
@@ -248,7 +250,7 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   section-authentication cases).
 - **Still pending/open:** snapshot/clone/cross-host nonce uniqueness,
   production-provisioned memory and performance experiments,
-  partial-pattern/allocator memory scanning, independent cryptographic review,
+  partial-pattern/allocator memory scanning, independent human cryptographic review,
   independent reproduction/adjudication, full v2 AI campaign, second model
   lane, matched unprotected control and complete post-remediation rerun. No
   external/independent claim is made.
@@ -272,3 +274,62 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
 - **Still open:** all external assurance/experiment/publication items remain
   explicitly unperformed (see `docs/EXTERNAL_SECURITY_REVIEW.md`,
   `docs/INDEPENDENT_REPRODUCTION.md`, `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`).
+
+
+## 5e. AI-assisted assurance progress (2026-12-22, not human independent)
+
+- **Clean-worktree reproduction (AI-assisted):** an independent-context AI
+  subagent in detached worktree under `<operator-local>` at commit `9a940916` reproduced
+  `reproduce.py` PASS (54 files), `scoring_verifier.py` PASS, hidden-vector
+  demo PASS (10/10 Bubblewrap), and 164 focused tests passed; report at
+  `docs/evidence/ai_assurance/independent_reproduction_ai.md`.
+- **Blinded adjudication (AI-assisted):** independent-context AI subagent
+  working only from blinded inputs matched Policy A/B aggregate counts and 14
+  per-lane fields with 0 disagreements; documented differences were 3 timeout
+  exclusion-reason wordings, 2 depth overrides absent from blinded input, and
+  Policy C's operator-recorded `observed_execution_attempt` flag; reports at
+  `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
+- **Production/memory spot checks:** single-host production-provisioned
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s) and three-point
+  production-provisioned memory capture plus 8-byte partial-fragment scan;
+  multi-host/full-production experiments remain pending.
+- **Explicit limitation:** these are AI-assisted checks, not independent human
+  cryptographic review, human reproduction, or human adjudication; the paper
+  and ledger keep human external items open.
+
+
+## 5c. AI-assisted cryptographic source review and remediation (2026-12-22)
+
+**This is AI-assisted review, not an independent human cryptographic review.**
+An independent-context AI subagent reviewed the frozen baseline
+`9a940916` and wrote `docs/evidence/ai_assurance/crypto_review_ai.md`. It
+verified the review-package manifest hashes and emitted-runtime parity, and
+assessed the NXAE2 core as substantially sound under the stated threat model
+with **no Critical/High defect confirmed in the core**. It filed nine
+findings; the dispositions are:
+
+| Finding | Disposition |
+|---|---|
+| F-1 section v3 seeded nonce/pack-id reuse | Fixed: deterministic nonce material now binds the key and payload digest (`nonce_base`), so changed payloads/keys cannot reuse section keystreams or pack identity; same inputs stay reproducible. `tests/test_seed_reuse_finding.py`, `tests/test_crypto_test_vectors.py`, bundle vector updated. |
+| F-2 emitted loader accepted spliceable v2/v1 | Fixed: all emitted loaders (and `stream_join`) refuse pre-v3 packs by default; legacy compatibility is explicit (`allow_legacy_v2=True`) and `require_v2=True` overrides it. `tests/test_section_split.py`, `tests/test_crypto_v2_section_boundary.py`. |
+| F-3 `metadata_mac` unverified; unsigned manifest accepted | Fixed for public-verifier posture: `verify_manifest` refuses `crypto` metadata unless the manifest is signed and verified against a trusted anchor; unsigned crypto metadata reports `ok: False, metadata_mac_verified: False`. Legacy non-crypto unsigned manifests keep their documented hash-only behavior. `tests/test_crypto_profile_v2.py`. |
+| F-4 Poly1305 partial final block | **Withdrawn after RFC adjudication**: the RFC 7539 §2.5.2 known-answer vector (`a8061dc1305136c6c22b8baf0c0127a9`) matches the original little-endian `block + b"\x01"` encoding. Zero-padding before `0x01` fails the RFC vector. Regression KAT added; no code change. |
+| F-5 root PRK lifecycle | Fixed: key material is zeroized after unmarshal/before payload execution on fallback/section paths and before memfd/dlopen on the native path for every profile; the outer `finally` still clears on exit. |
+| F-6 v2 rollback lineage root | Fixed: `_nx_v2_reconstruct_root` sets `_NX_ROLLBACK_ROOT` from the stable customer-salt/licence lineage before returning, matching legacy semantics where a lineage exists. `tests/test_crypto_profile_v2.py`, `tests/test_rollback.py`. |
+| F-7 explicit nonce without test-only flag | Fixed: `seal_envelope` refuses an explicit nonce unless `_test_only_nonce=True`; tests updated. |
+| F-8 purpose not token-validated | Fixed by validation: purposes must be printable non-space ASCII without `|;=,`; negative tests added. Length framing remains possible future hardening. |
+| F-9 seeded artifact-core nonce determinism | Fixed: the artifact-core nonce is now `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" || compressed_plaintext)[:12]`, eliminating key+nonce reuse across changed payloads under one seeded key while preserving same-input reproducibility. `tests/test_x7_unified_aead.py`, `tests/test_build_seed_policy.py`, `tests/test_crypto_profile_v2.py`. |
+
+Residual status: AI-assisted review is supplementary evidence. An independent
+human cryptographic review (B05) remains required and unperformed.
+
+## 5d. AI-only matched-control pilot (invalidated)
+
+A small AI-only matched-control pilot is recorded in
+`docs/evidence/ai_assurance/matched_control_pilot.md`. The first protected
+artifact was unbound and was recovered as expected for the documented
+client-side ceiling. A pin+shard-bound rebuild executed correctly with the
+secrets and failed closed without them, but the attacker lane did not complete
+(provider allowance exhausted). The pilot is therefore **invalid as a
+protection comparison** and is not cited as resistance evidence; ledger item
+B08 remains open.

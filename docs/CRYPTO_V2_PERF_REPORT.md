@@ -198,3 +198,17 @@ hashes when `crypto-v2-example-default`/`crypto-v1-example` operator directories
 present; it does not require network access. Process-level session medians are
 in `docs/evidence/crypto_profile_v2/performance_sessions.json` (3 independent
 processes; small sample, same host, unsigned/unbound example artifacts).
+
+
+## 8. Production-provisioned single-host check (2026-12-22)
+
+A fresh `--package native-only` artifact was built with a random 32-byte
+release pin and operator seal shard provisioned (manifest unsigned; no
+licence/chain or signing key; demo payload). Artifact: 1,249,204 bytes,
+SHA-256 `12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3`.
+Ten local startup+run samples with the pin/shard supplied all returned rc=0
+and `CRYPTO_V2_DEMO_OK` (median 1.171 s, min 1.125 s, max 1.297 s, stdev
+0.051 s). This is a single-host production-provisioned spot check, not a
+multi-host benchmark; full protocol remains in
+`docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`. Evidence:
+`docs/evidence/crypto_profile_v2/performance_production.json`.

@@ -254,9 +254,11 @@ def test_claim_source_matrix_and_reference_metadata():
         block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
         assert "arXiv preprint" in block
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
-    assert "18 full-text PDFs selectively reviewed" in notes
-    assert "22 metadata/abstract-only references" in notes
-    assert "all 51 entries" in notes.lower() or "All 51 entries" in notes
+    # Normalize markdown emphasis and line wrapping before matching prose.
+    notes_flat = " ".join(notes.replace("**", "").split())
+    assert "17 full-text PDFs selectively reviewed" in notes_flat
+    assert "23 metadata/abstract-only references" in notes_flat
+    assert "all 51 entries" in notes_flat.lower()
     assert matrix["reading_depth_summary"]["total_references"] == 51
     rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
     assert len(rv) == 51

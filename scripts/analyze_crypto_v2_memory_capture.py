@@ -91,10 +91,26 @@ def _expected_keys(artifact: Path, args) -> dict:
     }
 
 
+def _fragments(raw: bytes, width: int = 8):
+    """Non-overlapping fixed-width fragments for partial-residue scanning."""
+    if not raw:
+        return []
+    return [raw[i:i + width] for i in range(0, len(raw), width)
+            if len(raw[i:i + width]) == width]
+
+
 def _scan_archives(memdir: Path, needles: dict) -> dict:
     summary = {
         "needles": {},
+        "partial_fragments": {},
         "files": sorted(p.name for p in memdir.glob("core.p*.gz")),
+        "scan_scope": {
+            "exact_bytes": True,
+            "partial_fragment_width_bytes": 8,
+            "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+            "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+            "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+        },
     }
     for label in needles:
         summary["needles"][label] = {
@@ -104,6 +120,16 @@ def _scan_archives(memdir: Path, needles: dict) -> dict:
             "anonymous_rw_members": 0,
             "processes_with_hits": [],
         }
+        summary["partial_fragments"][label] = {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": [],
+        }
+    partial_by_label = {
+        label: _fragments(b"".join(info.get("raw", [])))
+        for label, info in needles.items()
+    }
     for gz in sorted(memdir.glob("core.p*.gz")):
         with gzip.open(gz, "rb") as fh, tarfile.open(
                 fileobj=fh, mode="r|") as tar:
@@ -143,6 +169,21 @@ def _scan_archives(memdir: Path, needles: dict) -> dict:
                             rec["hex_or_base64_hits"] += 1
                             if gz.name not in rec["processes_with_hits"]:
                                 rec["processes_with_hits"].append(gz.name)
+                    # Partial-fragment scan (8-byte chunks), separate from exact match.
+                    frag_hits = 0
+                    frag_indices = set()
+                    for idx, frag in enumerate(partial_by_label.get(label, [])):
+                        pos = data.find(frag)
+                        if pos >= 0:
+                            frag_hits += 1
+                            frag_indices.add(idx)
+                    if frag_hits:
+                        prec = summary["partial_fragments"][label]
+                        prec["fragment_hits"] += frag_hits
+                        prec["fragment_member_hits"] += 1
+                        prec["fragments_with_hits"] += len(frag_indices)
+                        if gz.name not in prec["processes_with_hits"]:
+                            prec["processes_with_hits"].append(gz.name)
     return summary
 
 

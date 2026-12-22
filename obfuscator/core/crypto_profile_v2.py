@@ -145,6 +145,8 @@ def _nx_v2_root_prk(root_key, build_id, licence_material=b"",
 def _nx_v2_expand_info(purpose, context):
     if not isinstance(purpose, str) or not purpose:
         raise ValueError("HKDF purpose must be a non-empty string")
+    if any(ord(_c) < 0x21 or ord(_c) > 0x7E or _c in "|;=," for _c in purpose):
+        raise ValueError("HKDF purpose must be printable non-space ASCII without delimiters")
     if isinstance(context, str):
         context_b = context.encode("utf-8")
     else:
@@ -434,6 +436,9 @@ def seal_envelope(key: bytes, plaintext: bytes, context, *, nonce=None,
     if nonce is None:
         nonce = generate_nonce()
     else:
+        if not _test_only_nonce:
+            raise ValueError(
+                "explicit nonce is test-only; pass _test_only_nonce=True")
         nonce = bytes(nonce)
     validate_key_nonce(key, nonce)
     context_b = _validate_context_bytes(context)
@@ -456,7 +461,7 @@ def seal_envelope(key: bytes, plaintext: bytes, context, *, nonce=None,
 def seal_envelope_random(key: bytes, plaintext: bytes, context) -> tuple[bytes, bytes]:
     """Seal with a fresh OS-random 96-bit nonce; return (envelope, nonce)."""
     nonce = generate_nonce()
-    return seal_envelope(key, plaintext, context, nonce=nonce), nonce
+    return seal_envelope(key, plaintext, context, nonce=nonce, _test_only_nonce=True), nonce
 
 
 def seal_with_root_random(root_prk_bytes: bytes, purpose: str, context: str,
@@ -465,7 +470,7 @@ def seal_with_root_random(root_prk_bytes: bytes, purpose: str, context: str,
     key = bytearray(derive_purpose_key(root_prk_bytes, purpose, context))
     try:
         nonce = generate_nonce()
-        envelope = seal_envelope(key, plaintext, context, nonce=nonce)
+        envelope = seal_envelope(key, plaintext, context, nonce=nonce, _test_only_nonce=True)
         return envelope, nonce
     finally:
         for i in range(len(key)):

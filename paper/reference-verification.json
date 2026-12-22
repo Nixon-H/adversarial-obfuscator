@@ -1704,7 +1704,7 @@
           "Limitations"
         ],
         "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
       }
     ]
   },

@@ -1,10 +1,17 @@
 # Production-Provisioned Benchmark Plan — `nx-crypto-v2`
 
-**Status: PENDING / NOT PERFORMED.** Current performance and memory evidence
-uses an **unsigned, unbound** example/capture artifact with only the per-build
-raw key as a secret factor (plus split-bootstrap), on one host. Those results
-must not be extrapolated to a fully provisioned customer release with licence
-material, operator seal/table shards, release pin and TOTP/chain gates.
+**Status: PARTIAL — single-host production-provisioned spot check performed
+(2026-12-22); multi-host/full-production protocol still PENDING.** Baseline
+performance/memory evidence used an unsigned, unbound example/capture artifact.
+A subsequent single-host spot check used a fresh `--package native-only`
+artifact with random release pin + operator seal shard provisioned (unsigned
+manifest, no licence/chain/signing): 10/10 startup/run samples succeeded
+(median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes,
+SHA-256 `12392fce...02f3`), and three production-provisioned memory captures
+(0.35/0.45 s/marker) showed root/purpose key bytes at 0.35/0.45 s and none at
+marker (with matching 8-byte partial-fragment hits). These remain single-host
+spot checks and must not be extrapolated to multi-host or fully
+licence/chain/signing-provisioned releases.
 
 ## What is missing
 

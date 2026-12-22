@@ -26,11 +26,35 @@ def _enc_blob():
     return fast_xor_bytes(zlib.compress(marshalled), _RAW_KEY)
 
 
+def _install_key_capture(ns):
+    """Capture key material just before the loader zeroizes it (F-5 fix).
+
+    The post-execution BLOB_KEY is intentionally wiped before payload
+    execution, so asserting on it after the fact would test zeroization, not
+    derivation. The spy records the pre-wipe values and then calls the real
+    zeroizer.
+    """
+    captured = {}
+    original = ns["_nx_zeroize_key_material"]
+
+    def _capture():
+        for name in ("BLOB_KEY", "_NX_EFF_KEY"):
+            value = ns.get(name)
+            if value is not None:
+                captured[name] = bytes(value)
+        return original()
+
+    ns["_nx_zeroize_key_material"] = _capture
+    return captured
+
+
 def _run_loader(src):
     ns = {"__name__": "build_id_loader"}
     exec(compile((src).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<build_id_loader>", "exec"), ns)
+    captured = _install_key_capture(ns)
     ns["_nx_cfi_mark"]("enter")
     ns["_exec_fallback"]()
+    ns["_captured_keys"] = captured
     return ns
 
 
@@ -52,7 +76,11 @@ def test_both_decrypt_correctly():
         compile(src, "<build_id_loader>", "exec")
         ns = _run_loader(src)
         assert ns.get("BUILD_ID_E2E") == 123, bid
-        assert ns.get("BLOB_KEY") == derive_effective_key(_RAW_KEY, bid)
+        expected = derive_effective_key(_RAW_KEY, bid)
+        assert ns["_captured_keys"]["BLOB_KEY"] == expected, bid
+        # F-5: the live key is zeroized before payload execution.
+        assert not any(ns.get("BLOB_KEY") or b""), bid
+        assert bytes(ns.get("BLOB_KEY") or b"") != expected, bid
 
 
 def test_tampered_build_id_fails():
@@ -64,12 +92,17 @@ def test_tampered_build_id_fails():
     tampered = src.replace('"%s"' % bid, '"%s-tampered"' % bid, 1)
     ns = {"__name__": "build_id_tampered"}
     exec(compile((tampered).replace("_NX_FORK_GUARD = _nx_fork_guard()", "_NX_FORK_GUARD = None"), "<build_id_tampered>", "exec"), ns)
-    assert ns.get("BLOB_KEY") != derive_effective_key(_RAW_KEY, "bid-good")
+    captured = _install_key_capture(ns)
     import pytest
     with pytest.raises(SystemExit) as exc:
         ns["_nx_cfi_mark"]("enter")
         ns["_exec_fallback"]()
     assert exc.value.code != 0
+    # The key really differs from the untampered derivation. The tampered
+    # build fails before the zeroizer runs, so fall back to the live value;
+    # if it had been wiped, the captured pre-wipe value is used instead.
+    observed = captured.get("BLOB_KEY", bytes(ns.get("BLOB_KEY") or b""))
+    assert observed and observed != derive_effective_key(_RAW_KEY, "bid-good")
 
 
 def test_deterministic_with_fixed_build_id():

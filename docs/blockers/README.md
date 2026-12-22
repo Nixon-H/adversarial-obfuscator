@@ -2,8 +2,9 @@
 
 Baseline: `9a94091688616cdcf9b2198febc31a20c2d82e33` (tag `audit-baseline-2026-12-22`).
 
-This ledger is maintained on a separate branch so the frozen baseline commit and
-review package remain immutable. Status values:
+This ledger is maintained separately from the frozen baseline (carried on the
+audit/publishability branches) so the baseline commit and review package remain
+immutable. Status values:
 
 - `RESOLVED` — required evidence exists and acceptance criteria pass.
 - `PARTIALLY_RESOLVED` — some criteria pass, others remain.

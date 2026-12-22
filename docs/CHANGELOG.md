@@ -53,6 +53,56 @@ checks they agree).
   abstract, 8 tables, 0 overfull/undefined, SHA-256
   `d886c6d2...99635`; bundle remains 54 files with updated `SHA256SUMS`.
 
+### AI-assisted cryptographic review remediation (2026-12-22)
+
+- **AI-assisted review, not human independent review:** an independent-context
+  AI subagent reviewed frozen baseline `9a940916`; report at
+  `docs/evidence/ai_assurance/crypto_review_ai.md`. It confirmed no
+  Critical/High defect in the NXAE2 core and filed F-1..F-9.
+- **F-1 section v3 seeded nonce/pack-id reuse (MIMOSA-INTAKE-002):** deterministic
+  section nonces now bind the session key and payload digest
+  (`nonce_base = SHA256("nx-section-nonce-base-v2:" || seed || "|key=" || key ||
+  "|payload=" || SHA256(payload))`). Same inputs stay reproducible; changed
+  payloads/keys cannot reuse keystreams or pack identity. Worked bundle vector
+  and regression tests updated.
+- **F-2 legacy section acceptance:** `stream_join` and all three emitted loaders
+  refuse pre-v3 v1/v2 packs by default; compatibility is explicit
+  (`allow_legacy_v2=True`) and overridden by `require_v2=True`. Genuine v2 packs
+  are executed through the emitted loaders in regression tests.
+- **F-3 manifest trust:** `verify_manifest` now refuses `crypto` metadata on
+  unsigned/no-anchor manifests (`metadata_mac_verified=False`) while preserving
+  documented hash-only behavior for legacy manifests without crypto metadata.
+  `metadata_mac` remains build-root-keyed; a signed manifest authenticates it
+  publicly.
+- **F-5/F-6/F-7/F-8/F-9:** key material is zeroized after unmarshal and before
+  payload execution on fallback/section paths and before memfd/dlopen on native
+  paths for every profile (`tests/test_build_id.py` now captures the pre-wipe
+  key and asserts the post-exec value is zeroed; two pre-existing source-shape
+  assertions in `tests/test_failure_modes.py` were corrected to accept the
+  emitted `if True or ...` compile-time bypass guard); v2 key reconstruction sets the stable
+  `_NX_ROLLBACK_ROOT` lineage from customer salt/licence material when present;
+  explicit nonces require `_test_only_nonce=True`; HKDF purposes are
+  token-validated (printable, no delimiters); artifact-core nonce is
+  `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+  compressed_plaintext)[:12]` instead of an independent seeded draw.
+- **F-4 withdrawn:** the reported Poly1305 partial-block bug was adjudicated
+  against the RFC 7539 §2.5.2 known-answer vector
+  (`a8061dc1305136c6c22b8baf0c0127a9`); the original little-endian
+  `block || 0x01` encoding is correct. A regression KAT pins it; no code change.
+- **AI-only matched-control pilot invalidated** (not resistance evidence): the
+  unbound protected arm recovered the secret as expected for the client-side
+  ceiling, and the pin+shard-bound arm's attacker lane did not complete due to
+  provider allowance. Record: `docs/evidence/ai_assurance/matched_control_pilot.md`;
+  ledger B08 remains open.
+- Verification: focused 7-file suite **170 passed**; 27-file
+  crypto/section/manifest/paper suite **449 passed**; `preflight.py --quick` all
+  gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
+  hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
+  `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;
+  `main.tex` SHA-256
+  `8e9a9ddc877736b2f554632b715e89073a7532d65e1623ab73c951a1631de59f`.
+  Independent human cryptographic review remains outstanding.
+
 ### Final paper audit remediation (2026-12-21)
 
 - **Memory-capture reanalysis and claim correction:** added `stage3_capture_residue_summary.json` for a 2026-12-21 user-namespace `CAP_SYS_PTRACE` `SIGSTOP` + `/proc/pid/mem` capture of fresh Stage-3 rebuild `e725...` at +0.85 s (3 processes, 306 regions, 168.4 MB), and corrected `capture_residue_summary.json` for historical baseline `1a9d...` (3 processes, 300 regions, 165.7 MB). Reanalysis of both captures found target application secret and output vector absent and no complete anonymous payload ELF image, but raw 32-byte native-blob effective-key bytes in one pre-wipe anonymous `rw-p` worker region in each; with artifact-embedded blob/wrapper/static-HWID constants the recovered key decrypts the native blob offline to a valid ELF (target secret literal absent from ELF bytes). Loader calls key-zeroization after native-blob decrypt and before memfd/dlopen; earlier no-payload-key-residue claim withdrawn. Supplied runtime input-secret markers present; no timing sweep; eBPF/perf unavailable; `memory_forensics.py` docstring already corrected. Updated manuscript/Table 2/Appendix C/C9, claim matrix, artifact/paper READMEs, scoring rules, reproduce/tests; bundle now 53→54 files.

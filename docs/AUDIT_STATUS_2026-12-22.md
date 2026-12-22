@@ -10,8 +10,8 @@ cryptographic review, independent reproduction, or third-party adjudication.
 |---|---|
 | Git working tree | Clean at audit start; branch `crypto-profile-v2`, `master` fast-forwarded and pushed |
 | Remote refs | `origin/master` = `origin/crypto-profile-v2` = `77669320` |
-| Paper PDF | 55 pages, SHA-256 `23b3608c0202a75e745dce4d47899b729fcf70959905425282bebab16fed97f1` |
-| `paper/main.tex` | SHA-256 `0493485f9e8042605c4a2192e263373d371e25319b8edda052aed7ed2e84196c` |
+| Paper PDF | 56 pages, SHA-256 `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae` |
+| `paper/main.tex` | SHA-256 `8e9a9ddc877736b2f554632b715e89073a7532d65e1623ab73c951a1631de59f` |
 | LaTeX build | 0 overfull boxes, 0 undefined references/citations, 51 bibliography entries, 14 tables, 4 figures, 199-word abstract |
 | Paper bundle | 54 files; `reproduce.py` PASS; `scoring_verifier.py` PASS; `hidden_vector_evaluator.py --demo` PASS (Bubblewrap active) |
 | Claim-to-evidence matrix | 14 claims; all evidence paths exist; artifact hashes present |
@@ -53,9 +53,11 @@ cryptographic review, independent reproduction, or third-party adjudication.
 
 ## 3. Still open / not performed (not claimed)
 
-1. Independent cryptographic review of HKDF composition, ChaCha20/Poly1305
-   runtime, parser, side channels, key lifecycle, manifest MAC and section
-   layer (pending record exists; no sign-off).
+1. Independent **human** cryptographic review of HKDF composition,
+   ChaCha20/Poly1305 runtime, parser, side channels, key lifecycle, manifest
+   MAC and section layer. An AI-assisted independent-context source review
+   was completed and its actionable findings remediated, but no human
+   sign-off exists.
 2. Independent reproduction and independent lane/validity adjudication
    (pending template exists; no external results).
 3. Full `nx-crypto-v2` AI-attacker matrix; second model/provider lane;
@@ -71,11 +73,18 @@ cryptographic review, independent reproduction, or third-party adjudication.
 
 ## 4. Verification commands run
 
-- Focused suite: 164 passed (v2 56, section boundary 15, seed policy 16,
+- Focused suite at the baseline snapshot: 164 passed (v2 56, section boundary 15, seed policy 16,
   paper/artifact consistency 41, manifest/CLI remainder).
+- Current AI-review tree: **170 passed** (same 7-file focused suite; v2 is
+  now 62 tests) and **449 passed** (27-file crypto/section/manifest/paper suite).
+- Targeted partition run: `crypto-container` (185 files) **1497 passed, 1
+  skipped**, rc=0. The later `build-native-loader`/`licensing-updates`
+  partitions were not completed in that run; they are not claimed green.
 - Historical/section/research suite (earlier run at this revision family):
   141 passed, 1 skipped (not rerun after doc-only edits).
 - `scripts/verify/preflight.py --quick`: all gates pass.
+- `paper/artifact/reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
+  synthetic hidden-vector demo PASS.
 - `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
   `hidden_vector_evaluator.py --demo`: PASS.
 

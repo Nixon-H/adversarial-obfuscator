@@ -30,12 +30,12 @@
 - **Technical report (1 entry):** the 1997 Collberg et al. taxonomy is a
   metadata-verified University of Auckland technical report (Report 148;
   handle 2292/3491; OpenAlex record).
-- **Full-text PDFs:** 18 open-access PDFs were downloaded to the
-  operator-local reference cache (`paper-refs/pdfs/`), converted with
-  `pdftotext`, and selectively reviewed (abstract, introduction/approach, and
-  conclusion; key claims extracted to `reading_notes.json`); these are
-  described as **18 full-text PDFs selectively reviewed**, not as complete
-  line-by-line readings. The other **22 metadata/abstract-only references**
+- **Full-text PDFs:** 17 open-access PDFs are present in the operator-local
+  reference cache (`paper-refs/pdfs/`), converted with `pdftotext`, and
+  selectively reviewed (abstract, introduction/approach, and conclusion; key
+  claims extracted to `reading_notes.json`); these are described as **17
+  full-text PDFs selectively reviewed**, not as complete line-by-line
+  readings. The other **23 metadata/abstract-only references**
   (including the 1 technical report) were retained only with verified
   metadata/abstracts (the DEBRA abstract/
   introduction was additionally checked from its open-access SURE '25 PDF;
@@ -73,7 +73,7 @@ items; no uncited entries and no missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 55 pages (after the 2026-12-22 second-audit revision; earlier counts were 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 51 `\bibitem` entries; all 51 BibTeX URLs
+- **Compiled PDF links:** 56 pages (after the 2026-12-22 AI-review revision; earlier counts were 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 51 `\bibitem` entries; all 51 BibTeX URLs
   appear as external PDF link annotations (51 unique URIs, 64 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
@@ -92,6 +92,7 @@ items; no uncited entries and no missing citation keys.
 - **Preprint status:** all 2026 arXiv entries (and the older arXiv entries)
   are marked as arXiv preprints in BibTeX and in `reference-verification.json`;
   they are not treated as archival peer-reviewed publications.
+- **Cache ledger notes:** the local PDF cache has 17 PDFs/texts (in-toto 2019 full text is not cached; it is verified from official USENIX metadata/verification); the cached Loki text is the arXiv technical report rather than the USENIX camera-ready; arXiv:2612.05213 metadata was independently re-fetched for the 2026-12-22 audit (local arxiv_metadata.json may predate that fetch).
 - **DEBRA verification:** the SURE '25 open-access PDF abstract/introduction
   confirms 1,917 obfuscated samples derived from 224 function-level targets
   across 15 real-world open-source programs; the paper acknowledges this scale
@@ -151,7 +152,7 @@ items; no uncited entries and no missing citation keys.
 | `xu2018vmhunt` | VMHunt: verifiable partially-virtualized binary simplification | DOI 10.1145/3243734.3243827 | metadata/abstract only (PDF 403) | devirtualization tool prior |
 | `garba2019saturn` | SATURN: software deobfuscation framework based on LLVM | DOI 10.1145/3338503.3357721 | metadata/abstract only | LLVM deobfuscation prior |
 | `blazytko2017syntia` | Syntia: synthesizing the semantics of obfuscated code | USENIX Security 2017 | full-text PDF selectively reviewed | program synthesis deobfuscation prior |
-| `schloegel2022loki` | Loki: hardening code obfuscation against automated attacks | USENIX Security 2022, pp. 3055--3073 | full-text PDF selectively reviewed | hardened obfuscation prior |
+| `schloegel2022loki` | Loki: hardening code obfuscation against automated attacks | USENIX Security 2022, pp. 3055--3073 | full-text PDF selectively reviewed (cached text is the arXiv technical report, not the USENIX camera-ready) | hardened obfuscation prior |
 | `sudhir2026pushan` | Pushan: trace-free deobfuscation of virtualization-obfuscated binaries | arXiv 2603.18355v2 (preprint; external audit reports NDSS 2027 but no journal_ref/DOI verified in arXiv/Crossref/OpenAlex/NDSS checks 2026-12-21) | full-text PDF selectively reviewed | trace-free deobfuscation prior |
 | `hu2026canllms` | Can LLMs deobfuscate binary code? Systematic pseudocode analysis | arXiv 2604.08083 | full-text PDF selectively reviewed | LLM binary deobfuscation evaluation |
 | `queyrut2026morecontext` | More context, mixed results: LLMs for identifier recovery/deobfuscation | arXiv 2611.19043 | full-text PDF selectively reviewed | context/retrieval deobfuscation prior |
@@ -168,7 +169,7 @@ items; no uncited entries and no missing citation keys.
 | `nistsp800218` | Souppaya et al., Secure Software Development Framework (SSDF) Version 1.1 | NIST SP 800-218; DOI 10.6028/NIST.SP.800-218 | official NIST CSRC metadata | secure-development/supply-chain controls |
 | `slsa2023` | OpenSSF, Supply-chain Levels for Software Artifacts (SLSA), Version 1.0 | https://slsa.dev/spec/v1.0/ | official specification page | provenance/supply-chain framework |
 | `intoto` | in-toto Contributors, in-toto framework documentation | https://in-toto.io/ | official project page | software supply-chain integrity framework |
-| `intoto2019` | Torres-Arias et al., in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes | USENIX Security 2019, pp. 1393--1410 | full-text PDF selectively reviewed | original peer-reviewed in-toto supply-chain integrity research |
+| `intoto2019` | Torres-Arias et al., in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes | USENIX Security 2019, pp. 1393--1410 | metadata/abstract only (official USENIX metadata/verification record; full text not in local PDF cache) | original peer-reviewed in-toto supply-chain integrity research |
 | `rfc4086` | Eastlake, Schiller & Crocker, Randomness Requirements for Security | RFC 4086 (BCP 106); DOI 10.17487/RFC4086 | official RFC metadata | randomness/CSPRNG requirement guidance for seed policy |
 | `rfc5116` | McGrew, An Interface and Algorithms for Authenticated Encryption | RFC 5116 (Standards Track); DOI 10.17487/RFC5116 | official RFC metadata | AEAD interface/associated-data terminology; NXS1 is not an AEAD under it |
 | `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG/CSPRNG guidance for seed policy |
@@ -188,8 +189,8 @@ items; no uncited entries and no missing citation keys.
 - **Deobfuscation tools are strong on local, well-specified layers.** Syntia
   synthesises semantics of obfuscated expressions; Loki hardens handlers
   against automated analyses; Pushan devirtualises with VM-program-counter
-  sensitivity; VMHunt/Hybrid/DEBRA evaluate source or binary deobfuscation.
-  DEBRA specifically builds a large real-world benchmark (1,917 samples from
+  sensitivity; VMHunt and DEBRA evaluate source or binary deobfuscation.
+  DEBRA specifically builds a large real-world benchmark (1,917 programs from
   224 function-level targets across 15 real-world programs) for fixed-input
   deobfuscation evaluation; our evaluation instead varies access to source,
   secrets, TOTP, chain and instrumentation, and checks exact payload-key
@@ -230,7 +231,7 @@ reference cache (not shipped with the manuscript):
 - `openalex_dois.json` — 24 verified journal/conference DOI records; 5 RFC and 3 NIST DOI metadata plus SLSA/in-toto official pages were checked separately from standard/project sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
 - `arxiv_metadata.json` — 9 verified arXiv records plus historical Loki arXiv metadata;
-- `pdfs/` and `txt/` — 18 selectively reviewed full-text PDFs and extracted text;
+- `pdfs/` and `txt/` — 17 selectively reviewed full-text PDFs and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked
   publisher URLs).

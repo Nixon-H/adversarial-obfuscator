@@ -174,23 +174,17 @@ FINDING MIMOSA-INTAKE-002
                 obfuscator/honeypayload.py build_honey_pack()
   maintainer-response:
                 accept
-  resolution:   OPEN. Two candidate fixes, neither chosen unilaterally:
-                  (a) refuse a nonce_seed that repeats for a different payload
-                      (requires build-level state, which split_sealed does not
-                      have and should not acquire);
-                  (b) derive the per-section nonces from
-                      SHA256(key ‖ nonce_seed ‖ i) rather than
-                      SHA256(nonce_seed ‖ i), so the same seed under a
-                      different key cannot collide -- this is the surgical fix
-                      and does not change what a caller must supply.
-                Candidate (b) is a wire-format change again (v2/v3 nonce
-                derivation), so it belongs with the independent review that is
-                already looking at this construction, not ahead of it.
-  reviewed-by:  NOBODY. Maintainer-found, maintainer-graded `low` on the
-                argument that the shipped path cannot trigger it. A reviewer
-                should check that argument specifically: it rests on
-                build_id = f(seed), and if any future caller passes a seed and
-                a build_id that are not so related, the exposure becomes real.
+  resolution:   RESOLVED (2026-12-22): deterministic nonce derivation now
+                binds the key and payload digest:
+                nonce_base = SHA256("nx-section-nonce-base-v2:" || nonce_seed ||
+                "|key=" || key || "|payload=" || SHA256(payload)); pack_nonce =
+                SHA256("nx-pack-nonce:" || nonce_base)[:16]; section nonce_i =
+                SHA256("nx-nonce:" || nonce_base || i)[:16]. Same
+                key+seed+payload remains deterministic; changed payload or key
+                cannot reuse nonces/pack identity and cross-payload splice
+                fails. Regression: tests/test_seed_reuse_finding.py.
+  reviewed-by:  AI-assisted review by independent-context subagent
+                (2026-12-22); no independent human reviewer sign-off.
 ```
 
 ## Why this one is `low` and not higher

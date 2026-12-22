@@ -221,7 +221,7 @@ or parse/context errors before plaintext release).
   still a small single-host sample, not independent-session statistical
   validation.
 - **Multiprocess/fork nonce tests:** `tests/test_crypto_profile_v2.py` now has
-  56 tests, including 8 independent subprocesses x 4 seals (32 unique nonces)
+  62 tests after the AI-review remediation additions (56 at the baseline snapshot), including 8 independent subprocesses x 4 seals (32 unique nonces)
   and 8 forked children (8 unique nonces). The seed-use ledger is file-locked
   and refuses same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`;
   `tests/test_crypto_v2_section_boundary.py` adds 22 section-boundary tests:
@@ -243,3 +243,30 @@ or parse/context errors before plaintext release).
   passes plus 2 separately reported source-assisted stage-3 wave passes, with
   no classification/headline change; the manuscript adds Table
   `tab:revalidation`.
+
+
+## 10. AI-assisted cryptographic review remediation (2026-12-22)
+
+**Scope:** an independent-context AI subagent reviewed frozen baseline
+`9a940916`; this is AI-assisted evidence, not an independent human review.
+Report: `docs/evidence/ai_assurance/crypto_review_ai.md`. No Critical/High
+defect was confirmed in the NXAE2 core; the filed findings and their
+regression coverage are:
+
+| Finding | Regression coverage |
+|---|---|
+| F-1 seeded section nonce/pack-id reuse | `tests/test_seed_reuse_finding.py` (same key+seed+payload reproducible; changed payload/key changes nonces and pack identity; cross-payload splice refused); worked vector in `tests/test_crypto_test_vectors.py` |
+| F-2 emitted loaders accepted spliceable v2/v1 | `tests/test_section_split.py::test_emitted_loaders_refuse_spliceable_v2_by_default_and_honor_opt_in`; `tests/test_crypto_v2_section_boundary.py`; `tests/test_section_substitution_finding.py` |
+| F-3 unsigned crypto manifest accepted | `tests/test_crypto_profile_v2.py::test_unsigned_crypto_manifest_is_not_accepted_as_verified` |
+| F-4 Poly1305 partial block | `tests/test_crypto_profile_v2.py::test_poly1305_rfc8439_known_answer_partial_block`; finding withdrawn: RFC 7539 §2.5.2 vector matches the original encoding |
+| F-5 key lifecycle | `tests/test_crypto_profile_v2.py::test_v2_loader_wipes_root_before_dlopen_and_purpose_key_in_finally` |
+| F-6 v2 rollback lineage root | `tests/test_crypto_profile_v2.py::test_v2_rollback_lineage_root_uses_customer_salt`; `tests/test_rollback.py` |
+| F-7 explicit nonce without test-only flag | `tests/test_crypto_profile_v2.py::test_explicit_nonce_requires_test_only_flag` |
+| F-8 purpose token validation | `tests/test_crypto_profile_v2.py::test_purpose_key_rejects_delimiters_and_spaces` |
+| F-9 seeded artifact-core nonce reuse | `tests/test_crypto_profile_v2.py::test_f9_core_nonce_changes_with_plaintext_under_same_seed`; `tests/test_x7_unified_aead.py`; `tests/test_build_seed_policy.py` |
+
+Local verification on the remediated tree: focused 7-file suite **170 passed**;
+27-file crypto/section/manifest/paper suite **449 passed**; `preflight.py
+--quick` all gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
+hidden-vector demo PASS. Independent human cryptographic review remains
+outstanding.

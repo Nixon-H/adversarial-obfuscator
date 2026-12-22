@@ -169,4 +169,4 @@ should examine at minimum:
    supply-chain/trust assumptions and historical G2 compatibility.
 
 Until such a review is recorded, all status statements must continue to say
-**independent cryptographic review has not been performed**.
+**independent human cryptographic review has not been performed** (an AI-assisted source review is not a substitute).

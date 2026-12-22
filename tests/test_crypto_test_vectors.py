@@ -40,27 +40,27 @@ PLAINTEXT = b"ABCDEFGH"
 NONCE_SEED = b"vector"
 
 # The published outputs.
-PACK_NONCE = "5549563aed1e0f84069b3d0dbe9d9cf7"
-PACK_ID = "5b1f3620a4cf5b1cc4979f2d94cf6e4e"
+PACK_NONCE = "1fc27aad7373e2023b8deb4d873c3eee"
+PACK_ID = "473100998041aa26ee19087dc3b41cf1"
 KEY_HINT = "630dcd2966c43366"
-STATE = "eae758258ea4975adcb4a802d68b5170"
+STATE = "8c7672659e2f10ecfeb548d623835bd3"
 SECTIONS = [
-    {"i": 0, "nonce": "f59dcefd82e7c385dae4264e1193c4af",
-     "enc_key": "0129e91768c48513f2ee2aa6fd7eab2d"
-                "aa17fafb5d135ec4c521140b17703cf0",
-     "mac_key": "0f354d91e5242ce78044b22e1b8d5ed0"
-                "13159299d287687386ec52cad9f45224",
-     "salt": "c7401dba1e9fbcdf", "plaintext": b"ABCD",
-     "tag": "3ac5b01ffc3d691ad2a0635d76cc5f2d"
-            "37ffacc043cb2d284f92d66dbeda9a23"},
-    {"i": 1, "nonce": "bd433f1f970e6ef95f036f9d54e1bf98",
-     "enc_key": "bd5b1a54554207be6052ad9791ca9ff8"
-                "d85beb712eaa39fac118bd8d4a28653d",
-     "mac_key": "75ff1cb8917363f9bc57db1fddce735c"
-                "84f359fc0b40ba6b69b2e5e300057c65",
-     "salt": "5e459fe597a2ad2a", "plaintext": b"EFGH",
-     "tag": "b2b4a3ffa0e897f00cda84b5dd0b39fb"
-            "7331b3ba1188b038017580e3a30335ee"},
+    {"i": 0, "nonce": "75f291cfdba6a7f99a6111dfc4f2f465",
+     "enc_key": "f3beba2cc8b11be922b01f89704902ed"
+                "ae03194f59a5e8d15c2ac32c779cf334",
+     "mac_key": "0273a56eef2efdb647e2bf69b14d814a"
+                "6df2ee176a230751eb84e04f1f9728ee",
+     "salt": "3777a0b02d638e53", "plaintext": b"ABCD",
+     "tag": "35056c0a7667ac817627b13472d8d477"
+            "6d310fef0c8fcea882ef866e1406b522"},
+    {"i": 1, "nonce": "dfb48d828d1d7e21eb6b25efcde0279b",
+     "enc_key": "882f1f5555990ef7f48aff129c17de07"
+                "dee585f4f070d365157296d2f6bdb980",
+     "mac_key": "79bcbb09d5ab0f66f65273183236df42"
+                "65cc416f1940a29a207144377c795889",
+     "salt": "04f1e6654301ac62", "plaintext": b"EFGH",
+     "tag": "39baec655fac850666f8d8ca67413c82"
+            "736af00840bad96a590268c0a4191d57"},
 ]
 
 
@@ -78,7 +78,12 @@ def _recompute(i, nonce, plaintext, total, version, pack_id):
 
 def test_the_published_vector_recomputes_from_the_documented_formulas():
     """The reviewer's hand-check, executed."""
-    pack_nonce = bytes.fromhex(PACK_NONCE)
+    nonce_base = (b"nx-section-nonce-base-v2:" + NONCE_SEED
+                  + b"|key=" + K
+                  + b"|payload=" + hashlib.sha256(PLAINTEXT).digest())
+    pack_nonce = hashlib.sha256(
+        b"nx-pack-nonce:" + nonce_base).digest()[:16]
+    assert pack_nonce.hex() == PACK_NONCE
     pack_id = hashlib.sha256(
         b"nx-pack-id:" + K + pack_nonce).digest()[:16]
     assert pack_id.hex() == PACK_ID, (

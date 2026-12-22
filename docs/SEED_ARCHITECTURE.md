@@ -384,9 +384,12 @@ attacker with the seed can reproduce the artefact's key schedule byte for
 byte. Do not publish a release seed, do not commit one, and do not reuse one
 across customers: two different payloads built with the same seed share key
 material at the same counter positions, which is precisely the keystream-reuse
-hazard MIMOSA-INTAKE-002 records for pinned nonces. When no seed is
-configured nothing is seed-derived; key material comes from
-`secrets`/`os.urandom` as before.
+hazard MIMOSA-INTAKE-002 records for pinned nonces. After the 2026-12-22
+remediation, section-pack nonces bind both the key and the payload digest and
+the artifact-core nonce is a keyed PRF of the sealed plaintext, so those two
+layers no longer repeat across changed payloads under one seed; other
+seed-derived transforms and keys still do. When no seed is configured nothing
+is seed-derived; key material comes from `secrets`/`os.urandom` as before.
 
 ### 6.2 A fixed seed reduces diversity
 

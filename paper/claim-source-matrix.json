@@ -10,10 +10,10 @@
     "nist_special_publication_records": 3,
     "specification_or_project_pages": 2,
     "total_references": 51,
-    "full_text_pdfs_selectively_reviewed": 18,
-    "metadata_or_abstract_only_references": 22,
+    "full_text_pdfs_selectively_reviewed": 17,
+    "metadata_or_abstract_only_references": 23,
     "standards_and_specification_metadata_entries": 11,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491.",
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 17 PDFs/texts; in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit.",
     "technical_reports_metadata": 1
   },
   "claims": [
@@ -26,7 +26,6 @@
       "source_review": "metadata/abstract only (PDF 403); DOI metadata verified",
       "support_limit": "Supports impossibility bound only; no empirical claim about this artifact.",
       "manuscript_locations": [
-        "Introduction",
         "Related Work (software protection)"
       ],
       "original_sources": "Journal of the ACM article metadata/abstract",
@@ -46,7 +45,6 @@
       "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only",
       "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
       "manuscript_locations": [
-        "Introduction",
         "Related Work (software protection)"
       ],
       "original_sources": "OpenAlex/DOI metadata; xu2020layered open-access PDF; OpenAlex/ResearchSpace handle 2292/3491 and IEEE TSE Crossref DOI",
@@ -139,7 +137,7 @@
         "sudhir2026pushan",
         "pucher2022ofci"
       ],
-      "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only",
+      "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only (cached Loki text is the arXiv technical report, not USENIX camera-ready)",
       "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
       "manuscript_locations": [
         "Related Work (deobfuscation tools)"
@@ -149,7 +147,7 @@
     },
     {
       "claim_id": "S8",
-      "manuscript_claim": "DEBRA is a large real-world deobfuscation benchmark with 1,917 samples from 224 function-level targets across 15 real-world open-source programs.",
+      "manuscript_claim": "DEBRA is a large real-world deobfuscation benchmark with 1,917 obfuscated programs from 224 function-level targets across 15 real-world open-source programs.",
       "sources": [
         "feng2025debra"
       ],
@@ -159,7 +157,7 @@
         "Related Work (deobfuscation tools)"
       ],
       "original_sources": "SURE '25 open-access PDF (sure-workshop.org accepted-papers/2025/sure25-7.pdf)",
-      "evidence_checked": "Pages 76--88; 1,917 samples derived from 224 function-level targets across 15 real-world open-source programs"
+      "evidence_checked": "Pages 76--88; 1,917 obfuscated programs derived from 224 function-level targets across 15 real-world open-source programs"
     },
     {
       "claim_id": "S9",
@@ -217,7 +215,7 @@
         "nistsp80090a",
         "rfc5116"
       ],
-      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata",
+      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata",
       "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
       "manuscript_locations": [
         "System design",

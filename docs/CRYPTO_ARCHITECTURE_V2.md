@@ -2,7 +2,7 @@
 
 **Status:** implemented built-in profile for new native builds (no new CLI
 flag); local internal verification and engineering review performed;
-**independent cryptographic review NOT performed**. **Not used in the
+**independent human cryptographic review NOT performed** (AI-assisted source review only). **Not used in the
 historical Campaign G2 experiments.** Historical artifacts retain their
 original `nx-g2-nxs1-v1` NXS1 semantics and hashes, and the internal legacy
 path remains for compatibility tests/non-native packaging.
@@ -26,8 +26,11 @@ Objectives:
 3. Bind immutable context (profile, format, KDF/AEAD identifiers, purpose,
    platform, build id, artifact class, public customer-salt digest, binding
    presence flags) into both the key derivation and AEAD associated data.
-4. Use fresh random 96-bit nonces for every production envelope; never derive
-   nonces from plaintext.
+4. Use fresh random 96-bit nonces for every production NXAE2 envelope; never
+   derive NXAE2 nonces from plaintext. (The separate artifact-core
+   ChaCha20-Poly1305 path uses a keyed PRF of the sealed plaintext as its
+   nonce so a seeded key cannot be paired with one nonce across changed
+   payloads; see §7.)
 5. Keep existing historical G2 artifacts and their NXS1/SHA-256-mask semantics
    untouched; the new profile must be selectable and identifiable in artifact
    metadata and the build manifest.
@@ -210,8 +213,13 @@ the first-party table above states intent, not an independent conclusion.
   `secrets.token_bytes(12)` per envelope. The production path has no nonce
   parameter on `seal_with_root_random`; explicit nonces exist only on the
   low-level `seal_envelope(..., nonce=...)` test-vector API.
-- Nonces are not derived from plaintext or context. Concurrency tests check
-  128/128 unique nonces; same-key rebuild gets a new random nonce.
+- NXAE2 nonces are not derived from plaintext or context. Concurrency tests
+  check 128/128 unique nonces; same-key rebuild gets a new random nonce. The
+  artifact-core seal (a separate layer) derives its nonce as
+  `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+  compressed_plaintext)[:12]`: same-input rebuilds stay reproducible, while
+  distinct plaintexts under one seeded key get distinct nonces instead of a
+  repeated key+nonce pair (AI-review finding F-9).
 - The per-build key is itself fresh for unseeded builds; seeded builds
   derive deterministic key material through the build entropy authority,
   while v2 still draws a fresh random nonce per envelope. Therefore seeded v2
@@ -273,9 +281,11 @@ the first-party table above states intent, not an independent conclusion.
 ## 9. Internal adversarial design review summary
 
 Phase C review (full record in `docs/CRYPTO_V2_DESIGN_REVIEW.md`) questioned:
-plaintext-derived nonces (rejected; random policy), context omitted from AAD
-(fixed; header/AAD + KDF), cross-profile downgrade (fixed; no legacy decoder,
-strict fatal path), deterministic seed nonce reuse (documented; random nonce),
+plaintext-derived nonces (rejected for NXAE2; random policy; artifact-core uses
+a keyed PRF nonce), context omitted from AAD (fixed; header/AAD + KDF),
+cross-profile downgrade (fixed; no legacy decoder, strict fatal path),
+deterministic seed nonce reuse (NXAE2 envelope stays random; artifact-core
+fixed with a keyed-PRF nonce),
 key reuse across purposes (separate HKDF info labels), Python key copies
 (reduced mutable copies/wipe points; immutable copies acknowledged),
 licence/shard/pin factor ambiguity (length-framed factors + presence context),

@@ -40,7 +40,7 @@ Native builds (`--package native` / `--package native-only`) default to
 nonces, ChaCha20-Poly1305 NXAE2 envelope with full header/context AAD,
 tag-before-decrypt, strict native-only no-fallback (native package retains its
 fallback/section layer), and manifest `crypto` metadata (including keyed
-`metadata_mac`). It is locally tested (`tests/test_crypto_profile_v2.py`, 54
+`metadata_mac`). It is locally tested (`tests/test_crypto_profile_v2.py`, 62
 tests), documented in `docs/CRYPTO_ARCHITECTURE_V2.md` and companion V2 docs,
 and is **not** used in historical Campaign G2 measurements. Historical G2
 artifacts remain NXS1; independent cryptographic review is NOT PERFORMED and

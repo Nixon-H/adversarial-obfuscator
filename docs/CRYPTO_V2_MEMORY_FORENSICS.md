@@ -113,6 +113,13 @@ Interpretation:
   exposure window for this artifact/host is therefore approximately
   0.10--0.50 s after launch, with repeatable presence at 0.35 s and 0.45 s and
   repeatable absence at 0.55 s/0.60 s/marker in this sweep.
+- Expanded scan (2026-12-22): non-overlapping 8-byte partial fragments of the
+  expected root/purpose keys were also scanned; in these 15 captures the
+  partial-fragment hits tracked exact-key presence (present at 0.10--0.50 s,
+  absent at 0.55/0.60 s and marker captures), with no extra partial-only hits
+  in captured regions. This remains a bounded scan: partial fragments in
+  transformed/encoded form, allocator-freed memory, and unclassified mappings
+  are not excluded.
 - This is a bounded exact-byte result on one host, one artifact, and the
   tested timing grid, not proof of absence at all times, in transformed
   copies, in allocator-freed memory, or on other hosts. The 0.05 s grid does
@@ -186,3 +193,17 @@ namespace lacks CAP_SYS_PTRACE; if user namespaces are unavailable it will
 fail closed/skip (no unprivileged guarantee). The capture payload should be
 built separately with the default native-only profile; the committed demo payload
 (`examples/crypto_v2_demo.py`) exits too quickly for reliable marker capture.
+
+
+## 7. Production-provisioned single-host spot check (2026-12-22)
+
+A second capture artifact was built with random release pin + operator seal
+shard provisioned (manifest unsigned; no licence/chain; artifact
+`capture_payload_protected.py`, 16a2e5ba...b9f97). Three captures (0.35 s,
+0.45 s, marker) were analyzed with the external pin/shard factors supplied:
+raw root PRK and purpose key bytes were present at 0.35/0.45 s (with matching
+8-byte partial-fragment hits), and absent at the post-marker capture; raw
+combined key was absent throughout. This is a single-host, three-point spot
+check on a pin+shard-bound configuration, not the full production
+configuration (no licence/chain/signing) and not multi-host; see
+`docs/evidence/crypto_profile_v2/memory_capture_production_summary.json`.

@@ -724,3 +724,50 @@ memory scan.
   adjudication, second model/provider, matched unprotected control, complete
   post-remediation rerun, production-provisioned multi-host performance/memory
   studies, claim-level reference audit and venue-specific formatting.
+
+
+## AI-assisted assurance progress (2026-12-22)
+
+- **Clean-worktree reproduction (AI-assisted, not human independent):** an
+  independent-context AI subagent in a detached worktree at `9a940916`
+  reproduced `reproduce.py` PASS (54 files), `scoring_verifier.py` PASS,
+  hidden-vector demo PASS (10/10, Bubblewrap), and 164 focused tests passed.
+  Report: `docs/evidence/ai_assurance/independent_reproduction_ai.md`.
+- **Blinded adjudication (AI-assisted, not human independent):** an
+  independent-context AI subagent working only from blinded inputs reproduced
+  Policy A/B aggregate counts and 14 per-lane fields with 0 disagreements;
+  three timeout exclusion-reason wording differences and two documented depth
+  overrides were recorded; Policy C's `observed_execution_attempt` flag was
+  not independently derivable from the public bundle. Reports:
+  `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
+- **Production/memory spot checks:** single-host production-provisioned
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s) and three-point
+  production-provisioned memory capture (0.35/0.45 s vs marker) plus expanded
+  8-byte partial-fragment scan completed; multi-host/full-production remains
+  pending.
+- **Cryptographic source review (AI-assisted, not human independent):** an
+  independent-context AI subagent reviewed the frozen baseline, verified the
+  review-package manifest and runtime parity, and found no Critical/High
+  defect in the NXAE2 core. Nine findings were filed; F-1/F-2/F-3/F-5/F-6/
+  F-7/F-8/F-9 were remediated with regression tests and F-4 was withdrawn
+  after the RFC 7539 Poly1305 known-answer vector. Report:
+  `docs/evidence/ai_assurance/crypto_review_ai.md`. This is supplementary
+  AI-assisted evidence; B05 human review remains open.
+- **Matched-control pilot (AI-only) INVALIDATED:** the first protected
+  artifact was unbound and recovered as expected for the client-side ceiling;
+  a pin+shard-bound rebuild ran correctly with the secrets and failed closed
+  without them, but the AI attacker lane did not complete (provider allowance
+  exhausted). It is not resistance evidence. Record:
+  `docs/evidence/ai_assurance/matched_control_pilot.md`.
+- **Post-remediation local verification:** focused 7-file suite **170 passed**;
+  27-file crypto/section/manifest/paper suite **449 passed**;
+  `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
+  `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
+  56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
+  `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;
+  `main.tex` SHA-256
+  `8e9a9ddc877736b2f554632b715e89073a7532d65e1623ab73c951a1631de59f`.
+- **Still not human-independent / not publication-closed:** human external
+  cryptographic review, human reproduction/adjudication, matched unprotected
+  control campaign, second model/provider, full post-remediation campaign and
+  venue/claim audits remain open. The paper remains NOT publication-ready.
