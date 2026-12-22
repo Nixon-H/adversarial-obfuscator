@@ -121,7 +121,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": null,
       "evidence_required": "multi-host (>=3) and full production-provisioned performance results",
-      "notes": "Single-host production-provisioned (random release pin + operator seal shard; unsigned manifest, no licence/chain/signing) spot check: 10/10 rc=0, median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes. Multi-host/full-production protocol remains pending.",
+      "notes": "Single-host production-provisioned (random release pin + operator seal shard; unsigned manifest, no licence/chain/signing) spot check: 10/10 rc=0, median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes. Multi-host/full-production protocol remains pending. Environment check 2026-12-22: only one physical host is available in this session; docker/podman/qemu exist but containers or VMs on the same host are not multi-host evidence, and no >=3 host access is provisioned.",
       "closure_commit": null
     },
     {
@@ -141,7 +141,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": null,
       "evidence_required": "operational test report and documented guarantees",
-      "notes": "Multiprocess/fork/local ledger tests only; snapshots/clones/shared filesystems not tested",
+      "notes": "CRIU is installed but `criu check` reports it needs CAP_SYS_ADMIN or CAP_CHECKPOINT_RESTORE; `sudo -n` fails (a password is required, which the agent cannot supply), and no accessible VM images exist for snapshot/clone testing. Multiprocess/fork/local ledger tests only; operational snapshot/clone/cross-host testing remains blocked pending operator capability or a provided snapshot environment.",
       "closure_commit": null
     },
     {
