@@ -88,8 +88,15 @@ def run_once(argv: Sequence[str], cwd: str, env: Mapping[str, str],
                 pass_fds=(write_fd,), start_new_session=True)
         finally:
             os.close(write_fd)
-        payload = result.read()
-        proc.wait()
+        try:
+            payload = result.read()
+            proc.wait()
+        except BaseException:
+            # The launcher is outside the terminal's process group, so
+            # Ctrl+C reaches only this process and must be passed on.
+            proc.terminate()
+            proc.wait()
+            raise
     if proc.returncode != 0 or not payload:
         raise MeasurementError(
             "launcher failed (rc=%d); see %s" % (proc.returncode, stderr_path))

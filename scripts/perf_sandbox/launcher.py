@@ -19,7 +19,7 @@ Dependencies:
 
 Security Relevance:
     The workload runs in its own session and is killed by process group
-    when it overruns its timeout.
+    when it overruns its timeout or the harness is cancelled (SIGTERM).
 
 Usage:
     python -I -S launcher.py RESULT_FD TIMEOUT_S CWD ARGV...
@@ -49,7 +49,7 @@ def main():
 
     # Blocked until the pid is known, so a signal cannot land in between
     # and leave the workload running.
-    signals = {signal.SIGALRM}
+    signals = {signal.SIGALRM, signal.SIGTERM}
     signal.pthread_sigmask(signal.SIG_BLOCK, signals)
     start_ns = time.monotonic_ns()
     pid = os.fork()
@@ -67,6 +67,7 @@ def main():
         _kill_group(pid)
 
     signal.signal(signal.SIGALRM, on_timeout)
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: _kill_group(pid))
     signal.setitimer(signal.ITIMER_REAL, timeout_s)
     signal.pthread_sigmask(signal.SIG_UNBLOCK, signals)
     _pid, status, usage = os.wait4(pid, 0)

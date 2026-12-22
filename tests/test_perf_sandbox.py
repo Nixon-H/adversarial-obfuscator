@@ -20,8 +20,10 @@ Python 3.10 compatible: no match statements, no X | Y annotations.
 """
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -167,6 +169,30 @@ def test_run_once_kills_a_workload_that_overruns(tmp_path):
     assert sample.timed_out
     assert not sample.ok
     assert sample.wall_ns < 30 * 10 ** 9
+
+
+def test_cancelling_the_harness_stops_the_workload(tmp_path):
+    pid_file = tmp_path / "workload.pid"
+    workload = ("import os, time; open(%r, 'w').write(str(os.getpid()) + '\\n'); time.sleep(60)"
+                % str(pid_file))
+    harness = (
+        "import sys; sys.path.insert(0, %r)\n"
+        "from scripts.perf_sandbox.measure import run_once\n"
+        "run_once([sys.executable, '-c', %r], %r, {}, %r, %r, 60.0)\n"
+        % (ROOT, workload, str(tmp_path), str(tmp_path / "o"), str(tmp_path / "e")))
+    proc = subprocess.Popen([sys.executable, "-c", harness], stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 30
+        while not (pid_file.exists() and pid_file.read_text(encoding="utf-8").endswith("\n")):
+            assert time.monotonic() < deadline, "workload never started"
+            time.sleep(0.02)
+        proc.send_signal(signal.SIGINT)
+        assert proc.wait(timeout=30) != 0
+    finally:
+        proc.kill()
+        proc.wait()
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
 
 
 def test_summarize_reports_median_and_dispersion():
