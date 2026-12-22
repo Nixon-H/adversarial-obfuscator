@@ -760,7 +760,8 @@ memory scan.
   exhausted). It is not resistance evidence. Record:
   `docs/evidence/ai_assurance/matched_control_pilot.md`.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
-  27-file crypto/section/manifest/paper suite **449 passed**;
+  27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
+  suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
   `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256

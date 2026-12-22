@@ -76,7 +76,9 @@ cryptographic review, independent reproduction, or third-party adjudication.
 - Focused suite at the baseline snapshot: 164 passed (v2 56, section boundary 15, seed policy 16,
   paper/artifact consistency 41, manifest/CLI remainder).
 - Current AI-review tree: **170 passed** (same 7-file focused suite; v2 is
-  now 62 tests) and **449 passed** (27-file crypto/section/manifest/paper suite).
+  now 62 tests), **449 passed** (27-file crypto/section/manifest/paper suite),
+  and **493 passed** (that suite plus the build-id, failure-mode and
+  hybrid-loader fixes).
 - Targeted partition run: `crypto-container` (185 files) **1497 passed, 1
   skipped**, rc=0. The later `build-native-loader`/`licensing-updates`
   partitions were not completed in that run; they are not claimed green.

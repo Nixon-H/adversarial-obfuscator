@@ -95,7 +95,9 @@ checks they agree).
   provider allowance. Record: `docs/evidence/ai_assurance/matched_control_pilot.md`;
   ledger B08 remains open.
 - Verification: focused 7-file suite **170 passed**; 27-file
-  crypto/section/manifest/paper suite **449 passed**; `preflight.py --quick` all
+  crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
+  including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
+  `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
   hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
   `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;
