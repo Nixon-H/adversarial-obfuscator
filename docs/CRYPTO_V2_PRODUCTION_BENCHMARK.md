@@ -9,9 +9,12 @@ manifest, no licence/chain/signing): 10/10 startup/run samples succeeded
 (median 1.171 s, stdev 0.051 s; artifact 1,249,204 bytes,
 SHA-256 `12392fce...02f3`), and three production-provisioned memory captures
 (0.35/0.45 s/marker) showed root/purpose key bytes at 0.35/0.45 s and none at
-marker (with matching 8-byte partial-fragment hits). These remain single-host
-spot checks and must not be extrapolated to multi-host or fully
-licence/chain/signing-provisioned releases.
+marker. The context-aware scan of those captures examined 331,374,592 bytes,
+passed its positive control, found four secret exact full copies pre-wipe,
+found 100 overlapping fragments exactly contained in those copies, and found
+zero partial-only fragments or scanned reversed/hex/base64/base64url secret
+copies. These remain single-host spot checks and must not be extrapolated to
+multi-host or fully licence/chain/signing-provisioned releases.
 
 A follow-up multi-host attempt provisioned three separate Devin cloud sandbox
 hosts. The pure-Python NXAE2 open primitive was measured on all three (64 KiB
@@ -34,9 +37,11 @@ performance remains open. Evidence:
   application startup measurement, not only primitive open time.
 - Idle and representative CPU-load measurements, with p95/p99 reported only
   when sample size is sufficient.
-- Memory lifecycle sweep on the production configuration, including partial
-  key-fragment/allocator-residue scanning and mapping/allocation context, plus
-  repeat runs across independent processes/hosts.
+- Memory lifecycle sweep on the full production configuration across repeat
+  runs and independent processes/hosts. Overlapping-fragment, scanned
+  transformed-copy and allocation-context spot scans are done;
+  allocator-liveness/free-list residue experiments and unexamined
+  encoded/partial representations remain missing.
 
 ## Proposed protocol (to be run by an independent operator/reviewer)
 
@@ -62,6 +67,7 @@ performance remains open. Evidence:
 - `docs/CRYPTO_V2_PERF_REPORT.md`: one x86-64 host, CPython 3.13.5,
   unsigned/unbound example artifacts; 30 repeats (15 for 1 MiB) within one
   process; Student's t mean-CI half-widths; p95/p99 descriptive.
-- `docs/CRYPTO_V2_MEMORY_FORENSICS.md`: 15 captures on one host/artifact,
-  delays 0.10--0.60 s plus repeats/marker captures; exact-byte scan only;
-  production provisioning not tested.
+- `docs/CRYPTO_V2_MEMORY_FORENSICS.md`: 15 unbound captures on one
+  host/artifact plus a three-point pin+shard production-provisioned spot
+  check; overlapping-fragment/scanned-transform/context analysis is included,
+  but full production provisioning and multi-host replication are not.

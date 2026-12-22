@@ -4,6 +4,13 @@
 local-audit fixes committed to both `master` and `crypto-profile-v2`). This is a first-party audit; it is **not** independent
 cryptographic review, independent reproduction, or third-party adjudication.
 
+**Post-baseline addendum:** the provenance table and early verification rows
+below record the original audit-start snapshot. The memory-context and VM
+snapshot/migration bullets in this file are later `ai-publishability` branch
+updates at frozen baseline `9a94091688616cdcf9b2198febc31a20c2d82e33`; the
+latest verification/PDF values are in §4. They remain AI-assisted/first-party
+evidence, not independent human validation.
+
 ## 1. Provenance and artifact integrity
 
 | Check | Result |
@@ -48,6 +55,14 @@ cryptographic review, independent reproduction, or third-party adjudication.
   `docs/EXTERNAL_SECURITY_REVIEW.md`, `docs/INDEPENDENT_REPRODUCTION.md`,
   `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`,
   `docs/evidence/external_validation/`; no independent claim fabricated.
+- Memory context scan: `scripts/analyze_crypto_v2_memory_context.py` and
+  `tests/test_memory_context_scanner.py` implement positive-controlled
+  overlapping-fragment/transformed-copy/allocation-context scanning. Across
+  the existing unbound and pin+shard spot-check captures it found no
+  partial-only overlapping fragments and no scanned reversed/hex/base64/
+  base64url secret copies; exact secret copies remained confined to the
+  observed pre-wipe windows. This is bounded pattern evidence, not
+  allocator-liveness proof or multi-host replication.
 - Minor path cleanup: `paper/artifact/make_build_seed_audit.py` no longer
   contains the operator-local `absmax-tmp` default path.
 
@@ -63,10 +78,14 @@ cryptographic review, independent reproduction, or third-party adjudication.
 3. Full `nx-crypto-v2` AI-attacker matrix; second model/provider lane;
    matched unprotected control; complete post-remediation rerun.
 4. Production-provisioned (signed/licence/shard/pin) multi-host performance
-   and memory-lifecycle experiments; partial-pattern and allocator-residue
-   scanning.
-5. Snapshot/clone/cross-host nonce and seed reuse testing; shared-filesystem
-   locking semantics beyond tested local workloads.
+   and memory-lifecycle experiments; allocator-liveness/free-list residue
+   experiments and unexamined encoded/partial memory representations. The
+   overlapping-fragment and scanned transformed-copy checks are complete only
+   for the existing single-host captures.
+5. Cross-host/live-migration nonce and seed reuse testing; shared-filesystem
+   locking semantics beyond tested local workloads. Bounded same-host QEMU/TCG
+   memory-state restore reuse has now been observed without VM generation ID,
+   with vmgenid-enabled controls negative; cross-host coverage remains open.
 6. Complete claim-level source verification against full texts for
    metadata/abstract-only references; venue-specific formatting/template and
    submission actions.
@@ -77,8 +96,9 @@ cryptographic review, independent reproduction, or third-party adjudication.
   paper/artifact consistency 41, manifest/CLI remainder).
 - Current AI-review tree: **170 passed** (same 7-file focused suite; v2 is
   now 62 tests), **449 passed** (27-file crypto/section/manifest/paper suite),
-  and **493 passed** (that suite plus the build-id, failure-mode and
-  hybrid-loader fixes).
+  **493 passed** (that suite plus the build-id, failure-mode and hybrid-loader
+  fixes), and **505 passed** in the latest 31-file suite adding
+  `tests/test_memory_context_scanner.py`.
 - Targeted partition runs: `crypto-container` (185 files) **1497 passed, 1
   skipped**, rc=0; `licensing-updates` (65 files) **499 passed**, rc=0. The
   495-file `build-native-loader` partition was not completed in full: an
@@ -93,6 +113,11 @@ cryptographic review, independent reproduction, or third-party adjudication.
   synthetic hidden-vector demo PASS.
 - `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
   `hidden_vector_evaluator.py --demo`: PASS.
+- Latest rebuilt PDF: 56 pages, 0 overfull boxes, 0 undefined
+  references/citations, SHA-256
+  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
+  `main.tex` SHA-256
+  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
 
 ## 5. Audit limitations
 

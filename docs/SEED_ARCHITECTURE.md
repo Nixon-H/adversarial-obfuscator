@@ -26,7 +26,10 @@ serializes concurrent builders with a file lock, rejects cross-artifact reuse,
 and rejects same-artifact/same-seed rebuilds unless `NIXON_REPRODUCIBLE=1`
 explicitly selects reproducibility/debug mode. Multiprocess and forked-child
 nonce tests were added in `tests/test_crypto_profile_v2.py`; they cover only
-the tested workloads, not a global cross-host nonce/seed guarantee. See
+the tested workloads, not a global cross-host nonce/seed guarantee. Extended
+AI-assisted QEMU/TCG evidence now shows bounded same-host memory-state restore
+reuse when VM generation ID is absent and no reuse in vmgenid-enabled controls
+with a fresh restore GUID; cross-host behavior remains untested. See
 `docs/CRYPTO_ARCHITECTURE_V2.md` §7 and `docs/EXTERNAL_SECURITY_REVIEW.md`
 for the remaining independent-review boundary.
 

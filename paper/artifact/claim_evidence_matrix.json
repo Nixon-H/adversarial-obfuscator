@@ -356,11 +356,12 @@
     },
     {
       "claim_id": "C14",
-      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, a 15-capture single-host memory sweep (with 8-byte partial-fragment scan) and a single-host production-provisioned pin+shard spot check; pre-wipe key bytes are observed at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in those sweeps (not a zeroisation guarantee); historical G2 artifacts remain NXS1/unchanged. An AI-assisted independent-context source review at the frozen baseline found no Critical/High defect in the NXAE2 core and its actionable findings were remediated with regression tests (one withdrawn after an RFC 7539 known-answer check); this is not independent human cryptographic review. It has not been evaluated against AI attackers and independent human cryptographic review has not been performed.",
+      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, a 15-capture single-host memory sweep with overlapping-fragment/transformed-copy/allocation-context scans, a single-host production-provisioned pin+shard spot check, and bounded same-host VM memory-state nonce-reuse/vmgenid probes. Pre-wipe key bytes are observed at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in those sweeps (not a zeroisation guarantee); snapshot/restore is a measured operational boundary rather than a uniqueness guarantee; historical G2 artifacts remain NXS1/unchanged. An AI-assisted independent-context source review at the frozen baseline found no Critical/High defect in the NXAE2 core and its actionable findings were remediated with regression tests (one withdrawn after an RFC 7539 known-answer check); this is not independent human cryptographic review. It has not been evaluated against AI attackers and independent human cryptographic review has not been performed.",
       "evidence_paths": [
         "../../docs/evidence/crypto_profile_v2/example_build.json",
         "../../docs/evidence/crypto_profile_v2/performance.json",
         "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
         "../../tests/test_crypto_profile_v2.py",
         "../../tests/fixtures/crypto_profile_v2_vectors.json",
         "../../obfuscator/core/crypto_profile_v2.py",
@@ -379,15 +380,22 @@
         "../../tests/test_crypto_v2_section_boundary.py",
         "../../docs/evidence/crypto_profile_v2/performance_production.json",
         "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
         "../../docs/evidence/ai_assurance/crypto_review_ai.md",
-        "../../docs/evidence/ai_assurance/matched_control_pilot.md"
+        "../../docs/evidence/ai_assurance/matched_control_pilot.md",
+        "../../scripts/analyze_crypto_v2_memory_context.py",
+        "../../tests/test_memory_context_scanner.py",
+        "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md",
+        "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json"
       ],
       "lane_ids": [
         "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
       ],
       "artifact_sha256": [
         "59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1",
-        "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e"
+        "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e",
+        "12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3",
+        "16a2e5ba9bb556cd92f2ecf38460f5f9f5028f406b6478486525d030582b9f97"
       ],
       "transcript_ids": [],
       "scoring_rules": [
@@ -395,16 +403,19 @@
         "tests/test_crypto_v2_section_boundary.py (22 section-boundary tests (6 direct + 16 emitted-loader integration))",
         "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
       ],
-      "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",
-      "independence": "first-party only; AI-assisted independent-context source review performed at the baseline, but independent human cryptographic review NOT PERFORMED; no third-party reproduction",
-      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee; 8-byte partial-fragment scan performed on existing captures with no extra partial-only hits, but transformed/encoded fragments, allocator-residue and multi-host/full-production sweeps not performed; a single-host production-provisioned pin+shard spot check was performed (no licence/chain/signing/multi-host)); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md). An AI-only matched-control pilot gave a bounded one-lane signal (bound arm returned null across three free-model lanes; unbound arm recovered as expected and is invalid); it is not the G2 matched-control experiment.",
+      "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build, single-host memory capture, and AI-assisted operational probes; not an AI-attacker experiment",
+      "independence": "first-party implementation/tests plus AI-assisted independent-context source review and AI-assisted operational probes; independent human cryptographic review NOT PERFORMED; no third-party reproduction",
+      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped. The context-aware scan examined 1,651,920,896 unbound-capture bytes and 331,374,592 production-spot-check bytes with passing positive controls: exact secret copies occurred only pre-wipe, all overlapping fragments were contained in those full copies, and no partial-only fragments or scanned reversed/hex/base64/base64url secret copies were found; absence after 0.55 s/post-marker is bounded pattern evidence, not a zeroisation guarantee. Unexamined encoded/partial representations, key-schedule state, allocator-liveness/free-list behavior, multi-host replication, full licence/chain/signing production configuration, and finer timing remain open; the production memory spot check is pin+shard only. Random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness. Same-host QEMU/TCG memory-state migration-file probes repeated initial getrandom outputs in 5/5 unmitigated trials and repeated none in 4/4 vmgenid-enabled trials (fresh restore GUID confirmed in 3 instrumented repeats), but these are small same-host results, not cross-host/live-migration evidence and not an end-to-end NXAE2 key+nonce collision demonstration. AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md). An AI-only matched-control pilot gave a bounded one-lane signal (bound arm returned null across three free-model lanes; unbound arm recovered as expected and is invalid); it is not the G2 matched-control experiment.",
       "machine_readable_metadata": [
         "../../docs/evidence/crypto_profile_v2/performance.json",
         "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
         "../../tests/fixtures/crypto_profile_v2_vectors.json",
         "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
         "../../docs/evidence/crypto_profile_v2/performance_production.json",
-        "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json"
+        "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "../../docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json"
       ]
     }
   ]

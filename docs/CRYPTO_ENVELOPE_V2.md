@@ -184,6 +184,14 @@ before slicing; parser has no recursion and bounded header/context work.
 
 - Production seal (`seal_with_root_random`, `seal_envelope_random`, or
   `seal_envelope` with `nonce=None`) draws `secrets.token_bytes(12)`.
+- VM snapshot/restore is an operational randomness boundary. Bounded
+  AI-assisted QEMU/TCG memory-state migration-file evidence shows repeated
+  initial post-restore `getrandom` outputs when no VM generation ID is
+  configured, and no repetition in vmgenid-enabled control runs with a fresh
+  restore GUID (`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`).
+  Deployments that clone VMs should enable generation-ID support, but random
+  nonces remain collision-bound rather than deterministic uniqueness even
+  with that mitigation.
 - Explicit nonce input is a low-level test-vector facility; callers must not
   reuse a nonce under the same key. Same-key explicit-nonce reuse with
   different plaintext is catastrophic for ChaCha20-Poly1305 and is outside

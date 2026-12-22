@@ -26,7 +26,7 @@ referencing/template for JCS) only when submitting to that journal.
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
-| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
+| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 17 full-text PDFs selectively reviewed, 23 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
 | `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default; `G2_EVIDENCE_ROOT` must point to one directory containing depth_final.json, before_after.json and validity_matrix.json from the same generation (missing/mixed roots are refused) |
 | `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strictly scorable subset (65 lanes; primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
@@ -141,16 +141,17 @@ it to the directory containing all three files.
   fingerprints (no final-key reuse). The source-plus-seed position remains
   unmeasured; full new AI matrix runs require credentials/operator
   authorization and were not performed.
-- All 51 references are cited and metadata verified (34 DOI records: 25
-  journal/conference, 6 RFCs, 3 NIST Special Publications; 10 arXiv preprints;
-  4 USENIX entries including the original in-toto Security 2019 paper; 2
-  specification/project pages for SLSA and in-toto; 1 University of Auckland
-  technical report; 18 full-text PDFs selectively reviewed, 22
-  metadata/abstract-only references, plus 11 standards/specification metadata
-  entries and 1 technical report). Springer proceedings volumes/editors and
-  DEBRA details are verified; 2026 arXiv works are marked preprints, and all
-  10 arXiv primary categories were rechecked via the arXiv API. See `REFERENCE_NOTES.md`
-  and `claim-source-matrix.json`.
+- All 51 references are cited and metadata verified: 25 journal/conference
+  DOI records, 10 arXiv preprints, 4 USENIX entries (including the original
+  in-toto Security 2019 paper), 6 RFCs, 3 NIST Special Publications, 2
+  specification/project pages (SLSA and in-toto), and 1 University of
+  Auckland technical report. Review depth: 17 full-text PDFs selectively
+  reviewed, 23 metadata/abstract-only references (including the technical
+  report), and 11 standards/specification metadata entries. Springer
+  proceedings volumes/editors and DEBRA details are verified; 2026 arXiv
+  works are marked preprints, and all 10 arXiv primary categories were
+  rechecked via the arXiv API. See `REFERENCE_NOTES.md` and
+  `claim-source-matrix.json`.
 - Cryptographic scope: the measured native-only artifact uses the custom NXS1
   stream envelope (`obfuscator/core/utils.py`), a keyed packing/confidentiality
   transform with no authentication tag/MAC (ciphertext is malleable). The

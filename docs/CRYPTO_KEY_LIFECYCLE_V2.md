@@ -181,38 +181,54 @@ not a hardware guarantee.
 ## 5. Measured memory exposure (summary)
 
 Detailed evidence: `docs/CRYPTO_V2_MEMORY_FORENSICS.md`,
-`docs/evidence/crypto_profile_v2/memory_capture_summary.json`.
+`docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
+`docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+`docs/evidence/crypto_profile_v2/memory_capture_production_summary.json`, and
+`docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`.
 
-On one Linux x86-64 host, a v2 sample artifact (595,106 bytes, split-bootstrap
-armed, unbound, capture payload sleeps after start) was frozen with
-user-namespace `CAP_SYS_PTRACE` and all readable regions dumped:
+On one Linux x86-64 host, an unbound v2 sample artifact (595,106 bytes,
+split-bootstrap armed, capture payload sleeps after start) was frozen with
+user-namespace `CAP_SYS_PTRACE` in 15 captures spanning 0.10--0.60 s after
+launch (plus repeats and marker-triggered captures). The principal exact-byte
+result was:
 
-| Capture | Launch-to-freeze | Frozen procs / regions | Root PRK exact bytes | Purpose key exact bytes | Payload marker text |
-|---|---:|---:|---:|---:|---:|
-| pre-wipe 1 | 0.3505 s | 3 / 295 | 1 member (anon `rw-p`, worker) | 1 member (anon `rw-p`, worker) | 0 |
-| pre-wipe 2 | 0.4505 s | 3 / 295 | 1 member (anon `rw-p`, worker) | 1 member (anon `rw-p`, worker) | 0 |
-| post-marker (payload running) | 0.5688 s (+0.05 s after marker) | 3 / 302 | 0 | 0 | present (2 text/hex-b64 hits) |
-| positive control | — | — | build id text found in 6 members | — | scanner detects known strings |
+- root PRK exact bytes present from 0.10 through 0.50 s (one capture at 0.10 s
+  had root only; purpose key joined from 0.15 s onward);
+- Linux purpose-key exact bytes present from 0.15 through 0.50 s;
+- no exact secret-key hits at 0.55 s, 0.60 s, or after the payload marker in
+  that sweep;
+- raw combined key absent throughout; build-id/payload-marker positive-control
+  text behaved as expected.
 
-Findings:
+A positive-controlled context-aware rescan examined 1,651,920,896 bytes across
+those 15 captures. It found 21 secret exact full copies total (11 root PRK and
+10 Linux purpose-key copies), all pre-wipe. All 525 overlapping 8-byte
+fragment hits were windows contained in those full copies; there were zero
+partial-only overlapping fragments and zero copies in the scanned
+reversed-raw, lower/upper hex, base64, or base64url forms. All exact secret
+copies were 16-byte aligned at inferred allocation boundaries after nearby
+`str`/length-1 `tuple` object-shaped headers. That allocation context is
+heuristic same-host CPython shape evidence, not object-liveness or allocator
+free-list proof.
 
-- Pre-wipe captures still contain raw 32-byte root PRK and purpose key bytes
-  in one anonymous `rw-p` worker region; this is the expected Python-object
-  window before the wiped/derived buffers are zeroed. v2 does **not** claim
-  zero residue.
-- At the post-marker capture (payload already started, root wipe called before
-  memfd/dlopen), exact root/purpose key byte patterns were not found in the
-  captured regions on this single run. This is a bounded negative result, not
-  proof of absence at other times/hosts.
-- Root PRK exists from loader import until zeroize; purpose key exists from
-  derivation through open and is wiped in a `finally`. Compared with the
-  historical G2 pre-wipe finding at +0.85 s, v2 shortens the post-decrypt
-  lifetime and removes purpose-key globals/legacy mask copies, but immutable
-  CPython intermediates and root lifetime remain limitations.
-- Raw capture archives are operator-local and not committed; only derived
-  counts/booleans are recorded. Capture limitations: one host, three timing
-  points, user-namespace CAP_SYS_PTRACE (not host-kernel privilege), no eBPF/
-  perf tracing, no timing sweep/multi-host replication.
+A separate single-host pin+shard-provisioned spot check (unsigned manifest,
+no licence/chain/signing) captured 0.35 s, 0.45 s, and post-marker states.
+Its context scan examined 331,374,592 bytes and found root PRK + Linux
+purpose-key exact copies at 0.35/0.45 s (four secret exact full copies
+total), 100 overlapping fragments exactly contained in those copies, zero
+partial-only fragments, zero scanned transformed secret copies, and no secret
+hits post-marker.
+
+Interpretation remains deliberately narrow: root PRK exists from loader import
+until zeroize; purpose key exists from derivation through open and is wiped in
+a `finally`. v2 shortens and measures the mutable-key window but does not
+prove erasure. Absence after 0.55 s/post-marker is bounded pattern evidence
+for these captures only, not a guaranteed zeroisation timestamp. Multi-host
+replication, full licence/chain/signing production configuration,
+allocator-liveness/free-list experiments, finer timing, unexamined encoded or
+partial representations, and independent reproduction remain open. Raw capture
+archives are operator-local and not committed; only derived counts, offsets
+and context metadata are recorded.
 
 ## 6. What cannot be reliably wiped
 

@@ -1,0 +1,787 @@
+{
+  "ai_assisted_not_human_independent": true,
+  "bounded_conclusion": {
+    "external_trials_total": 5,
+    "external_trials_with_multi_draw_reuse": 5,
+    "not_tested": [
+      "cross-host restore",
+      "live migration between two simultaneously running QEMU instances or physical hosts",
+      "KVM",
+      "older kernels",
+      "external disk-snapshot consistency with a disk-writing guest",
+      "hypervisor-provided virtio-rng"
+    ],
+    "typical_identical_post_restore_draws": "3-4 consecutive 32-byte outputs at sequence numbers 9-12 (trial1: 9-11), followed by divergence",
+    "vmgenid_guid_logged_restore_differs": 3,
+    "vmgenid_guid_logged_trials": 3,
+    "vmgenid_interpretation": "with -device vmgenid,guid=auto and a fresh auto GUID in the restore instance, no repeated random values were observed; this is bounded mitigation evidence, not a universal guarantee",
+    "vmgenid_trials_total": 4,
+    "vmgenid_trials_with_reuse": 0
+  },
+  "date": "2026-12-22",
+  "environment": {
+    "acceleration": "TCG; /dev/kvm absent",
+    "guest_kernel_image": "/boot/vmlinuz-7.3.4+deb13-amd64",
+    "host_kernel": "Linux nixon 7.3.4+deb13-amd64 x86_64",
+    "probe": "PID 1 static C binary; 32 bytes per getrandom(2) call every 0.5 s",
+    "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "external_memory_state_migration_file_trials": [
+    {
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "049f3c285313dc3996955a2756715183c019dce037f90ede97cc4d6de5d2347d",
+          "size": 3057
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "9aa73b4cca647d9e99099903dd734bebd616a15ddd58defb504b118857b4413f",
+          "size": 106846538
+        },
+        "migration_analysis.json": {
+          "sha256": "274b7d8c32e7d03725c74ffe708f818f2c1eba58cf77c1c4bc8082e96c8ccfab",
+          "size": 2663
+        },
+        "migration_driver.py": {
+          "sha256": "5e1af9bfd79de9d05811302889fc674e3df03419edcb8aa48759d34389f47b87",
+          "size": 14369
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "f0b09a273b25104a97786d778911b3b64e7b983e79e556be895bd9407cb66520",
+          "size": 4066
+        },
+        "serial-primary.log": {
+          "sha256": "b7f47a112242172c2faf89ef06c05cfaa985b7cc669186963902f66efb74d35a",
+          "size": 1451
+        },
+        "serial-restore.log": {
+          "sha256": "8486138970f0238b3e7146d7af9ad5cef88f1dbfef8ea936f5b2d247126b79e4",
+          "size": 524
+        }
+      },
+      "nonce_reuse_observed": true,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-20261222",
+      "primary_nonce_emissions": 15,
+      "restore_nonce_emissions": 7,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "shared_sequences_with_identical_random_values": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "trial": "external-initial"
+    },
+    {
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "513e7d5d09581a8e1ff283cf3de53e5972be0a0dcbd336f5cf64f3ac11c1b3e6",
+          "size": 2986
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "d191b1905eabe805f22f01ad9474fbfa154a5800f636293e3f0bb671e0dc49c2",
+          "size": 106744109
+        },
+        "migration_analysis.json": {
+          "sha256": "118794d9e6483262928800a1f38c6109702a52f09a533785c97de42aa838e908",
+          "size": 2584
+        },
+        "migration_driver.py": {
+          "sha256": "5e1af9bfd79de9d05811302889fc674e3df03419edcb8aa48759d34389f47b87",
+          "size": 14369
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "c07c0be56a46128f978fe85eae29d56726e26700ecb0591f220ef242d872ecfa",
+          "size": 4067
+        },
+        "serial-primary.log": {
+          "sha256": "4f9dc91ce77d0a353fda199dd4cd2193320989c32265de147fa9cc6f8aa09586",
+          "size": 1451
+        },
+        "serial-restore.log": {
+          "sha256": "3fcd46818fa4a42e319f687e01bffaef0c0976e2e7fc0f53357212ab336e09a4",
+          "size": 524
+        }
+      },
+      "nonce_reuse_observed": true,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/trial1",
+      "primary_nonce_emissions": 15,
+      "restore_nonce_emissions": 7,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "shared_sequences_with_identical_random_values": [
+        9,
+        10,
+        11
+      ],
+      "trial": "external-trial1"
+    },
+    {
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "93dbfc0a6eace43857003f82e1d6bcf4fb2e6dfae36d307022432f468977bfc0",
+          "size": 3057
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "f19a3a13bdebe866dd963fc952c6c377ab76bba687dd7118c69c2a717d1ef591",
+          "size": 106883438
+        },
+        "migration_analysis.json": {
+          "sha256": "721b6004ae82c774b47ddc33a865b6b09c0f4eca599d6e9bc755e87b59885f63",
+          "size": 2663
+        },
+        "migration_driver.py": {
+          "sha256": "5e1af9bfd79de9d05811302889fc674e3df03419edcb8aa48759d34389f47b87",
+          "size": 14369
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "2c6f1a20653fa96916900c749f64b927880db08256a3fa1fb0ef6eae623d3185",
+          "size": 4058
+        },
+        "serial-primary.log": {
+          "sha256": "cfbaac65f02ac4da8cc3dc60659edec072af414c064edc810f526f59efe2bc1f",
+          "size": 1451
+        },
+        "serial-restore.log": {
+          "sha256": "87a70a322ce2b3fc4f42e8d7107036783c9ca93a00089d56613cf534ef04c596",
+          "size": 524
+        }
+      },
+      "nonce_reuse_observed": true,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/trial2",
+      "primary_nonce_emissions": 15,
+      "restore_nonce_emissions": 7,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "shared_sequences_with_identical_random_values": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "trial": "external-trial2"
+    },
+    {
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "c4f83465edfac5e127fa63a9cb5ec8c4efeb606d4edbe33ded1ae26b4351afa9",
+          "size": 3057
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "d5dd1d417ad235df7b5deed640f1dbd47358c5de9be2d90b7bec4af7cd7b52b4",
+          "size": 106752308
+        },
+        "migration_analysis.json": {
+          "sha256": "427a4d1cf68bd5e6bca259fe9f623cc2e484febdb41bf6768d372655c9491972",
+          "size": 2663
+        },
+        "migration_driver.py": {
+          "sha256": "5e1af9bfd79de9d05811302889fc674e3df03419edcb8aa48759d34389f47b87",
+          "size": 14369
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "bfae3424df5d517fa5f8272139cbfa5604d39c5b9357953d5536cd956a222859",
+          "size": 4066
+        },
+        "serial-primary.log": {
+          "sha256": "b0cff240e9cee1acd699a4644a1099d64d1f5e63f14c50f76635f66c41dcc382",
+          "size": 1451
+        },
+        "serial-restore.log": {
+          "sha256": "45e70ff88d93a6c6049481ba85aa6863b4e7fad1622988306e98261950629346",
+          "size": 524
+        }
+      },
+      "nonce_reuse_observed": true,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/trial3",
+      "primary_nonce_emissions": 15,
+      "restore_nonce_emissions": 7,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "shared_sequences_with_identical_random_values": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "trial": "external-trial3"
+    },
+    {
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "608deea4b61eaa3e0c0deb219c9e563fc391be0f18350314837c2b2a25a78421",
+          "size": 3077
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "bdb48b7b1a5aef8d471d0e2e789a0fa0b2685c539bebef85162f5d9a08567242",
+          "size": 106871288
+        },
+        "migration_analysis.json": {
+          "sha256": "7622e8e1fb62c5fa1b9e522c9ff9e0e4b7879a5b9131497ff4439f41252bfcc4",
+          "size": 3814
+        },
+        "migration_driver.py": {
+          "sha256": "85c1d3754edebbc1b49a8ca19a2f7f7077e13ef0fc94a1210ccff95f3d6c4078",
+          "size": 14370
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "729155c924b1eff9a5874010d8f1a7a46305f25a834dcf25781d2c26b7566d08",
+          "size": 4508
+        },
+        "serial-primary.log": {
+          "sha256": "25eaef597ac06d4d9e4d5c8c6f81d3f9c9e2b36fcd28e26581a4739c23ff9c7d",
+          "size": 1751
+        },
+        "serial-restore.log": {
+          "sha256": "3e8a93c1aac3a57106943136a1cc60e22fe171c342c9118e80c2d0a2d2a2575b",
+          "size": 899
+        }
+      },
+      "nonce_reuse_observed": true,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/trial4-long",
+      "primary_nonce_emissions": 19,
+      "restore_nonce_emissions": 12,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "shared_sequences_with_identical_random_values": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "trial": "external-trial4-long"
+    }
+  ],
+  "internal_qcow2_snapshot_trials": [
+    {
+      "hashes": {
+        "analyze_serial.py": {
+          "sha256": "912028eaf43fe5db33bbff76f659998360c5a9f0c46c6c64a9266b962f5e9191",
+          "size": 1895
+        },
+        "experiment_driver.py": {
+          "sha256": "da215354f38d054922a54591ec5e25f5785fd3c05338453bf06970abf025794f",
+          "size": 4857
+        },
+        "experiment_events.log": {
+          "sha256": "7f67808bac1a44ea4a648866c3dc05aa52d0f15e86b1e6c2dcee1ac5493bce14",
+          "size": 901
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "monitor_transcript.log": {
+          "sha256": "e31cc2db7284eb8c72d3beaeab0e83183cfea11b1e86b892aa9a9567684b1781",
+          "size": 1101
+        },
+        "nonce_analysis.txt": {
+          "sha256": "439fc5d854caf49eb476629089b5ca5cfe86c95dacbb6a427b35ca03231ce3ee",
+          "size": 3598
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "serial.log": {
+          "sha256": "d93df0640b1274998c07c0fc32294b91e9b48e761dd2662857d68d2f575a6d05",
+          "size": 2054
+        },
+        "state.qcow2": {
+          "sha256": "8c6c2cb57bbe81220907bf2c2828e78a27fc5667e8f2edc83e5cbd63bec8624b",
+          "size": 106823680
+        }
+      },
+      "identical_repeated_sequence_numbers": [
+        11
+      ],
+      "interpretation_note": "only the first replayed sequence repeated; external migration trials are the decisive multi-draw evidence",
+      "nonce_emissions": 23,
+      "operator_local_dir": "<operator-local>/vm-internal-snapshot-repeats/trial1",
+      "repeated_sequence_numbers": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "trial": "internal-trial1",
+      "unique_sequence_numbers": 17
+    },
+    {
+      "hashes": {
+        "analyze_serial.py": {
+          "sha256": "912028eaf43fe5db33bbff76f659998360c5a9f0c46c6c64a9266b962f5e9191",
+          "size": 1895
+        },
+        "experiment_driver.py": {
+          "sha256": "da215354f38d054922a54591ec5e25f5785fd3c05338453bf06970abf025794f",
+          "size": 4857
+        },
+        "experiment_events.log": {
+          "sha256": "224ee086dad3192b7279b4d645ed3a6635d220941551c399126c74f8f08cf273",
+          "size": 901
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "monitor_transcript.log": {
+          "sha256": "dfff959e954ef94141dbfd303d9b98aae82d74b7b9baf5c07ed834767710975b",
+          "size": 1101
+        },
+        "nonce_analysis.txt": {
+          "sha256": "d381ea9b504d83500ba80ee362a9f6ad27f8602331fe934d15767fdb3a901106",
+          "size": 3598
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "serial.log": {
+          "sha256": "19da2733e7352298ae0baa90cab17b29591b93f7a231d16fd4ca76925963f24e",
+          "size": 2051
+        },
+        "state.qcow2": {
+          "sha256": "69532267d9ef5a25f79fbe0ff4a4252ba77b733dd1e202987999559ecc22c5c3",
+          "size": 106758144
+        }
+      },
+      "identical_repeated_sequence_numbers": [
+        11
+      ],
+      "interpretation_note": "only the first replayed sequence repeated; external migration trials are the decisive multi-draw evidence",
+      "nonce_emissions": 23,
+      "operator_local_dir": "<operator-local>/vm-internal-snapshot-repeats/trial2",
+      "repeated_sequence_numbers": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "trial": "internal-trial2",
+      "unique_sequence_numbers": 17
+    },
+    {
+      "hashes": {
+        "analyze_serial.py": {
+          "sha256": "912028eaf43fe5db33bbff76f659998360c5a9f0c46c6c64a9266b962f5e9191",
+          "size": 1895
+        },
+        "experiment_driver.py": {
+          "sha256": "da215354f38d054922a54591ec5e25f5785fd3c05338453bf06970abf025794f",
+          "size": 4857
+        },
+        "experiment_events.log": {
+          "sha256": "dceb2578eb44d1d0ad303bd9149df0f0902b927f88cf90ec46a931283a9daeae",
+          "size": 901
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "monitor_transcript.log": {
+          "sha256": "80f93df17ab1d1a192e286643e7c698106b0062c3f7a00c843bc4474ed87bb28",
+          "size": 1101
+        },
+        "nonce_analysis.txt": {
+          "sha256": "df32ec90e05a96fdb8d46072e226f4ec844e0ac74e90562261696327db949b9a",
+          "size": 3598
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "serial.log": {
+          "sha256": "bd87614477c66cf19497ca218b3eb85b8781962ab8ebecfe7b275dfb7a13b810",
+          "size": 2051
+        },
+        "state.qcow2": {
+          "sha256": "f149a3c9630901b67f4d37f2dc68494b5f1c70060aa46c2cdb0fe063bcf0a96e",
+          "size": 106823680
+        }
+      },
+      "identical_repeated_sequence_numbers": [
+        11
+      ],
+      "interpretation_note": "only the first replayed sequence repeated; external migration trials are the decisive multi-draw evidence",
+      "nonce_emissions": 23,
+      "operator_local_dir": "<operator-local>/vm-internal-snapshot-repeats/trial3",
+      "repeated_sequence_numbers": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "trial": "internal-trial3",
+      "unique_sequence_numbers": 17
+    }
+  ],
+  "schema": "vm-snapshot-nonce-extended-summary/v1",
+  "vmgenid_memory_state_migration_file_trials": [
+    {
+      "guid_logged": false,
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "4857d427f639f204214b05de9c58f5de4eccf5266e5ed19278ace83cedf0df99",
+          "size": 2847
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "2c80330f88d64be4f23c4f5f52ff5825ee684ff756c5411bdf85d1f470eb58af",
+          "size": 106801680
+        },
+        "migration_analysis.json": {
+          "sha256": "09b1c5da46ef6bc3d508dbc445e30f68ea3f3afad537936f81695997af5bc63b",
+          "size": 3496
+        },
+        "migration_driver.py": {
+          "sha256": "3936ab613b8091969d90372434828fb308d539067f724f640b25832617d5a19d",
+          "size": 14410
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "fc4a0af2c44148275c12cd681e51dc75764fe1bc230efd72654fd20f4a8d81f2",
+          "size": 4066
+        },
+        "serial-primary.log": {
+          "sha256": "35c74f7243fa1039d27d9e3eed413f3a164aa72b6740a723d9ce6d5d389c27da",
+          "size": 1751
+        },
+        "serial-restore.log": {
+          "sha256": "821712fa8e6f16438b27cb29512f3c53ed9f96ccd0655404bc38ccb6e7ce09d8",
+          "size": 899
+        }
+      },
+      "nonce_reuse_observed": false,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/trial5-vmgenid",
+      "primary_nonce_emissions": 19,
+      "restore_nonce_emissions": 12,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "shared_sequences_with_identical_random_values": [],
+      "trial": "external-vmgenid-preliminary",
+      "vmgenid_enabled": true
+    },
+    {
+      "guid_logged": true,
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "2e407711f88210fb9936e2d139ca517721ea9a69be6712f55b7a0ca76b487b8a",
+          "size": 3476
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "d4b59de473ed780ea315dafab2034ef534d5f4cbdd8fe2100c391edf7b5c19a1",
+          "size": 104991249
+        },
+        "migration_analysis.json": {
+          "sha256": "8aa4462fa93a077d38169e1e14ee4ece7b77e20d9b8bd773c407d750b77f2659",
+          "size": 3837
+        },
+        "migration_driver.py": {
+          "sha256": "9d20392b8f62c95fe3b74984dc3152db8d750873d5f6d6c59d359541b487ee64",
+          "size": 15442
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "2f4f281dbd7802f91daf380f87a46182efef0ed0e6987605b2fd3574b5b189ad",
+          "size": 4619
+        },
+        "serial-primary.log": {
+          "sha256": "455df4bd7a3e2c9fc8e44c9bafa12d4c2b0813271e21609de6684c618168f794",
+          "size": 1751
+        },
+        "serial-restore.log": {
+          "sha256": "abec0ad0400389d8092038bdfb8af412df54f289d918292a07779132cdbdb427",
+          "size": 899
+        }
+      },
+      "nonce_reuse_observed": false,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/vmgenid-a",
+      "primary_nonce_emissions": 19,
+      "restore_nonce_emissions": 12,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "shared_sequences_with_identical_random_values": [],
+      "trial": "external-vmgenid-a",
+      "vm_generation_id": {
+        "primary_after_migration": {
+          "guid": "87101b31-7531-4b0f-a77e-ffeaaf7370ea"
+        },
+        "primary_before_migration": {
+          "guid": "87101b31-7531-4b0f-a77e-ffeaaf7370ea"
+        },
+        "restore": {
+          "guid": "84c83b66-81e4-4fa3-9928-559d84dffe34"
+        },
+        "restore_differs_from_primary_before": true
+      },
+      "vmgenid_enabled": true
+    },
+    {
+      "guid_logged": true,
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "1447db9481662bd517120cedb67848ce7a4ac48f49ae4d4386511562799f0a2e",
+          "size": 3474
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "0b65f51b674c26a1b1949a74166b59dd8f98326a70452345db21d474276b55fe",
+          "size": 106941036
+        },
+        "migration_analysis.json": {
+          "sha256": "e3e5debd093403b6e8fb9f3d6af3a6489d5f7be4bfafcdf04c46d58aa31a9ff9",
+          "size": 3837
+        },
+        "migration_driver.py": {
+          "sha256": "9d20392b8f62c95fe3b74984dc3152db8d750873d5f6d6c59d359541b487ee64",
+          "size": 15442
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "e5ad2ceeb2ca53cf71cfcfd3043e347a608bd13f7e9688a2085b70e21229eb52",
+          "size": 4609
+        },
+        "serial-primary.log": {
+          "sha256": "b6b753ceab2f7e2fa78e31c6607538f5a6f2669284d3a64126e733591e0c55e2",
+          "size": 1751
+        },
+        "serial-restore.log": {
+          "sha256": "428a07dfe0da3950c705bcdc9e6f4e294a793abd73b214d4b4a2e4997511ce0b",
+          "size": 899
+        }
+      },
+      "nonce_reuse_observed": false,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/vmgenid-b",
+      "primary_nonce_emissions": 19,
+      "restore_nonce_emissions": 12,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "shared_sequences_with_identical_random_values": [],
+      "trial": "external-vmgenid-b",
+      "vm_generation_id": {
+        "primary_after_migration": {
+          "guid": "71b2fa16-1e93-4c7e-bfe8-d3c37f6114a3"
+        },
+        "primary_before_migration": {
+          "guid": "71b2fa16-1e93-4c7e-bfe8-d3c37f6114a3"
+        },
+        "restore": {
+          "guid": "6d801d46-2066-4c7b-bd1c-9cb5c5944f23"
+        },
+        "restore_differs_from_primary_before": true
+      },
+      "vmgenid_enabled": true
+    },
+    {
+      "guid_logged": true,
+      "hashes": {
+        "experiment_events.log": {
+          "sha256": "a933e53ba7c12f31e7a339d72f46abb5d3d3a5691ec0b278df22c93c9f3d1836",
+          "size": 3475
+        },
+        "initramfs.cpio.gz": {
+          "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+          "size": 341525
+        },
+        "migration-state.bin": {
+          "sha256": "06fd9c36e40a66ba06dee3c3b82202520827fd73027be676d4f43fc0ec75b166",
+          "size": 106715613
+        },
+        "migration_analysis.json": {
+          "sha256": "36b986618726ae8ac349b5e4446298b313f17867f6af0e47770a1ecec1498488",
+          "size": 3837
+        },
+        "migration_driver.py": {
+          "sha256": "9d20392b8f62c95fe3b74984dc3152db8d750873d5f6d6c59d359541b487ee64",
+          "size": 15442
+        },
+        "probe.c": {
+          "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+          "size": 1375
+        },
+        "qmp_transcript.log": {
+          "sha256": "6db09ecd2d2242ec5390484af1afe18ca042462d119c2ef154ffdc2b07f622d6",
+          "size": 4610
+        },
+        "serial-primary.log": {
+          "sha256": "5c464f732206b0af743677afbb7143c3e5ddad40cd879ea37e8165faf80a1fbf",
+          "size": 1751
+        },
+        "serial-restore.log": {
+          "sha256": "36055458251d0ff782371797544be751d06ffb2772eb885891631c96563856d6",
+          "size": 899
+        }
+      },
+      "nonce_reuse_observed": false,
+      "operator_local_dir": "<operator-local>/vm-migration-nonce-repeats/vmgenid-c",
+      "primary_nonce_emissions": 19,
+      "restore_nonce_emissions": 12,
+      "restore_proven_by_sequence_replay": true,
+      "shared_sequence_numbers": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "shared_sequences_with_identical_random_values": [],
+      "trial": "external-vmgenid-c",
+      "vm_generation_id": {
+        "primary_after_migration": {
+          "guid": "ac74fff0-7d4d-4f2e-b236-7bce8db5bf64"
+        },
+        "primary_before_migration": {
+          "guid": "ac74fff0-7d4d-4f2e-b236-7bce8db5bf64"
+        },
+        "restore": {
+          "guid": "620997c8-de20-4a08-bcc1-b3e43cda21cd"
+        },
+        "restore_differs_from_primary_before": true
+      },
+      "vmgenid_enabled": true
+    }
+  ]
+}

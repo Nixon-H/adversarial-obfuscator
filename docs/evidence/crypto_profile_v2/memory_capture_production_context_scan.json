@@ -1,0 +1,3618 @@
+{
+  "aggregate": {
+    "bytes_scanned": 331374592,
+    "capture_count": 3,
+    "captures_with_partial_only_fragment_hits": 0,
+    "captures_with_secret_exact_hits": 2,
+    "captures_with_secret_transformed_hits": 0,
+    "exact_hits": 8,
+    "fragment_hits": 100,
+    "hit_details_truncated_captures": 0,
+    "members_scanned": 868,
+    "partial_only_fragment_hits": 0,
+    "per_label": {
+      "application_marker_component": {
+        "exact_hits": 4,
+        "fragment_hits": 0,
+        "partial_only_fragment_hits": 0,
+        "transformed_hits": 0
+      },
+      "purpose_key:linux": {
+        "exact_hits": 2,
+        "fragment_hits": 50,
+        "partial_only_fragment_hits": 0,
+        "transformed_hits": 0
+      },
+      "root_prk": {
+        "exact_hits": 2,
+        "fragment_hits": 50,
+        "partial_only_fragment_hits": 0,
+        "transformed_hits": 0
+      }
+    },
+    "secret_exact_hits": 4,
+    "secret_transformed_hits": 0,
+    "transformed_hits": 0
+  },
+  "artifact": "capture_payload_protected.py",
+  "artifact_profile": "nx-crypto-v2",
+  "artifact_sha256": "16a2e5ba9bb556cd92f2ecf38460f5f9f5028f406b6478486525d030582b9f97",
+  "artifact_split_bootstrap": true,
+  "captures": [
+    {
+      "capture_dir": "capture-035",
+      "delay_arg": 0.35,
+      "dumped_bytes_total": 110260224,
+      "frozen_processes": 3,
+      "hit_details_capped": [
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "str",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 32,
+          "kind": "exact_raw",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230336,
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "str",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 0,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230336,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 0
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 1,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230337,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 1
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 2,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230338,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 2
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 3,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230339,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 3
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 4,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230340,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 4
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 5,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230341,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 5
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 6,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230342,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 6
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 7,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230343,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 7
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 56,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 104,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 56,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 104,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 8,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230344,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 8
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 9,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 9,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230345,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 9
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 10,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 10,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230346,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 10
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 11,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 11,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230347,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 11
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 12,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 12,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230348,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 12
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 13,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 13,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230349,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 13
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 14,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 14,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230350,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 14
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 15,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 15,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230351,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 15
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 64,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 112,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 64,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 112,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 16,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230352,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 16
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 17,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230353,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 17
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 18,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230354,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 18
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 19,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230355,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 19
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 20,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230356,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 20
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 21,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230357,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 21
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 22,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230358,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 22
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 23,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230359,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 23
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 72,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 120,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 72,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 120,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 24,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 230360,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 790528,
+          "secret": true,
+          "sequence_offset": 24
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 32,
+                "object_type": "tuple",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 128,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 32,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_starts_immediately_after_payload",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 128,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 32,
+          "kind": "exact_raw",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 624,
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 32,
+                "object_type": "tuple",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 128,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 32,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_starts_immediately_after_payload",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 128,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 0,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 624,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 0
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 1,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 625,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 1
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 2,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 626,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 2
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 3,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 627,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 3
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 4,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 628,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 4
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 5,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 629,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 5
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 6,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 630,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 6
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 7,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 631,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 7
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 40,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 104,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 40,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 104,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 8,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 632,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 8
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 9,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 9,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 633,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 9
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 10,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 10,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 634,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 10
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 11,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 11,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 635,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 11
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 12,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 12,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 636,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 12
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 13,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 13,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 637,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 13
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 14,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 14,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 638,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 14
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 15,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 15,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 639,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 15
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 112,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 112,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 16,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 640,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 16
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 17,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 641,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 17
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 18,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 642,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 18
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 19,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 643,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 19
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 20,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 644,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 20
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 21,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 645,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 21
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 22,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 646,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 22
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 23,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 647,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 23
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 56,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 120,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 56,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 120,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 24,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 648,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 30,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 24
+        }
+      ],
+      "hit_details_truncated": false,
+      "launch_to_capture_s": 0.3506,
+      "per_label": {
+        "purpose_key:linux": {
+          "exact_hits": 1,
+          "fragment_hits": 25,
+          "mapping_classes_with_hits": [
+            "anonymous_rw"
+          ],
+          "partial_only_fragment_hits": 0,
+          "partial_only_fragment_key_offsets": [],
+          "processes_with_hits": [
+            "core.p2.gz"
+          ],
+          "transformed_hits": 0,
+          "transforms_with_hits": []
+        },
+        "root_prk": {
+          "exact_hits": 1,
+          "fragment_hits": 25,
+          "mapping_classes_with_hits": [
+            "anonymous_rw"
+          ],
+          "partial_only_fragment_hits": 0,
+          "partial_only_fragment_key_offsets": [],
+          "processes_with_hits": [
+            "core.p2.gz"
+          ],
+          "transformed_hits": 0,
+          "transforms_with_hits": []
+        }
+      },
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan_totals": {
+        "bytes_scanned": 110260224,
+        "exact_hits": 2,
+        "fragment_hits": 50,
+        "members_scanned": 286,
+        "partial_only_fragment_hits": 0,
+        "secret_exact_hits": 2,
+        "secret_transformed_hits": 0,
+        "transformed_hits": 0
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-045",
+      "delay_arg": 0.45,
+      "dumped_bytes_total": 110260224,
+      "frozen_processes": 3,
+      "hit_details_capped": [
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "str",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 32,
+          "kind": "exact_raw",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250960,
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "str",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 0,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250960,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 0
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 1,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250961,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 1
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 2,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250962,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 2
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 3,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250963,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 3
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 4,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250964,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 4
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 5,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250965,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 5
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 6,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250966,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 6
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 7,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250967,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 7
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 56,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 104,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 56,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 104,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 8,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250968,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 8
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 9,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 9,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250969,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 9
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 10,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 10,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250970,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 10
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 11,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 11,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250971,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 11
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 12,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 12,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250972,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 12
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 13,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 13,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250973,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 13
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 14,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 14,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250974,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 14
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 15,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 15,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250975,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 15
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 64,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 112,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 64,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 112,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 16,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250976,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 16
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 17,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250977,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 17
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 18,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250978,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 18
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 19,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250979,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 19
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 20,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250980,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 20
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 21,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250981,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 21
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 22,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250982,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 22
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 23,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250983,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 23
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 72,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 120,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 72,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 120,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 45,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 24,
+          "kind": "overlapping_fragment",
+          "label": "purpose_key:linux",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 250984,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 28,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 794624,
+          "secret": true,
+          "sequence_offset": 24
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 32,
+                "object_type": "tuple",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 128,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 32,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_starts_immediately_after_payload",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 48,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 128,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 32,
+          "kind": "exact_raw",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 624,
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 32,
+                "object_type": "tuple",
+                "relation": "hit_starts_at_next_allocation_boundary"
+              },
+              {
+                "distance_before_hit_bytes": 96,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 128,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 32,
+                "hit_allocation_relation": "hit_starts_at_next_allocation_boundary",
+                "hit_payload_relation": "hit_starts_immediately_after_payload",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 96,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 48,
+                "object_type": "str"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 128,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 0,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 624,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 0
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 1,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 625,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 1
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 2,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 626,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 2
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 3,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 627,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 3
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 4,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 628,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 4
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 5,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 629,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 5
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 6,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 630,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 6
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 7,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 631,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 7
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 40,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 104,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 40,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 104,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 48,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 8,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 632,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 8
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 9,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 9,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 633,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 9
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 10,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 10,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 634,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 10
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 11,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 11,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 635,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 11
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 12,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 12,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 636,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 12
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 13,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 13,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 637,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 13
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 14,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 14,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 638,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 14
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 15,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 15,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 639,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 15
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 48,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 112,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 48,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 112,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 48,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 16,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 640,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 16
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 1,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 17,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 641,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 17
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 2,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 18,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 642,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 18
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 3,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 19,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 643,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 19
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 4,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 20,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 644,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 20
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 5,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 21,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 645,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 21
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 6,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 22,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 646,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 22
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 7,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 23,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 647,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 23
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [
+              {
+                "distance_before_hit_bytes": 56,
+                "object_type": "tuple",
+                "relation": "hit_outside_object_allocation_span"
+              },
+              {
+                "distance_before_hit_bytes": 120,
+                "object_type": "str",
+                "relation": "hit_outside_object_allocation_span"
+              }
+            ],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [
+              {
+                "allocation_size_bytes_rounded16_estimate": 32,
+                "distance_before_hit_bytes": 56,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 32,
+                "object_type": "tuple"
+              },
+              {
+                "allocation_size_bytes_rounded16_estimate": 48,
+                "distance_before_hit_bytes": 120,
+                "hit_allocation_relation": "hit_outside_object_allocation_span",
+                "hit_payload_relation": "hit_after_payload_end",
+                "object_size_bytes_unrounded_estimate": 48,
+                "object_type": "str"
+              }
+            ],
+            "offset_mod16": 8,
+            "payload_start_mod16": 0
+          },
+          "contained_in_full_raw_copy": true,
+          "fragment_width_bytes": 8,
+          "hit_length": 8,
+          "key_offset": 24,
+          "kind": "overlapping_fragment",
+          "label": "root_prk",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 648,
+          "orientation": "forward",
+          "process_file": "core.p2.gz",
+          "region_index": 29,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 4096,
+          "secret": true,
+          "sequence_offset": 24
+        }
+      ],
+      "hit_details_truncated": false,
+      "launch_to_capture_s": 0.4505,
+      "per_label": {
+        "purpose_key:linux": {
+          "exact_hits": 1,
+          "fragment_hits": 25,
+          "mapping_classes_with_hits": [
+            "anonymous_rw"
+          ],
+          "partial_only_fragment_hits": 0,
+          "partial_only_fragment_key_offsets": [],
+          "processes_with_hits": [
+            "core.p2.gz"
+          ],
+          "transformed_hits": 0,
+          "transforms_with_hits": []
+        },
+        "root_prk": {
+          "exact_hits": 1,
+          "fragment_hits": 25,
+          "mapping_classes_with_hits": [
+            "anonymous_rw"
+          ],
+          "partial_only_fragment_hits": 0,
+          "partial_only_fragment_key_offsets": [],
+          "processes_with_hits": [
+            "core.p2.gz"
+          ],
+          "transformed_hits": 0,
+          "transforms_with_hits": []
+        }
+      },
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan_totals": {
+        "bytes_scanned": 110260224,
+        "exact_hits": 2,
+        "fragment_hits": 50,
+        "members_scanned": 289,
+        "partial_only_fragment_hits": 0,
+        "secret_exact_hits": 2,
+        "secret_transformed_hits": 0,
+        "transformed_hits": 0
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-marker",
+      "delay_arg": null,
+      "dumped_bytes_total": 110854144,
+      "frozen_processes": 3,
+      "hit_details_capped": [
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 26,
+          "kind": "exact_raw",
+          "label": "application_marker_component",
+          "mapping_class": "heap",
+          "offset_in_region": 514048,
+          "process_file": "core.p2.gz",
+          "region_index": 6,
+          "region_path": "[heap]",
+          "region_perms": "rw-p",
+          "region_size": 8114176,
+          "secret": false,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 26,
+          "kind": "exact_raw",
+          "label": "application_marker_component",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 351056,
+          "process_file": "core.p2.gz",
+          "region_index": 12,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1048576,
+          "secret": false,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 8,
+            "payload_start_mod16": 8
+          },
+          "hit_length": 26,
+          "kind": "exact_raw",
+          "label": "application_marker_component",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 405624,
+          "process_file": "core.p2.gz",
+          "region_index": 12,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1048576,
+          "secret": false,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        },
+        {
+          "allocation_context": {
+            "allocation_boundary_relationships": [],
+            "heuristic": true,
+            "inside_cpython_object_payload_shape": [],
+            "nearby_cpython_object_headers": [],
+            "offset_mod16": 0,
+            "payload_start_mod16": 0
+          },
+          "hit_length": 26,
+          "kind": "exact_raw",
+          "label": "application_marker_component",
+          "mapping_class": "anonymous_rw",
+          "offset_in_region": 436176,
+          "process_file": "core.p2.gz",
+          "region_index": 12,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1048576,
+          "secret": false,
+          "sequence_offset": 0,
+          "transform": "exact_raw"
+        }
+      ],
+      "hit_details_truncated": false,
+      "launch_to_capture_s": 0.5909,
+      "per_label": {
+        "application_marker_component": {
+          "exact_hits": 4,
+          "fragment_hits": 0,
+          "mapping_classes_with_hits": [
+            "anonymous_rw",
+            "heap"
+          ],
+          "partial_only_fragment_hits": 0,
+          "partial_only_fragment_key_offsets": [],
+          "processes_with_hits": [
+            "core.p2.gz"
+          ],
+          "transformed_hits": 0,
+          "transforms_with_hits": []
+        }
+      },
+      "post_marker_delay": 0.05,
+      "regions_total": 299,
+      "scan_totals": {
+        "bytes_scanned": 110854144,
+        "exact_hits": 4,
+        "fragment_hits": 0,
+        "members_scanned": 293,
+        "partial_only_fragment_hits": 0,
+        "secret_exact_hits": 0,
+        "secret_transformed_hits": 0,
+        "transformed_hits": 0
+      },
+      "wait_marker": "<operator-local>/marker-prod"
+    }
+  ],
+  "key_spec_count": 4,
+  "method": {
+    "allocation_context": "heuristic CPython object-shape and alignment inference; not liveness proof",
+    "base64_base64url": true,
+    "exact_raw": true,
+    "exact_transform_hit_cap_per_needle_region": 256,
+    "fragment_hit_cap_per_region": 65536,
+    "fragment_orientations": [
+      "forward",
+      "reversed"
+    ],
+    "hex_lower_upper": true,
+    "hit_detail_cap_per_capture": 128,
+    "numpy_vectorized": true,
+    "operator_paths_redacted_to_basenames": true,
+    "overlapping_fragment_width_bytes": 8,
+    "raw_values_published": false,
+    "reversed_raw": true,
+    "scanner_python_version": "3.13.5"
+  },
+  "positive_control": {
+    "base64_copy_detected": true,
+    "exact_full_copy_detected": true,
+    "expected_overlapping_positions": 25,
+    "hex_copy_detected": true,
+    "observed_overlapping_positions": 25,
+    "overlapping_positions_match_reference": true,
+    "partial_only_fragment_detected": true,
+    "pass": true,
+    "reversed_copy_detected": true
+  },
+  "purpose_key_count": 1,
+  "schema": "nx-crypto-v2-memory-context-scan/v1"
+}

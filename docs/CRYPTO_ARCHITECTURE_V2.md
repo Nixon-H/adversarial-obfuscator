@@ -84,7 +84,7 @@ AEAD/HKDF work lived on other layers.
 | Vectors | `tests/fixtures/crypto_profile_v2_vectors.json` | RFC 5869 cases 1–3, RFC 8439 vector, deterministic v2 envelope and key-schedule vectors (public test-only keys/nonces) |
 | Tests | `tests/test_crypto_profile_v2.py` | KAT/interoperability, negative/tamper matrix, nonce policy, loader integration, factors, split-bootstrap, manifest, legacy compatibility |
 | Example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py` | Reproducible build/verify procedure and recorded evidence |
-| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py` | Freeze capture and bounded key-residue analysis |
+| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_context.py` | Freeze capture, bounded key-residue analysis, and positive-controlled overlapping-fragment/transformed-copy/allocation-context scanning |
 
 ## 4. Data flow
 
@@ -236,11 +236,19 @@ the first-party table above states intent, not an independent conclusion.
   bound q or rotate keys/seeds; no persistent cross-host nonce ledger or
   stateful counter allocator is provided. Nonce generation uses
   `secrets.token_bytes(12)`; CSPRNG failure aborts sealing. Fork/restart
-  behavior relies on OS CSPRNG state, and snapshot/restore of duplicated RNG
-  state is outside the tested model. Independent-process (8 processes x 4
-  seals) and forked-child (8 children) nonce-uniqueness tests are in
-  `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness only over
-  the tested process/fork workload, not a global cross-host guarantee.
+  behavior relies on OS CSPRNG state. Snapshot/clone is a measured operational
+  boundary, not merely an untested assumption: in AI-assisted same-host
+  QEMU/TCG memory-state migration-file trials without VM generation ID
+  support, source and restored VMs repeated the first three to four
+  post-restore `getrandom` outputs in five of five trials, while four
+  vmgenid-enabled control trials
+  showed no repetition (three with QMP-confirmed fresh restore GUIDs). See
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`; these are
+  bounded same-host results, not a cross-host guarantee. Independent-process
+  (8 processes x 4 seals) and forked-child (8 children) nonce-uniqueness
+  tests are in `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness
+  only over the tested process/fork workload, not a global cross-host
+  guarantee.
 - **Production seed/identity enforcement:** the benchmark/release seed-use
   ledger now serializes concurrent builders with a file lock, rejects
   cross-artifact seed reuse, and rejects same-artifact/same-seed rebuilds
@@ -307,9 +315,11 @@ reserved flags reject), and the client-side key ceiling (documented, not
   test results and exact commands.
 - `docs/CRYPTO_V2_PERF_REPORT.md` and
   `docs/evidence/crypto_profile_v2/performance.json` — measured performance.
-- `docs/CRYPTO_V2_MEMORY_FORENSICS.md` and
-  `docs/evidence/crypto_profile_v2/memory_capture_summary.json` — memory
-  capture results and limitations.
+- `docs/CRYPTO_V2_MEMORY_FORENSICS.md`,
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`, and
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` — memory
+  capture results, overlapping-fragment/transformed-copy scan results and
+  limitations.
 - `docs/CRYPTO_V2_MIGRATION_GUIDE.md` — operator migration/compatibility.
 - `docs/CRYPTO_V2_AUDIT_REPORT.md` — final path audit and unresolved issues.
 - `docs/evidence/crypto_profile_v2/example_build.json` — example build record.

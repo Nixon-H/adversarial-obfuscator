@@ -233,11 +233,22 @@ or parse/context errors before plaintext release).
 - **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
   (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
   marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key
-  at 0.15--0.50 s, no exact raw-key hits, and no exact root/purpose key hits
-  at 0.55/0.60 s or post-marker in that single-host run. Full counts and
-  caveats are in `docs/evidence/crypto_profile_v2/memory_capture_summary.json`
+  at 0.15--0.50 s, no exact raw combined-key hits, and no exact root/purpose
+  key hits at 0.55/0.60 s or post-marker in that single-host run. A
+  positive-controlled context-aware rescan
+  (`scripts/analyze_crypto_v2_memory_context.py`; regression tests in
+  `tests/test_memory_context_scanner.py`) examined 1,651,920,896 bytes and
+  found zero partial-only overlapping raw 8-byte fragments and zero scanned
+  reversed/hex/base64/base64url secret copies; overlapping fragments were
+  exactly the windows contained in pre-wipe full copies. A three-point
+  pin+shard production-provisioned scan found the same bounded pattern over
+  331,374,592 bytes. Full counts and caveats are in
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
   and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`; this is an observed exposure
-  window, not a zeroisation guarantee.
+  window, not a zeroisation guarantee or allocator-liveness proof.
+
 - **Validator reconciliation:** `paper/artifact/validator_revalidation_summary.json`
   now records the 15 corrected-validator passes as 13 primary-aggregate
   passes plus 2 separately reported source-assisted stage-3 wave passes, with
@@ -266,7 +277,8 @@ regression coverage are:
 | F-9 seeded artifact-core nonce reuse | `tests/test_crypto_profile_v2.py::test_f9_core_nonce_changes_with_plaintext_under_same_seed`; `tests/test_x7_unified_aead.py`; `tests/test_build_seed_policy.py` |
 
 Local verification on the remediated tree: focused 7-file suite **170 passed**;
-27-file crypto/section/manifest/paper suite **449 passed**; `preflight.py
---quick` all gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
-hidden-vector demo PASS. Independent human cryptographic review remains
-outstanding.
+27-file crypto/section/manifest/paper suite **449 passed**; latest 31-file
+suite adding `tests/test_memory_context_scanner.py` **505 passed**;
+`preflight.py --quick` all gates; `reproduce.py` PASS (54 files);
+`scoring_verifier.py` PASS; hidden-vector demo PASS. Independent human
+cryptographic review remains outstanding.

@@ -22,6 +22,13 @@ these pending files as completed evidence.
   (`crypto_review_ai.md` and the free-model fix re-review
   `crypto_fix_review_free_ai.md`), claim-level reference audit
   (`reference_claim_audit_ai.md`), a bounded matched-control pilot
-  (`matched_control_pilot.md`) and a QEMU VM snapshot/restore nonce test
-  (`vm_snapshot_nonce_test.md`). Human external review/reproduction/
-  adjudication remains pending and is not replaced by these.
+  (`matched_control_pilot.md`), the historical single-run QEMU VM
+  snapshot/restore nonce test (`vm_snapshot_nonce_test.md`), and extended
+  snapshot/migration reuse plus vmgenid control evidence
+  (`vm_snapshot_nonce_extended.md` and `.json`). Operator-side
+  nx-crypto-v2 memory evidence now also includes context-aware overlapping-
+  fragment/transformed-copy scans with positive controls at
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` and
+  `memory_capture_production_context_scan.json`; these remain first-party/
+  AI-assisted local scans, not independent reproduction. Human external
+  review/reproduction/adjudication remains pending and is not replaced by these.

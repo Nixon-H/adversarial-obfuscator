@@ -138,7 +138,12 @@ or tiny in absolute terms.
 - Additional multiprocess and fork nonce tests are in
   `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness over the
   tested process/fork workload only, not a global cross-host nonce ledger or
-  guarantee across VM snapshots/cloned environments. See
+  guarantee across VM snapshots/cloned environments. Extended same-host
+  QEMU/TCG memory-state migration-file experiments observed repeated initial
+  post-restore random outputs without VM generation ID (5/5 trials) and no
+  repetition in vmgenid-enabled controls (4/4 trials, 3 with fresh restore
+  GUIDs confirmed); these bounded results are documented in
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`. See
   `docs/CRYPTO_ARCHITECTURE_V2.md` §7 for the quantitative q(q-1)/2^97 bound
   and operational boundaries.
 

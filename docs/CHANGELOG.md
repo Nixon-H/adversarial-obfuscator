@@ -110,18 +110,41 @@ checks they agree).
   in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
   tests (`docs/evidence/ai_assurance/independent_reproduction_free_ai.md`).
+- **Context-aware memory scanning:** added
+  `scripts/analyze_crypto_v2_memory_context.py` and
+  `tests/test_memory_context_scanner.py`; positive-controlled scans of the
+  existing single-host captures examined 1,651,920,896 unbound-capture bytes
+  and 331,374,592 pin+shard spot-check bytes. Exact secret copies remained
+  confined to the observed pre-wipe windows, overlapping fragments were
+  contained in full copies, and no partial-only fragments or scanned
+  reversed/hex/base64/base64url secret copies were found. This is bounded
+  pattern evidence, not zeroisation or allocator-liveness proof; B13 remains
+  PARTIALLY_RESOLVED.
+- **Extended VM snapshot/migration nonce evidence:** same-host QEMU/TCG
+  memory-state migration-file trials repeated initial post-restore `getrandom`
+  outputs in 5/5 unmitigated trials and in none of 4 vmgenid-enabled control
+  trials (fresh restore GUID confirmed in 3 instrumented repeats); 108
+  operator-local artifact files matched recorded SHA-256/size values. This is
+  bounded AI-assisted operational evidence, not cross-host proof; B14 remains
+  PARTIALLY_RESOLVED.
+- **Reference-depth consistency cleanup:** current paper README/review counts
+  now match the canonical claim-source matrix and claim-level audit: 17
+  cached full-text PDFs selectively reviewed and 23 metadata/abstract-only
+  references (with the technical report included in the latter), rather than
+  the stale 18/22 split.
 - Verification: focused 7-file suite **170 passed**; 27-file
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
+  latest 31-file suite adding the memory-context scanner **505 passed**;
   `crypto-container` partition 1497 passed/1 skipped and `licensing-updates`
   partition 499 passed, both rc=0; the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
   hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
-  `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;
+  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
   `main.tex` SHA-256
-  `3a5b64cb890b8edf784df9b34425805564c59d6534f523c6eb23b5b6d6c5ac6d`.
+  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
   Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)

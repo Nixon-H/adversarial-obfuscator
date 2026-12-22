@@ -71,6 +71,10 @@ an external reviewer.
 ## Current assurance statement
 
 All cryptographic analysis, tests and memory/performance measurements are
-first-party/operator-side. See `paper/REVIEW.md`,
+first-party/operator-side. AI-assisted operational experiments additionally
+show bounded same-host QEMU/TCG memory-state restore reuse when VM generation
+ID is absent and negative vmgenid-enabled controls with fresh restore GUIDs
+(`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`); these do not
+replace independent review or cross-host testing. See `paper/REVIEW.md`,
 `docs/CRYPTO_V2_AUDIT_REPORT.md` and `paper/artifact/claim_evidence_matrix.json`
 for the bounded claims actually supported.

@@ -3,6 +3,14 @@
 **Model/tool:** Devin CLI local agent, `swe-2-1` free model, autonomous sandboxed run.
 **This is AI-assisted local experimentation, not an independent human review.**
 
+> **2026-12-22 extended-result update:** this file is preserved as the exact
+> record of one internal-qcow2-snapshot run. Its negative result remains true
+> for that run, but it must **not** be cited as a safety result. Later repeats
+> and external memory-state migration-file trials in
+> `vm_snapshot_nonce_extended.md` observed repeated post-restore `getrandom`
+> outputs when no VM generation ID was configured, and no reuse in bounded
+> vmgenid-enabled control trials.
+
 # QEMU snapshot/restore nonce-reuse experiment
 
 **Experiment date:** 2026-12-22  
@@ -240,6 +248,12 @@ random values occurring more than once anywhere in the log: []
 ```
 
 ## Interpretation
+
+**2026-12-22 update:** the negative random-value comparison below is a
+single-sample historical observation only. Later repeated internal and
+external memory-state restore trials showed that initial post-restore random
+outputs can repeat; use `vm_snapshot_nonce_extended.md` for the current
+bounded operational conclusion.
 
 The sequence counter is ordinary userspace process memory. Its exact replay (11–16 followed again by 11–16) is positive evidence that QEMU restored the guest to the snapshot point. Therefore, this is not a case where `loadvm` silently failed.
 

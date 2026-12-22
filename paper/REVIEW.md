@@ -33,7 +33,7 @@ the limitation is stated rather than papered over.
 | Post-remediation coverage overstated (stage-2 12 lanes, stage-3 5 lanes, 64 baseline-only). | §5.2–5.3, §8, §7 and Appendix C now state the exact coverage: 12 rebenchmark lanes, 6 TOTP, 6 repeat records, 5 stage-3 scenarios; 64/76 baseline scenarios not re-run; extraction positions carried by assumption; stage-3 is a focused regression check, not a full-matrix rerun. r1 F-1 main-wave timeout and the two clean repeats (378 s, 249 s) are both disclosed. |
 | Threat model/Figure 1 omitted runtime observer and build-observer positions; build seed not in trust picture. | Figure 1 now includes build seed in the operator/build domain, seed-driven entropy authority, build-metadata observer in attacker grants, and runtime instrumentation probes; §3.2/§3.3 and §8 discuss runtime observer limits (eBPF/perf untested) and build-observer seed exposure. `\Description` text updated. |
 | Key derivation/nonce rationale was missing; construction could be overread as proven crypto. | §5.3 and Appendix B explain the SHA-256-derived XOR mask composition with explicit prefixes on customer/shard/pin inputs (legacy build-id input unprefixed), 256-bit payload-key/cyc limitation, heuristic PRF-style—not formal OTP/key-indistinguishability—argument, HKDF recommendation, nonce handling for unseeded vs configured-seed builds, seed reuse/nonce-reuse risk, and explicitly state this is not a formal proof or standardized KDF and independent cryptographic review has not been performed. |
-| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected (then 24 DOI / 9 arXiv / 3 USENIX; later 44 after adding 4 RFCs, 2 NIST reports, and 2 specification/project pages; now 47 after adding in-toto USENIX 2019, RFC 4086, and NIST SP 800-90A) and 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references / 10 standards metadata entries (REVIEW previously said 17 metadata-only; historical counts; current totals in §1i: 51 references, 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, 11 standards/specification metadata entries, 1 technical report). |
+| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected (then 24 DOI / 9 arXiv / 3 USENIX; later 44 after adding 4 RFCs, 2 NIST reports, and 2 specification/project pages; now 47 after adding in-toto USENIX 2019, RFC 4086, and NIST SP 800-90A) and 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references / 10 standards metadata entries (REVIEW previously said 17 metadata-only; historical counts; current totals in §1i: 51 references, 17 full-text PDFs selectively reviewed, 23 metadata/abstract-only references, 11 standards/specification metadata entries, 1 technical report). |
 | Related-work/DEBRA novelty claim was vague. | §2.4 and positioning paragraph now credit DEBRA as a real-world deobfuscation benchmark on fixed inputs and position G2 narrowly as a secret-position/validity/remediation security evaluation, not a new deobfuscation method or universal benchmark. |
 | No claim-to-evidence matrix. | Added Appendix C mapping ten core claims to artifact files and scope/limitations. |
 | Artifact lacked scenarios/prompts/redacted transcripts/scoring/reproduce/checksums. | Added `scenarios.json`, `prompt_manifest.json`, `transcript_index.json`, `redacted_transcripts/` (10 decisive/stage-3 transcripts with secret/seed/path redaction), `scoring_rules.md`, `wave_resource_summary.json`, `reproduce.py`, `update_sha256sums.py`, and `SHA256SUMS`. `reproduce.py` verifies checksums and all count cross-checks. |
@@ -54,7 +54,7 @@ the limitation is stated rather than papered over.
 | M-01/M-02/M-04/M-05: unit of analysis, single-model scope, F-1 evidence class, deterministic final checks. | Added controlled terminology/experimental-unit subsection, stronger single-model/one-artifact-family limitation paragraph with provider-snapshot caveat, explicit F-1 evidence-class sentence (clean/event-log/operator-reproduced/independent), bounded title/abstract/conclusion, and deterministic check descriptions. `model_runtime_provenance.json` records non-immutable remote-model limits; full new AI matrix remains unrun. |
 | M-03: Validity matrix duplicated manually maintained endpoint/source sets. | Added canonical `scenario_metadata()`/`SOURCE_GRANTED_SCENARIOS` to `re-bench/tools/ai_bench.py`, exported `scenario_metadata.json`, and made `make_validity_matrix.py` derive classifications per lane from canonical metadata. `scenario_adjudication.json` records human review and zero exceptions; new cross-validation tests check all 107 primary/stage-3 rows. |
 | Figures/tables: Fig 1 distinctions; Fig 2 validity-gate prominence; Fig 3 denominator caption; Fig 4 historical baseline note; Table 2 missing rows; Table 3 token decomposition; Table 4 historical/fresh ambiguity; Table 5 split source/runtime-secret columns; Table 6 traceability. | Updated all figures/captions/scripts and tables; added formal depth criteria table; added build-seed/source+seed/runtime-observation/privileged-admin rows; separated new input from cache-read and added output/reasoning/tools/wall/lanes; split historical vs fresh stage-3 rows; split source/runtime-secret columns; expanded claim table (paths, lane IDs, hashes, transcripts, rules, independence) plus `claim_evidence_matrix.json`. |
-| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability (historical counts; current totals in §1i: 51 references / 22 metadata-only / 11 standards / 1 technical report). |
+| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability (historical counts; current totals in §1i: 51 references / 23 metadata-only / 11 standards / 1 technical report). |
 | W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to within the 150–200 JCS range (then 185 words; later 187; now 199); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
 | Reproducibility Level 2 and publication readiness. | Renamed/described `reproduce.py` as integrity/aggregate-consistency verifier; added `scoring_verifier.py` (independent recomputation + negative control), `hidden_vector_evaluator.py` + `synthetic_payload.py`/`synthetic_vectors.json` demo, `model_runtime_provenance.json`, paper-critical CI job, canonical metadata/exception tests, root README Campaign G2 section, and `paper/JOURNAL_SUBMISSION.md` (JCS 150–200 word abstract, frozen preprint, anonymity/title page, fee-check checklist). Publisher fee pages returned HTTP 403 here; fee/overlength verification remains an explicit pre-submission owner check. |
 
@@ -109,7 +109,7 @@ current tree and resolved or explicitly classified as external blockers:
 | P1 public F-1 PoC missing. | Added `paper/artifact/f1_public_poc.py` (synthetic constants only, no target secret/historical artifact): demonstrates legacy embedded-key equality acceptance, current independent commitment rejection, and stage-3 pin-mask divergence; tested against repository `apply_pin_key_mask`; included in artifact bundle/checksums and evidence matrix. |
 | N-01 raw historical workspace residue exposed by CI full checkout. | The new public-source scan failed on CI because sparse-checkout-unseen tracked raw workspace files under `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark_postfix_v2` and `ai_benchmark_posthardening` still contained the retired target-secret literal and its hex form. Redacted those 115 tracked shards to `<retired-target-secret>` / `<retired-target-secret-hex>` (no authoritative `builds/` artifact touched), updated the scan test to search all git index blobs via `git grep --cached` (raw/hex/base64/base64url/reversed), and re-ran locally: zero representations remain. |
 | Manuscript/figure corrections (conservative wording, Figure 1 AEAD, L3–L4 contradiction, Figure 3 48-lane description). | Fixed to “primary dynamic-required”, NXS1 (not AEAD) in Figure 1, “Source-free scorable results reached L3–L4” with L3=43/L4=2, and 65-lane Figure 3 Description; figure generator adds distinct hatching/edge patterns for grayscale distinguishability; figures/PDF regenerated. |
-| References: RFC 6238 author order, RFC 5869 status, original in-toto paper, randomness references. | Corrected RFC 6238 order to M'Raihi, Machani, Pei, Rydell; RFC 5869 marked Informational and described as well-specified KDF (not standardized); added in-toto USENIX Security 2019 (pp. 1393–1410), RFC 4086 (BCP 106), NIST SP 800-90A Rev. 1; total 47 entries then (32 DOI: 24 journal/conference + 5 RFC + 3 NIST; 9 arXiv; 4 USENIX; 2 spec/project; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only, 10 standards metadata; historical counts; current totals in §1i: 51 references, 22 metadata-only, 11 standards, 1 technical report). |
+| References: RFC 6238 author order, RFC 5869 status, original in-toto paper, randomness references. | Corrected RFC 6238 order to M'Raihi, Machani, Pei, Rydell; RFC 5869 marked Informational and described as well-specified KDF (not standardized); added in-toto USENIX Security 2019 (pp. 1393–1410), RFC 4086 (BCP 106), NIST SP 800-90A Rev. 1; total 47 entries then (32 DOI: 24 journal/conference + 5 RFC + 3 NIST; 9 arXiv; 4 USENIX; 2 spec/project; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only, 10 standards metadata; historical counts; current totals in §1i: 51 references, 23 metadata-only, 11 standards, 1 technical report). |
 | Methodology: endpoint adjudication independence and missing unprotected control. | Added `adjudication_protocol` and per-scenario reasons for all 17 static-sufficient dynamic scenarios to `scenario_adjudication.json`: single operator, not blinded/frozen before outcomes, no independent second reviewer, A/B/C sensitivity mitigation. Added manuscript limitation explicitly stating the matched unprotected-artifact control was not run and source-assisted controls do not establish baseline target difficulty without protection. |
 
 ## 1f. Four internal review tracks and adjudication (2026-12-21)
@@ -133,7 +133,7 @@ were recorded rather than promoted.
 | C9/C10 evidence not supported by cited bundle files (freeze-dump/Worker transcript scope). | Added committed derived summaries `capture_residue_summary.json` (3 processes, 300 regions, 165.7 MB, operator pre-validation scan, eBPF/perf unavailable; notes AI transcript parsed one compressed core and mislabeled archive format) and `worker_prototype_summary.json` (local dev split validation only, outside 102 lanes); corrected manuscript/claims and added reproduce/tests checks. |
 | Policy C `observed_execution_attempt` not independently rederived from raw logs. | Documented explicitly in `scoring_rules.md`, artifact README, claim C2, and manuscript C2 row that the field is operator-recorded from event-log inspection and `scoring_verifier.py` recomputes C from published fields, not raw logs. |
 | Signing-pubkey-as-pin missing from committed stage-3 rebuild matrix; F-1 public PoC reimplemented logic only. | Revalidated missing/short/malformed/wrong/signing-pubkey-as-pin refusals (rc=137) against the fresh rebuild artifact and added the signing-pubkey row/note to `stage3_rebuild_validation.json`; `f1_public_poc.py` now cross-checks actual `obfuscator.key_emit` parser/mask and compiled `attestation.emit_snippet` commitment gate; test added. |
-| BibTeX plainnat lowercased acronyms; `REFERENCE_NOTES.md` still said 17 full-text PDFs. | Brace-protected `SoK`, `DynOpVm`, `DEBRA`, `JsDeObsBench`, `SATURN`, `LLM4Decompile`, `VMHunt` in `references.bib`; regenerated `main.bbl`/PDF; corrected count to 18. |
+| BibTeX plainnat lowercased acronyms; `REFERENCE_NOTES.md` still said 17 full-text PDFs. | Brace-protected `SoK`, `DynOpVm`, `DEBRA`, `JsDeObsBench`, `SATURN`, `LLM4Decompile`, `VMHunt` in `references.bib`; regenerated `main.bbl`/PDF; corrected count to 18 at that revision; the later claim-level audit corrected the canonical cached-full-text count to 17. |
 | `docs/CRYPTO_REVIEW.md` constant-time/serialization wording inconsistent. | Corrected artifact-core row to `hmac.compare_digest` final-tag comparison with non-constant-time pure-Python limb arithmetic; fixed AEAD description to nonce-beside-key + `ciphertext || tag(16)`; added NXS1 key/short-envelope checks and caveats. |
 
 ## 1g. Fresh-context adjudication verification pass (2026-12-21)
@@ -189,7 +189,7 @@ A second-round audit confirmed the Figure 3 arithmetic/control interpretation an
 | P2 standalone `encrypt/` “crypto-reviewed” wording. | `docs/ARCHITECTURE.md` now says internal first-party review notes only, not independently reviewed; `THREAT_MODEL.md` adds a terminology clarification that no independent cryptographic review has been performed. |
 | P2 inconsistent strict-scorable / strict scorable / strictly scorable wording. | Standardized to “strictly scorable” across manuscript, figure script/labels, README and updated docs; regenerated figure/PDF. |
 | P2 internal hidden-vector validation vs independent third-party validation. | Distinguished in manuscript, root/paper/artifact READMEs, `scoring_rules.md`, `answer_schema.json`/`make_evidence_metadata.py`, and `claim_evidence_matrix.json`: hidden-vector validation is internal campaign validation using operator-held vectors in fresh subprocesses, not independent third-party validation. Historical machine-readable field names `independent_vectors_*`/`independent_solution_validation` are retained and explicitly documented as hidden-vector execution separate from the submitted answer. |
-| P2 51-reference count consistency. | Current README/audit/submission records agree on 51 references (25 journal/conference DOI, 10 arXiv, 4 USENIX, 6 RFC, 3 NIST SP, 2 specification/project, 1 technical report; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, 11 standards/specification metadata entries). Older historical review rows annotated with current totals; no citation-key/uncited-entry changes. |
+| P2 51-reference count consistency. | Current README/audit/submission records agree on 51 references (25 journal/conference DOI, 10 arXiv, 4 USENIX, 6 RFC, 3 NIST SP, 2 specification/project, 1 technical report; 17 full-text PDFs selectively reviewed, 23 metadata/abstract-only references, 11 standards/specification metadata entries). Older historical review rows annotated with current totals; no citation-key/uncited-entry changes. |
 
 Verification of this second-round local remediation is recorded in §4 and in the final commit trail; independent cryptographic review, matched unprotected control, full post-remediation benchmark and third-party reproduction remain unperformed.
 
@@ -520,9 +520,10 @@ review and new AI-attacker experiments remain unperformed and are not claimed.
 - **Nonce policy quantification:** the paper gives the q(q-1)/2^97 bound per
   derived key, notes nominal q=1 for default unseeded native-only builds,
   states that random generation is not deterministic uniqueness, and
-  discusses seeded rebuilds, CSPRNG failure, concurrency, fork/restart and
-  snapshot/restore limits and the absence of a stateful cross-host nonce
-  ledger/counter allocator.
+  discusses seeded rebuilds, CSPRNG failure, concurrency, fork/restart,
+  bounded positive same-host memory-state restore reuse evidence without VM
+  generation ID, bounded negative vmgenid controls, and the absence of a
+  stateful cross-host nonce ledger/counter allocator.
 - **Differential vs independent implementation:** wording now distinguishes
   the build-side `cryptography` backend, the stdlib runtime sharing
   `artifact_aead.py` source verbatim, and the separate first-party in-tree
@@ -607,11 +608,13 @@ explicitly open.
   selects reproducibility/debug mode. Docs retain the q(q-1)/2^97 bound and
   explicitly disclaim global cross-host uniqueness, snapshot/clone guarantees
   and a persistent nonce ledger.
-- **Memory scan limits (Finding C):** docs now explicitly list partial-key
-  fragment scanning, allocator/freed-memory retention, mapping/allocation
-  context and fully provisioned production configuration as untested; a
-  pending production benchmark protocol is in
-  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`.
+- **Memory scan limits (Finding C):** docs explicitly bounded the memory-scan
+  blind spots and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` records the
+  production protocol. Later on the same date, positive-controlled overlapping-
+  fragment/transformed-copy/allocation-context scans were implemented and run
+  over the existing single-host captures; allocator-liveness/free-list state,
+  unexamined representations, full production configuration and multi-host
+  replication remain open.
 - **Independent primitive/AEAD review (Finding D):** remains open; added
   `docs/EXTERNAL_SECURITY_REVIEW.md` with pending status, scope, checklist and
   required signed report; no review is claimed.
@@ -636,8 +639,10 @@ explicitly open.
 Still unperformed and not claimed: independent cryptographic review,
 independent reproduction/adjudication, full v2 AI-attacker matrix, second
 model/provider lane, matched unprotected control, complete post-remediation
-rerun, production-provisioned multi-host benchmark, partial-pattern/allocator
-memory scan.
+rerun, production-provisioned multi-host benchmark, allocator-liveness/free-list
+memory experiments and unexamined memory representations. Positive-controlled
+overlapping-fragment and scanned transformed-copy checks are complete for the
+existing single-host captures only.
 
 ### Verification of this revision
 
@@ -681,9 +686,12 @@ memory scan.
   production self-check control/mutation, and re-stamped production-integrity-
   valid section-authentication cases).
 - **Nonce/memory/review boundaries:** snapshot/clone/cross-host nonce limits,
-  production-provisioned memory experiments, partial-pattern/allocator
-  scanning and independent cryptographic review remain explicitly pending as
-  documented in the second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`.
+  production-provisioned memory experiments, allocator-liveness/free-list
+  memory analysis, unexamined memory representations and independent
+  cryptographic review remain explicitly pending as documented in the
+  second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`;
+  overlapping-fragment/scanned-transform checks are now complete only for the
+  existing single-host captures.
 - **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
   consistency + manifest + CLI suite: **164 passed**; `preflight.py --quick`
   all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
@@ -741,10 +749,32 @@ memory scan.
   not independently derivable from the public bundle. Reports:
   `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
 - **Production/memory spot checks:** single-host production-provisioned
-  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s) and three-point
-  production-provisioned memory capture (0.35/0.45 s vs marker) plus expanded
-  8-byte partial-fragment scan completed; multi-host/full-production remains
-  pending.
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
+  production-provisioned memory capture (0.35/0.45 s vs marker), and a
+  positive-controlled context-aware memory scanner completed. Across 15
+  unbound captures (1,651,920,896 bytes), the scanner found 21 pre-wipe secret
+  exact full copies, 525 overlapping fragments exactly contained in those
+  copies, zero partial-only fragments and zero scanned transformed secret
+  copies; across three pin+shard captures (331,374,592 bytes), it found four
+  pre-wipe secret exact full copies, 100 contained fragments, zero partial-only
+  fragments and zero scanned transformed copies. Allocation-context metadata is
+  heuristic, not liveness proof. Multi-host/full-production and
+  allocator-liveness experiments remain pending. Scanner/regressions:
+  `scripts/analyze_crypto_v2_memory_context.py`,
+  `tests/test_memory_context_scanner.py`; evidence:
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` and
+  `memory_capture_production_context_scan.json`.
+- **VM snapshot/migration nonce evidence (AI-assisted, bounded):** the first
+  single internal-qcow2 snapshot run was negative but is now historical only.
+  Extended same-host QEMU/TCG external memory-state migration-file trials
+  without VM generation ID repeated the first three to four post-restore
+  `getrandom` outputs in five of five trials; vmgenid-enabled controls showed
+  no repeated values in four of four trials, with fresh restore GUIDs confirmed
+  in three instrumented repeats; all 108 operator-local artifact files
+  recorded in the summary matched their recorded SHA-256/size values on
+  recheck. Cross-host/live migration remains open. Reports:
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_test.md` (historical) and
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` / `.json`.
 - **Cryptographic source review (AI-assisted, not human independent):** an
   independent-context AI subagent reviewed the frozen baseline, verified the
   review-package manifest and runtime parity, and found no Critical/High
@@ -782,17 +812,18 @@ memory scan.
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
   tests; report `docs/evidence/ai_assurance/independent_reproduction_free_ai.md`.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
-  27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
-  suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
-  targeted partitions `crypto-container` 1497 passed/1 skipped and
+  27-file crypto/section/manifest/paper suite **449 passed**; earlier extended
+  30-file suite including build-id/failure-mode/hybrid-loader fixes **493
+  passed**; latest 31-file suite adding the memory-context scanner **505
+  passed**; targeted partitions `crypto-container` 1497 passed/1 skipped and
   `licensing-updates` 499 passed (both rc=0); the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
-  `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;
+  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
   `main.tex` SHA-256
-  `3a5b64cb890b8edf784df9b34425805564c59d6534f523c6eb23b5b6d6c5ac6d`.
+  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
 - **Still not human-independent / not publication-closed:** human external
   cryptographic review, human reproduction/adjudication, matched unprotected
   control campaign, second model/provider, full post-remediation campaign and

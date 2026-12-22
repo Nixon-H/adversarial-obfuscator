@@ -3,9 +3,15 @@
 **Branch:** `crypto-profile-v2` (off historical `remediation-pin-anchor`; not
 pushed to main). **Status:** implementation, local verification, docs/paper
 evidence complete; an AI-assisted cryptographic source review was performed and
-its actionable findings remediated (§5c), but independent human cryptographic
+its actionable findings remediated (§5f), but independent human cryptographic
 review and AI-attacker evaluation are NOT performed. Historical G2
 evidence/artifacts untouched.
+
+**Post-baseline addendum:** the original branch/status line describes the
+crypto-profile implementation handoff. The memory-context scanner and VM
+snapshot/migration evidence described in §5e were added later on the
+`ai-publishability` branch; they are bounded AI-assisted/first-party evidence
+and do not close the independent-human-review or cross-host blockers.
 
 ## 1. Production execution path trace (Phase G)
 
@@ -71,7 +77,7 @@ the actual emitted example artifact:
 | 7. Comprehensive unit/integration tests | `tests/test_crypto_profile_v2.py` (62 tests) plus `tests/test_crypto_v2_section_boundary.py` (22 boundary/integration tests) |
 | 8. KAT/interoperability vectors | `tests/fixtures/crypto_profile_v2_vectors.json` |
 | 9. Negative/tamper test report | `docs/CRYPTO_V2_TEST_REPORT.md` |
-| 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json` |
+| 10. Memory forensics results | `docs/CRYPTO_V2_MEMORY_FORENSICS.md`, `docs/evidence/crypto_profile_v2/memory_capture_summary.json`, `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` |
 | 11. Performance benchmark report | `docs/CRYPTO_V2_PERF_REPORT.md`, `docs/evidence/crypto_profile_v2/performance.json` |
 | 12. Updated architecture/feature docs | `docs/ARCHITECTURE.md`, `docs/CRYPTO_REVIEW.md`, `obfuscator/lowering_DESIGN.md`, `README.md`, `docs/CHANGELOG.md`, `docs/FEATURES.md`, `docs/LIMITATIONS.md`, `docs/MAXIMUM_SECURITY.md`, `THREAT_MODEL.md` etc. |
 | 13. Updated paper sections/figures/tables | `paper/main.tex` new v2 section + Appendix C C14 row; recompiled PDF; see paper README/REVIEW |
@@ -96,14 +102,18 @@ Added:
 - `scripts/build_crypto_v2_example.py`, `examples/crypto_v2_demo.py`.
 - `scripts/benchmark/bench_crypto_profile_v2.py`.
 - `scripts/crypto_v2_memory_capture.py`,
-  `scripts/analyze_crypto_v2_memory_capture.py`.
+  `scripts/analyze_crypto_v2_memory_capture.py`,
+  `scripts/analyze_crypto_v2_memory_context.py` (post-baseline context scan).
+- `tests/test_memory_context_scanner.py` (post-baseline scanner regression
+  tests).
 - `docs/CRYPTO_ARCHITECTURE_V2.md`, `CRYPTO_MIGRATION_HISTORY.md`,
   `CRYPTO_THREAT_MODEL_V2.md`, `CRYPTO_ENVELOPE_V2.md`,
   `CRYPTO_KEY_LIFECYCLE_V2.md`, `CRYPTO_V2_DESIGN_REVIEW.md`,
   `CRYPTO_V2_MIGRATION_GUIDE.md`, `CRYPTO_V2_TEST_REPORT.md`,
   `CRYPTO_V2_PERF_REPORT.md`, `CRYPTO_V2_MEMORY_FORENSICS.md`,
   `CRYPTO_V2_AUDIT_REPORT.md`.
-- `docs/evidence/crypto_profile_v2/{example_build,performance,memory_capture_summary}.json`.
+- `docs/evidence/crypto_profile_v2/{example_build,performance,memory_capture_summary}.json`;
+  post-baseline `{memory_capture_context_scan,memory_capture_production_context_scan}.json`.
 
 Modified:
 
@@ -132,8 +142,11 @@ Modified:
    marker-triggered captures) found raw root PRK/purpose key bytes at
    0.10--0.50 s and no exact-byte hits at 0.55/0.60 s or post-marker in that
    sweep; CPython immutable copies/allocator retention/hostile hosts cannot be
-   wiped, transformed/freed copies were not scanned, and this is an observed
-   exposure window, not a guaranteed zeroisation timestamp.
+   wiped. Positive-controlled rescanning found no partial-only overlapping raw
+   fragments and no copies in the scanned reversed/hex/base64/base64url forms,
+   but allocator-liveness/free-list state and unexamined representations remain
+   untested. This is an observed exposure window, not a guaranteed zeroisation
+   timestamp.
 4. **Pure-Python runtime side-channel limitation.** No constant-time claim;
    runtime is ~23x slower than NXS1 open for non-empty payloads in measured
    one-host samples (e.g. median 77 ms vs 3.4 ms at 64 KiB; 1.27 s vs 55 ms
@@ -208,7 +221,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 |---|---|---|
 | A — benchmark CI uses normal 1.96 instead of Student's t; p95/p99 over-interpreted at small n | Fixed (local) | `bench_crypto_profile_v2.py` now uses two-sided 95% Student's t critical values (`ci95_method=student_t_two_sided_95_mean`, t critical stored), retains normal approximation only for comparison, labels p95/p99 as descriptive nearest-rank statistics, and notes within-process timings are not independent sessions. Rerun with 30 repeats (15 for 1 MiB): 64 KiB median 77.5 ms, p95 83.7 ms, stdev 2.2 ms, mean 95% t-CI half-width 0.82 ms, bootstrap median interval 77.1--78.5 ms; 1 MiB median 1.23 s, p95 1.31 s, mean t-CI 12.1 ms. `ci95_mean_halfwidth_s` is for the mean (`ci95_estimand=mean`), not the median; bootstrap median intervals are separate; t lookup exact-table df<=30/Cornish-Fisher df>30. |
 | B — nonce operational boundaries / production enforcement / multiprocess+fork tests | Improved (local) | Added independent-process (8x4) and forked-child (8) nonce-uniqueness tests; seed-use ledger now locks concurrent builders, rejects cross-artifact reuse and same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; docs keep q(q-1)/2^97 bound, no global ledger/snapshot guarantee. |
-| C — memory scan blind spots / production config | Improved/documented | Added explicit partial-pattern, allocator-residue, mapping-context and production-provisioned-configuration limitations; `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` defines pending protocol. No fabricated production sweep. |
+| C — memory scan blind spots / production config | Improved (bounded local scan) | Added explicit limitations and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`; later implemented positive-controlled overlapping-fragment/transformed-copy/allocation-context scans over existing single-host unbound and pin+shard spot-check captures. No partial-only overlapping fragments and no scanned reversed/hex/base64/base64url secret copies were found; allocator-liveness/free-list behavior, unexamined representations, full production configuration and multi-host replication remain open. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
 | F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (22 tests: six direct negative cases plus sixteen integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
@@ -218,7 +231,10 @@ Still open/unperformed (explicitly not claimed): independent cryptographic
 review, independent reproduction, independent adjudication, full v2
 AI-attacker matrix, second model/provider lane, matched unprotected control,
 complete post-remediation rerun, production-provisioned multi-host
-performance/memory benchmark, partial-pattern/allocator memory scanning.
+performance/memory benchmark, allocator-liveness/free-list memory experiments
+and unexamined memory representations. Positive-controlled overlapping-fragment
+and scanned transformed-copy checks are complete for the existing single-host
+captures only.
 
 ## 6. Commit and branch details
 
@@ -248,9 +264,12 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   same-key substitution, cross-build splice, mutation cases, production
   self-check control/mutation, and re-stamped production-integrity-valid
   section-authentication cases).
-- **Still pending/open:** snapshot/clone/cross-host nonce uniqueness,
+- **Still pending/open:** cross-host/live-migration nonce uniqueness after
+  bounded same-host positive reuse/vmgenid-control evidence,
   production-provisioned memory and performance experiments,
-  partial-pattern/allocator memory scanning, independent human cryptographic review,
+  allocator-liveness/free-list memory experiments and unexamined memory
+  representations (overlapping-fragment/scanned-transform checks now done on
+  existing single-host captures), independent human cryptographic review,
   independent reproduction/adjudication, full v2 AI campaign, second model
   lane, matched unprotected control and complete post-remediation rerun. No
   external/independent claim is made.
@@ -279,8 +298,9 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
 ## 5e. AI-assisted assurance progress (2026-12-22, not human independent)
 
 - **Clean-worktree reproduction (AI-assisted):** an independent-context AI
-  subagent in detached worktree under `<operator-local>` at commit `9a940916` reproduced
-  `reproduce.py` PASS (54 files), `scoring_verifier.py` PASS, hidden-vector
+  subagent in a detached worktree under `<operator-local>` at commit
+  `9a940916` reproduced `reproduce.py` PASS (54 files), `scoring_verifier.py`
+  PASS, hidden-vector
   demo PASS (10/10 Bubblewrap), and 164 focused tests passed; report at
   `docs/evidence/ai_assurance/independent_reproduction_ai.md`.
 - **Blinded adjudication (AI-assisted):** independent-context AI subagent
@@ -290,15 +310,35 @@ performance/memory benchmark, partial-pattern/allocator memory scanning.
   Policy C's operator-recorded `observed_execution_attempt` flag; reports at
   `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
 - **Production/memory spot checks:** single-host production-provisioned
-  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s) and three-point
-  production-provisioned memory capture plus 8-byte partial-fragment scan;
-  multi-host/full-production experiments remain pending.
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
+  production-provisioned memory capture, and positive-controlled context-aware
+  overlapping-fragment/transformed-copy scans. Across 15 unbound captures
+  (1,651,920,896 bytes) the scan found 21 pre-wipe secret exact full copies,
+  525 overlapping fragments exactly contained in those copies, zero
+  partial-only fragments and zero scanned transformed secret copies; across
+  three pin+shard captures (331,374,592 bytes) it found four pre-wipe secret
+  exact full copies, 100 contained fragments, zero partial-only fragments and
+  zero scanned transformed secret copies. Allocation-shape context is
+  heuristic, not liveness proof. Multi-host/full-production and
+  allocator-liveness experiments remain pending.
+- **VM snapshot/migration nonce evidence (AI-assisted):** the initial single
+  internal-qcow2 snapshot negative is historical only and must not be read as
+  safety evidence. In five of five same-host QEMU/TCG external memory-state
+  migration-file restore trials without VM generation ID, source and restored
+  VMs repeated the first three to four 32-byte `getrandom` outputs before
+  divergence. Four vmgenid-enabled control trials showed no repetition; three
+  instrumented repeats confirmed a fresh restore GUID. This is bounded
+  probe-level evidence, not cross-host coverage or an NXAE2 end-to-end
+  collision. Reports: `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`
+  and `vm_snapshot_nonce_extended_summary.json`; cross-host/live migration
+  remains open.
+
 - **Explicit limitation:** these are AI-assisted checks, not independent human
   cryptographic review, human reproduction, or human adjudication; the paper
   and ledger keep human external items open.
 
 
-## 5c. AI-assisted cryptographic source review and remediation (2026-12-22)
+## 5f. AI-assisted cryptographic source review and remediation (2026-12-22)
 
 **This is AI-assisted review, not an independent human cryptographic review.**
 An independent-context AI subagent reviewed the frozen baseline
@@ -324,7 +364,8 @@ Residual status: AI-assisted review is supplementary evidence. An independent
 human cryptographic review (B05) remains required and unperformed.
 Post-remediation local verification: 170 passed (7-file focused suite), 449
 passed (27-file crypto/section/manifest/paper suite), 493 passed (extended
-30-file suite including build-id/failure-mode/hybrid-loader fixes), the
+30-file suite including build-id/failure-mode/hybrid-loader fixes), and 505
+passed in the latest 31-file suite adding the memory-context scanner; the
 `crypto-container` partition (185 files) reported 1497 passed, 1 skipped, and
 the `licensing-updates` partition (65 files) reported 499 passed. Both
 partitions returned rc=0; the 495-file `build-native-loader` partition was
@@ -332,7 +373,7 @@ not completed in full -- an isolated run hit the 1800 s bound (rc=124,
 timed out, not green), after partial runs fixed three pre-existing test
 harness/assertion failures.
 
-## 5d. AI-only matched-control pilot (bounded signal)
+## 5g. AI-only matched-control pilot (bounded signal)
 
 A small AI-only matched-control pilot is recorded in
 `docs/evidence/ai_assurance/matched_control_pilot.md`. The unprotected source
