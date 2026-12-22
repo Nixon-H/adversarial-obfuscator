@@ -126,8 +126,9 @@ Verified as remediated in the current manuscript/ledger:
   records the cached Loki text as the arXiv technical report, records the
   in-toto 2019 full text as not cached, and uses the canonical 17 full-text / 23
   metadata-or-abstract-only / 11 standards-or-specification split.
-- `REFERENCE_NOTES.md` now distinguishes the three cached USENIX PDF first
-  pages from the metadata-verified in-toto 2019 entry, removes the unexplained
+- `REFERENCE_NOTES.md` now distinguishes the two cached official USENIX PDFs
+  (Syntia/N-variant) and the arXiv-cached Loki text from the metadata-verified
+  in-toto 2019 entry, removes the unexplained
   "Hybrid" wording, uses "specification reference" for RFC 8439, and uses
   DEBRA's program terminology. The operator-local arXiv metadata cache was
   updated with the fetched `2612.05213v1` Schmidt record after the audit.

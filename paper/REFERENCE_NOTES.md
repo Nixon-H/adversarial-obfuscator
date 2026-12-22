@@ -14,13 +14,15 @@
 - **arXiv preprints (10 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
-- **USENIX papers (4 entries):** three entries have cached official USENIX
-  PDF first pages (`sec17-blazytko.pdf`, 26th USENIX Security Symposium,
-  pages 643--659; `sec06-cox.pdf`, 15th USENIX Security Symposium,
-  pages 105--120; `sec22-schloegel.pdf`, 31st USENIX Security Symposium,
-  pages 3055--3073). The in-toto USENIX Security 2019 entry
-  (pages 1393--1410) is verified from the official USENIX
-  metadata/verification record; its full text is not in the local PDF cache.
+- **USENIX papers (4 entries):** Syntia and N-variant have cached official
+  USENIX PDFs (`syntia2017.pdf`, pages 643--659 in the 26th USENIX Security
+  Symposium; `nvariant2006.pdf`, pages 105--120 in the 15th USENIX Security
+  Symposium). Loki's USENIX Security 2022 metadata/pages 3055--3073 are
+  verified from the official record, while the cached selectively reviewed
+  text is the arXiv technical report rather than the USENIX camera-ready.
+  The in-toto USENIX Security 2019 entry (pages 1393--1410) is verified from
+  the official USENIX metadata/verification record; its full text is not in
+  the local PDF cache.
 - **Standards and framework documents (11 entries):** six RFCs (RFC 8439,
   RFC 5869, RFC 6238, RFC 4226, RFC 4086, RFC 5116) verified from RFC Editor
   metadata/DOIs; three NIST Special Publications (SP 800-57 Part 1 Rev. 5;
@@ -229,9 +231,12 @@ items; no uncited entries and no missing citation keys.
 The cached artifacts used for verification are in the operator-local
 reference cache (not shipped with the manuscript):
 
-- `openalex_dois.json` — 24 verified journal/conference DOI records; 5 RFC and 3 NIST DOI metadata plus SLSA/in-toto official pages were checked separately from standard/project sites; `openalex_candidates.json`,
+- `openalex_dois.json` — 24 verified journal/conference DOI records; the
+  Collberg/Thomborson IEEE TSE 2002 DOI, 6 RFCs, 3 NIST DOI metadata records,
+  and SLSA/in-toto official pages were checked separately from
+  standard/project/publisher sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
-- `arxiv_metadata.json` — 9 verified arXiv records plus historical Loki arXiv metadata;
+- `arxiv_metadata.json` — 10 verified current arXiv records plus historical Loki arXiv metadata (11 entries total after the `2612.05213v1` cache update);
 - `pdfs/` and `txt/` — 17 selectively reviewed full-text PDFs and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked
