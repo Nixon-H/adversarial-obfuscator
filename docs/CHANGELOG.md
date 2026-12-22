@@ -97,6 +97,10 @@ checks they agree).
   factors prevented key derivation. One synthetic target, static-only.
   Record: `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08
   is PARTIALLY_RESOLVED and the full campaign remains open.
+- **Free-model crypto fix re-review:** Iceman Contributor Free reviewed the
+  remediation diff and found one F-2 opt-in inconsistency (missing-version
+  legacy packs), now fixed with a cross-path regression test
+  (`docs/evidence/ai_assurance/crypto_fix_review_free_ai.md`).
 - **Free-model clean-worktree reproduction at HEAD:** Iceman Contributor Free
   in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
@@ -105,7 +109,9 @@ checks they agree).
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
   `crypto-container` partition 1497 passed/1 skipped and `licensing-updates`
-  partition 499 passed, both rc=0; `preflight.py --quick` all
+  partition 499 passed, both rc=0; the isolated 495-file
+  `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
+  green); `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
   hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
   `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;

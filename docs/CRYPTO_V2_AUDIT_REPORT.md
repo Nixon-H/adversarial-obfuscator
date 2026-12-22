@@ -328,7 +328,9 @@ passed (27-file crypto/section/manifest/paper suite), 493 passed (extended
 `crypto-container` partition (185 files) reported 1497 passed, 1 skipped, and
 the `licensing-updates` partition (65 files) reported 499 passed. Both
 partitions returned rc=0; the 495-file `build-native-loader` partition was
-not completed in full.
+not completed in full -- an isolated run hit the 1800 s bound (rc=124,
+timed out, not green), after partial runs fixed three pre-existing test
+harness/assertion failures.
 
 ## 5d. AI-only matched-control pilot (bounded signal)
 

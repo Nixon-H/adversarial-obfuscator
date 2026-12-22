@@ -1,4 +1,5 @@
 """Tests for obfuscator/section_split.py — sealed section streaming."""
+import base64
 import hashlib
 import hmac
 import json
@@ -246,6 +247,20 @@ def test_a_v1_pack_still_verifies_through_stream_join():
     recovered_tag = bytes(a ^ b for a, b in zip(
         stored[:32], _keystream(skey0, nonce0, 32)))
     assert recovered_tag == expected_tag, "v1 MAC is not hmac(skey+nonce, plaintext)"
+    # F-2 regression (free-model review): a missing-version legacy pack must
+    # behave identically in stream_join and the emitted loader under the
+    # explicit legacy opt-in (both accept it), and be refused by default.
+    from obfuscator.section_split import JOIN_FUNC, emit_loader_snippet
+    b85 = base64.b85encode(json.dumps(pack).encode("utf-8")).decode("ascii")
+
+    def _emit(allow):
+        ns = {}
+        exec(compile(emit_loader_snippet(JOIN_FUNC, allow_legacy_v2=allow),
+                     "<legacy-opt-in>", "exec"), ns)
+        return ns[JOIN_FUNC]
+
+    assert bytes(_emit(True)(b85, key)) == payload
+    assert _emit(False)(b85, key) is None
 
 
 def test_relabelled_sections_fail_the_bound_tag():

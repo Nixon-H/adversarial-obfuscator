@@ -81,8 +81,9 @@ cryptographic review, independent reproduction, or third-party adjudication.
   hybrid-loader fixes).
 - Targeted partition runs: `crypto-container` (185 files) **1497 passed, 1
   skipped**, rc=0; `licensing-updates` (65 files) **499 passed**, rc=0. The
-  495-file `build-native-loader` partition was not completed in full; partial
-  isolated runs fixed three pre-existing harness/assertion failures
+  495-file `build-native-loader` partition was not completed in full: an
+  isolated run hit the 1800 s partition bound (rc=124, timed out, not green).
+  Partial isolated runs fixed three pre-existing harness/assertion failures
   (`test_build_id`, `test_failure_modes`, `test_hybrid_loader`), and the
   extended 30-file focused suite passes.
 - Historical/section/research suite (earlier run at this revision family):

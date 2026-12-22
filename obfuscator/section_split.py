@@ -371,7 +371,7 @@ def stream_join(pack: dict, key: bytes, allow_legacy_v2: bool = False) -> bytear
             "pack-identity binding (v2/v1 spliceable across packs, LA-1388). "
             "Rebuild the artifact as v3, or pass allow_legacy_v2=True to "
             "accept the documented exposure for a genuine legacy artifact")
-    if not v3 and pack_version not in (None, 1, SECTION_PACK_VERSION_V2):
+    if not v3 and pack_version not in (None, 0, 1, SECTION_PACK_VERSION_V2):
         raise ValueError("unsupported section pack version")
     total_declared = int(pack["total"])
     if v3:
@@ -832,7 +832,9 @@ LOADER_JOIN_SOURCE = '''def {FUNC}(pack_b85, key):
         if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
             raise ValueError("legacy section pack refused: pre-v3 formats "
                              "are spliceable and are refused by default")
-        if int(pack.get("v") or 0) not in (1, 2, 3):
+        # 0 covers a missing version field, matching stream_join's legacy
+        # opt-in path (explicit v1/v2 compatibility).
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
             raise ValueError("unsupported section pack version")
         sections = pack["sections"]
         # §1 runtime state validation: the declared structure must match the
@@ -966,7 +968,7 @@ LOADER_MOVING_SOURCE = '''def {FUNC}(pack_b85, key, sink):
         # valid v3 pack failed under require_v2=True.
         if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
             return False
-        if int(pack.get("v") or 0) not in (1, 2, 3):
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
             return False
         sections = pack["sections"]
         # §1 runtime state validation (shared check; see pack_state.py).
@@ -1099,7 +1101,7 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
         # valid v3 pack failed under require_v2=True.
         if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
             return None
-        if int(pack.get("v") or 0) not in (1, 2, 3):
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
             return None
         sections = pack["sections"]
         # §1 runtime state validation (shared check; see pack_state.py).

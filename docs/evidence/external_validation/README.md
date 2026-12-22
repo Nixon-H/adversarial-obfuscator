@@ -18,7 +18,8 @@ these pending files as completed evidence.
   (`independent_reproduction_ai.md` and the free-model HEAD rerun
   `independent_reproduction_free_ai.md`), blinded adjudication
   (`independent_adjudication_ai.{md,json}`), cryptographic source review
-  (`crypto_review_ai.md`), claim-level reference audit
+  (`crypto_review_ai.md` and the free-model fix re-review
+  `crypto_fix_review_free_ai.md`), claim-level reference audit
   (`reference_claim_audit_ai.md`) and an invalidated matched-control pilot
   (`matched_control_pilot.md`). Human external review/reproduction/
   adjudication remains pending and is not replaced by these.

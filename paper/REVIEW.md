@@ -763,6 +763,13 @@ memory scan.
   synthetic target, three lanes, static-only -- not the G2 matched-control
   experiment. Record: `docs/evidence/ai_assurance/matched_control_pilot.md`;
   B08 and the pilot portion of B09 are partial.
+- **Free-model crypto fix re-review:** an Iceman Contributor Free lane
+  reviewed the `9a940916..HEAD` remediation diff, judged F-1/F-3/F-5/F-6/F-7/
+  F-8/F-9 correct for the stated issues, and found one concrete F-2 opt-in
+  inconsistency (missing-version legacy packs accepted by `stream_join` but
+  rejected by emitted loaders). It was fixed and covered by a cross-path
+  regression test. Report:
+  `docs/evidence/ai_assurance/crypto_fix_review_free_ai.md`.
 - **Free-model reproduction at HEAD:** an Iceman Contributor Free lane in a
   detached clean worktree at `98ae0199` re-verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
@@ -771,7 +778,9 @@ memory scan.
   27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
   suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
   targeted partitions `crypto-container` 1497 passed/1 skipped and
-  `licensing-updates` 499 passed (both rc=0); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
+  `licensing-updates` 499 passed (both rc=0); the isolated 495-file
+  `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
+  green); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
   `6f319b0283f3cb14f5c367a95972c6fd0c32e7e8d1a152800cd185616cb6acea`;
