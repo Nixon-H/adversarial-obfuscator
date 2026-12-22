@@ -5,12 +5,14 @@
 
 ## Verification method
 
-- **DOI journal/conference articles (25 entries):** metadata retrieved
-  programmatically from the OpenAlex works API (`openalex_dois.json` in the
-  working reference cache) after resolving each DOI; BibTeX generated from the
-  returned title, authors, year, venue, DOI, and pages. Cross-checks included
-  matching DOI/title/year and checking author lists against downloaded PDF
-  first pages where available.
+- **DOI journal/conference articles (25 entries):** 24 metadata records
+  were retrieved programmatically from the OpenAlex works API
+  (`openalex_dois.json` in the working reference cache) after resolving each
+  DOI; the Collberg/Thomborson IEEE TSE 2002 record was checked separately
+  through DOI/Crossref/publisher metadata. BibTeX generated from the returned
+  title, authors, year, venue, DOI, and pages. Cross-checks included matching
+  DOI/title/year and checking author lists against downloaded PDF first pages
+  where available.
 - **arXiv preprints (10 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
@@ -60,8 +62,10 @@ items; no uncited entries and no missing citation keys.
   journal/conference via the DOI handle API/OpenAlex/Crossref metadata, plus
   6 RFCs and 3 NIST Special Publications via DOI metadata and official RFC
   Editor/NIST CSRC pages; 10 arXiv records via the arXiv API and
-  `arxiv.org/abs`; 4 USENIX entries via official conference pages and
-  downloaded PDFs; 2 specification/project pages (SLSA v1.0, in-toto) via
+  `arxiv.org/abs`; 4 USENIX entries via official conference pages/metadata
+  (cached official PDFs for Syntia/N-variant, arXiv technical-report full text
+  for Loki, and no cached in-toto full text); 2 specification/project pages
+  (SLSA v1.0, in-toto) via
   their official pages; 1 technical report via OpenAlex and the University of
   Auckland ResearchSpace handle 2292/3491. New December 2026 checks: arXiv
   2612.05213v1 (title, authors, cs.CR, date, abstract); all 10 arXiv
@@ -168,14 +172,14 @@ items; no uncited entries and no missing citation keys.
 | `rfc5869` | Krawczyk & Eronen, HMAC-based Extract-and-Expand Key Derivation Function (HKDF) | RFC 5869 (Informational); DOI 10.17487/RFC5869 | official RFC metadata | well-specified KDF recommendation beyond prototype |
 | `rfc6238` | M'Raihi, Machani, Pei & Rydell, TOTP: Time-Based One-Time Password Algorithm | RFC 6238 (Informational); DOI 10.17487/RFC6238 | official RFC metadata; author order corrected | TOTP (time-based) admission-gate reference; extends the HOTP construction |
 | `rfc4226` | M'Raihi et al., HOTP: An HMAC-Based One-Time Password Algorithm | RFC 4226; DOI 10.17487/RFC4226 | official RFC metadata | HOTP (counter-based) base construction underlying TOTP |
-| `nistsp80057` | Barker, Recommendation for Key Management: Part 1 -- General | NIST SP 800-57 Part 1 Rev. 5; DOI 10.6028/NIST.SP.800-57pt1r5 | official NIST CSRC metadata | key-management practice |
+| `nistsp80057` | Barker, Recommendation for Key Management: Part 1 -- General | NIST SP 800-57 Part 1 Rev. 5; DOI 10.6028/NIST.SP.800-57pt1r5 | official NIST CSRC metadata | key-management guidance |
 | `nistsp800218` | Souppaya et al., Secure Software Development Framework (SSDF) Version 1.1 | NIST SP 800-218; DOI 10.6028/NIST.SP.800-218 | official NIST CSRC metadata | secure-development/supply-chain controls |
 | `slsa2023` | OpenSSF, Supply-chain Levels for Software Artifacts (SLSA), Version 1.0 | https://slsa.dev/spec/v1.0/ | official specification page | provenance/supply-chain framework |
 | `intoto` | in-toto Contributors, in-toto framework documentation | https://in-toto.io/ | official project page | software supply-chain integrity framework |
 | `intoto2019` | Torres-Arias et al., in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes | USENIX Security 2019, pp. 1393--1410 | metadata/abstract only (official USENIX metadata/verification record; full text not in local PDF cache) | original peer-reviewed in-toto supply-chain integrity research |
 | `rfc4086` | Eastlake, Schiller & Crocker, Randomness Requirements for Security | RFC 4086 (BCP 106); DOI 10.17487/RFC4086 | official RFC metadata | randomness/CSPRNG requirement guidance for seed policy |
 | `rfc5116` | McGrew, An Interface and Algorithms for Authenticated Encryption | RFC 5116 (Standards Track); DOI 10.17487/RFC5116 | official RFC metadata | AEAD interface/associated-data terminology; NXS1 is not an AEAD under it |
-| `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG/CSPRNG guidance for seed policy |
+| `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG guidance for seed policy |
 
 ## What the downloaded papers showed (reading notes)
 
@@ -210,8 +214,8 @@ items; no uncited entries and no missing citation keys.
   across positions.
 - **Human-effort studies are adjacent, not a substitute.** Nguyen et al.
   measure output-prediction time/correctness on obfuscated Python/JavaScript
-  with human participants; Regano et al. directly assess the human
-  comprehension effort needed to attack obfuscated programs. Our benchmark
+  with human participants; Regano et al. report a controlled comprehension
+  experiment with Master's students on obfuscated programs. Our benchmark
   measures an automated tool-using attacker; its token/tool/wall-clock budget
   is not human time or effort, and we explicitly do not extrapolate to human
   attackers or to other/frontier models.
