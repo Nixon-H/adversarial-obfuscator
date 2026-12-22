@@ -762,7 +762,8 @@ memory scan.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
   27-file crypto/section/manifest/paper suite **449 passed**; extended 30-file
   suite including build-id/failure-mode/hybrid-loader fixes **493 passed**;
-  `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
+  targeted partitions `crypto-container` 1497 passed/1 skipped and
+  `licensing-updates` 499 passed (both rc=0); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
   56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
   `d542dead8fe653bebdc83e3743a7f9df6fa3a48f55679b40452133e2a2f99bae`;

@@ -79,9 +79,12 @@ cryptographic review, independent reproduction, or third-party adjudication.
   now 62 tests), **449 passed** (27-file crypto/section/manifest/paper suite),
   and **493 passed** (that suite plus the build-id, failure-mode and
   hybrid-loader fixes).
-- Targeted partition run: `crypto-container` (185 files) **1497 passed, 1
-  skipped**, rc=0. The later `build-native-loader`/`licensing-updates`
-  partitions were not completed in that run; they are not claimed green.
+- Targeted partition runs: `crypto-container` (185 files) **1497 passed, 1
+  skipped**, rc=0; `licensing-updates` (65 files) **499 passed**, rc=0. The
+  495-file `build-native-loader` partition was not completed in full; partial
+  isolated runs fixed three pre-existing harness/assertion failures
+  (`test_build_id`, `test_failure_modes`, `test_hybrid_loader`), and the
+  extended 30-file focused suite passes.
 - Historical/section/research suite (earlier run at this revision family):
   141 passed, 1 skipped (not rerun after doc-only edits).
 - `scripts/verify/preflight.py --quick`: all gates pass.

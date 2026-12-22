@@ -324,8 +324,11 @@ Residual status: AI-assisted review is supplementary evidence. An independent
 human cryptographic review (B05) remains required and unperformed.
 Post-remediation local verification: 170 passed (7-file focused suite), 449
 passed (27-file crypto/section/manifest/paper suite), 493 passed (extended
-30-file suite including build-id/failure-mode/hybrid-loader fixes), and the
-`crypto-container` partition (185 files) reported 1497 passed, 1 skipped.
+30-file suite including build-id/failure-mode/hybrid-loader fixes), the
+`crypto-container` partition (185 files) reported 1497 passed, 1 skipped, and
+the `licensing-updates` partition (65 files) reported 499 passed. Both
+partitions returned rc=0; the 495-file `build-native-loader` partition was
+not completed in full.
 
 ## 5d. AI-only matched-control pilot (invalidated)
 
