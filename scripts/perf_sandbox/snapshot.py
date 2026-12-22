@@ -26,12 +26,12 @@ Security Relevance:
 
 from __future__ import annotations
 
-import compileall
 import hashlib
 import os
 import shutil
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -347,11 +347,15 @@ def _precompile(path: str) -> None:
     run start from the same warm cache regardless of what the operator's
     checkout happened to have cached.
     """
-    # quiet=2 and the ignored return value are deliberate: a module that
+    # -qq and the ignored exit status are deliberate: a module that
     # does not compile under this interpreter is not a sandbox failure
     # (the tree carries deliberately malformed fixtures). Anything a
     # workload actually imports is exercised by the run itself.
-    compileall.compile_dir(path, quiet=2, force=True, workers=0, optimize=-1)
+    # -I and the empty environment keep the operator's PYTHONOPTIMIZE,
+    # PYTHONPYCACHEPREFIX and SOURCE_DATE_EPOCH from producing caches the
+    # workloads would not load.
+    subprocess.run([sys.executable, "-I", "-m", "compileall", "-qq", "-f", "-j", "0", path],
+                   env={}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def _snapshot_rels(path: str) -> List[str]:

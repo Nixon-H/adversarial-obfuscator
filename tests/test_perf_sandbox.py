@@ -89,6 +89,19 @@ def test_snapshot_is_frozen_against_writes(tiny_repo, tmp_path):
 
 
 @pytest.mark.skipif(IS_ROOT, reason="write bits are advisory for root")
+def test_precompile_ignores_operator_bytecode_settings(tiny_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONOPTIMIZE", "2")
+    monkeypatch.setenv("PYTHONPYCACHEPREFIX", str(tmp_path / "elsewhere"))
+    monkeypatch.setattr(snap, "assert_read_only", lambda path: None)
+    snapshot = _build(tiny_repo, tmp_path)
+    try:
+        cached = os.listdir(os.path.join(snapshot.path, "src", "__pycache__"))
+        assert cached == ["mod.%s.pyc" % sys.implementation.cache_tag]
+        assert not (tmp_path / "elsewhere").exists()
+    finally:
+        snap.release_snapshot(snapshot)
+
+
 def test_writable_tree_is_rejected(tmp_path):
     tree = tmp_path / "writable"
     (tree / "sub").mkdir(parents=True)
