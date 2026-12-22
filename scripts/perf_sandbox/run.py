@@ -101,9 +101,10 @@ def _parse_args(argv=None):
 
 
 def _default_out_dir() -> str:
-    base = os.environ.get("TMPDIR") or tempfile.gettempdir()
+    # mkdtemp, not a predictable name: on a shared temp directory another
+    # user could pre-create the path and plant symlinks for the reports.
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    return os.path.join(base, "nixon-perf-sandbox", stamp)
+    return tempfile.mkdtemp(prefix="nixon-perf-sandbox-%s-" % stamp)
 
 
 def main(argv=None) -> int:

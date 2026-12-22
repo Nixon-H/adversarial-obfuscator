@@ -333,6 +333,14 @@ def test_stability_notes_flag_a_non_performance_governor():
     assert any("governor" in note for note in notes)
 
 
+def test_default_output_directory_is_private_and_unpredictable(tmp_path, monkeypatch):
+    monkeypatch.setattr(run.tempfile, "tempdir", str(tmp_path))
+    first, second = run._default_out_dir(), run._default_out_dir()
+    assert first != second
+    assert os.path.dirname(first) == str(tmp_path)
+    assert os.stat(first).st_mode & 0o077 == 0
+
+
 def test_cli_lists_workloads(capsys):
     assert run.main(["--list"]) == 0
     out = capsys.readouterr().out
