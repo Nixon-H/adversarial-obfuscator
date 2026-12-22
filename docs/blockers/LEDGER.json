@@ -151,7 +151,7 @@
       "owner": "external/research owner (pending assignment)",
       "reviewer": "AI subagents (reference audit, visual PDF audit); human scholarly review/venue checks pending",
       "evidence_required": "claim-level audit report (AI-assisted available), venue template and visual PDF audit",
-      "notes": "AI-assisted claim-level reference audit completed (docs/evidence/ai_assurance/reference_claim_audit_ai.md): no fabricated/mismatched refs; P0/P1/P2 wording/table/ledger corrections applied in paper. AI-assisted visual PDF audit completed on the 56-page build: all pages rendered/text-checked (no blanks), key pages inspected, title-before-abstract ordering and a float overflow fixed; 0 overfull boxes and 0 undefined references. Venue-specific template/formatting remains pending.",
+      "notes": "AI-assisted claim-level reference audit completed (docs/evidence/ai_assurance/reference_claim_audit_ai.md): no fabricated/mismatched refs; P0/P1/P2 wording/table/ledger corrections applied in paper; post-audit remediation-status addendum appended to the audit report. AI-assisted visual PDF audit completed on the 56-page build: all pages rendered/text-checked (no blanks), key pages inspected, title-before-abstract ordering and a float overflow fixed; 0 overfull boxes and 0 undefined references. Venue-specific template/formatting remains pending.",
       "closure_commit": null
     }
   ]

@@ -748,6 +748,12 @@ existing single-host captures only.
   overrides were recorded; Policy C's `observed_execution_attempt` flag was
   not independently derivable from the public bundle. Reports:
   `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
+- **Claim-level reference audit (AI-assisted, not human scholarly review):**
+  the audit found no fabricated or clearly mismatched references. Its precision
+  recommendations were dispositioned in the manuscript, reference notes, and
+  claim-source matrix; the report now carries a post-audit remediation-status
+  addendum. Report: `docs/evidence/ai_assurance/reference_claim_audit_ai.md`.
+  Venue-specific template/submission formatting remains owner-dependent.
 - **Production/memory spot checks:** single-host production-provisioned
   pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
   production-provisioned memory capture (0.35/0.45 s vs marker), and a

@@ -93,3 +93,52 @@ These are not external claim mismatches, but they reduce confidence in the claim
 - **Full text / extracted text checked:** `codiver2019`, `dcvp2018`, `nvariant2006`, `michiels2009generic`, `lepoint2014twoattacks`, `canllmsdeobf2026`, `morecontext2026`, `predictfailure2026`, `pushan2026`, `empiricalcomprehension2026`, `jsdeobsbench2025`, `llm4decompile2024`, `syntia2017`, `loki2021` (arXiv technical report), `layered2020`, `gpt4re2024`, `disassemblellm2024`, `twowhitebox2014`; plus independently fetched DEBRA SURE '25 PDF and arXiv:2612.05213 abstract.
 - **Abstract/metadata/DOI/OA records checked:** the remaining DOI articles in `openalex_dois.json` (including `feng2025debra`, `regano2026empirical`, `choi2026llm4dobf`, `ren2023issta`, `xie2024resym`), `arxiv_metadata.json` entries, RFC Editor RFCs 5116/5869/8439/6238/4226/4086, Crossref records for NIST SP 800-57/218/90A, and Crossref for DEBRA pages/venue.
 - **Unmodified read-only:** no files under `<operator-local>/absmax-tmp/remediate-wt` were modified. The only output file created is this audit at `<operator-local>/absmax-tmp/ai-review/reference_claim_audit_ai.md`; temporary fetched PDF/text used `<operator-local-tmp>/`.
+
+---
+
+## Post-audit remediation status (2026-12-23)
+
+This section was appended after the read-only audit. The audit findings and
+line numbers above remain the original audit-time record; this addendum only
+records how the actionable items were dispositioned. It is still AI-assisted
+evidence, not independent human scholarly or cryptographic review.
+
+Verified as remediated in the current manuscript/ledger:
+
+- The embedded-public-key sentence now says that an artifact-editing attacker
+  can patch the verification check or replace the embedded trust anchor, and
+  explicitly notes that the attacker cannot re-sign under the original embedded
+  key without the private key.
+- The diversity synthesis now distinguishes CoDiver/DCVP mapping-transfer
+  evidence from N-variant's secretless divergence detection; artifact-bound
+  diversity is presented as this paper's own empirical friction result, not as
+  a claim attributed to the diversity literature.
+- The related-work table caption defines the coarse `+/-` marks and hidden-vector meaning, and the affected rows annotate Ren et al., Mohseni et al.,
+  Li et al., and Jin et al. with their adjacent outcomes.
+- Barak et al. is bounded to general-purpose VBB obfuscation under the VBB
+  definition; DEBRA uses the reviewed-scope/absence wording and the more
+  precise 1,917-obfuscated-programs terminology; NIST SP 800-57 is described
+  as guidance; SP 800-90A is scoped to DRBG recommendations; the human-effort
+  studies and LLM-robustness works use task-specific wording; the Schmidt et
+  al. preprint says the 18 Tigress options were evaluated individually and in
+  pairs.
+- `claim-source-matrix.json` no longer lists the Introduction for S1/S2,
+  records the cached Loki text as the arXiv technical report, records the
+  in-toto 2019 full text as not cached, and uses the canonical 17 full-text / 23
+  metadata-or-abstract-only / 11 standards-or-specification split.
+- `REFERENCE_NOTES.md` now distinguishes the three cached USENIX PDF first
+  pages from the metadata-verified in-toto 2019 entry, removes the unexplained
+  "Hybrid" wording, uses "specification reference" for RFC 8439, and uses
+  DEBRA's program terminology. The operator-local arXiv metadata cache was
+  updated with the fetched `2612.05213v1` Schmidt record after the audit.
+- No references were added merely to expand the bibliography.
+
+Accepted residual scope rather than a defect:
+
+- The independent/uniform 96-bit-draw assumption is explicit in the primary
+  nonce discussion in `main.tex`; the appendix restates the same collision
+  bound more compactly. Because the assumption is already present in the
+  manuscript, no additional appendix-only wording change was made.
+- The operator-local reference cache is reproducibility support, not part of
+  the committed artifact bundle; the committed notes disclose which items are
+  cached and which are metadata/abstract-only.

@@ -240,7 +240,7 @@
     "claim": "Existing benchmark scale and scope (Related Work)",
     "original_source": "SURE 2025 open-access paper, pages 76--88, DOI 10.1145/3733822.3764674",
     "location": "Related Work (deobfuscation tools and benchmark validity)",
-    "evidence": "1,917 samples derived from obfuscating 224 function-level targets across 15 real-world open-source programs (abstract/introduction verified)",
+    "evidence": "1,917 obfuscated programs derived from 224 function-level targets across 15 real-world open-source programs (abstract/introduction verified)",
     "reading_status": "metadata/abstract-only reference; SURE PDF abstract/intro additionally checked (not complete full-text reading)",
     "interpretation": "Substantial real-world fixed-input deobfuscation benchmark; supports acknowledging scale, not the same secret-position/remediation methodology."
   }

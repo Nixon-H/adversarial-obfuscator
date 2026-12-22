@@ -14,12 +14,13 @@
 - **arXiv preprints (10 entries):** metadata retrieved from the arXiv API
   (`export.arxiv.org/api/query`) for each arXiv identifier; BibTeX generated
   from the returned title, authors, date, arXiv ID, and abstract page.
-- **USENIX papers (4 entries):** metadata read from the downloaded official
-  USENIX PDF first pages and official conference pages
-  (`sec17-blazytko.pdf`, 26th USENIX Security Symposium, pages 643--659;
-  `sec06-cox.pdf`, 15th USENIX Security Symposium, pages 105--120;
-  `sec22-schloegel.pdf`, 31st USENIX Security Symposium, pages 3055--3073;
-  `sec19-torres-arias.pdf`, 28th USENIX Security Symposium, pages 1393--1410).
+- **USENIX papers (4 entries):** three entries have cached official USENIX
+  PDF first pages (`sec17-blazytko.pdf`, 26th USENIX Security Symposium,
+  pages 643--659; `sec06-cox.pdf`, 15th USENIX Security Symposium,
+  pages 105--120; `sec22-schloegel.pdf`, 31st USENIX Security Symposium,
+  pages 3055--3073). The in-toto USENIX Security 2019 entry
+  (pages 1393--1410) is verified from the official USENIX
+  metadata/verification record; its full text is not in the local PDF cache.
 - **Standards and framework documents (11 entries):** six RFCs (RFC 8439,
   RFC 5869, RFC 6238, RFC 4226, RFC 4086, RFC 5116) verified from RFC Editor
   metadata/DOIs; three NIST Special Publications (SP 800-57 Part 1 Rev. 5;
@@ -92,9 +93,9 @@ items; no uncited entries and no missing citation keys.
 - **Preprint status:** all 2026 arXiv entries (and the older arXiv entries)
   are marked as arXiv preprints in BibTeX and in `reference-verification.json`;
   they are not treated as archival peer-reviewed publications.
-- **Cache ledger notes:** the local PDF cache has 17 PDFs/texts (in-toto 2019 full text is not cached; it is verified from official USENIX metadata/verification); the cached Loki text is the arXiv technical report rather than the USENIX camera-ready; arXiv:2612.05213 metadata was independently re-fetched for the 2026-12-22 audit (local arxiv_metadata.json may predate that fetch).
+- **Cache ledger notes:** the local PDF cache has 17 PDFs/texts (in-toto 2019 full text is not cached; it is verified from official USENIX metadata/verification); the cached Loki text is the arXiv technical report rather than the USENIX camera-ready; arXiv:2612.05213 metadata was independently re-fetched for the 2026-12-22 audit and the local `arxiv_metadata.json` cache now includes the fetched `2612.05213v1` record.
 - **DEBRA verification:** the SURE '25 open-access PDF abstract/introduction
-  confirms 1,917 obfuscated samples derived from 224 function-level targets
+  confirms 1,917 obfuscated programs derived from 224 function-level targets
   across 15 real-world open-source programs; the paper acknowledges this scale
   while distinguishing its fixed-input deobfuscation benchmark from \gtwo's
   secret-position/remediation study.
@@ -136,7 +137,7 @@ items; no uncited entries and no missing citation keys.
 | `lepoint2014twoattacks` | Two attacks on a white-box AES implementation | DOI 10.1007/978-3-662-43414-7_14 | full-text PDF selectively reviewed | white-box brokenness prior |
 | `demulder2010perturbated` | Cryptanalysis of a perturbated white-box AES implementation | DOI 10.1007/978-3-642-17401-8_21 | metadata/abstract only | white-box cryptanalysis family |
 | `pucher2022ofci` | Detecting obfuscated function clones in binaries using ML (OFCI) | DOI 10.14722/bar.2022.23005 | metadata/abstract only | function-identification benchmark prior |
-| `feng2025debra` | DEBRA: real-world benchmark for evaluating deobfuscation methods | DOI 10.1145/3733822.3764674 | metadata/abstract only (SURE '25 PDF abstract/intro checked) | real-world deobfuscation benchmark (SURE '25; 1,917 samples, 224 function-level targets, 15 real-world programs); prior benchmark, not a secret-position/remediation campaign |
+| `feng2025debra` | DEBRA: real-world benchmark for evaluating deobfuscation methods | DOI 10.1145/3733822.3764674 | metadata/abstract only (SURE '25 PDF abstract/intro checked) | real-world deobfuscation benchmark (SURE '25; 1,917 obfuscated programs, 224 function-level targets, 15 real-world programs); prior benchmark, not a secret-position/remediation campaign |
 | `chen2025jsdeobsbench` | JsDeObsBench: measuring/benchmarking LLMs for JavaScript deobfuscation | DOI 10.1145/3719027.3744871 | full-text PDF selectively reviewed | LLM deobfuscation benchmark prior |
 | `tan2024llm4decompile` | LLM4Decompile: decompiling binary code with LLMs | DOI 10.18653/v1/2024.emnlp-main.203 | full-text PDF selectively reviewed | LLM decompilation capability |
 | `xie2024resym` | ReSym: harnessing LLMs to recover variable/data-structure symbols | DOI 10.1145/3658644.3670340 | metadata/abstract only (PDF 403) | LLM symbol recovery prior |
@@ -161,7 +162,7 @@ items; no uncited entries and no missing citation keys.
 | `rong2024disassembling` | Disassembling obfuscated executables with LLM | arXiv 2407.08924 | full-text PDF selectively reviewed | obfuscated disassembly/LLM prior |
 | `li2025systematic` | Systematic study of code obfuscation against LLM-based vulnerability detection | arXiv 2512.16538 | metadata/abstract only | obfuscation/LLM robustness |
 | `jin2026robustness` | Robustness and trade-offs for code LLMs on protected code | arXiv 2609.04220 | metadata/abstract only | LLM/protected-code robustness |
-| `rfc8439` | Nir & Langley, ChaCha20 and Poly1305 for IETF Protocols | RFC 8439; DOI 10.17487/RFC8439 | official RFC metadata | ChaCha20-Poly1305 AEAD standard reference |
+| `rfc8439` | Nir & Langley, ChaCha20 and Poly1305 for IETF Protocols | RFC 8439; DOI 10.17487/RFC8439 | official RFC metadata | ChaCha20-Poly1305 AEAD specification reference |
 | `rfc5869` | Krawczyk & Eronen, HMAC-based Extract-and-Expand Key Derivation Function (HKDF) | RFC 5869 (Informational); DOI 10.17487/RFC5869 | official RFC metadata | well-specified KDF recommendation beyond prototype |
 | `rfc6238` | M'Raihi, Machani, Pei & Rydell, TOTP: Time-Based One-Time Password Algorithm | RFC 6238 (Informational); DOI 10.17487/RFC6238 | official RFC metadata; author order corrected | TOTP (time-based) admission-gate reference; extends the HOTP construction |
 | `rfc4226` | M'Raihi et al., HOTP: An HMAC-Based One-Time Password Algorithm | RFC 4226; DOI 10.17487/RFC4226 | official RFC metadata | HOTP (counter-based) base construction underlying TOTP |
