@@ -8,30 +8,32 @@ Purpose:
     difference from host noise.
 
 Architectural Role:
-    The measurement primitive of the sandbox. It owns process
-    creation so that the kernel's per-child accounting (wait4 rusage)
-    is attributed to exactly one run -- subprocess reaps children
-    itself, which loses that attribution.
+    The measurement primitive of the sandbox. Each run gets its own
+    launcher process, so the kernel's per-child accounting (wait4
+    rusage) is attributed to exactly one run and is not inflated by
+    the harness's own memory.
 
 Dependencies:
-    stdlib (os, signal, statistics, time).
+    stdlib (hashlib, os, statistics, subprocess); launcher.py, which
+    is executed rather than imported.
 
 Security Relevance:
     Children are started in their own session and killed by process
-    group on timeout, so a workload cannot outlive its measurement or
-    leave a background process skewing later runs.
+    group on timeout, so an overrunning workload cannot outlive its
+    measurement and skew later runs.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-import signal
 import statistics
-import threading
-import time
+import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from typing import Dict, List, Mapping, Optional, Sequence
+
+_LAUNCHER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.py")
 
 
 @dataclass(frozen=True)
@@ -60,77 +62,42 @@ class MeasurementError(RuntimeError):
     """A workload could not be measured (spawn failure or non-zero exit)."""
 
 
-def _kill_group(pid: int) -> None:
-    try:
-        os.killpg(pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-
-
 def run_once(argv: Sequence[str], cwd: str, env: Mapping[str, str],
              stdout_path: str, stderr_path: str, timeout_s: float) -> Sample:
     """Run ``argv`` once and return its resource usage.
 
-    The child is forked and exec'd directly rather than through
-    subprocess so that ``os.wait4`` yields the rusage of this child
-    alone: ``ru_maxrss`` is then the peak RSS of the workload and the
-    descendants it reaped, in KiB, and the CPU times are its own.
+    The workload is forked by launcher.py rather than by this process:
+    ``ru_maxrss`` keeps the pre-exec peak, so forking here would put the
+    harness's own footprint under every reported figure.
     """
     argv = list(argv)
     if not argv:
         raise MeasurementError("empty argv")
-    out_fd = os.open(stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    err_fd = os.open(stderr_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    null_fd = os.open(os.devnull, os.O_RDONLY)
-    start_ns = time.monotonic_ns()
-    pid = os.fork()
-    if pid == 0:  # pragma: no cover - child process
+    read_fd, write_fd = os.pipe()
+    with open(read_fd, "rb") as result, \
+            open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
         try:
-            os.setsid()
-            os.dup2(null_fd, 0)
-            os.dup2(out_fd, 1)
-            os.dup2(err_fd, 2)
-            os.chdir(cwd)
-            os.execve(argv[0], argv, dict(env))
-        except BaseException:
-            os._exit(127)
-    for fd in (out_fd, err_fd, null_fd):
-        os.close(fd)
+            proc = subprocess.Popen(
+                [sys.executable, "-I", "-S", _LAUNCHER, str(write_fd), str(timeout_s), cwd] + argv,
+                env=dict(env), stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                pass_fds=(write_fd,), start_new_session=True)
+        finally:
+            os.close(write_fd)
+        payload = result.read()
+        proc.wait()
+    if proc.returncode != 0 or not payload:
+        raise MeasurementError(
+            "launcher failed (rc=%d); see %s" % (proc.returncode, stderr_path))
 
-    # A blocking wait4 returns the instant the child exits; polling with
-    # backoff would add up to one poll interval to every wall time. The
-    # timeout is enforced from a timer thread instead.
-    killed = threading.Event()
-
-    def _on_timeout():
-        killed.set()
-        _kill_group(pid)
-
-    timer = threading.Timer(timeout_s, _on_timeout)
-    timer.daemon = True
-    timer.start()
-    try:
-        while True:
-            try:
-                _wpid, status, usage = os.wait4(pid, 0)
-                break
-            except InterruptedError:  # pragma: no cover - PEP 475 retries already
-                continue
-    finally:
-        timer.cancel()
-    wall_ns = time.monotonic_ns() - start_ns
-
+    wall_ns, user_ns, sys_ns, max_rss, status, timed_out = (int(f) for f in payload.split())
     return Sample(
         wall_ns=wall_ns,
-        user_ns=int(usage.ru_utime * 1e9),
-        sys_ns=int(usage.ru_stime * 1e9),
-        max_rss_kib=int(usage.ru_maxrss),
+        user_ns=user_ns,
+        sys_ns=sys_ns,
+        max_rss_kib=max_rss,
         exit_code=os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1,
         signal_number=os.WTERMSIG(status) if os.WIFSIGNALED(status) else 0,
-        timed_out=killed.is_set(),
+        timed_out=bool(timed_out),
     )
 
 

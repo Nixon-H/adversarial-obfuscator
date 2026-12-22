@@ -142,6 +142,14 @@ def test_run_once_records_usage_and_output(tmp_path):
     assert (tmp_path / "out.txt").read_text(encoding="utf-8") == "hi"
 
 
+def test_peak_rss_excludes_the_harness_footprint(tmp_path):
+    ballast = bytearray(b"x" * (128 << 20))
+    sample = _run(tmp_path, "pass")
+    assert sample.ok
+    assert sample.max_rss_kib < 64 * 1024, "harness memory leaked into the workload's peak"
+    assert len(ballast) == 128 << 20
+
+
 def test_run_once_reports_failure(tmp_path):
     sample = _run(tmp_path, "import sys; sys.exit(3)")
     assert not sample.ok

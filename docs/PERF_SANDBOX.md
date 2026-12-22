@@ -34,7 +34,10 @@ runs reproduce anywhere else. The sandbox removes all three:
   and **peak RSS** come from the kernel's `wait4` accounting for that
   one child and the descendants it reaped, so other processes are not
   counted. A busy host can still inflate CPU time through cache and
-  frequency contention.
+  frequency contention. Workloads are forked from a minimal launcher
+  because Linux carries the forking process's memory into the child's
+  peak; a program smaller than a bare Python interpreter would still
+  read as that floor.
 - **Wall rel. MAD** is the disagreement between repeats. A number with a
   large relative MAD is a property of the host, not of the code; raise
   `--repeats` or quiet the machine before quoting it.
@@ -64,7 +67,8 @@ to paths inside the snapshot or the scratch directory.
 
 ## Limits
 
-- POSIX only: the harness forks, exec's and reaps children directly.
+- POSIX only: `scripts/perf_sandbox/launcher.py` forks, exec's and reaps
+  each workload directly.
 - `ru_maxrss` is the peak RSS of the largest single process in the
   workload, not the sum over its process tree and not an allocation
   profile. Use `scripts/crypto_v2_memory_capture.py` when the question
