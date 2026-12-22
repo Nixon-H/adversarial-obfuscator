@@ -1,0 +1,158 @@
+{
+  "schema": "adversarial-obfuscator-external-blockers-ledger/v1",
+  "baseline_commit": "9a94091688616cdcf9b2198febc31a20c2d82e33",
+  "baseline_tag": "audit-baseline-2026-12-22",
+  "updated": "2026-12-22",
+  "entries": [
+    {
+      "id": "B01",
+      "title": "Section-authentication closure in emitted loader",
+      "status": "RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "tests/test_crypto_v2_section_boundary.py (22 tests), 164 focused passed",
+      "notes": "Local tests at 9a940916 prove outer integrity passes then section layer rejects; independent verification of pushed commit still desirable",
+      "closure_commit": "9a940916"
+    },
+    {
+      "id": "B02",
+      "title": "Documentation/audit consistency guard",
+      "status": "RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "test_audit_documentation_counts_and_status_are_consistent; docs/CRYPTO_V2_AUDIT_REPORT.md",
+      "notes": "Counts, REVIEW status, claim matrix and audit docs synchronized; automated guard added",
+      "closure_commit": "9a940916"
+    },
+    {
+      "id": "B03",
+      "title": "Operator-local path cleanup in artifact helper",
+      "status": "RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "paper/artifact/make_build_seed_audit.py; reproduce.py PASS",
+      "notes": "absmax-tmp default path removed from make_build_seed_audit.py",
+      "closure_commit": "9a940916"
+    },
+    {
+      "id": "B04",
+      "title": "Exact-commit GitHub Actions CI",
+      "status": "PARTIALLY_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "GitHub Actions API for 9a940916; run 50922098650",
+      "notes": "Dependency Review and OSSF Scorecard succeeded; All checks run 50922098650 pending/queued, no jobs yet; not full green",
+      "closure_commit": "9a940916"
+    },
+    {
+      "id": "B05",
+      "title": "Independent cryptographic review",
+      "status": "BLOCKED_EXTERNAL",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "signed attributable review report covering listed questions",
+      "notes": "Review package prepared (tarball b3bc8c2b...); no reviewer commissioned or signed report",
+      "closure_commit": null
+    },
+    {
+      "id": "B06",
+      "title": "Independent reproduction",
+      "status": "BLOCKED_EXTERNAL",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "docs/INDEPENDENT_REPRODUCTION.md; independent report and discrepancy log",
+      "notes": "External reproducer must run clean-room reproduction from frozen baseline",
+      "closure_commit": null
+    },
+    {
+      "id": "B07",
+      "title": "Independent lane/validity adjudication",
+      "status": "BLOCKED_EXTERNAL",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "independent_adjudication evidence and disagreement table",
+      "notes": "Second blinded reviewer must classify validity/source/contamination/scorable fields",
+      "closure_commit": null
+    },
+    {
+      "id": "B08",
+      "title": "Matched unprotected control",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "frozen protocol + both-arm results and uncertainty intervals",
+      "notes": "No matched unprotected artifact experiment executed",
+      "closure_commit": null
+    },
+    {
+      "id": "B09",
+      "title": "Second model/provider attacker lane",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "pinned model/provider metadata + results under same protocol",
+      "notes": "Only one model/provider lane exists",
+      "closure_commit": null
+    },
+    {
+      "id": "B10",
+      "title": "Complete post-remediation campaign rerun",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "full before/after disposition table per scenario",
+      "notes": "64 of 76 baseline scenarios not rerun; only focused waves",
+      "closure_commit": null
+    },
+    {
+      "id": "B11",
+      "title": "Full v2 AI-attacker campaign",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1",
+      "notes": "Authenticated-envelope redesign not AI-benchmarked",
+      "closure_commit": null
+    },
+    {
+      "id": "B12",
+      "title": "Production-provisioned multi-host performance",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md protocol executed on >=3 hosts/sessions",
+      "notes": "Current evidence single-host unsigned/unbound example",
+      "closure_commit": null
+    },
+    {
+      "id": "B13",
+      "title": "Expanded memory forensics",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "expanded capture matrix and redacted evidence",
+      "notes": "Only single-host bounded exact-byte scan; no partial-pattern/allocator/production-provisioned sweep",
+      "closure_commit": null
+    },
+    {
+      "id": "B14",
+      "title": "Nonce snapshot/clone/cross-host operational testing",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "operational test report and documented guarantees",
+      "notes": "Multiprocess/fork/local ledger tests only; snapshots/clones/shared filesystems not tested",
+      "closure_commit": null
+    },
+    {
+      "id": "B15",
+      "title": "Claim-level reference audit + venue formatting + visual PDF audit",
+      "status": "NOT_RESOLVED",
+      "owner": "external/research owner (pending assignment)",
+      "reviewer": null,
+      "evidence_required": "claim-by-claim source verification table; venue template; visual PDF check",
+      "notes": "Metadata/selective full-text review only; generic article template; visual PDF audit pending",
+      "closure_commit": null
+    }
+  ]
+}
