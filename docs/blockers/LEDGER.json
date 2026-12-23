@@ -82,7 +82,7 @@
    "reviewer": "AI subagent (independent context); independent human review remains separate (B05-B07)",
    "evidence_required": "AI-assisted bounded pilot plus frozen protocol + both-arm results and uncertainty intervals",
    "notes": "Full 60-lane frozen-protocol matched control executed 2026-12-23 (FROZEN_PROTOCOL.md + pre-outcome amendments A1/A2; pre-registered commits 9eef5067/88465aeb). Control arm: 60/60 valid, 36/60 exact secret recoveries (60.0%, Wilson95 [0.474,0.714]), 60/60 independent hidden-vector passes (100%), 52/60 output-vector recoveries; protected arm frozen reference: 0/60 exact, 0/60 hidden-vector, 3/60 output-vector on the identical scenario set. Non-overlapping Wilson intervals support (do not prove) attribution of protected-arm zeros to the protection layer. Evidence: docs/evidence/ai_assurance/matched_control_campaign.md + re-bench/control-arm/. AI-assisted evidence, not independent human review.",
-   "closure_commit": "pending (control-arm evidence batch)"
+   "closure_commit": "49ee432d"
   },
   {
    "id": "B09",
