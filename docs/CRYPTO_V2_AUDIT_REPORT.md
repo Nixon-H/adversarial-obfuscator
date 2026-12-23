@@ -352,14 +352,22 @@ captures only.
   overlapping encoded fragments,
   independent raw-fragment encodings outside the scoped padded
   base64/base64url 8-byte forms, arbitrary/nested representations,
-  non-exact licence-token fragments
-  and key-schedule state beyond HMAC pad forms remain unexamined. TOTP seed
+  and hash-internal compression state remain unexamined. TOTP seed
   residue in scanned raw/base32 enrolment representations is measured in the
   TOTP-enabled scan with zero hits; supplementary extended-representation,
   base32, and HMAC-pad scans of the TOTP-enabled captures (positive controls
   passing) found zero zlib/gzip/raw-deflate compressed, mixed-case hex, and
   base32/base32hex full copies, zero UTF-16LE/BE overlapping hex and
-  hex-of-raw key-material fragments, and zero HMAC ipad/opad pad forms. The
+  hex-of-raw key-material fragments, and zero HMAC ipad/opad pad forms. A
+  key-schedule-state scan (keystream needles proven correct by envelope
+  Poly1305 verification) found bounded derived-material residue — one
+  sampled keystream block and a ~23-byte contiguous keystream span (91
+  unique bytes, ~0.03% of the stream) still present in the post-decryption
+  marker capture plus one Poly1305 one-time-key copy per pre capture, held
+  in loop-local temporaries the open routine does not wipe — with zero
+  full RFC 8439 state blocks, zero HOTP digests, and zero UTF-16
+  provisioning-input fragments (all input extended-fragment hits are
+  substrings of the documented canonical hex-text residue). The
   allocator experiment scanned 491,356,160 bytes across 24 controlled
   captures: negative controls zero, live controls positive, freed
   immutable `bytes` exact residue present in 6/6 minimal/GC captures with

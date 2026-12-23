@@ -140,8 +140,8 @@ checks they agree).
   keys plus non-empty supplied provisioning inputs; pin/seal residue was
   measured in the pin+shard scan, while licence/table-shard residue and
   exact serialized licence-token copies were measured in the
-  fuller-production scan; TOTP seed/code and non-exact/parsed
-  licence-token representations remain unmeasured. Added
+  fuller-production scan; the six-digit runtime TOTP code remains
+  deliberately unmeasured. Added
   `scripts/cpython_allocator_residue_probe.py`,
   `scripts/analyze_cpython_allocator_residue.py` and
   `tests/test_cpython_allocator_residue.py`: across 24 controlled captures
@@ -151,6 +151,23 @@ checks they agree).
   eliminated hits in 3/3, and wiped `bytearray` arms were zero in 6/6. This
   is bounded pattern/lifecycle evidence, not zeroisation or artifact-hit
   classification; B13 remains PARTIALLY_RESOLVED.
+- **Supplementary memory-representation and key-schedule-state scans:** four
+  AI-assisted positive-controlled scans re-examined the seven TOTP-enabled
+  production captures (617,213,952 bytes). Extended-representation,
+  base32, and HMAC ipad/opad scans found zero hits in every class
+  (compressed/mixed-case/base32 full copies; UTF-16 and hex-of-raw
+  key-material fragments; XOR-pad key forms). The key-schedule-state scan
+  (`scripts/scan_memory_keystream_state.py`,
+  `tests/test_memory_keystream_state_scanner.py`; keystream needles proven
+  correct by envelope Poly1305 verification) found bounded derived-material
+  residue: one sampled keystream block plus a ~23-byte contiguous keystream
+  span (91 unique bytes, ~0.03% of the stream) still present in the
+  post-decryption marker capture and one Poly1305 one-time-key copy per
+  pre capture — decryption material in unwiped loop-local temporaries, not
+  key material — alongside zero full RFC 8439 state blocks, zero HOTP
+  digests, and zero UTF-16 provisioning-input fragments. Evidence:
+  `docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`;
+  methodology: `docs/CRYPTO_V2_MEMORY_FORENSICS.md` §12.
 - **Extended VM snapshot/migration nonce evidence:** same-host QEMU/TCG
   memory-state migration-file trials repeated initial post-restore `getrandom`
   outputs in 5/5 unmitigated trials and in none of 4 vmgenid-enabled control

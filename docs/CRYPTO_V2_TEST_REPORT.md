@@ -296,10 +296,14 @@ or parse/context errors before plaintext release).
   captures found zero hits in every scanned class (compressed
   zlib/gzip/raw-deflate, mixed-case hex, base32/base32hex full copies;
   UTF-16LE/BE overlapping hex and hex-of-raw key-material fragments; HMAC
-  ipad/opad pad forms). Representations beyond the scanned forms (nested
+  ipad/opad pad forms). A key-schedule-state scan
+  (`tests/test_memory_keystream_state_scanner.py`, 11 tests) covers the
+  derived-material scanner used for the keystream/Poly1305/state-block/
+  HOTP and provisioning-input extended-fragment sweep, which found bounded
+  keystream residue (91 unique bytes) in the post-decryption marker
+  capture. Representations beyond the scanned forms (nested
   encodings, compression codecs beyond zlib/gzip/raw-deflate, arbitrary
-  wrapping, key-schedule internals beyond the scanned intermediates and HMAC
-  pad forms) remain unmeasured.
+  wrapping, hash-internal compression state) remain unmeasured.
 - **VM snapshot/migration evidence consistency:** four tests in
   `tests/test_vm_snapshot_nonce_extended.py`, four in
   `tests/test_vm_live_migration_evidence.py`, and four in

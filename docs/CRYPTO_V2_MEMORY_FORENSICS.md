@@ -575,15 +575,82 @@ out of scope.
 
 After these scans the remaining unexamined representation classes are:
 shorter encoded fragments below the configured widths; UTF-32 overlapping
-encoded fragments; provisioning-input overlapping fragments in the extended
-classes (the extended fragment classes scan key material only; provisioning
-inputs remain covered by the v3 scan's raw/base64 fragment forms);
-compression codecs or archive containers beyond zlib/gzip/raw-deflate;
-chunked encodings with short lines; independent raw-fragment encodings
-outside the scoped base64/base64url/hex forms; cipher round-key expansion
-and hash-internal compression state beyond the HMAC pad forms; and the
+encoded fragments; compression codecs or archive containers beyond
+zlib/gzip/raw-deflate; chunked encodings with short lines; independent
+raw-fragment encodings outside the scoped base64/base64url/hex forms;
+hash-internal compression state beyond the HMAC pad forms; and the
 principled/unbounded exclusions above. Independent human reproduction
 remains open.
+
+## 12. Key-schedule-state and derived-material scan (2026-12-23)
+
+A fourth supplementary AI-assisted scan
+(`scripts/scan_memory_keystream_state.py`, schema
+`nx-crypto-v2-memory-keystream-state-scan/v1`, evidence
+`docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`,
+regression tests `tests/test_memory_keystream_state_scanner.py`) examined
+the same seven TOTP-enabled captures (617,213,952 bytes across 1,557
+region members, same artifact SHA-256) for **derived decryption
+material**, the class not reachable by any secret-value scan: ChaCha20
+keystream itself, the Poly1305 one-time MAC key, the 64-byte RFC 8439
+initial-state block layout (constants||key||counter||nonce, which embeds
+the key verbatim), artifact-local TOTP gate intermediates (RFC 6238
+HMAC-SHA1 digests for the counters in effect at each capture, +-4 steps),
+and provisioning-input fragments in the extended classes (UTF-16LE/BE
+windows of canonical hex/text forms and lower/uppercase hex of
+overlapping 8-byte raw windows, for secret inputs <= 1,024 bytes).
+Keystream needles were recomputed from the artifact's embedded NXAE2
+envelope (nonce `eb2239487f72a329d9d838ed`, ciphertext 309,480 bytes =
+4,836 blocks); the payload purpose key was derived through the emitted
+HKDF schedule and **proven correct by verifying the envelope's Poly1305
+tag before scanning** — zero-hit results on these needles are not
+vacuous. 1,494 needles across 13 classes; positive control passed.
+
+**Results — derived material does survive, bounded:**
+
+- **Keystream residue**: the 0.38 s and 0.49 s pre captures each held
+  four copies of one sampled 64-byte keystream block (block 4,321, which
+  decrypts plaintext offset 276,480-276,543) plus a ~23-byte contiguous
+  keystream span covering plaintext offset ~69-91 at four positions each
+  (~3 MB-strided offsets inside the same anonymous rw heap region;
+  identical intra-region offsets across both runs, consistent with
+  deterministic allocator layout), and one Poly1305 one-time-key copy
+  each. **The post-decryption marker capture (0.637 s) still held one
+  keystream-block copy and the same ~23-byte fragment span** — 91 unique
+  keystream bytes in total, ~0.03 % of the stream — while the earlier
+  sweeps simultaneously show zero key-material copies at that point.
+  The four earliest captures (0.02-0.10 s, pre-decryption) held zero
+  keystream, as expected.
+- **Full 64-byte state blocks**: zero hits in every capture — no
+  surviving constants||key||counter||nonce layout copy.
+- **TOTP intermediates**: zero HOTP digest hits across all captures;
+  zero TOTP-seed raw/base32 hits (the seed representations were already
+  zero in the committed scans; extended forms corroborate).
+- **Provisioning-input fragments in extended classes**: hex-of-raw
+  overlapping-window fragments of release-pin, seal/table shard,
+  licence material, and licence key-material were found in every
+  capture (50-175 hits per input per capture) — but every hit is a
+  substring of the canonical hex-text input copies the committed v3
+  scan already documents as positive residue; **zero UTF-16LE/BE
+  fragments of any input**, i.e. no additional encoding family exists
+  beyond the documented hex-text residue.
+
+**Interpretation.** The open routine holds each 64-byte keystream block
+and the Poly1305 key only in loop-local temporaries
+(`obfuscator/core/crypto_profile_v2.py::_nx_v2_open_with_key`), which the routine never
+wipes — disposal relies on CPython allocator reuse, the same boundary
+the allocator-liveness experiment measured. Residue decays with reuse
+(four block copies at 0.38/0.49 s to one at 0.64 s) and is decryption
+material, not key material: it cannot recover the key, and its attacker
+value is limited to the covered plaintext offsets (<= 91 bytes,
+~0.03 %) given the attacker already holds the ciphertext, which ships
+in the artifact. It nonetheless means the wipe boundary does not
+extend to derived stream temporaries — a documented limitation, not a
+contradiction of the key-material zeroisation observations. Options a
+remediation could evaluate (not claimed): keeping one reusable wiped
+stream buffer, or re-encrypting the payload before payload execution.
+The surviving non-fragment keystream scan classes (head block run,
+state blocks) were zero in all captures.
 
 
 ## 9. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
