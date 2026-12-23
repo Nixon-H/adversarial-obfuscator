@@ -1109,12 +1109,19 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     assert "zero TOTP-seed residue in scanned representations" in c14["limitations"]
     assert "six-digit runtime TOTP code remains deliberately unscanned" in c14["limitations"]
     assert "non-exact/nested/compressed licence-token representations" not in c14["limitations"]
-    assert "arbitrary/nested/compressed representations" in c14["limitations"]
+    assert "arbitrary/nested representations" in c14["limitations"]
+    assert "arbitrary/nested/compressed representations" not in c14["limitations"]
+    assert "zero zlib/gzip/raw-deflate compressed full copies" in c14["limitations"]
+    assert "zero HMAC ipad/opad pad forms" in c14["limitations"]
+    assert "key-schedule internals beyond the scanned intermediates and HMAC pad forms" in c14["limitations"]
     for suffix in (
         "docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json",
         "docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json",
         "docs/evidence/crypto_profile_v2/performance_multihost_production.json",
         "docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md",
+        "docs/evidence/crypto_profile_v2/memory_capture_extended_repr_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_base32_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_hmac_pad_scan.json",
     ):
         assert any(path.endswith(suffix) for path in evidence), suffix
     assert "public-chain" in c14["limitations"]
@@ -1128,7 +1135,10 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     assert "Fuller-production signed/licence/local-chain spot check" in memory_normalized
     assert "345,591,808 bytes" in memory_normalized
     assert "exact serialized licence-token copies" in memory_normalized
-    assert "nested/compressed or otherwise transformed token representations remain unexamined" in memory_normalized
+    assert "nested/compressed or otherwise transformed token representations remain unexamined" not in memory_normalized
+    assert "nested or otherwise transformed token representations remain unexamined" in memory_normalized
+    assert "Extended-representation, base32, and HMAC-pad supplementary scans" in memory_normalized
+    assert "memory_capture_extended_repr_scan.json" in memory_normalized
     assert "TOTP-enabled seven-point scan" in memory_normalized
     assert "three-cloud-host replication" in memory_normalized
     scoring = " ".join(c14["scoring_rules"])

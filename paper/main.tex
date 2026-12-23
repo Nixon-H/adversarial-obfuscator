@@ -2072,11 +2072,16 @@ canonical hex16/base64-12 overlapping encoded key-material fragments or independ
 padded base64/base64url raw-fragment encodings, and no key-material copies in the
 scanned reversed-raw/hex/base64/base64url/spaced/colon/UTF-16/UTF-32 forms,
 but this is not a zeroisation guarantee: CPython immutable copies cannot be
-reliably wiped; shorter encoded fragments, UTF-16/UTF-32 overlapping encoded
-fragments, independent fragment re-encodings outside the scoped padded
-base64/base64url 8-byte forms, arbitrary/nested/compressed representations,
-non-exact/parsed licence-token representations, and
-key-schedule state remain unexamined. A three-host cloud replication
+reliably wiped. Supplementary scans of the same captures with passing
+positive controls additionally found zero zlib/gzip/raw-deflate compressed
+copies, zero mixed-case hex copies, zero base32/base32hex copies, zero
+UTF-16LE/BE overlapping hex key-material fragments, zero hex-of-raw
+key-material fragments, and zero HMAC ipad/opad pad forms
+(617{,}213{,}952~bytes; AI-assisted). Shorter encoded fragments, UTF-32
+overlapping encoded fragments, provisioning-input fragments in those extended
+classes, other compression codecs, arbitrary/nested representations,
+non-exact licence-token fragments, and key-schedule state beyond HMAC pad
+forms remain unexamined. A three-host cloud replication
 (2026-12-23, AI-assisted) measured the fullest production configuration to
 date --- signed artifact and manifest, licence token, local py-evm chain
 gate, release pin, both operator shards, artifact-local TOTP gate,
@@ -2474,7 +2479,7 @@ F-1/F-1b defect and remediation & First-party experimental measurement/event rec
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
 Authenticated-envelope performance & First-party single-host measurement plus a bounded three-cloud-host production-provisioned spot check (30/30 correct runs per host, medians 0.652/0.651/0.718~s; fullest gate configuration; negative controls failing closed byte-identically across hosts) & Not performed (heterogeneous-hardware, session-level and public-chain production measurements open) \\
-Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations) & Not performed (remaining representations/key-schedule state, non-exact licence-token representations, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\
+Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations); supplementary extended-representation, base32, and HMAC-pad scans of the TOTP-enabled captures (zero hits in every scanned class) & Not performed (representation classes beyond the scanned forms, key-schedule state beyond HMAC pads, non-exact licence-token fragments, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\
 AI-assisted clean-worktree reproduction & AI subagent in a detached worktree at commit \texttt{9a940916} reproduced \texttt{reproduce.py}, \texttt{scoring\_verifier.py}, hidden-vector demo and 164 focused tests & AI-assisted only; independent human/third-party reproduction pending \\
 AI-assisted blinded adjudication & AI subagent independently reproduced Policy A/B counts and 14 per-lane fields with 0 disagreements; differences limited to 3 timeout exclusion-reason wordings, 2 depth overrides absent from blinded input, and Policy C's operator-recorded flag & AI-assisted only; independent human adjudication pending \\
 Bibliography and related-work claims & Structural bibliography verification plus selective full-text/metadata/abstract review; claim-source matrix records review depth & No fresh independent publisher-by-publisher claim verification \\

@@ -291,9 +291,15 @@ or parse/context errors before plaintext release).
   representations with zero hits in every capture, zero intermediate-PRK hits,
   and the same pre-marker-only key-material pattern, and the fullest
   configuration including the artifact-local TOTP gate was replicated on three
-  cloud hosts (`MULTIHOST_PRODUCTION_MEASUREMENT.md`). Representations beyond
-  the scoped forms (compressed/nested encodings, arbitrary wrapping,
-  key-schedule internals beyond the scanned intermediates) remain unmeasured.
+  cloud hosts (`MULTIHOST_PRODUCTION_MEASUREMENT.md`). Supplementary
+  extended-representation, base32, and HMAC-pad scans of the TOTP-enabled
+  captures found zero hits in every scanned class (compressed
+  zlib/gzip/raw-deflate, mixed-case hex, base32/base32hex full copies;
+  UTF-16LE/BE overlapping hex and hex-of-raw key-material fragments; HMAC
+  ipad/opad pad forms). Representations beyond the scanned forms (nested
+  encodings, compression codecs beyond zlib/gzip/raw-deflate, arbitrary
+  wrapping, key-schedule internals beyond the scanned intermediates and HMAC
+  pad forms) remain unmeasured.
 - **VM snapshot/migration evidence consistency:** four tests in
   `tests/test_vm_snapshot_nonce_extended.py`, four in
   `tests/test_vm_live_migration_evidence.py`, and four in

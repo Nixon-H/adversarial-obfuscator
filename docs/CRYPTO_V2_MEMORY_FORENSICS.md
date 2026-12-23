@@ -221,7 +221,13 @@ Interpretation:
   forms, arbitrary whitespace/punctuation wrapping, mixed-case hex,
   chunked encodings with short lines, nested/proprietary encodings,
   compressed/encrypted copies, or key-schedule/state expansion), so absence
-  in these scans is not proof of absence of all residue. The scan target set
+  in these scans is not proof of absence of all residue. Several of these
+  classes were subsequently measured with zero hits by the supplementary
+  scans in §11: mixed-case hex full copies, UTF-16LE/BE overlapping hex
+  fragments of key material, hex text of overlapping raw key-material
+  fragments, zlib/gzip/raw-deflate compressed full copies, base32/base32hex
+  full copies, and HMAC ipad/opad pad forms. The classes that remain open
+  after §11 are enumerated at the end of that section. The scan target set
   is the raw combined key, root PRK, purpose keys, and any non-empty supplied
   provisioning inputs. In the pin+shard spot check the release pin and seal
   shard were independent scan targets in raw decoded and canonical encoded
@@ -232,8 +238,9 @@ Interpretation:
   enrolment text (zero hits), while the six-digit runtime code remains
   deliberately unscanned as too collision-prone to mean anything. The schema-v3
   rescan also added parsed licence-token representations (payload canonical/
-  compact JSON, signature hex/raw, key-material raw bytes); nested/compressed
-  or otherwise transformed token representations remain unexamined. Allocator-freed
+  compact JSON, signature hex/raw, key-material raw bytes); compressed full
+  copies of token representations were scanned in §11 with zero hits, while
+  nested or otherwise transformed token representations remain unexamined. Allocator-freed
   memory may retain fragments, and the allocation-boundary heuristic does not
   prove whether any particular bytes were live, freed, copied, or merely
   adjacent in an allocator arena. The controlled CPython experiment in §9
@@ -364,9 +371,11 @@ and not multi-host. It did not measure licence material or table shard; those
 classes are measured only in the separate fuller-production scan in §8. TOTP
 seed representations are measured in the TOTP-enabled scan in §10 (zero hits
 in the scanned forms). Exact serialized
-licence-token copies are measured in the fuller-production scan in §8, but
-parsed/non-exact token
-representations remain unmeasured. See
+licence-token copies are measured in the fuller-production scan in §8, and
+the schema-v3 parsed token representations (payload canonical/compact JSON,
+signature hex/raw, key-material raw bytes) are measured in the v3 scans;
+overlapping structural JSON windows and other non-exact token fragments
+remain unmeasured. See
 `docs/evidence/crypto_profile_v2/memory_capture_production_summary.json` and
 `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`.
 
@@ -509,9 +518,72 @@ requirement, not sandbox restrictions), are in
 
 These remain bounded spot checks: one artifact build each, same-instance-type
 single-provider hosts, local chain, AI-assisted analysis. Heterogeneous
-hardware, public-chain/production-RPC, full lifecycle, compressed/nested
-representations, key-schedule internals beyond the scanned intermediates, and
-independent human reproduction remain open.
+hardware, public-chain/production-RPC, full lifecycle, nested
+representations, compression codecs beyond zlib/gzip/raw-deflate,
+key-schedule internals beyond the scanned intermediates and HMAC pad forms
+(§11), and independent human reproduction remain open.
+
+## 11. Extended-representation, base32, and HMAC-pad supplementary scans (2026-12-23)
+
+Three supplementary AI-assisted scans re-examined the same seven TOTP-enabled
+captures (617,213,952 bytes uncompressed across 1,557 region members,
+artifact SHA-256 `09382df727204de0e9c4446ac83041bac034dcde001356b2446efa20ad852dc7`)
+for representation classes the committed schema-v3 scanner does not cover.
+All three positive controls passed, and all three scans found **zero hits in
+every class**:
+
+**Extended-representation scan** (`scripts/analyze_crypto_v2_memory_extended_repr.py`,
+schema `nx-crypto-v2-memory-extended-repr-scan/v1`, evidence
+`docs/evidence/crypto_profile_v2/memory_capture_extended_repr_scan.json`,
+regression tests `tests/test_memory_extended_repr_scanner.py`). Full-copy
+classes covering all 20 secret targets (key material plus provisioning
+inputs): zlib levels 0--9, gzip, and raw-deflate compressed byte forms;
+mixed-case hex full copies (case-insensitive windowed comparison excluding
+the all-lowercase/all-uppercase forms the v3 scan already covers);
+canonical/lowercase base32 and base32hex full copies. Overlapping-fragment
+classes scoped to key material only (raw combined key, root PRK, purpose
+keys, intermediate PRKs): UTF-16LE/BE encodings of overlapping 16-hex-character
+windows, and lower/uppercase hex text of overlapping 8-byte raw fragments.
+Zero hits in every class across all captures. The zero fragment-class hits
+are consistent with the established pattern that key material never appears
+in hex or other text-encoded form at all (only raw pre-wipe copies), so no
+containing copy exists for any encoded fragment to be part of.
+Scoped out by definition: arbitrary whitespace/punctuation wrapping and
+nested/proprietary encodings (unbounded representation space), and encrypted
+copies (correctly encrypted key bytes are computationally indistinguishable
+from random, so no byte-pattern scan can find them).
+
+**Base32 scan** (`scripts/scan_memory_base32.py`, schema
+`nx-crypto-v2-memory-base32-scan/v1`, evidence
+`memory_capture_base32_scan.json`). Canonical RFC4648 uppercase-with-padding,
+lowercase, and base32hex upper/lowercase full copies of every scan target:
+zero hits. Whitespace-grouped base32, otpauth URIs, and enrolment JSON
+wrappers are scoped out (TOTP seed enrolment forms are covered separately in
+the committed v3 scan). This independently corroborates the extended scan's
+base32 class, which ran later in the same capture set.
+
+**HMAC ipad/opad pad scan** (`scripts/scan_memory_hmac_pads.py`, schema
+`nx-crypto-v2-memory-hmac-pad-scan/v1`, evidence
+`memory_capture_hmac_pad_scan.json`). CPython `hmac` XOR ipad/opad forms
+(byte-wise XOR of each secret target of length <= 64 with the repeated
+0x36/0x5c SHA-256 blocksize pads) of every scan target: zero hits. These pad
+copies arise transiently inside HKDF extract/expand HMAC initialization, so
+this is a first bounded measurement of key-schedule-adjacent state. Bounded:
+hash-state-internal forms after pad absorption are SHA-256 compression
+state, not byte-recognizable, and other digest/blocksize constructions are
+out of scope.
+
+After these scans the remaining unexamined representation classes are:
+shorter encoded fragments below the configured widths; UTF-32 overlapping
+encoded fragments; provisioning-input overlapping fragments in the extended
+classes (the extended fragment classes scan key material only; provisioning
+inputs remain covered by the v3 scan's raw/base64 fragment forms);
+compression codecs or archive containers beyond zlib/gzip/raw-deflate;
+chunked encodings with short lines; independent raw-fragment encodings
+outside the scoped base64/base64url/hex forms; cipher round-key expansion
+and hash-internal compression state beyond the HMAC pad forms; and the
+principled/unbounded exclusions above. Independent human reproduction
+remains open.
 
 
 ## 9. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
