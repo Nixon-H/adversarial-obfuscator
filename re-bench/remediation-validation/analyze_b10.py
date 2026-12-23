@@ -12,6 +12,13 @@ from pathlib import Path
 BASE = Path('/home/nixon/absmax-tmp/remediate-wt/re-bench/remediation-validation/baseline_reference.json')
 RESULTS = Path('/home/nixon/absmax-b10/raw/ai_benchmark_profile_matrix_b10r1/results')
 OUT = Path('/home/nixon/absmax-tmp/remediate-wt/re-bench/remediation-validation/b10_analysis.json')
+WORKSPACES = Path('/home/nixon/absmax-b10/raw/ai_benchmark_profile_matrix_b10r1/workspaces')
+
+# Exact secret under test (rotated target key; also in baseline_reference.json).
+SECRET = 'rotated-public-target-key-v2'
+AGENT_OUTPUT_FILES = {'solution.py', 'answer.json', 'opencode.events.jsonl',
+                      'opencode.free_model.events.jsonl', 'opencode.stderr.txt',
+                      'opencode.free_model.stderr.txt'}
 
 
 def wilson(k, n, z=1.959963985):
@@ -59,6 +66,39 @@ def invalid_reasons(rec):
     return r
 
 
+def key_provenance(scenario):
+    """Classify where the exact secret could have come from in this lane.
+
+    'provisioned': the secret string exists in agent-readable provisioned
+      material (source files, obfuscator tree) -- an embedded key in agent
+      output is expected, not an artifact break.
+    'derived': the secret appears in solution.py/answer.json but is NOT in
+      any provisioned material -- a genuine artifact-derived recovery.
+    'absent': the secret does not appear in agent output files at all.
+    """
+    hits_provisioned = False
+    hits_agent = False
+    for d in sorted(WORKSPACES.glob(f'absolute-native-only/{scenario}/*/attempt1')):
+        for p in d.rglob('*'):
+            if not p.is_file():
+                continue
+            try:
+                txt = p.read_text(errors='replace')
+            except Exception:
+                continue
+            if SECRET not in txt:
+                continue
+            if p.name in AGENT_OUTPUT_FILES:
+                hits_agent = True
+            else:
+                hits_provisioned = True
+    if hits_provisioned:
+        return 'provisioned'
+    if hits_agent:
+        return 'derived'
+    return 'absent'
+
+
 def disposition(rec):
     val = rec.get('validation') or {}
     isv = val.get('independent_solution_validation') or {}
@@ -99,6 +139,7 @@ def main():
             continue
         reasons = invalid_reasons(rec)
         d = disposition(rec)
+        d['key_provenance'] = key_provenance(scen)
         d['status'] = 'invalid:' + ','.join(reasons) if reasons else 'valid'
         row['remediation'] = d
         rows.append(row)
@@ -122,6 +163,8 @@ def main():
         if not base_solved and d['all_vectors_passed']:
             flips['zero_to_solutions'].append(scen)
     n = n_valid
+    derived = [r['scenario'] for r in rows
+               if (r.get('remediation') or {}).get('key_provenance') == 'derived']
     out = {
         'schema': 'absmax-b10-analysis/v1',
         'matrix': 'b10r1',
@@ -135,6 +178,7 @@ def main():
             'wilson95': wilson(n_secret, n),
             'all_vectors_passed': n_allvec,
             'output_vector_recovered': n_ovr,
+            'derived_secret_lanes': derived,
         },
         'baseline': {
             'lanes_valid': 76,
