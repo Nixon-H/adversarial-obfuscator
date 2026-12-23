@@ -2068,15 +2068,19 @@ microbenchmarks (e.g.\ 77~ms vs.\ 3.4~ms at 64~KiB, 1.27~s vs.\ 55~ms at
 bytes during an observed 0.10--0.50~s pre-wipe window and no exact-byte hits
 at 0.55/0.60~s or after the payload marker in that sweep. Context-aware
 rescanning found no partial-only overlapping raw 8-byte fragments, no
-canonical hex16/base64-12 overlapping encoded fragments or independent
-padded base64/base64url raw-fragment encodings, and no copies in the
+canonical hex16/base64-12 overlapping encoded key-material fragments or independent
+padded base64/base64url raw-fragment encodings, and no key-material copies in the
 scanned reversed-raw/hex/base64/base64url/spaced/colon/UTF-16/UTF-32 forms,
 but this is not a zeroisation guarantee: CPython immutable copies cannot be
 reliably wiped; shorter encoded fragments, UTF-16/UTF-32 overlapping encoded
 fragments, independent fragment re-encodings outside the scoped padded
 base64/base64url 8-byte forms, arbitrary/nested/compressed representations,
-provisioning-input residue, and key-schedule state remain unexamined; and
-multi-host replication is absent. A controlled CPython allocator experiment found exact synthetic-key residue after immutable
+TOTP input residue, non-exact/parsed licence-token representations, and
+key-schedule state remain unexamined; and multi-host replication is absent. The pin+shard spot scan
+measured release-pin/seal-shard residue and found canonical hex text plus one
+exact raw pin copy persisting post-marker, consistent with the
+environment-provisioning boundary rather than post-start input erasure. A
+controlled CPython allocator experiment found exact synthetic-key residue after immutable
 \texttt{bytes} objects were freed (6/6 minimal/GC controls), eliminated by one
 intentional same-size reuse workload, with zero hits after controlled
 \texttt{bytearray} wiping; it calibrates the liveness boundary but does not
@@ -2092,11 +2096,24 @@ The build-side \texttt{cryptography} backend and stdlib runtime are
 differential execution paths (the runtime shares \texttt{artifact\_aead.py}
 source verbatim), not independent validation. The principal memory sweep used
 an unsigned/unbound artifact; a separate three-point pin+shard-provisioned
-spot check showed the same bounded pattern, but fully provisioned
-licence/chain/signing configurations and multi-host production memory
-measurements remain untested; see \path{docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md}
-and \path{docs/EXTERNAL_SECURITY_REVIEW.md}. It does not alter historical G2
-NXS1 results or claims.
+spot check showed the same bounded key-material pattern while also measuring
+the provisioning-input residue described above. A fuller-production
+single-host spot check added a signed artifact/manifest, licence-token key
+material, a local py-evm/eth-tester chain gate over loopback JSON-RPC,
+release pin, and both operator shards (no TOTP and no public-chain/production
+RPC). Its correct provisioning succeeded in 10/10 independent startup/run
+samples (median 0.578~s, stdev 0.008~s), while missing/incorrect-pin and
+missing-licence controls failed closed. Its three captures scanned
+345,591,808 bytes and again found root/purpose key copies only pre-marker,
+but exact licence-material input copies, one exact serialized licence-token
+copy per capture, one exact raw pin copy per capture, and canonical
+pin/seal/table lowercase hex text persisted post-marker. This
+is input/environment residue, not key-material residue or post-start input
+erasure; it remains single-host, lab-chain, three-point evidence. Complete
+production configurations and multi-host production memory measurements
+remain untested; see \path{docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md}
+and \path{docs/EXTERNAL_SECURITY_REVIEW.md}. The redesign does not alter
+historical G2 NXS1 results or claims.
 
 \paragraph{Measurement and reporting limitations.} The G2 report notes a
 wrong-tree regression incident during closure (a salvage verified all
@@ -2443,7 +2460,7 @@ F-1/F-1b defect and remediation & First-party experimental measurement/event rec
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
 Authenticated-envelope performance & First-party single-host measurement (within-process repeats, not independent sessions) & Not performed (multi-host/session-level and production-provisioned measurements open) \\
-Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point production-provisioned pin+shard spot check & Not performed (remaining representations/key-schedule state, multi-host/full-production sweeps, independent reproduction open) \\
+Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning & Not performed (remaining representations/key-schedule state, unmeasured TOTP and non-exact licence-token representations, multi-host/full-production sweeps, independent reproduction open) \\
 AI-assisted clean-worktree reproduction & AI subagent in a detached worktree at commit \texttt{9a940916} reproduced \texttt{reproduce.py}, \texttt{scoring\_verifier.py}, hidden-vector demo and 164 focused tests & AI-assisted only; independent human/third-party reproduction pending \\
 AI-assisted blinded adjudication & AI subagent independently reproduced Policy A/B counts and 14 per-lane fields with 0 disagreements; differences limited to 3 timeout exclusion-reason wordings, 2 depth overrides absent from blinded input, and Policy C's operator-recorded flag & AI-assisted only; independent human adjudication pending \\
 Bibliography and related-work claims & Structural bibliography verification plus selective full-text/metadata/abstract review; claim-source matrix records review depth & No fresh independent publisher-by-publisher claim verification \\
@@ -2520,7 +2537,7 @@ C10: legitimate runtime-secret holder can reverse a locally executing payload; l
 C11: artifact integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no classification/headline change), synthetic evaluator demo, and model/runtime provenance are reproducibly checked; full new AI matrix is not. & \path{SHA256SUMS}; \path{reproduce.py}; \path{scoring_verifier.py}; \path{validator_revalidation_summary.json}; \path{hidden_vector_evaluator.py}; \path{synthetic_payload.py}; \path{synthetic_vectors.json}; \path{model_runtime_provenance.json}; CI workflow. & Fresh rebuild e725\ldots; no AI lane (deterministic local checks). & Deterministic local checks and CI; no immutable provider snapshot; model credentials/authorization absent for a new full matrix. & No (first-party/operator-side) \\
 C12: evaluated native-only profile uses custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on open; artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag. & \path{obfuscator/core/utils.py}; \path{tests/test_stream_xor_nxs1.py}; \path{paper/artifact/README.md}; \path{obfuscator/core/pipeline.py}. & Evaluated native-only artifact 1a9d\ldots; repository implementation and deterministic unit tests for deterministic equality, distinct-key nonce derivation, and cross-context substitution. & First-party implementation/tests; independent human cryptographic review NOT PERFORMED; NXS1 confidentiality rests on the secret-dependent effective key. & No (first-party/operator-side) \\
 C13: baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) rejected by the outer Merkle self-check with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), empty input (sealed=false, rc=0) failed closed; unmodified control executed (sealed=true, rc=0). One tested location only, not an exhaustive bit-level sweep; NXS1 itself is unauthenticated/malleable. & \path{tamper_validation_summary.json}; \path{final_aggregate.json}; \path{validity_matrix.json}. & Baseline artifact 1a9d\ldots; operator-side payload/attachment suite P-01--P-06; raw operator files not shipped. & Outer whole-artifact integrity gate, not NXS1 authentication; operator-side; independent review/reproduction not performed. & No (first-party/operator-side) \\
-C14: authenticated-envelope redesign (\texttt{nx-crypto-v2}; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes with context AAD and tag-before-decrypt; RFC, differential and tamper tests (62 v2 + 22 section-boundary), executable example build, single-host pin+shard spot check, bounded memory sweep with overlapping raw/encoded-fragment and transformed-copy scans plus a controlled allocator-liveness probe, and bounded same-host VM snapshot/live-migration nonce/vmgenid probes. AI-assisted source review found no Critical/High in the NXAE2 core; actionable findings were remediated with regression tests (one withdrawn after an RFC vector). Not AI-benchmarked or human-independently reviewed; historical G2 artifacts remain NXS1. & \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/test_crypto_v2_section_boundary.py}; \path{../../tests/test_memory_context_scanner.py}; \path{../../tests/test_cpython_allocator_residue.py}; \path{../../tests/test_vm_snapshot_nonce_extended.py}; \path{../../tests/test_vm_live_migration_evidence.py}; \path{../../docs/evidence/ai_assurance/crypto_review_ai.md}; \path{../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json}; \path{../../docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json}. & Default native-build profile; no G2 lane. Example artifact 59c36fcc\ldots 3e91f1; capture artifacts 67c888f7\ldots de47c6e and 16a2e5ba\ldots b9f97; production run artifact 12392fce\ldots bb02f3. & \path{docs/CRYPTO_V2_TEST_REPORT.md}; \path{tests/test_crypto_profile_v2.py}; \path{tests/test_crypto_v2_section_boundary.py}; \path{tests/test_memory_context_scanner.py}; \path{tests/test_cpython_allocator_residue.py}; \path{tests/test_vm_snapshot_nonce_extended.py}; \path{tests/test_vm_live_migration_evidence.py}. First-party tests/builds/captures plus AI-assisted source review. Independent human cryptographic review NOT PERFORMED. & No (first-party/operator-side; AI-assisted review only) \\
+C14: authenticated-envelope redesign (\texttt{nx-crypto-v2}; outside G2): HKDF-SHA256 + ChaCha20-Poly1305 NXAE2 envelopes with context AAD and tag-before-decrypt; RFC, differential and tamper tests (62 v2 + 22 section-boundary), executable example build, single-host pin+shard and signed/\allowbreak licence/\allowbreak local-chain spot checks, bounded memory sweep with overlapping raw/encoded-fragment, transformed-copy and provisioning-input-residue scans plus a controlled allocator-liveness probe, and bounded same-host VM snapshot/live-migration nonce/vmgenid probes. AI-assisted source review found no Critical/High in the NXAE2 core; actionable findings were remediated with regression tests (one withdrawn after an RFC vector). Not AI-benchmarked or human-independently reviewed; historical G2 artifacts remain NXS1. & \path{../../tests/test_crypto_profile_v2.py}; \path{../../tests/test_crypto_v2_section_boundary.py}; \path{../../tests/test_memory_context_scanner.py}; \path{../../tests/test_cpython_allocator_residue.py}; \path{../../tests/test_vm_snapshot_nonce_extended.py}; \path{../../tests/test_vm_live_migration_evidence.py}; \path{../../docs/evidence/ai_assurance/crypto_review_ai.md}; \path{../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json}; \path{../../docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json}. & Default native-build profile; no G2 lane. Example artifact 59c36fcc\ldots 3e91f1; capture artifacts 67c888f7\ldots de47c6e and 16a2e5ba\ldots b9f97; production artifacts 12392fce\ldots, e11ac2f0\ldots. & \path{docs/CRYPTO_V2_TEST_REPORT.md}; \path{tests/test_crypto_profile_v2.py}; \path{tests/test_crypto_v2_section_boundary.py}; \path{tests/test_memory_context_scanner.py}; \path{tests/test_cpython_allocator_residue.py}; \path{tests/test_vm_snapshot_nonce_extended.py}; \path{tests/test_vm_live_migration_evidence.py}. First-party tests/builds/captures plus AI-assisted source review. Independent human cryptographic review NOT PERFORMED. & No (first-party/operator-side; AI-assisted review only) \\
 \end{longtable}
 }
 
@@ -2728,11 +2745,11 @@ marker-triggered captures) found raw root-PRK/purpose-key bytes in one
 pre-wipe anonymous worker region from 0.10--0.50~s and found no exact-byte
 hits at 0.55~s, 0.60~s, or after the payload marker in that sweep. A
 context-aware scan with a passing positive control examined 1,651,920,896
-bytes across those captures. It found 21 secret exact full copies only in the
+bytes across those captures. It found 21 key-material exact full copies only in the
 0.10--0.50~s pre-wipe captures; all 525 overlapping 8-byte fragment hits were
 windows contained in those full copies, with zero partial-only raw fragments,
 zero canonical hex16/base64-12 overlapping encoded fragments or independent
-padded base64/base64url raw-fragment encodings, and zero copies
+padded base64/base64url raw-fragment encodings, and zero key-material copies
 in the scanned reversed-raw, hex, base64/base64url, spaced/colon hex, or
 UTF-16/UTF-32 LE/BE hex/base64 forms. At
 0.55~s, 0.60~s, and post-marker, no secret exact, transformed, raw-fragment,
@@ -2745,8 +2762,9 @@ a bounded pattern scan on one host with a user-namespace
 \texttt{CAP\_SYS\_PTRACE} observer and does not cover shorter encoded
 fragments, UTF-16/UTF-32 overlapping encoded fragments, independent fragment
 re-encodings outside the scoped padded base64/base64url 8-byte forms,
-arbitrary encodings, nested/compressed representations, provisioning-input
-residue, key-schedule state, kernel tracing, or other hosts. A controlled
+arbitrary encodings, nested/compressed representations,
+unmeasured TOTP input residue, non-exact/parsed licence-token
+representations, key-schedule state, kernel tracing, or other hosts. A controlled
 CPython allocator-liveness/residue
 experiment scanned 491,356,160 bytes across 24 captures: negative controls
 had zero hits; live controls were positive; freed immutable \texttt{bytes}
@@ -2756,13 +2774,40 @@ eliminated hits in 3/3 captures; and wiped \texttt{bytearray} arms had zero
 hits in 6/6 captures. This validates the liveness/residue boundary without
 classifying the artifact hits. A separate single-host production-provisioned spot check (random
 release pin and operator seal shard, unsigned manifest, no licence/chain)
-scanned 331,374,592 bytes and showed the same pattern at 0.35/0.45\,s versus
-post-marker, with zero partial-only raw/encoded fragments and zero scanned
-transformed secret copies. Ten startup/run samples all succeeded (median 1.17\,s, stdev
+scanned 331,374,592 bytes and showed the same key-material pattern at
+0.35/0.45\,s versus post-marker, with zero partial-only raw/encoded
+key-material fragments and zero scanned transformed key-material copies. Its
+schema-v2 rescan also measured supplied provisioning inputs: one exact raw
+release-pin copy per capture including post-marker; 8/8/7 canonical lowercase
+pin hex-text copies and 7/7/6 canonical lowercase shard hex-text copies at
+0.35/0.45\,s/post-marker; zero exact raw seal-shard copies; and zero
+partial-only raw/encoded input fragments, with all encoded fragments contained
+in the full hex copies. This is environment/input residue, not key-material
+residue: it is consistent with runtime secrets supplied through the process
+environment and does not imply post-start input erasure. Ten startup/run samples all succeeded (median 1.17\,s, stdev
 0.05\,s; artifact 1,249,204 bytes,
 SHA-256 \hexhash{12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3}).
-This remains single-host evidence, not a multi-host or fully
-licence/chain/signing-provisioned benchmark. The profile narrows and measures
+A fuller-production single-host spot check added a signed artifact/manifest,
+licence-token key material, a local py-evm/eth-tester chain gate over
+loopback JSON-RPC, release pin, and both operator shards (no TOTP and no
+public-chain/production RPC). The 599,534-byte artifact (SHA-256
+\hexhash{e11ac2f09d208a2e61f6d1b14e275fb7631fe9079431c00e26c7a5b69b6d5ea1})
+passed manifest hash/signature verification. Correct provisioning succeeded
+in 10/10 startup/run samples (median 0.578\,s, stdev 0.008\,s), while
+missing/incorrect-pin and missing-licence controls failed closed. Three
+captures scanned 345,591,808 bytes at 0.359/0.470\,s/post-marker. They found
+four pre-marker root/purpose exact copies and none post-marker, with zero
+scanned transformed key-material copies or partial-only key-material
+fragments. Provisioning-input residue persisted beyond that boundary: three
+exact licence-material input copies in every capture, one exact serialized
+licence-token copy in every capture, one exact raw pin copy in every capture,
+and canonical lowercase pin/seal/table hex text in every capture. All
+overlapping raw/encoded input fragments were contained in full
+copies and no partial-only input fragments were found. Detail serialization
+was capped and truncated redundant fragment records, while aggregate/per-label
+counts are complete. This remains single-host, lab-chain, three-point
+evidence, not multi-host, public-chain, TOTP-enabled, or complete production
+lifecycle evidence. The profile narrows and measures
 the key window (purpose key wiped in \texttt{finally}, mutable buffers, root
 wiped before memfd/dlopen) but does not guarantee zeroisation, and CPython
 immutable copies cannot be reliably wiped.

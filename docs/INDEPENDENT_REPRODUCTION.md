@@ -54,7 +54,8 @@ execution rc=0 with `CRYPTO_V2_DEMO_OK`; build id `ac4ffb6d9b79fdbd`.
 
 Performance/forensics evidence: `docs/evidence/crypto_profile_v2/performance.json`,
 `memory_capture_summary.json`, `memory_capture_context_scan.json`,
-`memory_capture_production_context_scan.json`, and
+`memory_capture_production_context_scan.json`, `full_production_spot_check.json`,
+`memory_capture_full_production_context_scan.json`, and
 `cpython_allocator_residue.json`; raw memory captures remain operator-local
 (only derived counts/booleans/context metadata and compressed-input hashes are
 published). Scanner/analyzer scripts are in

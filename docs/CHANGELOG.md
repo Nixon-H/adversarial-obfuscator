@@ -114,13 +114,30 @@ checks they agree).
   `scripts/analyze_crypto_v2_memory_context.py` and
   `tests/test_memory_context_scanner.py`; positive-controlled scans of the
   existing single-host captures examined 1,651,920,896 unbound-capture bytes
-  and 331,374,592 pin+shard spot-check bytes. Exact secret copies remained
+  and 331,374,592 pin+shard spot-check bytes. Exact key-material copies remained
   confined to the observed pre-wipe windows, overlapping raw fragments were
   contained in full copies, and no partial-only raw fragments, canonical
-  hex16/base64-12 encoded fragments, independent padded base64/base64url
-  raw-fragment encodings, or scanned transformed secret copies were found.
-  Scan targets are raw combined/root/purpose keys; provisioning-input residue
-  is outside these reports. Added
+  hex16/base64-12 encoded key-material fragments, independent padded
+  base64/base64url raw-fragment encodings, or scanned transformed key-material
+  copies were found. The 2026-12-23 schema-v2 rescan also measured supplied
+  pin/shard provisioning inputs: one exact raw release-pin copy per production
+  capture including post-marker, 23 canonical lowercase pin hex-text copies
+  and 20 canonical lowercase shard hex-text copies across three captures,
+  zero exact raw seal-shard copies, and zero partial-only raw/encoded input
+  fragments; all encoded fragments were contained in the full hex copies. A
+  fuller-production signed/licence/local-chain/pin+seal+table scan (local
+  py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain RPC)
+  scanned 345,591,808 bytes: correct provisioning succeeded 10/10 (median
+  0.5779 s), negative pin/licence controls failed closed, manifest
+  hash/signature verification passed, key-material exact copies remained
+  pre-marker only, and exact licence-material/serialized-token/raw-pin plus
+  canonical pin/seal/table hex-text residue persisted post-marker with no
+  partial-only input fragments. Scan targets are raw combined/root/purpose
+  keys plus non-empty supplied provisioning inputs; pin/seal residue was
+  measured in the pin+shard scan, while licence/table-shard residue and
+  exact serialized licence-token copies were measured in the
+  fuller-production scan; TOTP seed/code and non-exact/parsed
+  licence-token representations remain unmeasured. Added
   `scripts/cpython_allocator_residue_probe.py`,
   `scripts/analyze_cpython_allocator_residue.py` and
   `tests/test_cpython_allocator_residue.py`: across 24 controlled captures
@@ -150,16 +167,16 @@ checks they agree).
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
   latest 34-file suite adding memory-context-scanner, allocator-residue and
-  VM evidence consistency tests **524 passed**;
+  VM evidence consistency tests **530 passed**;
   `crypto-container` partition 1497 passed/1 skipped and `licensing-updates`
   partition 499 passed, both rc=0; the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
-  hidden-vector demo PASS. Rebuilt PDF 57 pages, 0 overfull/undefined, SHA-256
-  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
+  hidden-vector demo PASS. Rebuilt PDF 58 pages, 0 overfull/undefined, SHA-256
+  `77a584b4eeb3aa053d8a368c960e5b0585af7ebe40f9210b4cfdce95501c3a69`;
   `main.tex` SHA-256
-  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
+  `8dec196e1efb93f98e0fc090d21e1311bcd3be2e6ae09daa9c2b6fa56c30dc17`.
   Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)

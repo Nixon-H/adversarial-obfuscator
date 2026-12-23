@@ -82,13 +82,16 @@ evidence, not independent human validation.
    (pending template exists; no external results).
 3. Full `nx-crypto-v2` AI-attacker matrix; second model/provider lane;
    matched unprotected control; complete post-remediation rerun.
-4. Production-provisioned (signed/licence/shard/pin) multi-host performance
-   and memory-lifecycle experiments; remaining unexamined encoded/partial or
-   nested/compressed memory representations, provisioning-input residue and
+4. Production-provisioned multi-host performance and memory-lifecycle
+   experiments, plus TOTP-enabled/public-chain/complete production lifecycle
+   configurations; remaining unexamined encoded/partial or nested/compressed
+   memory representations, non-exact/parsed licence-token representations and
    key-schedule state. The overlapping raw/encoded-fragment, scanned
-   transformed-copy and bounded allocator-liveness controls are complete
-   only for the existing
-   single-host/local captures.
+   transformed-copy, pin/seal provisioning-input,
+   signed/licence/local-chain/pin+seal+table provisioning-input (including
+   exact serialized licence-token copies) and bounded allocator-liveness
+   controls are complete
+   only for the existing single-host/local captures.
 5. Cross-host/heterogeneous migration nonce and seed reuse testing;
    shared-filesystem locking semantics beyond tested local workloads. Bounded
    same-host QEMU/TCG memory-state restore reuse has now been observed without
@@ -107,7 +110,7 @@ evidence, not independent human validation.
 - Current AI-review tree: **170 passed** (same 7-file focused suite; v2 is
   now 62 tests), **449 passed** (27-file crypto/section/manifest/paper suite),
   **493 passed** (that suite plus the build-id, failure-mode and hybrid-loader
-  fixes), and **524 passed** in the latest 34-file suite adding
+  fixes), and **530 passed** in the latest 34-file suite adding
   memory-context-scanner, allocator-residue and VM evidence consistency tests.
 - Targeted partition runs: `crypto-container` (185 files) **1497 passed, 1
   skipped**, rc=0; `licensing-updates` (65 files) **499 passed**, rc=0. The
@@ -121,11 +124,11 @@ evidence, not independent human validation.
 - `scripts/verify/preflight.py --quick`: all gates pass.
 - `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
   `hidden_vector_evaluator.py --demo`: PASS.
-- Latest rebuilt PDF: 57 pages, 0 overfull boxes, 0 undefined
+- Latest rebuilt PDF: 58 pages, 0 overfull boxes, 0 undefined
   references/citations, SHA-256
-  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
+  `77a584b4eeb3aa053d8a368c960e5b0585af7ebe40f9210b4cfdce95501c3a69`;
   `main.tex` SHA-256
-  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
+  `8dec196e1efb93f98e0fc090d21e1311bcd3be2e6ae09daa9c2b6fa56c30dc17`.
 
 ## 5. Audit limitations
 

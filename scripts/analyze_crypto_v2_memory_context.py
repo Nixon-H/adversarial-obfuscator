@@ -46,6 +46,7 @@ class KeySpec:
     label: str
     value: bytes
     secret: bool = True
+    scan_fragments: bool = True
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,11 @@ def _key_specs(exp: dict) -> list[KeySpec]:
     ]
     for platform, key in sorted(exp.get("purpose_keys", {}).items()):
         specs.append(KeySpec("purpose_key:" + str(platform), bytes(key)))
+    for name, value in sorted(exp.get("provisioning_inputs", {}).items()):
+        if value:
+            scan_fragments = name != "licence_token_json"
+            specs.append(KeySpec("provisioning_input:" + str(name), bytes(value),
+                                 scan_fragments=scan_fragments))
     specs.append(KeySpec("application_marker_component",
                          b"V2_CAPTURE_PAYLOAD_RUNNING", secret=False))
     return specs
@@ -240,7 +246,7 @@ def build_fragment_index(specs: list[KeySpec], width: int = 8) -> dict[bytes, li
     """Index every overlapping width-byte fragment of every key orientation."""
     out: dict[bytes, list[FragmentSpec]] = defaultdict(list)
     for spec in specs:
-        if not spec.secret or len(spec.value) < width:
+        if not spec.secret or not spec.scan_fragments or len(spec.value) < width:
             continue
         for orientation, seq in (("forward", spec.value),
                                  ("reversed", spec.value[::-1])):
@@ -291,7 +297,7 @@ def build_extended_fragment_index(specs: list[KeySpec], width: int = 8) -> dict[
         frag: list(metas) for frag, metas in build_fragment_index(specs, width=width).items()
     }
     for spec in specs:
-        if not spec.secret:
+        if not spec.secret or not spec.scan_fragments:
             continue
         for encoding, encoded in _encoded_fragment_forms(spec.value).items():
             frag_width = ENCODED_FRAGMENT_WIDTH_BYTES[encoding]
@@ -306,7 +312,7 @@ def build_extended_fragment_index(specs: list[KeySpec], width: int = 8) -> dict[
                     if meta not in out.setdefault(frag, []):
                         out[frag].append(meta)
     for spec in specs:
-        if not spec.secret or len(spec.value) < width:
+        if not spec.secret or not spec.scan_fragments or len(spec.value) < width:
             continue
         for orientation, raw_seq in (("forward", spec.value),
                                      ("reversed", spec.value[::-1])):
@@ -863,6 +869,14 @@ def _secret_arg_value(value: str) -> str:
     return value
 
 
+def _target_class(label: str) -> str:
+    if label.startswith("provisioning_input:"):
+        return "provisioning_input"
+    if label == "application_marker_component":
+        return "non_secret_control"
+    return "key_material"
+
+
 def aggregate_captures(captures: list[dict]) -> dict:
     """Aggregate scan counters without exposing any captured byte content."""
     counter_names = [
@@ -892,6 +906,14 @@ def aggregate_captures(captures: list[dict]) -> dict:
             "encoded_fragment_hits": 0,
             "partial_only_encoded_fragment_hits": 0,
         }),
+        "per_target_class": defaultdict(lambda: {
+            "exact_hits": 0,
+            "transformed_hits": 0,
+            "fragment_hits": 0,
+            "partial_only_fragment_hits": 0,
+            "encoded_fragment_hits": 0,
+            "partial_only_encoded_fragment_hits": 0,
+        }),
     }
     for name in counter_names:
         out[name] = 0
@@ -911,11 +933,15 @@ def aggregate_captures(captures: list[dict]) -> dict:
             out["hit_details_truncated_captures"] += 1
         for label, stats in capture.get("per_label", {}).items():
             lab = out["per_label"][label]
+            cls = out["per_target_class"][_target_class(label)]
             for name in ("exact_hits", "transformed_hits", "fragment_hits",
                          "partial_only_fragment_hits", "encoded_fragment_hits",
                          "partial_only_encoded_fragment_hits"):
-                lab[name] += int(stats.get(name, 0))
+                count = int(stats.get(name, 0))
+                lab[name] += count
+                cls[name] += count
     out["per_label"] = dict(sorted(out["per_label"].items()))
+    out["per_target_class"] = dict(sorted(out["per_target_class"].items()))
     return out
 
 
@@ -926,6 +952,8 @@ def main() -> int:
     ap.add_argument("--out", default="")
     ap.add_argument("--licence-material", default="",
                     help="licence material, or @path to read it without exposing it in argv")
+    ap.add_argument("--licence-token", default="",
+                    help="full licence token text/JSON, or @path to read it without exposing it in argv")
     ap.add_argument("--seal-shard", default="",
                     help="hex seal shard, or @path to read it without exposing it in argv")
     ap.add_argument("--table-shard", default="",
@@ -937,12 +965,20 @@ def main() -> int:
     if not HAS_NUMPY:
         raise SystemExit("numpy is required for the vectorized overlapping-fragment scan")
     artifact = Path(args.artifact).resolve()
-    for attr in ("licence_material", "seal_shard", "table_shard", "release_pin"):
+    for attr in ("licence_material", "licence_token", "seal_shard", "table_shard", "release_pin"):
         setattr(args, attr, _secret_arg_value(getattr(args, attr)))
     exp = _expected_keys(artifact, args)
     specs = _key_specs(exp)
+    provisioning_labels = sorted(
+        spec.label for spec in specs if spec.label.startswith("provisioning_input:"))
+    scan_target_key_material = [
+        "raw combined key", "root PRK", "platform purpose keys",
+    ]
+    if provisioning_labels:
+        scan_target_key_material.append(
+            "supplied provisioning inputs (key-factor inputs in key-derivation byte forms; optional full licence token as exact/transformed token text; encoded representations covered by generic transforms)")
     results = {
-        "schema": "nx-crypto-v2-memory-context-scan/v1",
+        "schema": "nx-crypto-v2-memory-context-scan/v2",
         "artifact": artifact.name,
         "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
         "artifact_profile": exp["values"].get("_NX_CRYPTO_PROFILE"),
@@ -971,14 +1007,22 @@ def main() -> int:
                 "UTF-16/UTF-32 overlapping encoded fragments",
                 "independent raw-fragment encodings other than overlapping 8-byte padded base64/base64url forms",
             ],
-            "scan_target_key_material": [
-                "raw combined key", "root PRK", "platform purpose keys",
-            ],
+            "scan_target_key_material": scan_target_key_material,
             "provisioning_input_use": (
-                "optional licence/shard/pin arguments are used only to derive expected keys; "
-                "their own residue is not a scan target"
+                "optional licence/shard/pin arguments are used to derive expected keys; "
+                "non-empty supplied values are also independent secret scan targets in the "
+                "byte form used for key derivation (UTF-8 bytes for licence material; raw "
+                "decoded bytes for hexadecimal shards/pin). For hexadecimal pin/shard inputs, "
+                "canonical lowercase and uppercase hex text are scanned as encoded copies of "
+                "those raw bytes. An optional full licence-token target scans exact/transformed "
+                "copies of the supplied token text only; its overlapping JSON fragments are not "
+                "treated as independent secret-fragment targets."
             ),
-            "provisioning_input_residue_examined": False,
+            "provisioning_input_residue_examined": bool(provisioning_labels),
+            "provisioning_input_scan_targets": provisioning_labels,
+            "full_copy_only_scan_targets": sorted(
+                spec.label for spec in specs
+                if spec.label.startswith("provisioning_input:") and not spec.scan_fragments),
             "key_schedule_or_intermediate_state_examined": False,
             "utf16_utf32_overlapping_encoded_fragments_examined": False,
             "reversed_encoded_full_copy_range_classification": False,

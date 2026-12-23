@@ -71,7 +71,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 57 pages in generic
+open-access APC of $2,800. Because the manuscript is 58 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.

@@ -67,10 +67,11 @@ def _expected_keys(artifact: Path, args) -> dict:
     # Secret factors for a bound build (this example is unbound; optional
     # args still let the script analyze bound captures).
     licence_material = (args.licence_material or "").encode("utf-8")
-    seal_shard = ((bytes.fromhex(args.seal_shard).hex().encode("ascii"))
-                  if args.seal_shard else b"")
-    table_shard = ((bytes.fromhex(args.table_shard).hex().encode("ascii"))
-                   if args.table_shard else b"")
+    licence_token = (getattr(args, "licence_token", "") or "").encode("utf-8")
+    seal_shard_raw = bytes.fromhex(args.seal_shard) if args.seal_shard else b""
+    table_shard_raw = bytes.fromhex(args.table_shard) if args.table_shard else b""
+    seal_shard = seal_shard_raw.hex().encode("ascii") if seal_shard_raw else b""
+    table_shard = table_shard_raw.hex().encode("ascii") if table_shard_raw else b""
     release_pin = (bytes.fromhex(args.release_pin)
                    if args.release_pin else b"")
     root = c.root_prk(
@@ -88,6 +89,13 @@ def _expected_keys(artifact: Path, args) -> dict:
         "root_prk": root,
         "purpose_keys": purpose_keys,
         "split_bootstrap": split_armed,
+        "provisioning_inputs": {
+            "licence_material": licence_material,
+            "licence_token_json": licence_token,
+            "seal_shard": seal_shard_raw,
+            "table_shard": table_shard_raw,
+            "release_pin": release_pin,
+        },
     }
 
 

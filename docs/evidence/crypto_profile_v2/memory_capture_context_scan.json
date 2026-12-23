@@ -39,6 +39,24 @@
         "transformed_hits": 0
       }
     },
+    "per_target_class": {
+      "key_material": {
+        "encoded_fragment_hits": 0,
+        "exact_hits": 21,
+        "fragment_hits": 525,
+        "partial_only_encoded_fragment_hits": 0,
+        "partial_only_fragment_hits": 0,
+        "transformed_hits": 0
+      },
+      "non_secret_control": {
+        "encoded_fragment_hits": 0,
+        "exact_hits": 16,
+        "fragment_hits": 0,
+        "partial_only_encoded_fragment_hits": 0,
+        "partial_only_fragment_hits": 0,
+        "transformed_hits": 0
+      }
+    },
     "secret_exact_hits": 21,
     "secret_transformed_hits": 0,
     "transformed_hits": 0
@@ -19467,14 +19485,15 @@
       "reversed"
     ],
     "hex_lower_upper": true,
-    "hit_detail_cap_per_capture": 128,
+    "hit_detail_cap_per_capture": 1024,
     "independent_raw_fragment_base64_base64url_examined": true,
     "key_schedule_or_intermediate_state_examined": false,
     "numpy_vectorized": true,
     "operator_paths_redacted_to_basenames": true,
     "overlapping_fragment_width_bytes": 8,
     "provisioning_input_residue_examined": false,
-    "provisioning_input_use": "optional licence/shard/pin arguments are used only to derive expected keys; their own residue is not a scan target",
+    "provisioning_input_scan_targets": [],
+    "provisioning_input_use": "optional licence/shard/pin arguments are used to derive expected keys; non-empty supplied values are also independent secret scan targets in raw decoded byte form. For hexadecimal pin/shard inputs, canonical lowercase and uppercase hex text are scanned as encoded copies of those raw bytes.",
     "raw_values_published": false,
     "reversed_encoded_full_copy_range_classification": false,
     "reversed_raw": true,
@@ -19525,5 +19544,5 @@
     "utf16_hex_copy_detected": true
   },
   "purpose_key_count": 1,
-  "schema": "nx-crypto-v2-memory-context-scan/v1"
+  "schema": "nx-crypto-v2-memory-context-scan/v2"
 }

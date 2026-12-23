@@ -225,7 +225,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 |---|---|---|
 | A — benchmark CI uses normal 1.96 instead of Student's t; p95/p99 over-interpreted at small n | Fixed (local) | `bench_crypto_profile_v2.py` now uses two-sided 95% Student's t critical values (`ci95_method=student_t_two_sided_95_mean`, t critical stored), retains normal approximation only for comparison, labels p95/p99 as descriptive nearest-rank statistics, and notes within-process timings are not independent sessions. Rerun with 30 repeats (15 for 1 MiB): 64 KiB median 77.5 ms, p95 83.7 ms, stdev 2.2 ms, mean 95% t-CI half-width 0.82 ms, bootstrap median interval 77.1--78.5 ms; 1 MiB median 1.23 s, p95 1.31 s, mean t-CI 12.1 ms. `ci95_mean_halfwidth_s` is for the mean (`ci95_estimand=mean`), not the median; bootstrap median intervals are separate; t lookup exact-table df<=30/Cornish-Fisher df>30. |
 | B — nonce operational boundaries / production enforcement / multiprocess+fork tests | Improved (local) | Added independent-process (8x4) and forked-child (8) nonce-uniqueness tests; seed-use ledger now locks concurrent builders, rejects cross-artifact reuse and same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; docs keep q(q-1)/2^97 bound, no global ledger/snapshot guarantee. |
-| C — memory scan blind spots / production config | Improved (bounded local scan) | Added explicit limitations and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`; later implemented positive-controlled overlapping-fragment/transformed-copy/allocation-context scans over existing single-host unbound and pin+shard spot-check captures. No partial-only overlapping raw/canonical encoded fragments and no scanned transformed secret copies were found. A controlled CPython allocator experiment showed freed immutable-bytes exact residue in 6/6 minimal/GC controls, eliminated by one intentional reuse workload, and zero hits after controlled bytearray wiping; remaining representations/key-schedule state, full production configuration and multi-host replication remain open. |
+| C — memory scan blind spots / production config | Improved (bounded local scan) | Added explicit limitations and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`; later implemented positive-controlled overlapping-fragment/transformed-copy/allocation-context scans over single-host unbound, pin+shard, and signed/licence/local-chain/pin+seal+table spot-check captures. No partial-only overlapping raw/canonical encoded key-material fragments and no scanned transformed key-material copies were found. The schema-v2 pin+shard rescan measured release-pin/seal-shard residue; the fuller-production scan additionally measured licence-material/table-shard residue and exact serialized licence-token copies. Exact raw pin copies and canonical pin/shard hex text persisted post-marker in both production scans, and exact licence-material and serialized-licence-token copies persisted post-marker in the fuller scan; all encoded/input fragments were contained in full copies and no partial-only input fragments were found. A controlled CPython allocator experiment showed freed immutable-bytes exact residue in 6/6 minimal/GC controls, eliminated by one intentional reuse workload, and zero hits after controlled bytearray wiping. TOTP-enabled/public-chain production configuration, non-exact/parsed licence-token representations, remaining representations/key-schedule state and multi-host replication remain open. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
 | F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (22 tests: six direct negative cases plus sixteen integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
@@ -315,17 +315,37 @@ captures only.
   Policy C's operator-recorded `observed_execution_attempt` flag; reports at
   `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
 - **Production/memory spot checks:** single-host production-provisioned
-  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
-  production-provisioned memory capture, positive-controlled context-aware
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), a fuller
+  signed/licence/local-chain/pin+seal+table benchmark (10/10 rc=0, median
+  0.5779 s), three-point production-provisioned memory captures, positive-controlled context-aware
   overlapping-fragment/transformed-copy scans, and a controlled CPython
   allocator-liveness/residue experiment. Across 15 unbound captures
-  (1,651,920,896 bytes) the scan found 21 pre-wipe secret exact full copies,
-  525 overlapping raw fragments exactly contained in those copies, zero
-  partial-only raw/encoded fragments and zero scanned transformed secret
-  copies; across three pin+shard captures (331,374,592 bytes) it found four
-  pre-wipe secret exact full copies, 100 contained raw fragments, zero
-  partial-only raw/encoded fragments and zero scanned transformed secret
-  copies. The encoded scan covers canonical hex16/base64-12 overlapping
+  (1,651,920,896 bytes) the scan found 21 pre-wipe key-material exact full
+  copies, 525 overlapping raw fragments exactly contained in those copies,
+  zero partial-only raw/encoded fragments and zero scanned transformed
+  key-material copies; across three pin+shard captures (331,374,592 bytes) it
+  found four pre-wipe key-material exact full copies, 100 contained raw
+  fragments, zero partial-only raw/encoded key-material fragments and zero
+  scanned transformed key-material copies. The schema-v2 pin+shard scan also
+  measured supplied provisioning inputs: one exact raw release-pin copy per
+  capture including post-marker, 23 canonical lowercase pin hex-text copies
+  and 20 canonical lowercase shard hex-text copies across the three captures,
+  zero exact raw seal-shard copies, and zero partial-only raw/encoded input
+  fragments (all encoded fragments were contained in the full hex copies).
+  A fuller-production signed/licence/local-chain/pin+seal+table scan
+  (local py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain
+  RPC) scanned 345,591,808 bytes across three captures. Correct provisioning
+  succeeded in 10/10 startup/run samples (median 0.5779 s), negative pin/
+  licence controls failed closed, and manifest hash/signature verification
+  passed. It found four pre-marker key-material exact copies and none
+  post-marker, while three exact licence-material input copies per capture,
+  one exact serialized licence-token copy per capture, one exact raw pin copy
+  per capture, and canonical pin/seal/table lowercase
+  hex text persisted through post-marker. All overlapping raw/encoded input
+  fragments were contained in full copies and no partial-only input fragments
+  were found; detail serialization truncated redundant fragment records under
+  the 1,024-hit-per-capture cap but aggregate/per-label counts are complete. The
+  encoded scan covers canonical hex16/base64-12 overlapping
   fragments plus independent padded base64/base64url encodings of overlapping
   raw 8-byte fragments; the transformed scan covers reversed
   raw/hex/base64/base64url, spaced/colon hex, and UTF-16/UTF-32 LE/BE
@@ -333,14 +353,16 @@ captures only.
   overlapping encoded fragments,
   independent raw-fragment encodings outside the scoped padded
   base64/base64url 8-byte forms, arbitrary/nested/compressed representations,
-  provisioning-input residue and key-schedule state remain unexamined. The
+  TOTP seed/code residue, non-exact/parsed licence-token representations
+  and key-schedule state remain unexamined. The
   allocator experiment scanned 491,356,160 bytes across 24 controlled
   captures: negative controls zero, live controls positive, freed
   immutable `bytes` exact residue present in 6/6 minimal/GC captures with
   zero-refcount/type/length shape, intentional same-size reuse zero in 3/3,
   and wiped `bytearray` arms zero in 6/6. Allocation-shape context is still
   heuristic, and the controlled experiment does not classify artifact hits.
-  Multi-host/full-production replication remains pending.
+  Multi-host and complete production-configuration replication remains
+  pending.
 - **VM snapshot/migration nonce evidence (AI-assisted):** the initial single
   internal-qcow2 snapshot negative is historical only and must not be read as
   safety evidence. In five of five same-host QEMU/TCG external memory-state
@@ -392,7 +414,7 @@ Residual status: AI-assisted review is supplementary evidence. An independent
 human cryptographic review (B05) remains required and unperformed.
 Post-remediation local verification: 170 passed (7-file focused suite), 449
 passed (27-file crypto/section/manifest/paper suite), 493 passed (extended
-30-file suite including build-id/failure-mode/hybrid-loader fixes), and 524
+30-file suite including build-id/failure-mode/hybrid-loader fixes), and 530
 passed in the latest 34-file suite adding memory-context-scanner,
 allocator-residue and VM evidence consistency tests; the
 `crypto-container` partition (185 files) reported 1497 passed, 1 skipped, and

@@ -28,9 +28,13 @@ these pending files as completed evidence.
   (`vm_snapshot_nonce_extended.md` and `.json`), and same-host live-network
   migration/fork control evidence (`vm_live_migration_nonce.md` and `.json`).
   Operator-side nx-crypto-v2 memory evidence now also includes context-aware
-  overlapping raw/encoded-fragment and transformed-copy scans with positive
+  overlapping raw/encoded-fragment, transformed-copy and bounded
+  provisioning-input-residue scans with positive
   controls at `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`
-  and `memory_capture_production_context_scan.json`, plus a controlled CPython
+  and `memory_capture_production_context_scan.json`, plus the bounded
+  signed/licence/local-chain/pin+seal+table spot-check records
+  `full_production_spot_check.json` and
+  `memory_capture_full_production_context_scan.json`, plus a controlled CPython
   allocator-liveness/residue experiment at
   `docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md` and
   `cpython_allocator_residue.json`; these remain first-party/

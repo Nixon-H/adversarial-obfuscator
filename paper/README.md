@@ -21,7 +21,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 57 pages (2026-12-22 audit revisions; earlier pre-v2 revision was 46 pages), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 58 pages (2026-12-23 memory-evidence revisions; earlier pre-v2 revision was 46 pages), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
@@ -131,8 +131,16 @@ it to the directory containing all three files.
   0.55/0.60 s and post-marker in that sweep, which is not a zeroisation
   guarantee). Context scans cover overlapping raw/canonical encoded fragments,
   independent padded base64/base64url raw-fragment encodings, and additional
-  transformed copies. Scan targets are raw combined/root/purpose keys;
-  provisioning-input residue is outside these reports. A controlled CPython
+  transformed copies. Scan targets are raw combined/root/purpose keys plus
+  non-empty supplied provisioning inputs; the pin+shard v2 spot scan measured
+  release-pin/seal-shard residue and found canonical hex text plus one raw pin
+  copy persisting post-marker. A fuller-production signed/licence/local-chain/
+  pin+seal+table scan additionally found exact licence-material input copies,
+  one exact serialized licence-token copy per capture, and canonical
+  table-shard hex text persisting post-marker under the same bounded
+  single-host conditions, while
+  TOTP seed/code and non-exact/parsed licence-token representations remain
+  unmeasured. A controlled CPython
   probe separately
   demonstrated freed-immutable-`bytes` residue and the limits of liveness
   interpretation.

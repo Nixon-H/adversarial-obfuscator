@@ -109,19 +109,33 @@ are secure:
   but measured captures still find raw root PRK and purpose key bytes in a
   pre-wipe worker region; see `docs/CRYPTO_V2_MEMORY_FORENSICS.md`.
   Positive-controlled overlapping-fragment/transformed-copy rescans found
-  exact secret copies only in the observed pre-wipe windows and found no
+  exact key-material copies only in the observed pre-wipe windows and found no
   partial-only raw fragments, no canonical hex16/base64-12 overlapping
-  encoded fragments or independent padded base64/base64url raw-fragment
-  encodings, and no copies in the scanned reversed/hex/base64/
-  base64url/spaced/colon/UTF-16/UTF-32 forms. A controlled CPython allocator
-  experiment found exact synthetic-key residue after immutable `bytes` objects
-  were freed (6/6 minimal/GC captures, zero-refcount residue shape), while
-  intentional same-size reuse eliminated it and wiped `bytearray` controls
-  had zero hits. This bounded evidence is not proof of zero residue at all
-  times/hosts, in unexamined representations/key-schedule state, or that any
-  particular artifact hit was live versus allocator-retained. Scan targets
-  are raw combined/root/purpose keys; provisioning-input residue (pin, shard,
-  licence or TOTP material) is outside these reports.
+  encoded key-material fragments or independent padded base64/base64url
+  raw-fragment encodings, and no key-material copies in the scanned
+  reversed/hex/base64/base64url/spaced/colon/UTF-16/UTF-32 forms. The
+  pin+shard schema-v2 scan also measured supplied provisioning inputs: exact
+  raw release-pin copies and canonical pin/shard hex-text copies persisted
+  through the post-marker capture. The fuller-production signed/licence/
+  local-chain scan additionally found exact licence-material input copies, one
+  exact serialized licence-token copy per capture, and canonical table-shard
+  hex-text copies persisting post-marker under the same
+  bounded single-host conditions. That is consistent with environment/token
+  provisioning and immutable/allocator residue; it is not a claim of
+  post-start input erasure, and it is not a new privilege boundary for an
+  attacker already able to inspect the process environment/memory. A
+  controlled CPython allocator experiment found exact synthetic-key residue
+  after immutable `bytes` objects were freed (6/6 minimal/GC captures,
+  zero-refcount residue shape), while intentional same-size reuse eliminated
+  it and wiped `bytearray` controls had zero hits. This bounded evidence is
+  not proof of zero residue at all times/hosts, in unexamined
+  representations/key-schedule state, or that any particular artifact hit was
+  live versus allocator-retained. Scan targets are raw combined/root/purpose
+  keys plus non-empty supplied provisioning inputs; pin/seal residue was
+  measured in the pin+shard scan; licence/table-shard residue and exact
+  serialized licence-token copies were measured in the fuller-production scan,
+  while TOTP seed/code and non-exact/parsed licence-token representations
+  remain unmeasured in this evidence.
 - **No constant-time/side-channel guarantee.** Pure-Python RFC 8439 runtime
   arithmetic is not claimed constant-time; final tag comparison uses
   `compare_digest`, but polynomial arithmetic timing/cache leakage is outside

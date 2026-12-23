@@ -8,9 +8,12 @@ import struct
 import tarfile
 from pathlib import Path
 
+from scripts.crypto_v2_memory_capture import _env_cli_value
 from scripts.analyze_crypto_v2_memory_context import (
     KeySpec,
+    _key_specs,
     _secret_arg_value,
+    aggregate_captures,
     build_extended_fragment_index,
     build_fragment_index,
     positive_control,
@@ -101,6 +104,121 @@ def test_secret_arg_at_path_indirection_avoids_command_line_secret(tmp_path):
     secret_file.write_text("  abcdef0123456789\n", encoding="utf-8")
     assert _secret_arg_value("@" + str(secret_file)) == "abcdef0123456789"
     assert _secret_arg_value("abcdef0123456789") == "abcdef0123456789"
+
+
+def test_capture_env_at_path_indirection_avoids_command_line_secret(tmp_path):
+    secret_file = tmp_path / "factor.hex"
+    secret_file.write_text("  abcdef0123456789\n", encoding="utf-8")
+    assert _env_cli_value("@" + str(secret_file)) == "abcdef0123456789"
+    assert _env_cli_value("abcdef0123456789") == "abcdef0123456789"
+
+
+def test_key_specs_include_nonempty_provisioning_inputs():
+    exp = {
+        "root_prk": b"r" * 32,
+        "raw_key": b"k" * 32,
+        "purpose_keys": {},
+        "provisioning_inputs": {
+            "licence_material": b"licence-text",
+            "licence_token_json": b"{\"payload\":{},\"sig\":\"x\"}",
+            "release_pin": bytes(range(32)),
+            "seal_shard": bytes(range(32, 64)),
+            "table_shard": b"",
+        },
+    }
+    specs = _key_specs(exp)
+    labels = [spec.label for spec in specs]
+    assert "provisioning_input:licence_material" in labels
+    assert "provisioning_input:licence_token_json" in labels
+    assert "provisioning_input:release_pin" in labels
+    assert "provisioning_input:seal_shard" in labels
+    assert "provisioning_input:table_shard" not in labels
+    assert all(spec.secret for spec in specs if spec.label.startswith("provisioning_input:"))
+    token_spec = next(spec for spec in specs if spec.label == "provisioning_input:licence_token_json")
+    assert token_spec.scan_fragments is False
+    assert all(spec.scan_fragments for spec in specs if spec.label != "provisioning_input:licence_token_json")
+
+
+def test_full_licence_token_is_full_copy_target_without_fragment_index():
+    token = b'{"payload":{"schema":"test","key_material":"aa"},"sig":"bb"}'
+    spec = KeySpec("provisioning_input:licence_token_json", token, scan_fragments=False)
+    fragments = build_extended_fragment_index([spec])
+    assert fragments == {}
+    data = b"n" * 33 + token + b"m" * 29
+    scan = scan_region(
+        data, process_file="core.p0.gz", member="regions/00000_x_rw-p.bin",
+        region={"start": 0, "end": len(data), "perms": "rw-p", "path": ""},
+        specs=[spec], fragment_index=fragments)
+    assert len(scan["exact_hits"]) == 1
+    assert scan["exact_hits"][0]["label"] == "provisioning_input:licence_token_json"
+    assert scan["fragment_hits"] == []
+    rendered = json.dumps(scan)
+    assert token.decode("ascii") not in rendered
+
+
+def test_provisioning_input_hex_text_is_detected_as_encoded_copy():
+    key = bytes(range(96, 128))
+    spec = KeySpec("provisioning_input:release_pin", key)
+    fragments = build_extended_fragment_index([spec])
+    data = (
+        b"n" * 41 + key.hex().encode("ascii")
+        + b"m" * 37 + key.hex().upper().encode("ascii")
+        + b"z" * 19
+    )
+    scan = scan_region(
+        data, process_file="core.p0.gz", member="regions/00000_x_rw-p.bin",
+        region={"start": 0, "end": len(data), "perms": "rw-p", "path": ""},
+        specs=[spec], fragment_index=fragments)
+    transforms = {
+        hit["transform"] for hit in scan["transformed_hits"]
+        if hit["label"] == "provisioning_input:release_pin"
+    }
+    assert {"hex_lower", "hex_upper"} <= transforms
+    rendered = json.dumps(scan)
+    assert key.hex() not in rendered
+    assert base64.b64encode(key).decode("ascii") not in rendered
+
+
+def test_aggregate_separates_provisioning_input_from_key_material():
+    captures = [{
+        "scan_totals": {
+            "exact_hits": 3,
+            "secret_exact_hits": 3,
+            "transformed_hits": 8,
+            "secret_transformed_hits": 8,
+            "fragment_hits": 50,
+            "partial_only_fragment_hits": 0,
+            "encoded_fragment_hits": 392,
+            "partial_only_encoded_fragment_hits": 0,
+            "members_scanned": 10,
+            "bytes_scanned": 1024,
+        },
+        "hit_details_truncated": False,
+        "per_label": {
+            "root_prk": {
+                "exact_hits": 1, "transformed_hits": 0, "fragment_hits": 25,
+                "partial_only_fragment_hits": 0, "encoded_fragment_hits": 0,
+                "partial_only_encoded_fragment_hits": 0,
+            },
+            "provisioning_input:release_pin": {
+                "exact_hits": 1, "transformed_hits": 8, "fragment_hits": 25,
+                "partial_only_fragment_hits": 0, "encoded_fragment_hits": 392,
+                "partial_only_encoded_fragment_hits": 0,
+            },
+            "application_marker_component": {
+                "exact_hits": 1, "transformed_hits": 0, "fragment_hits": 0,
+                "partial_only_fragment_hits": 0, "encoded_fragment_hits": 0,
+                "partial_only_encoded_fragment_hits": 0,
+            },
+        },
+    }]
+    aggregate = aggregate_captures(captures)
+    assert aggregate["per_target_class"]["key_material"]["exact_hits"] == 1
+    assert aggregate["per_target_class"]["key_material"]["transformed_hits"] == 0
+    assert aggregate["per_target_class"]["provisioning_input"]["exact_hits"] == 1
+    assert aggregate["per_target_class"]["provisioning_input"]["transformed_hits"] == 8
+    assert aggregate["per_target_class"]["provisioning_input"]["encoded_fragment_hits"] == 392
+    assert aggregate["per_target_class"]["non_secret_control"]["exact_hits"] == 1
 
 
 def test_overlapping_fragment_scanner_small_fallback_without_numpy(monkeypatch):
@@ -378,7 +496,7 @@ def test_committed_unbound_context_scan_evidence_is_consistent():
         Path(__file__).resolve().parents[1] /
         "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json"
     ).read_text())
-    assert report["schema"] == "nx-crypto-v2-memory-context-scan/v1"
+    assert report["schema"] == "nx-crypto-v2-memory-context-scan/v2"
     rendered = json.dumps(report)
     assert "/home/" not in rendered
     assert "absmax-tmp" not in rendered
@@ -419,7 +537,9 @@ def test_committed_unbound_context_scan_evidence_is_consistent():
                for item in report["method"]["encoded_fragment_bases"])
     assert report["method"]["reversed_encoded_full_copy_range_classification"] is False
     assert report["method"]["provisioning_input_residue_examined"] is False
-    assert "not a scan target" in report["method"]["provisioning_input_use"]
+    assert report["method"]["provisioning_input_scan_targets"] == []
+    assert "non-empty supplied values" in report["method"]["provisioning_input_use"]
+    assert report["key_spec_count"] == 4
     assert "compressed/encrypted copies" in report["method"]["unexamined_full_copy_representations"]
     assert "UTF-16/UTF-32 overlapping encoded fragments" in report["method"]["unexamined_partial_representations"]
     assert "encoded fragments shorter than the configured widths" in report["method"]["unexamined_partial_representations"]
@@ -440,7 +560,7 @@ def test_committed_unbound_context_scan_evidence_is_consistent():
         else:
             assert totals["secret_exact_hits"] >= 1
         for hit in capture["hit_details_capped"]:
-            if hit.get("secret") and hit["kind"] == "exact_raw":
+            if hit.get("secret") and hit["kind"] == "exact_raw" and hit["label"] in {"root_prk", "raw_key", "purpose_key:linux"}:
                 context = hit["allocation_context"]
                 assert context["offset_mod16"] == 0
                 assert any(
@@ -454,7 +574,7 @@ def test_committed_production_context_scan_evidence_is_consistent():
         Path(__file__).resolve().parents[1] /
         "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json"
     ).read_text())
-    assert report["schema"] == "nx-crypto-v2-memory-context-scan/v1"
+    assert report["schema"] == "nx-crypto-v2-memory-context-scan/v2"
     rendered = json.dumps(report)
     assert "/home/" not in rendered
     assert "absmax-tmp" not in rendered
@@ -465,14 +585,16 @@ def test_committed_production_context_scan_evidence_is_consistent():
     aggregate = report["aggregate"]
     assert aggregate["bytes_scanned"] == 331374592
     assert aggregate["members_scanned"] == 868
-    assert aggregate["secret_exact_hits"] == 4
-    assert aggregate["secret_transformed_hits"] == 0
-    assert aggregate["fragment_hits"] == 100
+    assert aggregate["secret_exact_hits"] == 7
+    assert aggregate["secret_transformed_hits"] == 43
+    assert aggregate["fragment_hits"] == 175
     assert aggregate["partial_only_fragment_hits"] == 0
-    assert aggregate["encoded_fragment_hits"] == 0
+    assert aggregate["encoded_fragment_hits"] == 2107
     assert aggregate["partial_only_encoded_fragment_hits"] == 0
     assert aggregate["captures_with_partial_only_encoded_fragment_hits"] == 0
     assert aggregate["hit_details_truncated_captures"] == 0
+    assert aggregate["exact_hits"] == 11
+    assert aggregate["transformed_hits"] == 43
     assert report["method"]["encoded_fragment_width_bytes"]["hex_lower"] == 16
     assert report["method"]["encoded_fragment_width_bytes"]["base64"] == 12
     assert report["positive_control"]["partial_only_encoded_fragment_detected"] is True
@@ -490,13 +612,43 @@ def test_committed_production_context_scan_evidence_is_consistent():
     assert any("independent padded base64/base64url" in item
                for item in report["method"]["encoded_fragment_bases"])
     assert report["method"]["reversed_encoded_full_copy_range_classification"] is False
-    assert report["method"]["provisioning_input_residue_examined"] is False
-    assert "not a scan target" in report["method"]["provisioning_input_use"]
+    assert report["method"]["provisioning_input_residue_examined"] is True
+    assert report["method"]["provisioning_input_scan_targets"] == [
+        "provisioning_input:release_pin", "provisioning_input:seal_shard"]
+    assert "non-empty supplied values" in report["method"]["provisioning_input_use"]
+    assert report["key_spec_count"] == 6
+    assert aggregate["per_target_class"]["key_material"] == {
+        "exact_hits": 4,
+        "transformed_hits": 0,
+        "fragment_hits": 100,
+        "partial_only_fragment_hits": 0,
+        "encoded_fragment_hits": 0,
+        "partial_only_encoded_fragment_hits": 0,
+    }
+    assert aggregate["per_target_class"]["provisioning_input"] == {
+        "exact_hits": 3,
+        "transformed_hits": 43,
+        "fragment_hits": 75,
+        "partial_only_fragment_hits": 0,
+        "encoded_fragment_hits": 2107,
+        "partial_only_encoded_fragment_hits": 0,
+    }
+    assert aggregate["per_label"]["provisioning_input:release_pin"]["exact_hits"] == 3
+    assert aggregate["per_label"]["provisioning_input:release_pin"]["transformed_hits"] == 23
+    assert aggregate["per_label"]["provisioning_input:release_pin"]["encoded_fragment_hits"] == 1127
+    assert aggregate["per_label"]["provisioning_input:seal_shard"]["exact_hits"] == 0
+    assert aggregate["per_label"]["provisioning_input:seal_shard"]["transformed_hits"] == 20
+    assert aggregate["per_label"]["provisioning_input:seal_shard"]["encoded_fragment_hits"] == 980
     by_name = {Path(c["capture_dir"]).name: c for c in report["captures"]}
-    assert by_name["capture-035"]["scan_totals"]["secret_exact_hits"] == 2
-    assert by_name["capture-045"]["scan_totals"]["secret_exact_hits"] == 2
-    assert by_name["capture-marker"]["scan_totals"]["secret_exact_hits"] == 0
-    assert by_name["capture-marker"]["scan_totals"]["fragment_hits"] == 0
+    assert by_name["capture-035"]["scan_totals"]["secret_exact_hits"] == 3
+    assert by_name["capture-045"]["scan_totals"]["secret_exact_hits"] == 3
+    assert by_name["capture-marker"]["scan_totals"]["secret_exact_hits"] == 1
+    assert by_name["capture-marker"]["scan_totals"]["fragment_hits"] == 25
+    assert "root_prk" not in by_name["capture-marker"]["per_label"]
+    assert "purpose_key:linux" not in by_name["capture-marker"]["per_label"]
+    assert by_name["capture-marker"]["per_label"]["provisioning_input:release_pin"]["exact_hits"] == 1
+    assert by_name["capture-marker"]["per_label"]["provisioning_input:release_pin"]["transformed_hits"] == 7
+    assert by_name["capture-marker"]["per_label"]["provisioning_input:seal_shard"]["transformed_hits"] == 6
     for capture in report["captures"]:
         assert "memory/core_index.json" in capture["artifact_hashes"]
         assert any(name.startswith("memory/core.p") for name in capture["artifact_hashes"])
@@ -504,10 +656,155 @@ def test_committed_production_context_scan_evidence_is_consistent():
         assert all(len(rec["sha256"]) == 64 and rec["size"] > 0
                    for rec in capture["artifact_hashes"].values())
         for hit in capture["hit_details_capped"]:
-            if hit.get("secret") and hit["kind"] == "exact_raw":
+            if hit.get("secret") and hit["kind"] == "exact_raw" and hit["label"] in {"root_prk", "raw_key", "purpose_key:linux"}:
                 context = hit["allocation_context"]
                 assert context["offset_mod16"] == 0
                 assert any(
                     item["relation"] == "hit_starts_at_next_allocation_boundary"
                     for item in context["allocation_boundary_relationships"]
                 )
+
+
+def test_committed_full_production_context_scan_evidence_is_consistent():
+    root = Path(__file__).resolve().parents[1]
+    report = json.loads((
+        root / "docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json"
+    ).read_text())
+    assert report["schema"] == "nx-crypto-v2-memory-context-scan/v2"
+    rendered = json.dumps(report)
+    assert "/home/" not in rendered
+    assert "absmax-tmp" not in rendered
+    assert report["positive_control"]["pass"] is True
+    assert report["method"]["operator_paths_redacted_to_basenames"] is True
+    assert report["method"]["hit_detail_cap_per_capture"] == 1024
+    assert report["method"]["provisioning_input_residue_examined"] is True
+    assert report["method"]["provisioning_input_scan_targets"] == [
+        "provisioning_input:licence_material",
+        "provisioning_input:licence_token_json",
+        "provisioning_input:release_pin",
+        "provisioning_input:seal_shard",
+        "provisioning_input:table_shard",
+    ]
+    assert report["method"]["full_copy_only_scan_targets"] == [
+        "provisioning_input:licence_token_json",
+    ]
+    assert "overlapping JSON fragments" in report["method"]["provisioning_input_use"]
+    assert "UTF-8 bytes for licence material" in report["method"]["provisioning_input_use"]
+    assert report["key_spec_count"] == 9
+    assert report["artifact_sha256"] == "e11ac2f09d208a2e61f6d1b14e275fb7631fe9079431c00e26c7a5b69b6d5ea1"
+    assert len(report["captures"]) == 3
+
+    aggregate = report["aggregate"]
+    assert aggregate["bytes_scanned"] == 345591808
+    assert aggregate["members_scanned"] == 902
+    assert aggregate["exact_hits"] == 23
+    assert aggregate["secret_exact_hits"] == 19
+    assert aggregate["transformed_hits"] == 57
+    assert aggregate["secret_transformed_hits"] == 57
+    assert aggregate["fragment_hits"] == 688
+    assert aggregate["encoded_fragment_hits"] == 2793
+    assert aggregate["partial_only_fragment_hits"] == 0
+    assert aggregate["partial_only_encoded_fragment_hits"] == 0
+    assert aggregate["hit_details_truncated_captures"] == 3
+    assert aggregate["per_target_class"]["key_material"] == {
+        "exact_hits": 4,
+        "transformed_hits": 0,
+        "fragment_hits": 100,
+        "partial_only_fragment_hits": 0,
+        "encoded_fragment_hits": 0,
+        "partial_only_encoded_fragment_hits": 0,
+    }
+    assert aggregate["per_target_class"]["provisioning_input"] == {
+        "exact_hits": 15,
+        "transformed_hits": 57,
+        "fragment_hits": 588,
+        "partial_only_fragment_hits": 0,
+        "encoded_fragment_hits": 2793,
+        "partial_only_encoded_fragment_hits": 0,
+    }
+    labels = aggregate["per_label"]
+    assert labels["provisioning_input:licence_material"]["exact_hits"] == 9
+    assert labels["provisioning_input:licence_material"]["fragment_hits"] == 513
+    assert labels["provisioning_input:licence_material"]["transformed_hits"] == 0
+    assert labels["provisioning_input:licence_token_json"] == {
+        "exact_hits": 3,
+        "transformed_hits": 0,
+        "fragment_hits": 0,
+        "partial_only_fragment_hits": 0,
+        "encoded_fragment_hits": 0,
+        "partial_only_encoded_fragment_hits": 0,
+    }
+    assert labels["provisioning_input:release_pin"]["exact_hits"] == 3
+    assert labels["provisioning_input:release_pin"]["transformed_hits"] == 21
+    assert labels["provisioning_input:release_pin"]["encoded_fragment_hits"] == 1029
+    assert labels["provisioning_input:seal_shard"]["exact_hits"] == 0
+    assert labels["provisioning_input:seal_shard"]["transformed_hits"] == 18
+    assert labels["provisioning_input:seal_shard"]["encoded_fragment_hits"] == 882
+    assert labels["provisioning_input:table_shard"]["exact_hits"] == 0
+    assert labels["provisioning_input:table_shard"]["transformed_hits"] == 18
+    assert labels["provisioning_input:table_shard"]["encoded_fragment_hits"] == 882
+    assert labels["root_prk"]["exact_hits"] == 2
+    assert labels["purpose_key:linux"]["exact_hits"] == 2
+
+    by_name = {capture["capture_dir"]: capture for capture in report["captures"]}
+    assert set(by_name) == {"capture-pre1", "capture-pre2", "capture-marker"}
+    for name in ("capture-pre1", "capture-pre2"):
+        capture = by_name[name]
+        assert capture["scan_totals"]["secret_exact_hits"] == 7
+        assert capture["per_label"]["root_prk"]["exact_hits"] == 1
+        assert capture["per_label"]["purpose_key:linux"]["exact_hits"] == 1
+        assert capture["per_label"]["provisioning_input:licence_material"]["exact_hits"] == 3
+        assert capture["per_label"]["provisioning_input:licence_token_json"]["exact_hits"] == 1
+        assert capture["per_label"]["provisioning_input:licence_token_json"]["mapping_classes_with_hits"] == ["heap"]
+        assert capture["per_label"]["provisioning_input:release_pin"]["exact_hits"] == 1
+    marker = by_name["capture-marker"]
+    assert marker["scan_totals"]["secret_exact_hits"] == 5
+    assert "root_prk" not in marker["per_label"]
+    assert "purpose_key:linux" not in marker["per_label"]
+    assert marker["per_label"]["provisioning_input:licence_material"]["exact_hits"] == 3
+    assert marker["per_label"]["provisioning_input:licence_token_json"]["exact_hits"] == 1
+    assert marker["per_label"]["provisioning_input:licence_token_json"]["mapping_classes_with_hits"] == ["heap"]
+    assert marker["per_label"]["provisioning_input:release_pin"]["exact_hits"] == 1
+    marker_exact = [
+        hit for hit in marker["hit_details_capped"]
+        if hit["kind"] == "exact_raw" and hit["label"] == "provisioning_input:release_pin"
+    ]
+    assert len(marker_exact) == 1
+    assert marker_exact[0]["mapping_class"] == "anonymous_rw"
+    assert any(
+        item["object_type"] == "bytes" and item["payload_offset_in_object"] == 0
+        for item in marker_exact[0]["allocation_context"]["inside_cpython_object_payload_shape"]
+    )
+    assert any(
+        hit["kind"] == "exact_raw"
+        and hit["label"] == "provisioning_input:licence_material"
+        and hit["mapping_class"] in {"heap", "anonymous_rw"}
+        for hit in marker["hit_details_capped"]
+    )
+    for capture in report["captures"]:
+        assert capture["hit_details_truncated"] is True
+        assert "memory/core_index.json" in capture["artifact_hashes"]
+        assert all(not name.startswith("/") for name in capture["artifact_hashes"])
+
+    spot = json.loads((
+        root / "docs/evidence/crypto_profile_v2/full_production_spot_check.json"
+    ).read_text())
+    assert spot["artifact"]["sha256"] == report["artifact_sha256"]
+    assert spot["artifact"]["size"] == 599534
+    assert spot["manifest_verification"]["ok"] is True
+    assert spot["manifest_verification"]["signed"] is True
+    assert spot["configuration"]["licence_token"] is True
+    assert spot["configuration"]["licence_chain_gate"] is True
+    assert spot["configuration"]["operator_table_shard"] is True
+    assert spot["configuration"]["totp_gate"] is False
+    assert spot["configuration"]["public_chain_or_production_rpc"] is False
+    assert spot["performance"]["successful_samples"] == 10
+    assert abs(spot["performance"]["median_s"] - 0.5778738149674609) < 1e-12
+    assert all(
+        item["failed_closed"] is True and item["stdout_contains_marker"] is False
+        for item in spot["negative_controls"].values()
+    )
+    assert spot["scan"]["positive_control_pass"] is True
+    assert spot["scan"]["bytes_scanned"] == aggregate["bytes_scanned"]
+    assert spot["scan"]["members_scanned"] == aggregate["members_scanned"]
+    assert spot["scan"]["aggregate"]["exact_hits"] == aggregate["exact_hits"]

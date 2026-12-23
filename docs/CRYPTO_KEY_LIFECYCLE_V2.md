@@ -216,11 +216,35 @@ shape evidence, not object-liveness or allocator free-list proof.
 
 A separate single-host pin+shard-provisioned spot check (unsigned manifest,
 no licence/chain/signing) captured 0.35 s, 0.45 s, and post-marker states.
-Its context scan examined 331,374,592 bytes and found root PRK + Linux
-purpose-key exact copies at 0.35/0.45 s (four secret exact full copies
-total), 100 overlapping raw fragments exactly contained in those copies, zero
-partial-only raw/encoded fragments, zero scanned transformed secret copies,
-and no secret hits post-marker.
+Its schema-v2 context scan examined 331,374,592 bytes and found root PRK +
+Linux purpose-key exact copies at 0.35/0.45 s (four key-material exact full
+copies total), 100 overlapping raw fragments exactly contained in those
+copies, zero partial-only raw/encoded key-material fragments, zero scanned
+transformed key-material copies, and no key-material hits post-marker. The
+expanded scan also measured provisioning-input residue: one exact raw
+release-pin copy per capture including post-marker; 8/8/7 canonical lowercase
+pin hex-text copies; zero raw seal-shard copies; and 7/7/6 canonical
+lowercase shard hex-text copies at 0.35/0.45 s/post-marker. All encoded
+fragments were contained in those full hex copies; no partial-only raw or
+encoded provisioning-input fragments were found.
+
+A fuller-production single-host spot check then combined a signed
+artifact/manifest, licence-token key material, a local py-evm/eth-tester
+chain gate over loopback JSON-RPC, release pin, and both operator shards (no
+TOTP; no public-chain/production RPC). Correct provisioning succeeded in
+10/10 startup/run samples (median 0.5779 s), while missing/incorrect pin and
+missing-licence controls failed closed. Its three captures scanned
+345,591,808 bytes at 0.359/0.470 s/post-marker. The key-material pattern was
+unchanged in substance: four exact root/purpose copies pre-marker, zero
+scanned transformed key-material copies or partial-only key-material
+fragments, and no key-material hits post-marker. Provisioning inputs again
+persisted beyond that key-material boundary: three exact licence-material
+input copies in every capture including post-marker, one exact serialized
+licence-token copy in every capture, one exact raw pin copy in every capture,
+and 7/7/7 pin, 6/6/6 seal-shard and 6/6/6 table-shard canonical lowercase
+hex-text copies at pre1/pre2/post-marker. All overlapping
+raw/encoded input fragments were contained in those full copies; no
+partial-only input fragments were found.
 
 Interpretation remains deliberately narrow: root PRK exists from loader import
 until zeroize; purpose key exists from derivation through open and is wiped in
@@ -233,12 +257,16 @@ minimal/GC captures with zero-refcount/type/length residue shape, while an
 intentional same-size reuse workload eliminated hits in 3/3 captures and
 wiped-`bytearray` arms had zero hits in 6/6 captures. This validates the
 liveness/residue boundary but does not classify artifact hits or prove loader
-erasure. The scan target set is the raw combined key, root PRK and purpose
-keys; pin/shard/licence/TOTP provisioning-input residue is outside these
-reports. Multi-host replication, full licence/chain/signing production
-configuration, finer timing, remaining unexamined encoded/partial
-representations and key-schedule state, and independent reproduction remain
-open. Raw capture archives are operator-local and not committed; only derived
+erasure. The scan target set is the raw combined key, root PRK, purpose keys,
+and non-empty supplied provisioning inputs; the pin+shard spot check measured
+release-pin/seal-shard residue, and the fuller-production spot check
+additionally measured licence-material/table-shard residue and exact
+serialized licence-token copies. TOTP seed/code and non-exact/parsed
+licence-token representations remain unmeasured in this evidence.
+Multi-host replication, TOTP-enabled/public-chain production configuration,
+finer timing, remaining unexamined encoded/partial representations and
+key-schedule state, and independent reproduction remain open. Raw capture
+archives are operator-local and not committed; only derived
 counts, offsets, context metadata and input archive/index hashes are recorded.
 
 ## 6. What cannot be reliably wiped

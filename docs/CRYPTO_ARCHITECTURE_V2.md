@@ -84,7 +84,7 @@ AEAD/HKDF work lived on other layers.
 | Vectors | `tests/fixtures/crypto_profile_v2_vectors.json` | RFC 5869 cases 1–3, RFC 8439 vector, deterministic v2 envelope and key-schedule vectors (public test-only keys/nonces) |
 | Tests | `tests/test_crypto_profile_v2.py` | KAT/interoperability, negative/tamper matrix, nonce policy, loader integration, factors, split-bootstrap, manifest, legacy compatibility |
 | Example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py` | Reproducible build/verify procedure and recorded evidence |
-| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_context.py` | Freeze capture, bounded key-residue analysis, and positive-controlled overlapping-fragment/transformed-copy/allocation-context scanning |
+| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_context.py` | Freeze capture, bounded key-residue analysis, and positive-controlled overlapping-fragment/transformed-copy/provisioning-input/allocation-context scanning |
 
 ## 4. Data flow
 
@@ -324,10 +324,13 @@ reserved flags reject), and the client-side key ceiling (documented, not
 - `docs/CRYPTO_V2_PERF_REPORT.md` and
   `docs/evidence/crypto_profile_v2/performance.json` — measured performance.
 - `docs/CRYPTO_V2_MEMORY_FORENSICS.md`,
-  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`, and
-  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` — memory
-  capture results, overlapping-fragment/transformed-copy scan results and
-  limitations.
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/full_production_spot_check.json`, and
+  `docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json` — memory
+  capture results, overlapping-fragment/transformed-copy/provisioning-input
+  scan results and limitations.
 - `docs/CRYPTO_V2_MIGRATION_GUIDE.md` — operator migration/compatibility.
 - `docs/CRYPTO_V2_AUDIT_REPORT.md` — final path audit and unresolved issues.
 - `docs/evidence/crypto_profile_v2/example_build.json` — example build record.

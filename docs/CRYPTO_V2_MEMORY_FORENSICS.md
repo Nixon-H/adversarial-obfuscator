@@ -1,14 +1,18 @@
 # Memory-Forensics Results — `nx-crypto-v2`
 
 **Status:** operator-side, single-host, 15-capture lifecycle sweep of a sample
-v2 artifact; bounded exact-byte, overlapping-fragment, transformed-copy and
-allocation-context scans. Internal evidence only; no independent replication.
-Raw capture archives are operator-local and not committed. Derived
-counts/booleans are in
+v2 artifact plus two bounded three-point production spot checks (an unsigned
+pin+shard build and a signed/licence/local-chain/pin+seal+table build);
+bounded exact-byte, overlapping-fragment, transformed-copy,
+provisioning-input-residue and allocation-context scans. Internal evidence
+only; no independent replication. Raw capture archives are operator-local and
+not committed. Derived counts/booleans are in
 `docs/evidence/crypto_profile_v2/memory_capture_summary.json`; the context
-scan in `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`
-adds offsets/context metadata plus SHA-256/size records for each compressed
-input archive and `core_index.json`.
+scans in `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+`memory_capture_production_context_scan.json` and
+`memory_capture_full_production_context_scan.json` add offsets/context
+metadata plus SHA-256/size records for each compressed input archive and
+`core_index.json`.
 
 ## 1. Artifact under test
 
@@ -59,8 +63,14 @@ freeze-capture method used for the historical G2 and Stage-3 captures).
    overlapping raw 8-byte fragments in forward/reversed orientation; scan
    full raw/reversed copies, lower/upper-case hex copies,
    base64/base64url copies, spaced/colon hex copies and UTF-16/UTF-32 LE/BE
-   hex/base64 copies; classify region permissions/path shape; and record a
-   conservative CPython object/allocation-boundary heuristic. The scanner
+   hex/base64 copies; when licence/shard/pin provisioning arguments are
+   supplied, scan their key-derivation byte forms (UTF-8 bytes for licence
+   material; raw decoded bytes for hexadecimal pin/shard inputs) and the same
+   generic transformed forms as independent secret targets; scan exact and
+   transformed full copies of a supplied licence token while excluding its
+   overlapping structural JSON windows from fragment scanning; classify region
+   permissions/path shape;
+   and record a conservative CPython object/allocation-boundary heuristic. The scanner
    serializes labels, counts, offsets and context booleans only, never key or
    capture bytes. It also records SHA-256/size for every compressed
    `core.p*.gz` input and `core_index.json` in each capture. A positive
@@ -153,7 +163,7 @@ Interpretation:
   partial-only overlapping raw fragments** and **zero overlapping encoded
   fragment hits** in the scanned canonical hex16/base64-12 or independent
   padded base64/base64url raw-fragment forms. It also found
-  **zero transformed secret copies** in the scanned reversed-raw,
+  **zero transformed key-material copies** in the scanned reversed-raw,
   lower/upper hex, base64/base64url, spaced/colon hex, or UTF-16/UTF-32 LE/BE
   hex/base64 forms. At 0.55 s, 0.60 s and both marker captures there were no
   secret exact, transformed, raw-fragment or encoded-fragment hits; the only
@@ -209,21 +219,28 @@ Interpretation:
   chunked encodings with short lines, nested/proprietary encodings,
   compressed/encrypted copies, or key-schedule/state expansion), so absence
   in these scans is not proof of absence of all residue. The scan target set
-  is the raw combined key, root PRK and purpose keys; external provisioning
-  inputs (including the pin/shard values in the spot check) are used to
-  derive expected keys but are not independent scan targets; provisioning-input
-  residue is outside these reports. Allocator-freed
+  is the raw combined key, root PRK, purpose keys, and any non-empty supplied
+  provisioning inputs. In the pin+shard spot check the release pin and seal
+  shard were independent scan targets in raw decoded and canonical encoded
+  forms; the fuller-production spot check in §8 additionally measured licence
+  material, table shard and exact serialized licence-token copies. TOTP
+  seed/material was absent or not an independent scan target in either
+  production evidence set, and parsed/non-exact licence-token representations
+  remain outside the exact full-token measurement. Allocator-freed
   memory may retain fragments, and the allocation-boundary heuristic does not
   prove whether any particular bytes were live, freed, copied, or merely
-  adjacent in an allocator arena. The controlled CPython experiment in §8
+  adjacent in an allocator arena. The controlled CPython experiment in §9
   validates that boundary; it does not classify these artifact hits.
 - **Production representativeness:** this sweep uses an unsigned, unbound
   native-only capture artifact with only the per-build raw key as a secret
-  factor (plus split-bootstrap). It does not test a fully provisioned signed
-  release with licence material, operator seal/table shards, release pin and
-  TOTP/chain gates; the observed 0.10--0.50 s window must not be extrapolated
-  to every production configuration. See
-  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` for the pending protocol.
+  factor (plus split-bootstrap). The fuller-production spot check in §8 adds
+  signing, licence material, a local-chain gate, release pin and both operator
+  shards, but remains single-host, omits TOTP, uses a local loopback EVM
+  rather than public-chain/production RPC, and is only a three-point memory
+  sample. The observed 0.10--0.50 s unbound-sweep window must not be
+  extrapolated to every production configuration. See
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` for the still-pending multi-host
+  protocol.
 - Capture freezes whole process tree and kills it; payload never completes;
   production run may have different timing/memory layout.
 - No eBPF/perf tracing was available/used; untested.
@@ -264,39 +281,175 @@ namespace lacks CAP_SYS_PTRACE; if user namespaces are unavailable it will
 fail closed/skip (no unprivileged guarantee). The capture payload should be
 built separately with the default native-only profile; the committed demo payload
 (`examples/crypto_v2_demo.py`) exits too quickly for reliable marker capture.
-For bound captures, the context scanner accepts `--release-pin`, `--seal-shard`,
-`--table-shard` and `--licence-material`; each may be given as `@<path>` so
-the secret value is read from a local file rather than placed in the scanner
-process command line.
+For bound captures, the capture tool's `--env KEY=VALUE` option also accepts
+`KEY=@<path>` so runtime secrets can be read from local files rather than
+placed in the capture process command line. The context scanner accepts
+`--release-pin`, `--seal-shard`, `--table-shard`, `--licence-material` and
+`--licence-token`; each may be given as `@<path>` for the same reason.
+Non-empty supplied key-factor values are used both to derive the expected keys
+and as independent secret scan targets; a supplied licence token is scanned
+only for exact/transformed copies of the token text because its overlapping
+JSON windows are structural text rather than high-value secret fragments.
+Reports contain labels, counts, offsets and context metadata only, never the
+input values.
 
 
-## 7. Production-provisioned single-host spot check (2026-12-22)
+## 7. Production-provisioned single-host spot check (2026-12-22, provisioning-input rescan 2026-12-23)
 
 A second capture artifact was built with random release pin + operator seal
 shard provisioned (manifest unsigned; no licence/chain; artifact
 `capture_payload_protected.py`, 16a2e5ba...b9f97). Three captures (0.35 s,
-0.45 s, marker) were analyzed with the external pin/shard factors supplied:
-raw root PRK and purpose key bytes were present at 0.35/0.45 s (with matching
-8-byte partial-fragment hits), and absent at the post-marker capture; raw
-combined key was absent throughout. The context-aware scan examined
-331,374,592 bytes in 868 region members, passed its positive control, found
-four secret exact full copies total (root PRK + Linux purpose key at 0.35 s
-and 0.45 s), found 100 overlapping fragment hits exactly contained in those
-copies, and found zero partial-only raw fragments, zero overlapping encoded
-fragment hits and zero scanned transformed secret copies. All four exact
-secret copies were 16-byte aligned at an
-inferred allocation boundary after a nearby `str` or length-1 `tuple`
-object-shaped header.
+0.45 s, marker) were analyzed with the external pin/shard factors supplied.
+The schema-v2 context scanner treats non-empty provisioning inputs as
+independent secret scan targets in addition to the derived key material. It
+scans their raw decoded byte forms plus the generic transformed forms; for
+hexadecimal pin/shard inputs, the canonical lowercase text supplied through
+the process environment is a `hex_lower` encoded copy of the raw decoded
+bytes. Values are never serialized in the report.
 
-At the post-marker capture there were no secret exact, transformed, or
-fragment hits. This is a single-host, three-point spot check on a
-pin+shard-bound configuration, not the full production configuration (no
-licence/chain/signing) and not multi-host. Pin/shard provisioning inputs
-were not independent scan targets. See
+Derived-key results are unchanged in substance: raw root PRK and purpose key
+bytes were present at 0.35/0.45 s and absent at the post-marker capture; the
+raw combined key was absent throughout. Across 331,374,592 scanned bytes in
+868 region members, the scan found four key-material exact full copies total
+(root PRK + Linux purpose key at 0.35 s and 0.45 s), 100 overlapping raw
+fragments exactly contained in those copies, zero partial-only raw/encoded
+fragments, and zero scanned transformed key-material copies. All four exact
+key copies were 16-byte aligned at an inferred allocation boundary after a
+nearby `str` or length-1 `tuple` object-shaped header.
+
+The expanded provisioning-input scan found:
+
+| Capture | release pin raw 32 B | release pin lowercase hex text | seal shard raw 32 B | seal shard lowercase hex text | root/purpose exact key copies |
+|---|---:|---:|---:|---:|---:|
+| 0.35 s | 1 | 8 | 0 | 7 | 2 |
+| 0.45 s | 1 | 8 | 0 | 7 | 2 |
+| post-marker | 1 | 7 | 0 | 6 | 0 |
+
+Across the three captures this is 23 pin hex-text copies and 20 shard
+hex-text copies. They occur across the three process archives in stack,
+heap, and anonymous writable mappings; the detailed per-mapping breakdown is
+in the JSON evidence. The pin hex copies produce 1,127 canonical hex16
+sliding-fragment hits (23 copies x 49 windows each) and the shard hex copies
+produce 980 (20 x 49); all are exactly contained in those full hex copies.
+The three exact raw pin copies produce 75 overlapping raw fragments (3 x 25),
+also exactly contained in the full copies. There were zero partial-only raw
+or encoded provisioning-input fragments, zero exact raw seal-shard copies,
+and no scanned uppercase/base64/base64url/spaced/colon/UTF-16/UTF-32 copies
+of either input.
+
+The post-marker result therefore has two separate parts: no root/purpose key
+material was found, but release-pin residue remained. One exact raw pin copy
+was present in an anonymous writable worker region in a bytes-object-shaped
+allocation, and canonical pin/shard hex text remained in environment/stack
+and Python-copy-like regions. The object shape is not liveness proof: the
+controlled allocator experiment in §9 shows that freed immutable `bytes` can
+persist, while a positive-looking object shape can also be allocator/frame
+residue rather than a live reference. This measurement does not imply a new
+privilege boundary for environment provisioning — a same-host attacker with
+ptrace-like access can already inspect process memory and often the process
+environment — but it does mean post-start erasure of environment-supplied
+pin/shard inputs is not claimed.
+
+This is a single-host, three-point spot check on a pin+shard-bound
+configuration, not the full production configuration (no licence/chain/signing)
+and not multi-host. It did not measure licence material or table shard; those
+classes are measured only in the separate fuller-production scan in §8. TOTP
+material remains unmeasured in both production evidence sets. Exact serialized
+licence-token copies are measured in the fuller-production scan in §8, but
+parsed/non-exact token
+representations remain unmeasured. See
 `docs/evidence/crypto_profile_v2/memory_capture_production_summary.json` and
 `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`.
 
-## 8. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
+## 8. Fuller-production signed/licence/local-chain spot check (2026-12-23)
+
+A third single-host experiment combined more production gates than the earlier
+pin+shard spot check. The artifact was built through the real pipeline as a
+native-only v2 artifact with a signed artifact/manifest, a licence token
+carrying secret key material and chain metadata, a local-chain ownership gate,
+a random release pin, and both operator seal/table shards. The chain backend
+was a real py-evm/eth-tester EVM exposed through loopback JSON-RPC, with a
+compiled ERC-721 contract and token id 1 owned by the licensed address; it was
+**not** a public chain or production RPC. No TOTP gate was armed. The artifact
+was `fullprod_payload_protected.py`, 599,534 bytes, SHA-256
+`e11ac2f09d208a2e61f6d1b14e275fb7631fe9079431c00e26c7a5b69b6d5ea1`.
+Manifest verification against the out-of-band build-manifest public key
+reported hash/signature OK.
+
+With correct provisioning, 10/10 independent startup/run samples succeeded
+(median 0.5779 s, stdev 0.0078 s, min 0.5631 s, max 0.5896 s; payload marker
+present). Negative controls failed closed without the payload marker: missing
+release pin rc=137, incorrect release pin rc=137, and missing licence rc=78.
+These are fail-closed controls for this build, not a complete gate matrix;
+unit/integration tests cover the broader matrix.
+
+Three captures were then frozen at 0.3594 s, 0.4697 s and after the payload
+marker (0.621 s launch-to-capture). The schema-v2 scanner used the release
+pin, seal shard, table shard, licence key material and the full serialized
+licence token as independent secret scan targets. The token target covers
+exact/transformed full-token copies only, not overlapping structural JSON
+windows. The scanner examined 345,591,808 bytes across 902 region members
+and its positive control passed. Derived-key results matched the earlier bounded
+pattern: root PRK and Linux purpose-key exact copies were present at the two
+pre-marker points (four key-material exact copies total, with 100 overlapping
+raw fragments exactly contained in them), no scanned transformed key-material
+copies or partial-only key-material fragments were found, and no key-material
+hits remained post-marker.
+
+Provisioning-input results were:
+
+| Capture | licence material exact UTF-8 copies | full licence-token exact copies | release pin raw 32 B | pin lowercase hex text | seal shard lowercase hex text | table shard lowercase hex text | root/purpose exact key copies |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.3594 s | 3 | 1 | 1 | 7 | 6 | 6 | 2 |
+| 0.4697 s | 3 | 1 | 1 | 7 | 6 | 6 | 2 |
+| post-marker | 3 | 1 | 1 | 7 | 6 | 6 | 0 |
+
+Here licence material is the UTF-8 hex text actually consumed by key
+derivation, not decoded raw bytes. Across the three captures, the nine exact
+licence-material copies generated 513 overlapping raw windows (9 x 57 for the
+64-byte ASCII input), the three raw pin copies generated 75 (3 x 25), the 21
+pin lowercase hex copies generated 1,029 canonical hex16 windows (21 x 49),
+and the 18 seal-shard plus 18 table-shard lowercase hex copies generated 882
+windows each (18 x 49). All raw/encoded fragments were exactly contained in
+full copies; there were zero partial-only raw/encoded input fragments. No
+exact raw seal/table-shard copies and no scanned uppercase/base64/base64url/
+spaced/colon/UTF-16/UTF-32 copies of any provisioning input were found. One
+exact serialized licence-token copy was present per capture, including the
+post-marker capture, in the worker heap; no scanned transformed full-token
+copy was found. Because the token target is full-copy-only, it contributes no
+overlapping-fragment counts. One licence-material exact copy per capture was
+contained inside that full-token copy at the token's key-material field; the
+other licence-material copies were outside the full-token span.
+
+The post-marker split is therefore sharper in this configuration: no
+root/purpose key material was found, but exact licence-material, full
+licence-token and raw-pin copies persisted, together with canonical
+pin/seal/table hex text. Exact licence-material copies occurred in heap and
+anonymous writable worker mappings, including one string-shaped allocation;
+the raw pin copy was in an
+anonymous writable worker region in a bytes-object-shaped allocation. Those
+object shapes are heuristic and are not liveness proof. Detail serialization
+was capped at 1,024 hits per capture and truncated part of the redundant
+overlapping-fragment tail in all three captures; aggregate/per-label counts
+are complete and unaffected.
+
+This is evidence that environment/token provisioning inputs can persist after
+the measured key-material wipe points under a fuller production-like
+configuration. It is not a new privilege boundary, not proof that every token
+or input copy persists, and not evidence about TOTP seeds/codes or
+non-exact/parsed licence-token representations. No complete pure-Python erasure
+claim is made: initial environment strings exist before the loader runs and
+immutable interpreter copies cannot be reliably overwritten, so a partial
+wipe patch must not be represented as erasure. Secret-manager/file-based
+provisioning or copy-count reduction would be separate hardening work
+requiring its own measurement. It remains single-host,
+local-chain, three-point evidence; public-chain/production-RPC, TOTP-enabled,
+full production lifecycle, multi-host replication, remaining representations
+and key-schedule-state scans are still open. Evidence:
+`docs/evidence/crypto_profile_v2/full_production_spot_check.json` and
+`docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json`.
+
+## 9. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
 
 The artifact scans above cannot by themselves prove whether an exact key hit
 is a live object or allocator-retained residue. A bounded controlled probe

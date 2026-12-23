@@ -236,17 +236,36 @@ or parse/context errors before plaintext release).
   at 0.15--0.50 s, no exact raw combined-key hits, and no exact root/purpose
   key hits at 0.55/0.60 s or post-marker in that single-host run. A
   positive-controlled context-aware rescan
-  (`scripts/analyze_crypto_v2_memory_context.py`; 19 regression/evidence
+  (`scripts/analyze_crypto_v2_memory_context.py`; 25 regression/evidence
   consistency tests in `tests/test_memory_context_scanner.py`) examined
   1,651,920,896 bytes and
   found zero partial-only overlapping raw 8-byte fragments, zero canonical
   hex16/base64-12 overlapping encoded fragments or independent padded
   base64/base64url raw-fragment encodings, and zero scanned transformed
-  secret copies (reversed raw/hex/base64/base64url, spaced/colon hex, and
-  UTF-16/UTF-32 LE/BE hex/base64 forms); overlapping raw fragments were
+  key-material copies (reversed raw/hex/base64/base64url, spaced/colon hex,
+  and UTF-16/UTF-32 LE/BE hex/base64 forms); overlapping raw fragments were
   exactly the windows contained in pre-wipe full copies. A three-point
-  pin+shard production-provisioned scan found the same bounded pattern over
-  331,374,592 bytes. A controlled CPython allocator-liveness probe
+  pin+shard production-provisioned schema-v2 scan found the same bounded
+  key-material pattern over 331,374,592 bytes and additionally measured
+  provisioning-input residue: one exact raw release-pin copy per capture
+  including post-marker, 23 canonical lowercase pin hex-text copies and 20
+  canonical lowercase shard hex-text copies across the three captures, all
+  encoded fragments exactly contained in those full hex copies, zero exact
+  raw seal-shard copies, and zero partial-only raw/encoded input fragments.
+  A separate signed/licence/local-chain/pin+seal+table fuller-production scan
+  (local py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain
+  RPC) scanned 345,591,808 bytes across three captures. Correct provisioning
+  succeeded in 10/10 startup/run samples and missing/incorrect-pin and
+  missing-licence controls failed closed. It found the same bounded
+  key-material pattern (four pre-marker exact root/purpose copies; none
+  post-marker) while licence material, token and pin residue persisted
+  post-marker: three exact licence-material input copies per capture, one
+  exact serialized licence-token copy per capture, one exact raw pin copy per
+  capture, and canonical lowercase pin/seal/table hex text in every capture,
+  with zero partial-only raw/encoded input fragments. Detail
+  serialization was capped and truncated redundant overlapping-fragment
+  records in that scan; aggregate/per-label counts are complete. A controlled
+  CPython allocator-liveness probe
   (`tests/test_cpython_allocator_residue.py`) scanned 491,356,160 bytes over
   24 captures: negative controls zero, live controls positive, freed immutable
   `bytes` exact residue in 6/6 minimal/GC captures with zero-refcount/type/
@@ -255,11 +274,17 @@ or parse/context errors before plaintext release).
   `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
   `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
   `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/full_production_spot_check.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json`,
   `docs/evidence/crypto_profile_v2/cpython_allocator_residue.json`,
   and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`; this is an observed exposure
   window, not a zeroisation guarantee or artifact-hit liveness
-  classification. Scan targets are raw combined/root/purpose keys;
-  provisioning-input residue is outside these reports.
+  classification. Scan targets are raw combined/root/purpose keys plus
+  non-empty supplied provisioning inputs; pin/seal residue was measured in
+  the pin+shard scan; licence/table-shard residue and exact serialized
+  licence-token copies were measured in the fuller-production scan, while TOTP seed/code
+  and non-exact/parsed licence-token representations remain unmeasured in
+  this evidence.
 - **VM snapshot/migration evidence consistency:** four tests in
   `tests/test_vm_snapshot_nonce_extended.py` and four in
   `tests/test_vm_live_migration_evidence.py` validate the machine-readable
@@ -302,7 +327,7 @@ regression coverage are:
 Local verification on the remediated tree: focused 7-file suite **170 passed**;
 27-file crypto/section/manifest/paper suite **449 passed**; latest 34-file
 suite adding memory-context-scanner, allocator-residue and VM evidence
-consistency tests **524 passed**;
+consistency tests **530 passed**;
 `preflight.py --quick` all gates; `reproduce.py` PASS (54 files);
 `scoring_verifier.py` PASS; hidden-vector demo PASS. Independent human
 cryptographic review remains outstanding.

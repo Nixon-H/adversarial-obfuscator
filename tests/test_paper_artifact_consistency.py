@@ -1087,6 +1087,8 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     for suffix in (
         "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
         "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/full_production_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json",
         "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
         "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
         "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
@@ -1098,13 +1100,21 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
         "independent human cryptographic review NOT PERFORMED" in c14["independence"]
     assert "not cross-host evidence" in c14["limitations"]
     assert "not a zeroisation guarantee" in c14["limitations"]
-    assert "provisioning-input residue is outside these reports" in c14["limitations"]
+    assert "release-pin/seal-shard residue" in c14["limitations"]
+    assert "fuller-production signed/licence/local-chain" in c14["limitations"]
+    assert "TOTP seed/code and non-exact/parsed licence-token representations remain unmeasured" in c14["limitations"]
+    assert "public-chain" in c14["limitations"]
+    assert "provisioning-input residue is outside these reports" not in c14["limitations"]
     assert "~23-25x slower" in c14["limitations"]
     assert "~21-24x slower" not in c14["limitations"]
     memory_doc = (ROOT / "docs/CRYPTO_V2_MEMORY_FORENSICS.md").read_text(encoding="utf-8")
     memory_normalized = " ".join(memory_doc.split())
-    assert "not independent scan targets" in memory_normalized
-    assert "provisioning-input residue" in memory_normalized
+    assert "independent secret scan targets" in memory_normalized
+    assert "release-pin residue remained" in memory_normalized
+    assert "Fuller-production signed/licence/local-chain spot check" in memory_normalized
+    assert "345,591,808 bytes" in memory_normalized
+    assert "exact serialized licence-token copies" in memory_normalized
+    assert "parsed/non-exact licence-token representations" in memory_normalized
     scoring = " ".join(c14["scoring_rules"])
     assert "tests/test_memory_context_scanner.py" in scoring
     assert "tests/test_cpython_allocator_residue.py" in scoring

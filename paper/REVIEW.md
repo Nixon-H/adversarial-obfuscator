@@ -215,7 +215,7 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 | Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
 | P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
 
-Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 57 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 58 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
 ## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
 
@@ -757,30 +757,54 @@ captures only.
   addendum. Report: `docs/evidence/ai_assurance/reference_claim_audit_ai.md`.
   Venue-specific template/submission formatting remains owner-dependent.
 - **Production/memory spot checks:** single-host production-provisioned
-  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
-  production-provisioned memory capture (0.35/0.45 s vs marker), a
+  pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), a fuller
+  signed/licence/local-chain/pin+seal+table benchmark (10/10 rc=0, median
+  0.5779 s), three-point production-provisioned memory captures (0.35/0.45 s vs marker), a
   positive-controlled context-aware memory scanner expansion, and a controlled
   CPython allocator-liveness/residue experiment. Across 15 unbound captures
-  (1,651,920,896 bytes), the scanner found 21 pre-wipe secret exact full
+  (1,651,920,896 bytes), the scanner found 21 pre-wipe key-material exact full
   copies, 525 overlapping raw fragments exactly contained in those copies,
-  zero partial-only raw/encoded fragments and zero scanned transformed secret
-  copies; across three pin+shard captures (331,374,592 bytes), it found four
-  pre-wipe secret exact full copies, 100 contained raw fragments, zero
-  partial-only raw/encoded fragments and zero scanned transformed copies.
+  zero partial-only raw/encoded fragments and zero scanned transformed
+  key-material copies; across three pin+shard captures (331,374,592 bytes), it
+  found four pre-wipe key-material exact full copies, 100 contained raw
+  fragments, zero partial-only raw/encoded key-material fragments and zero
+  scanned transformed key-material copies. The schema-v2 pin+shard scan also
+  measured supplied provisioning inputs: one exact raw release-pin copy per
+  capture including post-marker, 23 canonical lowercase pin hex-text copies
+  and 20 canonical lowercase shard hex-text copies across the three captures,
+  zero exact raw seal-shard copies, and zero partial-only raw/encoded input
+  fragments; all encoded fragments were contained in the full hex copies.
+  A fuller-production signed/licence/local-chain/pin+seal+table scan
+  (local py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain
+  RPC) scanned 345,591,808 bytes across three captures. Correct provisioning
+  succeeded in 10/10 startup/run samples (median 0.5779 s), negative
+  pin/licence controls failed closed, and manifest hash/signature verification
+  passed. It found four pre-marker key-material exact copies and none
+  post-marker, while three exact licence-material input copies per capture,
+  one exact serialized licence-token copy per capture, one exact raw pin copy
+  per capture, and canonical lowercase pin/seal/table hex text persisted
+  through post-marker. All overlapping raw/encoded input
+  fragments were contained in full copies and no partial-only input fragments
+  were found; detail serialization truncated redundant fragment records under
+  the 1,024-hit-per-capture cap but aggregate/per-label counts are complete.
   Encoded coverage is canonical hex16/base64-12 overlapping fragments plus
   independent padded base64/base64url encodings of overlapping raw 8-byte
   fragments; transformed coverage includes reversed raw/hex/base64/base64url,
   spaced/colon hex, and UTF-16/UTF-32 LE/BE hex/base64 full copies. Scan
-  targets are raw combined/root/purpose keys; provisioning-input residue is
-  outside these reports. The allocator experiment scanned 491,356,160 bytes
-  across 24 controlled
+  targets are raw combined/root/purpose keys plus non-empty supplied
+  provisioning inputs; pin/seal residue was measured in the pin+shard scan;
+  licence/table-shard residue and exact serialized licence-token copies were
+  measured in the fuller-production scan; TOTP seed/code and non-exact/parsed
+  licence-token representations remain unmeasured. The allocator experiment
+  scanned 491,356,160 bytes across 24 controlled
   captures: negative controls zero, live controls positive, freed immutable
   `bytes` exact residue in 6/6 minimal/GC captures with zero-refcount/type/
   length shape, intentional same-size reuse zero in 3/3, and wiped
   `bytearray` arms zero in 6/6. Allocation-context metadata is heuristic,
   and the controlled experiment does not classify artifact hits.
-  Multi-host/full-production replication, remaining representations,
-  provisioning-input residue and key-schedule state remain pending.
+  Multi-host/full-production replication, remaining representations, TOTP
+  residue, non-exact/parsed licence-token representations and key-schedule
+  state remain pending.
   Scanner/regressions:
   `scripts/analyze_crypto_v2_memory_context.py`,
   `tests/test_memory_context_scanner.py`,
@@ -789,6 +813,8 @@ captures only.
   `tests/test_cpython_allocator_residue.py`; evidence:
   `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
   `memory_capture_production_context_scan.json`,
+  `full_production_spot_check.json`,
+  `memory_capture_full_production_context_scan.json`,
   `CPYTHON_ALLOCATOR_RESIDUE.md`, and `cpython_allocator_residue.json`.
 - **VM snapshot/migration nonce evidence (AI-assisted, bounded):** the first
   single internal-qcow2 snapshot run was negative but is now historical only.
@@ -848,15 +874,15 @@ captures only.
   27-file crypto/section/manifest/paper suite **449 passed**; earlier extended
   30-file suite including build-id/failure-mode/hybrid-loader fixes **493
   passed**; latest 34-file suite adding memory-context-scanner,
-  allocator-residue and VM evidence consistency tests **524 passed**; targeted partitions `crypto-container` 1497 passed/1 skipped and
+  allocator-residue and VM evidence consistency tests **530 passed**; targeted partitions `crypto-container` 1497 passed/1 skipped and
   `licensing-updates` 499 passed (both rc=0); the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
-  57 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
-  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
+  58 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
+  `77a584b4eeb3aa053d8a368c960e5b0585af7ebe40f9210b4cfdce95501c3a69`;
   `main.tex` SHA-256
-  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
+  `8dec196e1efb93f98e0fc090d21e1311bcd3be2e6ae09daa9c2b6fa56c30dc17`.
 - **Still not human-independent / not publication-closed:** human external
   cryptographic review, human reproduction/adjudication, matched unprotected
   control campaign, second model/provider, full post-remediation campaign,
