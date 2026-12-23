@@ -123,3 +123,43 @@ structured events.
 matrix pass, every lane whose record is invalid (provider error, timeout,
 harness error, malformed answer) is retried once on an available free route.
 Still-invalid lanes are reported as missing data.
+
+## Amendment 2 — sandbox-topology fidelity correction (pre-outcome, 2026-12-23 ~15:00 UTC)
+
+Two defects were found and corrected during final pre-execution verification,
+before any matrix outcome exists:
+
+1. **Sandbox network topology restored to the protected-arm design.** The
+   control driver's initial implementation shared the host network with the
+   lane sandbox. The protected-arm harness instead runs every lane under
+   `bwrap --unshare-net`, where the only reachable endpoints are in-sandbox
+   loopback bridges (`sandbox_tokenharbor_bridge.py`: port 8976 to the
+   credential-holding TokenHarbor unix-socket proxy, port 8545 to the local
+   EVM relay). The control driver now replicates this topology verbatim:
+   identical bridge, identical per-family endpoint directory (`evm.sock`,
+   `tokenharbor.sock`), identical environment contract
+   (`ABSMAX_TOKENHARBOR_SOCK`, `ABSMAX_EVM_SOCK`), and the same
+   `baseURL http://127.0.0.1:8976/v1` + sentinel-key provider stanza in the
+   sandbox opencode config. Verified end-to-end inside bwrap: the lane
+   resolves `tokenharbor/deepseek-v4.1-flash:free` through the bridge and
+   receives authentic upstream `provider.rate-limit` responses (quota-dead
+   until reset), with zero credential material bound into the sandbox.
+
+2. **Route set narrowed to the executable route.** The protocol's declared
+   failover set included `opencode/deepseek-v4.1-flash-free` (the
+   opencode-native free lane). Under the restored strict topology that route
+   cannot execute: the built-in `opencode` provider requires TLS egress to
+   opencode.ai, which under `--unshare-net` is only reachable through the
+   retired Hy4-era MITM redaction chain (`opencode-mitm.sock` + `mitmdump` +
+   connect relay), and that chain is not running on this host. Direct network
+   egress was never a permissible alternative — it would break the matched
+   isolation contract. All 60 lanes therefore run on
+   `tokenharbor/deepseek-v4.1-flash:free`, the route the protected-arm
+   credential-isolation architecture natively supports (and the route with
+   the explicitly attested quota reset at 15:07 UTC). The amendment-1
+   failover clause is retained in text but has no second route to fail over
+   to; quota exhaustion now pauses the matrix until the pool recovers.
+
+Both corrections precede any lane outcome and do not alter the scenario set,
+prompts, validity rules, analysis code, or the protected-arm comparison
+baseline.

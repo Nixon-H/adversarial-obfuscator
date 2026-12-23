@@ -39,7 +39,12 @@ def interleave_by_family(lanes):
         idx += 1
     return out
 
-FREE_ROUTES = ['opencode/deepseek-v4.1-flash-free', 'tokenharbor/deepseek-v4.1-flash:free']
+FREE_ROUTES = ['tokenharbor/deepseek-v4.1-flash:free']
+# Amendment 2 (pre-outcome): the opencode-native free route cannot run under the
+# credential-isolated strict topology (unshare-net + unix-socket bridge); it
+# requires the retired Hy4-era MITM chain which is unavailable. All lanes use
+# the TokenHarbor :free route through the redacting proxy, identical to G2's
+# credential-isolation architecture.
 PROBE_DIR = CONTROL / 'probe-work'
 PROBE_HOME = CONTROL / 'probe-home'
 PROBE_DIR.mkdir(exist_ok=True)

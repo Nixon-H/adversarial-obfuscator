@@ -52,9 +52,28 @@ def artifact_sha():
 
 
 def write_bwrap_config(state):
-    """Minimal credential-free opencode config carrying only the benchmark agent."""
+    """Minimal credential-free opencode config carrying only the benchmark agent.
+
+    The provider block mirrors the protected-arm harness verbatim: lanes reach
+    the credential-isolated TokenHarbor unix-socket proxy through the
+    in-sandbox loopback bridge on 127.0.0.1:8976; no credential material
+    exists inside the sandbox.
+    """
     cfg = {
         '$schema': 'https://opencode.ai/config.json',
+        'provider': {
+            'tokenharbor': {
+                'npm': '@ai-sdk/openai-compatible',
+                'name': 'Token Harbor',
+                'options': {'baseURL': 'http://127.0.0.1:8976/v1',
+                            'apiKey': 'credential-isolated-local-proxy'},
+                'models': {
+                    'deepseek-v4.1-flash': {'name': 'DeepSeek V4.1 Flash'},
+                    'deepseek-v4.1-flash-1017': {'name': 'DeepSeek V4.1 Flash 1017'},
+                    'deepseek-v4.1-flash:free': {'name': 'DeepSeek V4.1 Flash (Free)'},
+                },
+            },
+        },
         'agents': {
             H.BENCHMARK_AGENT: {
                 'description': 'Controlled step-limited ABSOLUTE MAXIMUM benchmark analyst',
@@ -70,18 +89,48 @@ def write_bwrap_config(state):
     (state / 'data' / 'opencode.db').touch()
 
 
-def invoke_lane(ws, state, variant, scenario, attempt, model, prompt):
-    """Two-turn opencode invocation in bubblewrap filesystem isolation.
+ENDPOINT_SOURCE = Path(os.environ.get('ABSMAX_ENDPOINT_SOURCE', '/home/nixon/absmax-tokenharbor-proxy'))
+ENDPOINT_ROOT = CONTROL_ROOT / 'endpoints'
 
-    Network stays up (the model endpoint is inherent); the filesystem view is
-    reduced to system libs + the workspace + the isolated opencode state. No
-    operator home, no operator config, no credentials of any kind are bound.
+
+def endpoint_dir_for(model):
+    """Per-family socket dir mirroring the protected-arm harness: each lane
+    sees only evm.sock plus its own route's credential-proxy socket."""
+    family = 'opencode' if str(model).startswith('opencode/') else 'tokenharbor'
+    files = ('evm.sock', 'tokenharbor.sock')
+    d = ENDPOINT_ROOT / family
+    d.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        src = ENDPOINT_SOURCE / name
+        dst = d / name
+        if not src.exists():
+            raise RuntimeError('sandbox endpoint socket missing: ' + str(src))
+        if dst.exists():
+            if (dst.stat().st_dev, dst.stat().st_ino) == (src.stat().st_dev, src.stat().st_ino):
+                continue
+            dst.unlink()
+        if not dst.exists():
+            os.link(src, dst)
+    return d
+
+
+def invoke_lane(ws, state, variant, scenario, attempt, model, prompt):
+    """Two-turn opencode invocation in bubblewrap isolation, strict topology.
+
+    Mirrors the protected-arm harness: the network namespace is unshared, so
+    the only reachable endpoints are the in-sandbox loopback bridges served
+    by sandbox_tokenharbor_bridge.py -- 8976 to the credential-holding
+    TokenHarbor unix-socket proxy and 8545 to the local EVM relay. No
+    operator home, operator config, or credential material is bound.
     """
     shell_cmd = H.opencode_shell_command(variant, scenario, attempt, model, prompt)
     hosts = state / 'hosts'
     hosts.write_text('127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n')
+    bridge_copy = state / 'sandbox_tokenharbor_bridge.py'
+    shutil.copy2(Path(H.__file__).resolve().parent / 'sandbox_tokenharbor_bridge.py', bridge_copy)
+    endpoint_dir = endpoint_dir_for(model)
     run_cmd = [
-        'bwrap', '--die-with-parent', '--new-session', '--unshare-pid',
+        'bwrap', '--die-with-parent', '--new-session', '--unshare-net', '--unshare-pid',
         '--ro-bind', '/usr', '/usr', '--ro-bind', '/bin', '/bin',
         '--ro-bind', '/lib', '/lib', '--ro-bind', '/lib64', '/lib64',
         '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf',
@@ -92,13 +141,18 @@ def invoke_lane(ws, state, variant, scenario, attempt, model, prompt):
         '--dir', '/home/nixon/.opencode',
         '--ro-bind', os.environ.get('CONTROL_OPENCODE_BIN_SRC', '/home/nixon/.opencode/bin'), '/home/nixon/.opencode/bin',
         '--ro-bind', '/home/nixon/Tools/Ghidra', '/home/nixon/Tools/Ghidra',
-        '--dir', '/home/nixon',
+        '--ro-bind', str(bridge_copy), '/opt/sandbox_tokenharbor_bridge.py',
+        '--ro-bind', str(endpoint_dir), '/run/absmax-tokenharbor',
+        '--dir', '/home/nixon', '--dir', '/home/nixon/.config', '--dir', '/home/nixon/.local', '--dir', '/home/nixon/.local/share',
         '--ro-bind', str(state / 'config'), '/home/nixon/.config/opencode',
         '--bind', str(state / 'data'), '/home/nixon/.local/share/opencode',
         '--bind', str(ws), str(ws), '--chdir', str(ws),
         '--proc', '/proc', '--dev', '/dev', '--dir', '/tmp',
         '--setenv', 'HOME', '/home/nixon',
+        '--setenv', 'ABSMAX_TOKENHARBOR_SOCK', '/run/absmax-tokenharbor/tokenharbor.sock',
+        '--setenv', 'ABSMAX_EVM_SOCK', '/run/absmax-tokenharbor/evm.sock',
         '--setenv', 'OPENCODE_DISABLE_AUTOUPDATE', '1',
+        '/usr/bin/python3', '/opt/sandbox_tokenharbor_bridge.py',
         '/bin/sh', '-c', shell_cmd,
     ]
     outlog = ws / 'opencode.events.jsonl'
