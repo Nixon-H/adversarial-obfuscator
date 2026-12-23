@@ -29,7 +29,10 @@ nonce tests were added in `tests/test_crypto_profile_v2.py`; they cover only
 the tested workloads, not a global cross-host nonce/seed guarantee. Extended
 AI-assisted QEMU/TCG evidence now shows bounded same-host memory-state restore
 reuse when VM generation ID is absent and no reuse in vmgenid-enabled controls
-with a fresh restore GUID; cross-host behavior remains untested. See
+with a fresh restore GUID. Same-host loopback live-network migration followed
+by a deliberate execution-fork control repeated randomness without vmgenid or
+with a fixed same GUID (3/3 each) but not with fresh auto destination GUIDs
+(0/3); cross-host behavior remains untested. See
 `docs/CRYPTO_ARCHITECTURE_V2.md` §7 and `docs/EXTERNAL_SECURITY_REVIEW.md`
 for the remaining independent-review boundary.
 

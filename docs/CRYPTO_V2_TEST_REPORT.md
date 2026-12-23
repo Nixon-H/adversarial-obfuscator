@@ -236,18 +236,41 @@ or parse/context errors before plaintext release).
   at 0.15--0.50 s, no exact raw combined-key hits, and no exact root/purpose
   key hits at 0.55/0.60 s or post-marker in that single-host run. A
   positive-controlled context-aware rescan
-  (`scripts/analyze_crypto_v2_memory_context.py`; regression tests in
-  `tests/test_memory_context_scanner.py`) examined 1,651,920,896 bytes and
-  found zero partial-only overlapping raw 8-byte fragments and zero scanned
-  reversed/hex/base64/base64url secret copies; overlapping fragments were
+  (`scripts/analyze_crypto_v2_memory_context.py`; 19 regression/evidence
+  consistency tests in `tests/test_memory_context_scanner.py`) examined
+  1,651,920,896 bytes and
+  found zero partial-only overlapping raw 8-byte fragments, zero canonical
+  hex16/base64-12 overlapping encoded fragments or independent padded
+  base64/base64url raw-fragment encodings, and zero scanned transformed
+  secret copies (reversed raw/hex/base64/base64url, spaced/colon hex, and
+  UTF-16/UTF-32 LE/BE hex/base64 forms); overlapping raw fragments were
   exactly the windows contained in pre-wipe full copies. A three-point
   pin+shard production-provisioned scan found the same bounded pattern over
-  331,374,592 bytes. Full counts and caveats are in
+  331,374,592 bytes. A controlled CPython allocator-liveness probe
+  (`tests/test_cpython_allocator_residue.py`) scanned 491,356,160 bytes over
+  24 captures: negative controls zero, live controls positive, freed immutable
+  `bytes` exact residue in 6/6 minimal/GC captures with zero-refcount/type/
+  length shape, intentional same-size reuse zero in 3/3, and wiped
+  `bytearray` arms zero in 6/6. Full counts and caveats are in
   `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
   `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
   `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/cpython_allocator_residue.json`,
   and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`; this is an observed exposure
-  window, not a zeroisation guarantee or allocator-liveness proof.
+  window, not a zeroisation guarantee or artifact-hit liveness
+  classification. Scan targets are raw combined/root/purpose keys;
+  provisioning-input residue is outside these reports.
+- **VM snapshot/migration evidence consistency:** four tests in
+  `tests/test_vm_snapshot_nonce_extended.py` and four in
+  `tests/test_vm_live_migration_evidence.py` validate the machine-readable
+  summaries, per-trial timing/hash shape, artifact-hash record counts, and
+  mandatory safety caveats for the bounded same-host QEMU/TCG evidence. They
+  cover the reported 5/5 unmitigated memory-state restore reuse trials, 4/4
+  vmgenid migration-file controls, 9/9 normal live-migration no-overlap
+  trials, and 3/3 versus 0/3 deliberate-fork fixed/fresh-GUID contrasts.
+  These tests validate evidence consistency only; they do not rerun VMs and
+  do not supply cross-host, KVM, other-hypervisor, or human reproduction
+  evidence.
 
 - **Validator reconciliation:** `paper/artifact/validator_revalidation_summary.json`
   now records the 15 corrected-validator passes as 13 primary-aggregate
@@ -277,8 +300,9 @@ regression coverage are:
 | F-9 seeded artifact-core nonce reuse | `tests/test_crypto_profile_v2.py::test_f9_core_nonce_changes_with_plaintext_under_same_seed`; `tests/test_x7_unified_aead.py`; `tests/test_build_seed_policy.py` |
 
 Local verification on the remediated tree: focused 7-file suite **170 passed**;
-27-file crypto/section/manifest/paper suite **449 passed**; latest 31-file
-suite adding `tests/test_memory_context_scanner.py` **505 passed**;
+27-file crypto/section/manifest/paper suite **449 passed**; latest 34-file
+suite adding memory-context-scanner, allocator-residue and VM evidence
+consistency tests **524 passed**;
 `preflight.py --quick` all gates; `reproduce.py` PASS (54 files);
 `scoring_verifier.py` PASS; hidden-vector demo PASS. Independent human
 cryptographic review remains outstanding.

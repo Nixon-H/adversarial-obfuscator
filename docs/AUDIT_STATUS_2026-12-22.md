@@ -57,12 +57,17 @@ evidence, not independent human validation.
   `docs/evidence/external_validation/`; no independent claim fabricated.
 - Memory context scan: `scripts/analyze_crypto_v2_memory_context.py` and
   `tests/test_memory_context_scanner.py` implement positive-controlled
-  overlapping-fragment/transformed-copy/allocation-context scanning. Across
-  the existing unbound and pin+shard spot-check captures it found no
-  partial-only overlapping fragments and no scanned reversed/hex/base64/
-  base64url secret copies; exact secret copies remained confined to the
-  observed pre-wipe windows. This is bounded pattern evidence, not
-  allocator-liveness proof or multi-host replication.
+  overlapping raw/encoded-fragment, transformed-copy and allocation-context
+  scanning. Across the existing unbound and pin+shard spot-check captures it
+  found no partial-only overlapping raw fragments or scoped encoded fragments
+  and no scanned transformed secret copies; exact secret copies remained
+  confined to the observed pre-wipe windows. A controlled CPython
+  allocator experiment
+  (`tests/test_cpython_allocator_residue.py`) found exact synthetic-key
+  residue after immutable `bytes` objects were freed in 6/6 minimal/GC
+  controls, eliminated by one intentional reuse workload, with zero hits in
+  wiped-`bytearray` controls. This is bounded pattern/lifecycle evidence, not
+  artifact-hit classification or multi-host replication.
 - Minor path cleanup: `paper/artifact/make_build_seed_audit.py` no longer
   contains the operator-local `absmax-tmp` default path.
 
@@ -78,14 +83,19 @@ evidence, not independent human validation.
 3. Full `nx-crypto-v2` AI-attacker matrix; second model/provider lane;
    matched unprotected control; complete post-remediation rerun.
 4. Production-provisioned (signed/licence/shard/pin) multi-host performance
-   and memory-lifecycle experiments; allocator-liveness/free-list residue
-   experiments and unexamined encoded/partial memory representations. The
-   overlapping-fragment and scanned transformed-copy checks are complete only
-   for the existing single-host captures.
-5. Cross-host/live-migration nonce and seed reuse testing; shared-filesystem
-   locking semantics beyond tested local workloads. Bounded same-host QEMU/TCG
-   memory-state restore reuse has now been observed without VM generation ID,
-   with vmgenid-enabled controls negative; cross-host coverage remains open.
+   and memory-lifecycle experiments; remaining unexamined encoded/partial or
+   nested/compressed memory representations, provisioning-input residue and
+   key-schedule state. The overlapping raw/encoded-fragment, scanned
+   transformed-copy and bounded allocator-liveness controls are complete
+   only for the existing
+   single-host/local captures.
+5. Cross-host/heterogeneous migration nonce and seed reuse testing;
+   shared-filesystem locking semantics beyond tested local workloads. Bounded
+   same-host QEMU/TCG memory-state restore reuse has now been observed without
+   VM generation ID, with vmgenid-enabled controls negative. Same-host
+   loopback live-network migration/fork controls repeated randomness without
+   vmgenid or with a fixed same GUID but not with fresh auto destination
+   GUIDs; cross-host coverage remains open.
 6. Complete claim-level source verification against full texts for
    metadata/abstract-only references; venue-specific formatting/template and
    submission actions.
@@ -97,8 +107,8 @@ evidence, not independent human validation.
 - Current AI-review tree: **170 passed** (same 7-file focused suite; v2 is
   now 62 tests), **449 passed** (27-file crypto/section/manifest/paper suite),
   **493 passed** (that suite plus the build-id, failure-mode and hybrid-loader
-  fixes), and **505 passed** in the latest 31-file suite adding
-  `tests/test_memory_context_scanner.py`.
+  fixes), and **524 passed** in the latest 34-file suite adding
+  memory-context-scanner, allocator-residue and VM evidence consistency tests.
 - Targeted partition runs: `crypto-container` (185 files) **1497 passed, 1
   skipped**, rc=0; `licensing-updates` (65 files) **499 passed**, rc=0. The
   495-file `build-native-loader` partition was not completed in full: an
@@ -109,15 +119,13 @@ evidence, not independent human validation.
 - Historical/section/research suite (earlier run at this revision family):
   141 passed, 1 skipped (not rerun after doc-only edits).
 - `scripts/verify/preflight.py --quick`: all gates pass.
-- `paper/artifact/reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
-  synthetic hidden-vector demo PASS.
 - `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
   `hidden_vector_evaluator.py --demo`: PASS.
-- Latest rebuilt PDF: 56 pages, 0 overfull boxes, 0 undefined
+- Latest rebuilt PDF: 57 pages, 0 overfull boxes, 0 undefined
   references/citations, SHA-256
-  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
+  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
   `main.tex` SHA-256
-  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
+  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
 
 ## 5. Audit limitations
 

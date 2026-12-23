@@ -20,6 +20,11 @@ an external reviewer.
   - `obfuscator/section_split.py` (separate section-layer boundary)
   - `tests/test_crypto_profile_v2.py`, `tests/fixtures/crypto_profile_v2_vectors.json`,
     `tests/test_crypto_v2_section_boundary.py`
+  - memory-evidence tooling: `scripts/analyze_crypto_v2_memory_context.py`,
+    `scripts/cpython_allocator_residue_probe.py`,
+    `scripts/analyze_cpython_allocator_residue.py`,
+    `tests/test_memory_context_scanner.py`,
+    `tests/test_cpython_allocator_residue.py`
   - `docs/CRYPTO_ARCHITECTURE_V2.md`, `docs/CRYPTO_ENVELOPE_V2.md`,
     `docs/CRYPTO_KEY_LIFECYCLE_V2.md`, `docs/CRYPTO_THREAT_MODEL_V2.md`,
     `docs/CRYPTO_V2_SECTION_SECURITY.md`, `docs/CRYPTO_V2_MEMORY_FORENSICS.md`
@@ -74,7 +79,9 @@ All cryptographic analysis, tests and memory/performance measurements are
 first-party/operator-side. AI-assisted operational experiments additionally
 show bounded same-host QEMU/TCG memory-state restore reuse when VM generation
 ID is absent and negative vmgenid-enabled controls with fresh restore GUIDs
-(`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`); these do not
+(`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`). Same-host
+live-network migration/fork controls add fixed-GUID versus fresh-GUID evidence
+(`docs/evidence/ai_assurance/vm_live_migration_nonce.md`); these do not
 replace independent review or cross-host testing. See `paper/REVIEW.md`,
 `docs/CRYPTO_V2_AUDIT_REPORT.md` and `paper/artifact/claim_evidence_matrix.json`
 for the bounded claims actually supported.

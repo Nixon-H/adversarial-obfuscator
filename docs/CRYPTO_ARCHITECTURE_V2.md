@@ -241,10 +241,18 @@ the first-party table above states intent, not an independent conclusion.
   QEMU/TCG memory-state migration-file trials without VM generation ID
   support, source and restored VMs repeated the first three to four
   post-restore `getrandom` outputs in five of five trials, while four
-  vmgenid-enabled control trials
-  showed no repetition (three with QMP-confirmed fresh restore GUIDs). See
-  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`; these are
-  bounded same-host results, not a cross-host guarantee. Independent-process
+  vmgenid-enabled control trials showed no repetition (three with
+  QMP-confirmed fresh restore GUIDs). A follow-up same-host loopback
+  live-network migration study used a concurrent `-incoming` destination.
+  Normal completed migration showed no overlapping output in nine of nine
+  trials while the source remained paused (expected exact-state behavior,
+  not clone-safety evidence). In deliberate post-migration execution forks,
+  random outputs repeated in three of three trials without vmgenid and three
+  of three fixed-same-GUID trials, but zero of three trials with fresh
+  auto-generated destination GUIDs. See
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` and
+  `docs/evidence/ai_assurance/vm_live_migration_nonce.md`; these are bounded
+  same-host results, not a cross-host guarantee. Independent-process
   (8 processes x 4 seals) and forked-child (8 children) nonce-uniqueness
   tests are in `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness
   only over the tested process/fork workload, not a global cross-host

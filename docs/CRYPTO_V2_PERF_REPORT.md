@@ -142,8 +142,11 @@ or tiny in absolute terms.
   QEMU/TCG memory-state migration-file experiments observed repeated initial
   post-restore random outputs without VM generation ID (5/5 trials) and no
   repetition in vmgenid-enabled controls (4/4 trials, 3 with fresh restore
-  GUIDs confirmed); these bounded results are documented in
-  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`. See
+  GUIDs confirmed). Same-host live-network migration/fork controls repeated
+  randomness in 3/3 no-vmgenid and 3/3 fixed-same-GUID trials, but 0/3
+  fresh-auto-GUID trials; these bounded results are documented in
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` and
+  `docs/evidence/ai_assurance/vm_live_migration_nonce.md`. See
   `docs/CRYPTO_ARCHITECTURE_V2.md` §7 for the quantitative q(q-1)/2^97 bound
   and operational boundaries.
 

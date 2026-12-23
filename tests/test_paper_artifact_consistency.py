@@ -1037,3 +1037,91 @@ def test_audit_documentation_counts_and_status_are_consistent():
     assert "22 tests" in review or "22 section-boundary tests" in review
     assert "NOT publication-ready" in review
     assert "preprint ready after author metadata" not in review
+
+
+def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
+    """Guard the bounded memory/VM evidence integration against stale indexes."""
+    ledger = json.loads((ROOT / "docs/blockers/LEDGER.json").read_text(encoding="utf-8"))
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    assert entries["B13"]["status"] == "PARTIALLY_RESOLVED"
+    assert entries["B14"]["status"] == "PARTIALLY_RESOLVED"
+    assert "independent human reproduction" in entries["B13"]["evidence_required"]
+    assert "cross-host live-migration/restore" in entries["B14"]["evidence_required"]
+
+    required_files = [
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce.md",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ]
+    for rel in required_files:
+        assert (ROOT / rel).exists(), rel
+
+    external = (ROOT / "docs/evidence/external_validation/README.md").read_text(encoding="utf-8")
+    assert "not independent reproduction" in external
+    assert "vm_live_migration_nonce.md" in external
+    assert "cpython_allocator_residue.json" in external
+    assert "Human external" in external
+
+    reproduction = (ROOT / "docs/INDEPENDENT_REPRODUCTION.md").read_text(encoding="utf-8")
+    for name in (
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert name in reproduction
+    assert "not independent human validation" in " ".join(reproduction.split())
+
+    claim = json.loads((ROOT / "paper/artifact/claim_evidence_matrix.json").read_text(encoding="utf-8"))
+    c14 = next(c for c in claim["claims"] if c["claim_id"] == "C14")
+    evidence = set(c14["evidence_paths"])
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
+    assert "not independent human cryptographic review" in c14["independence"].lower() or \
+        "independent human cryptographic review NOT PERFORMED" in c14["independence"]
+    assert "not cross-host evidence" in c14["limitations"]
+    assert "not a zeroisation guarantee" in c14["limitations"]
+    assert "provisioning-input residue is outside these reports" in c14["limitations"]
+    assert "~23-25x slower" in c14["limitations"]
+    assert "~21-24x slower" not in c14["limitations"]
+    memory_doc = (ROOT / "docs/CRYPTO_V2_MEMORY_FORENSICS.md").read_text(encoding="utf-8")
+    memory_normalized = " ".join(memory_doc.split())
+    assert "not independent scan targets" in memory_normalized
+    assert "provisioning-input residue" in memory_normalized
+    scoring = " ".join(c14["scoring_rules"])
+    assert "tests/test_memory_context_scanner.py" in scoring
+    assert "tests/test_cpython_allocator_residue.py" in scoring
+    assert "tests/test_vm_snapshot_nonce_extended.py" in scoring
+    assert "tests/test_vm_live_migration_evidence.py" in scoring
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "tests/test_vm_snapshot_nonce_extended.py" in tex
+    assert "tests/test_vm_live_migration_evidence.py" in tex
+
+    for rel, status_text in (
+        ("docs/blockers/B13-expanded-memory-forensics.md", "PARTIALLY_RESOLVED"),
+        ("docs/blockers/B14-nonce-snapshot-clone-cross-host-operational-testing.md", "PARTIALLY_RESOLVED"),
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert status_text in text
+        assert "independent human reproduction" in text
+
+    b13_text = (ROOT / "docs/blockers/B13-expanded-memory-forensics.md").read_text(encoding="utf-8")
+    b13_requirement = next(line for line in b13_text.splitlines() if line.startswith("- **Evidence required:**"))
+    assert "provisioning-input residue" in b13_requirement

@@ -215,7 +215,7 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 | Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
 | P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
 
-Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 46 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 57 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
 ## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
 
@@ -612,9 +612,10 @@ explicitly open.
   blind spots and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` records the
   production protocol. Later on the same date, positive-controlled overlapping-
   fragment/transformed-copy/allocation-context scans were implemented and run
-  over the existing single-host captures; allocator-liveness/free-list state,
-  unexamined representations, full production configuration and multi-host
-  replication remain open.
+  over the existing single-host captures, followed by encoded-partial scan
+  expansion and a controlled CPython allocator-liveness/residue experiment.
+  Remaining representations/key-schedule state, full production configuration
+  and multi-host replication remain open.
 - **Independent primitive/AEAD review (Finding D):** remains open; added
   `docs/EXTERNAL_SECURITY_REVIEW.md` with pending status, scope, checklist and
   required signed report; no review is claimed.
@@ -639,10 +640,11 @@ explicitly open.
 Still unperformed and not claimed: independent cryptographic review,
 independent reproduction/adjudication, full v2 AI-attacker matrix, second
 model/provider lane, matched unprotected control, complete post-remediation
-rerun, production-provisioned multi-host benchmark, allocator-liveness/free-list
-memory experiments and unexamined memory representations. Positive-controlled
-overlapping-fragment and scanned transformed-copy checks are complete for the
-existing single-host captures only.
+rerun, production-provisioned multi-host benchmark/memory replication and
+remaining memory representations, provisioning-input residue and key-schedule-state coverage. Positive-controlled
+overlapping raw/encoded fragment, scanned transformed-copy, and bounded
+allocator-liveness controls are complete for the existing single-host/local
+captures only.
 
 ### Verification of this revision
 
@@ -686,12 +688,12 @@ existing single-host captures only.
   production self-check control/mutation, and re-stamped production-integrity-
   valid section-authentication cases).
 - **Nonce/memory/review boundaries:** snapshot/clone/cross-host nonce limits,
-  production-provisioned memory experiments, allocator-liveness/free-list
-  memory analysis, unexamined memory representations and independent
-  cryptographic review remain explicitly pending as documented in the
-  second-audit response and `docs/EXTERNAL_SECURITY_REVIEW.md`;
-  overlapping-fragment/scanned-transform checks are now complete only for the
-  existing single-host captures.
+  production-provisioned multi-host memory experiments, remaining memory
+  representations/key-schedule-state coverage and independent cryptographic
+  review remain explicitly pending as documented in the second-audit response
+  and `docs/EXTERNAL_SECURITY_REVIEW.md`; overlapping raw/encoded-fragment,
+  scanned-transform and bounded allocator-liveness controls are now complete
+  only for the existing single-host/local captures.
 - **Verification:** focused v2 + section-boundary + seed-policy + paper/artifact
   consistency + manifest + CLI suite: **164 passed**; `preflight.py --quick`
   all gates pass; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS.
@@ -756,20 +758,38 @@ existing single-host captures only.
   Venue-specific template/submission formatting remains owner-dependent.
 - **Production/memory spot checks:** single-host production-provisioned
   pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
-  production-provisioned memory capture (0.35/0.45 s vs marker), and a
-  positive-controlled context-aware memory scanner completed. Across 15
-  unbound captures (1,651,920,896 bytes), the scanner found 21 pre-wipe secret
-  exact full copies, 525 overlapping fragments exactly contained in those
-  copies, zero partial-only fragments and zero scanned transformed secret
+  production-provisioned memory capture (0.35/0.45 s vs marker), a
+  positive-controlled context-aware memory scanner expansion, and a controlled
+  CPython allocator-liveness/residue experiment. Across 15 unbound captures
+  (1,651,920,896 bytes), the scanner found 21 pre-wipe secret exact full
+  copies, 525 overlapping raw fragments exactly contained in those copies,
+  zero partial-only raw/encoded fragments and zero scanned transformed secret
   copies; across three pin+shard captures (331,374,592 bytes), it found four
-  pre-wipe secret exact full copies, 100 contained fragments, zero partial-only
-  fragments and zero scanned transformed copies. Allocation-context metadata is
-  heuristic, not liveness proof. Multi-host/full-production and
-  allocator-liveness experiments remain pending. Scanner/regressions:
+  pre-wipe secret exact full copies, 100 contained raw fragments, zero
+  partial-only raw/encoded fragments and zero scanned transformed copies.
+  Encoded coverage is canonical hex16/base64-12 overlapping fragments plus
+  independent padded base64/base64url encodings of overlapping raw 8-byte
+  fragments; transformed coverage includes reversed raw/hex/base64/base64url,
+  spaced/colon hex, and UTF-16/UTF-32 LE/BE hex/base64 full copies. Scan
+  targets are raw combined/root/purpose keys; provisioning-input residue is
+  outside these reports. The allocator experiment scanned 491,356,160 bytes
+  across 24 controlled
+  captures: negative controls zero, live controls positive, freed immutable
+  `bytes` exact residue in 6/6 minimal/GC captures with zero-refcount/type/
+  length shape, intentional same-size reuse zero in 3/3, and wiped
+  `bytearray` arms zero in 6/6. Allocation-context metadata is heuristic,
+  and the controlled experiment does not classify artifact hits.
+  Multi-host/full-production replication, remaining representations,
+  provisioning-input residue and key-schedule state remain pending.
+  Scanner/regressions:
   `scripts/analyze_crypto_v2_memory_context.py`,
-  `tests/test_memory_context_scanner.py`; evidence:
-  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json` and
-  `memory_capture_production_context_scan.json`.
+  `tests/test_memory_context_scanner.py`,
+  `scripts/cpython_allocator_residue_probe.py`,
+  `scripts/analyze_cpython_allocator_residue.py`,
+  `tests/test_cpython_allocator_residue.py`; evidence:
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+  `memory_capture_production_context_scan.json`,
+  `CPYTHON_ALLOCATOR_RESIDUE.md`, and `cpython_allocator_residue.json`.
 - **VM snapshot/migration nonce evidence (AI-assisted, bounded):** the first
   single internal-qcow2 snapshot run was negative but is now historical only.
   Extended same-host QEMU/TCG external memory-state migration-file trials
@@ -778,9 +798,16 @@ existing single-host captures only.
   no repeated values in four of four trials, with fresh restore GUIDs confirmed
   in three instrumented repeats; all 108 operator-local artifact files
   recorded in the summary matched their recorded SHA-256/size values on
-  recheck. Cross-host/live migration remains open. Reports:
-  `docs/evidence/ai_assurance/vm_snapshot_nonce_test.md` (historical) and
-  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` / `.json`.
+  recheck. A follow-up same-host loopback live-network migration study used a
+  real concurrent destination: normal completed migration showed no overlap
+  in nine of nine trials while the source remained paused (expected
+  exact-state behavior, not clone-safety evidence); deliberate post-migration
+  execution forks repeated randomness in three of three no-vmgenid and three
+  of three fixed-same-GUID trials, versus zero of three fresh-auto-GUID
+  trials. Cross-host/heterogeneous migration remains open. Reports:
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_test.md` (historical),
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` / `.json`, and
+  `docs/evidence/ai_assurance/vm_live_migration_nonce.md` / `.json`.
 - **Cryptographic source review (AI-assisted, not human independent):** an
   independent-context AI subagent reviewed the frozen baseline, verified the
   review-package manifest and runtime parity, and found no Critical/High
@@ -820,17 +847,18 @@ existing single-host captures only.
 - **Post-remediation local verification:** focused 7-file suite **170 passed**;
   27-file crypto/section/manifest/paper suite **449 passed**; earlier extended
   30-file suite including build-id/failure-mode/hybrid-loader fixes **493
-  passed**; latest 31-file suite adding the memory-context scanner **505
-  passed**; targeted partitions `crypto-container` 1497 passed/1 skipped and
+  passed**; latest 34-file suite adding memory-context-scanner,
+  allocator-residue and VM evidence consistency tests **524 passed**; targeted partitions `crypto-container` 1497 passed/1 skipped and
   `licensing-updates` 499 passed (both rc=0); the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all gates pass; `reproduce.py` PASS (54 files),
   `scoring_verifier.py` PASS, synthetic hidden-vector demo PASS. Rebuilt PDF:
-  56 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
-  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
+  57 pages, 0 overfull boxes, 0 undefined references/citations, SHA-256
+  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
   `main.tex` SHA-256
-  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
+  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
 - **Still not human-independent / not publication-closed:** human external
   cryptographic review, human reproduction/adjudication, matched unprotected
-  control campaign, second model/provider, full post-remediation campaign and
-  venue/claim audits remain open. The paper remains NOT publication-ready.
+  control campaign, second model/provider, full post-remediation campaign,
+  independent human scholarly claim verification and venue-specific formatting
+  remain open. The paper remains NOT publication-ready.

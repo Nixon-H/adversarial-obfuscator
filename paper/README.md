@@ -21,7 +21,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 56 pages (2026-12-22 audit revisions; earlier pre-v2 revision was 46 pages), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 51 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 57 pages (2026-12-22 audit revisions; earlier pre-v2 revision was 46 pages), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 51 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 51 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
@@ -129,7 +129,13 @@ it to the directory containing all three files.
   15-capture single-host lifecycle sweep is a separate limited run: raw
   root/purpose key bytes were observed at 0.10--0.50 s and absent at
   0.55/0.60 s and post-marker in that sweep, which is not a zeroisation
-  guarantee).
+  guarantee). Context scans cover overlapping raw/canonical encoded fragments,
+  independent padded base64/base64url raw-fragment encodings, and additional
+  transformed copies. Scan targets are raw combined/root/purpose keys;
+  provisioning-input residue is outside these reports. A controlled CPython
+  probe separately
+  demonstrated freed-immutable-`bytes` residue and the limits of liveness
+  interpretation.
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit

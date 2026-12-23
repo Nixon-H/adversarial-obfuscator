@@ -3,10 +3,12 @@
 **Status:** operator-side, single-host, 15-capture lifecycle sweep of a sample
 v2 artifact; bounded exact-byte, overlapping-fragment, transformed-copy and
 allocation-context scans. Internal evidence only; no independent replication.
-Raw capture archives are operator-local and not committed; only derived
-counts/booleans/context metadata are in
-`docs/evidence/crypto_profile_v2/memory_capture_summary.json` and
-`docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`.
+Raw capture archives are operator-local and not committed. Derived
+counts/booleans are in
+`docs/evidence/crypto_profile_v2/memory_capture_summary.json`; the context
+scan in `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`
+adds offsets/context metadata plus SHA-256/size records for each compressed
+input archive and `core_index.json`.
 
 ## 1. Artifact under test
 
@@ -25,7 +27,8 @@ counts/booleans/context metadata are in
   `_BLOB_S0`, `_BLOB_S1`, split-bootstrap fragments, `_NX_BUILD_ID`, and
   `_NX_CRYPTO_CONTEXTS` using the same profile code: raw key, root PRK,
   purpose key (`native-payload` for Linux context). Raw key bytes are not
-  published; only counts/booleans are recorded.
+  published; hit records contain counts/booleans plus redacted offsets/context
+  metadata, and input archive/index hashes are recorded.
 
 ## 2. Capture method
 
@@ -50,13 +53,22 @@ freeze-capture method used for the historical G2 and Stage-3 captures).
    marker text; report counts/member hits/process hits only.
 6. Cross-check with `scripts/analyze_crypto_v2_memory_context.py`: scan every
    overlapping 8-byte raw key window in forward and reversed orientation;
-   scan full raw copies, reversed raw copies, lower/upper-case hex copies and
-   base64/base64url copies; classify region permissions/path shape; and record
-   a conservative CPython object/allocation-boundary heuristic. The scanner
+   scan overlapping canonical encoded fragments (16 hex characters for
+   lower/upper hex and 12 characters for base64/base64url, forward and
+   reversed); scan independent padded base64/base64url encodings of
+   overlapping raw 8-byte fragments in forward/reversed orientation; scan
+   full raw/reversed copies, lower/upper-case hex copies,
+   base64/base64url copies, spaced/colon hex copies and UTF-16/UTF-32 LE/BE
+   hex/base64 copies; classify region permissions/path shape; and record a
+   conservative CPython object/allocation-boundary heuristic. The scanner
    serializes labels, counts, offsets and context booleans only, never key or
-   capture bytes. A positive control in each report must detect 25/25
-   overlapping positions for a 32-byte synthetic key plus exact, reversed,
-   hex, base64 and partial-only controls.
+   capture bytes. It also records SHA-256/size for every compressed
+   `core.p*.gz` input and `core_index.json` in each capture. A positive
+   control in each report must detect 25/25 overlapping positions for a
+   32-byte synthetic key, every scanned full-copy transform (reversed raw,
+   lower/upper/spaced/colon hex, base64/base64url, and UTF-16/UTF-32 LE/BE
+   hex/base64), and forward/reversed raw, full-key-encoded and independently
+   base64/base64url-encoded partial-fragment controls.
 
 Capture sweep (same artifact, same host; 15 runs):
 
@@ -130,18 +142,23 @@ Interpretation:
   absent at 0.55/0.60 s and marker captures), with no extra partial-only hits
   in captured regions.
 - Context-aware overlapping scan (2026-12-22): the positive control passed in
-  the report (25/25 overlapping positions matching the reference scanner, plus
-  exact/reversed/hex/base64/partial-only controls). Across all 15 captures the
-  scanner examined 1,651,920,896 bytes in 4,348 region members. It found 21
-  secret exact full-copy hits total (11 root PRK and 10 Linux purpose-key
-  copies), all in the 0.10--0.50 s pre-wipe captures. The 525 overlapping
-  8-byte fragment hits are exactly the 25 windows contained in those full
-  copies (25 per copy); there were **zero partial-only overlapping fragments**.
-  It also found **zero transformed secret copies** in the scanned reversed-raw,
-  lower/upper hex, base64 or base64url forms. At 0.55 s, 0.60 s and both
-  marker captures there were no secret exact, transformed, or fragment hits;
-  the only exact hits there were the non-secret application-marker component.
-  No hit-detail truncation occurred. Evidence:
+  the report (25/25 overlapping positions matching the reference scanner;
+  every scanned full-copy transform, including distinct base64/base64url
+  forms; and forward/reversed raw/encoded partial controls). Across all 15
+  captures the scanner examined 1,651,920,896 bytes
+  in 4,348 region members. It found 21 secret exact full-copy hits total (11
+  root PRK and 10 Linux purpose-key copies), all in the 0.10--0.50 s pre-wipe
+  captures. The 525 overlapping 8-byte raw fragment hits are exactly the 25
+  windows contained in those full copies (25 per copy); there were **zero
+  partial-only overlapping raw fragments** and **zero overlapping encoded
+  fragment hits** in the scanned canonical hex16/base64-12 or independent
+  padded base64/base64url raw-fragment forms. It also found
+  **zero transformed secret copies** in the scanned reversed-raw,
+  lower/upper hex, base64/base64url, spaced/colon hex, or UTF-16/UTF-32 LE/BE
+  hex/base64 forms. At 0.55 s, 0.60 s and both marker captures there were no
+  secret exact, transformed, raw-fragment or encoded-fragment hits; the only
+  exact hits there were the non-secret application-marker component. No
+  hit-detail truncation occurred. Evidence:
   `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`.
 - Allocation-context heuristic: all 21 unbound-scan secret exact copies were
   16-byte aligned and were inferred to start at the next allocation boundary
@@ -178,17 +195,28 @@ Interpretation:
   privileged local administrator/kernel attacker is outside the local
   attacker model. Historical paper language corrected to avoid
   "kernel-privileged".
-- Pattern scan remains bounded: it covers exact raw copies, reversed raw
-  copies, lower/upper-case full-key hex, full-key base64/base64url, and
-  overlapping raw 8-byte fragments in forward/reversed orientation. It does
-  not cover every possible encoding or representation (for example wrapped or
-  separated/unpadded hex or base64, mixed-case hex, UTF-16/UTF-32 forms,
-  compressed/encrypted copies, key-schedule/state expansion, or partial hex/base64 fragments), so absence
-  in these scans is not proof of absence of all residue. Allocator-freed
+- Pattern scan remains bounded: it now covers exact raw copies, reversed raw
+  copies, lower/upper-case full-key hex, full-key base64/base64url,
+  spaced/colon hex, UTF-16/UTF-32 LE/BE hex/base64 full copies, overlapping
+  raw 8-byte fragments in forward/reversed orientation, overlapping
+  canonical encoded fragments at widths of 16 hex characters or 12
+  base64/base64url characters in forward/reversed orientation, and independent
+  padded base64/base64url encodings of overlapping raw 8-byte fragments. It
+  still does not cover every possible representation (for example shorter encoded
+  fragments, UTF-16/UTF-32 overlapping encoded fragments, independent
+  raw-fragment encodings outside the scoped padded base64/base64url 8-byte
+  forms, arbitrary whitespace/punctuation wrapping, mixed-case hex,
+  chunked encodings with short lines, nested/proprietary encodings,
+  compressed/encrypted copies, or key-schedule/state expansion), so absence
+  in these scans is not proof of absence of all residue. The scan target set
+  is the raw combined key, root PRK and purpose keys; external provisioning
+  inputs (including the pin/shard values in the spot check) are used to
+  derive expected keys but are not independent scan targets; provisioning-input
+  residue is outside these reports. Allocator-freed
   memory may retain fragments, and the allocation-boundary heuristic does not
   prove whether any particular bytes were live, freed, copied, or merely
-  adjacent in an allocator arena. Allocator-residue liveness experiments
-  remain future work.
+  adjacent in an allocator arena. The controlled CPython experiment in §8
+  validates that boundary; it does not classify these artifact hits.
 - **Production representativeness:** this sweep uses an unsigned, unbound
   native-only capture artifact with only the per-build raw key as a secret
   factor (plus split-bootstrap). It does not test a fully provisioned signed
@@ -200,7 +228,8 @@ Interpretation:
   production run may have different timing/memory layout.
 - No eBPF/perf tracing was available/used; untested.
 - Raw captures are operator-local and contain runtime secrets/memory; not
-  committed. Only derived counts/booleans published.
+  committed. Only derived counts/booleans, redacted offsets/context metadata,
+  and input archive/index hashes are published.
 - No independent review or third-party reproduction performed.
 
 ## 5. Relation to historical memory-capture claim C9
@@ -235,6 +264,10 @@ namespace lacks CAP_SYS_PTRACE; if user namespaces are unavailable it will
 fail closed/skip (no unprivileged guarantee). The capture payload should be
 built separately with the default native-only profile; the committed demo payload
 (`examples/crypto_v2_demo.py`) exits too quickly for reliable marker capture.
+For bound captures, the context scanner accepts `--release-pin`, `--seal-shard`,
+`--table-shard` and `--licence-material`; each may be given as `@<path>` so
+the secret value is read from a local file rather than placed in the scanner
+process command line.
 
 
 ## 7. Production-provisioned single-host spot check (2026-12-22)
@@ -249,14 +282,52 @@ combined key was absent throughout. The context-aware scan examined
 331,374,592 bytes in 868 region members, passed its positive control, found
 four secret exact full copies total (root PRK + Linux purpose key at 0.35 s
 and 0.45 s), found 100 overlapping fragment hits exactly contained in those
-copies, and found zero partial-only fragments and zero scanned transformed
-secret copies. All four exact secret copies were 16-byte aligned at an
+copies, and found zero partial-only raw fragments, zero overlapping encoded
+fragment hits and zero scanned transformed secret copies. All four exact
+secret copies were 16-byte aligned at an
 inferred allocation boundary after a nearby `str` or length-1 `tuple`
 object-shaped header.
 
 At the post-marker capture there were no secret exact, transformed, or
 fragment hits. This is a single-host, three-point spot check on a
 pin+shard-bound configuration, not the full production configuration (no
-licence/chain/signing) and not multi-host; see
+licence/chain/signing) and not multi-host. Pin/shard provisioning inputs
+were not independent scan targets. See
 `docs/evidence/crypto_profile_v2/memory_capture_production_summary.json` and
 `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`.
+
+## 8. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
+
+The artifact scans above cannot by themselves prove whether an exact key hit
+is a live object or allocator-retained residue. A bounded controlled probe
+therefore measured CPython behavior directly using a synthetic public 32-byte
+key (`scripts/cpython_allocator_residue_probe.py` and
+`scripts/analyze_cpython_allocator_residue.py`; evidence:
+`docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md` and
+`cpython_allocator_residue.json`). The probe/capture matrix scanned
+491,356,160 bytes across 24 freeze captures: three repeats for each of eight
+phases.
+
+Results:
+
+- `never_allocated`: zero exact key hits in 3/3 negative-control captures.
+- live immutable `bytes` / live `bytearray`: one exact hit at the recorded
+  object/buffer payload in 3/3 captures each.
+- freed immutable `bytes` without GC and with `gc.collect()`: the exact key
+  remained at the recorded payload in 3/3 captures for each phase (6/6 total).
+  In those hits the inline CPython object-header shape still matched the
+  probe's `bytes` type and length, but the refcount field was zero. This is
+  direct bounded evidence that exact key-sized bytes can persist as allocator
+  residue after the object is no longer live.
+- intentional reuse with 4,096 zeroed same-length `bytes` objects: zero exact
+  hits in 3/3 captures, demonstrating that this particular reuse workload
+  overwrote the residue.
+- wiped live/freed `bytearray`: zero exact hits in 3/3 captures each (6/6
+  total) after in-place zeroing.
+
+This experiment validates the liveness/residue boundary and explains why the
+artifact allocation-context heuristic must not be read as liveness proof. It
+does not classify the artifact hits, does not measure the full loader key
+lifecycle, and does not prove that wiping all intermediate copies is
+possible. It is one CPython 3.13.5 build on one host with one object size and
+small repeat counts; multi-host/interpreter-version replication remains open.

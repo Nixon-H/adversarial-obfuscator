@@ -31,6 +31,8 @@ shipped (size/secret-handling risk); redacted transcripts and derived JSON are.
 ```bash
 TMPDIR=<writable-tmp> python3 -m pytest -q \
   tests/test_crypto_profile_v2.py tests/test_crypto_v2_section_boundary.py \
+  tests/test_memory_context_scanner.py tests/test_cpython_allocator_residue.py \
+  tests/test_vm_snapshot_nonce_extended.py tests/test_vm_live_migration_evidence.py \
   tests/test_build_seed_policy.py tests/test_paper_artifact_consistency.py \
   tests/test_build_manifest.py tests/test_manifest_native_blob.py \
   tests/test_readme_matches_cli.py --tb=short -p no:cacheprovider
@@ -50,11 +52,20 @@ Recorded example evidence (operator-local build instance):
 `59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1`,
 execution rc=0 with `CRYPTO_V2_DEMO_OK`; build id `ac4ffb6d9b79fdbd`.
 
-Performance/forensics evidence: `docs/evidence/crypto_profile_v2/performance.json`
-and `memory_capture_summary.json`; raw memory captures remain operator-local
-(only derived counts/booleans published). Reproduction scripts are in
-`scripts/benchmark/bench_crypto_profile_v2.py` and
-`scripts/crypto_v2_memory_capture.py`.
+Performance/forensics evidence: `docs/evidence/crypto_profile_v2/performance.json`,
+`memory_capture_summary.json`, `memory_capture_context_scan.json`,
+`memory_capture_production_context_scan.json`, and
+`cpython_allocator_residue.json`; raw memory captures remain operator-local
+(only derived counts/booleans/context metadata and compressed-input hashes are
+published). Scanner/analyzer scripts are in
+`scripts/benchmark/bench_crypto_profile_v2.py`,
+`scripts/crypto_v2_memory_capture.py`,
+`scripts/analyze_crypto_v2_memory_context.py`,
+`scripts/cpython_allocator_residue_probe.py`, and
+`scripts/analyze_cpython_allocator_residue.py`. VM snapshot/migration evidence
+is summarized in `docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json`
+and `vm_live_migration_nonce_summary.json`; raw VM artifacts likewise remain
+operator-local.
 
 ## 3. What an independent reproduction should check
 
@@ -68,9 +79,13 @@ and `memory_capture_summary.json`; raw memory captures remain operator-local
    raw/redacted lane metadata, without first seeing operator classifications.
 5. Re-run the F-1/F-1b operator-side PoCs from the published scripts/records
    and report any discrepancy.
-6. Re-run performance and (where possible) memory-capture protocols, recording
-   host/privilege/timing details; do not extrapolate single-host results.
-7. Record all differences, environment deviations and unresolved items.
+6. Re-run performance and (where possible) memory-capture, allocator-probe
+   and VM snapshot/migration protocols, recording host/hypervisor/privilege/
+   timing details; do not extrapolate single-host or same-hypervisor results.
+7. Verify that published evidence JSON remains within its stated scope:
+   AI-assisted/first-party, same-host where applicable, redacted, and not
+   independent human validation.
+8. Record all differences, environment deviations and unresolved items.
 
 ## 4. Discrepancy log (to be completed by external reproducer)
 

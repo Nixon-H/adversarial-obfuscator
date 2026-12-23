@@ -189,7 +189,11 @@ before slicing; parser has no recursion and bounded header/context work.
   initial post-restore `getrandom` outputs when no VM generation ID is
   configured, and no repetition in vmgenid-enabled control runs with a fresh
   restore GUID (`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`).
-  Deployments that clone VMs should enable generation-ID support, but random
+  Same-host live-network migration/fork controls also repeated randomness
+  without vmgenid or with a fixed same GUID, but not with fresh auto
+  destination GUIDs (`docs/evidence/ai_assurance/vm_live_migration_nonce.md`).
+  Deployments that clone VMs should enable generation-ID support with fresh
+  per-restore IDs, but random
   nonces remain collision-bound rather than deterministic uniqueness even
   with that mitigation.
 - Explicit nonce input is a low-level test-vector facility; callers must not

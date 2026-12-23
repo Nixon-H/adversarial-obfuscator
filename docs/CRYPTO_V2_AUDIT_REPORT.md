@@ -143,8 +143,12 @@ Modified:
    0.10--0.50 s and no exact-byte hits at 0.55/0.60 s or post-marker in that
    sweep; CPython immutable copies/allocator retention/hostile hosts cannot be
    wiped. Positive-controlled rescanning found no partial-only overlapping raw
-   fragments and no copies in the scanned reversed/hex/base64/base64url forms,
-   but allocator-liveness/free-list state and unexamined representations remain
+   fragments or scoped encoded fragments and no copies in the scanned
+   transformed forms. Controlled CPython experiments showed freed
+   immutable-`bytes` exact
+   residue in 6/6 minimal/GC controls, eliminated by one intentional reuse
+   workload, with zero hits after controlled `bytearray` wiping; remaining
+   representations/key-schedule state and multi-host replication are still
    untested. This is an observed exposure window, not a guaranteed zeroisation
    timestamp.
 4. **Pure-Python runtime side-channel limitation.** No constant-time claim;
@@ -221,7 +225,7 @@ external reviewer; until then status remains **NOT REVIEWED**.
 |---|---|---|
 | A — benchmark CI uses normal 1.96 instead of Student's t; p95/p99 over-interpreted at small n | Fixed (local) | `bench_crypto_profile_v2.py` now uses two-sided 95% Student's t critical values (`ci95_method=student_t_two_sided_95_mean`, t critical stored), retains normal approximation only for comparison, labels p95/p99 as descriptive nearest-rank statistics, and notes within-process timings are not independent sessions. Rerun with 30 repeats (15 for 1 MiB): 64 KiB median 77.5 ms, p95 83.7 ms, stdev 2.2 ms, mean 95% t-CI half-width 0.82 ms, bootstrap median interval 77.1--78.5 ms; 1 MiB median 1.23 s, p95 1.31 s, mean t-CI 12.1 ms. `ci95_mean_halfwidth_s` is for the mean (`ci95_estimand=mean`), not the median; bootstrap median intervals are separate; t lookup exact-table df<=30/Cornish-Fisher df>30. |
 | B — nonce operational boundaries / production enforcement / multiprocess+fork tests | Improved (local) | Added independent-process (8x4) and forked-child (8) nonce-uniqueness tests; seed-use ledger now locks concurrent builders, rejects cross-artifact reuse and same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`; docs keep q(q-1)/2^97 bound, no global ledger/snapshot guarantee. |
-| C — memory scan blind spots / production config | Improved (bounded local scan) | Added explicit limitations and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`; later implemented positive-controlled overlapping-fragment/transformed-copy/allocation-context scans over existing single-host unbound and pin+shard spot-check captures. No partial-only overlapping fragments and no scanned reversed/hex/base64/base64url secret copies were found; allocator-liveness/free-list behavior, unexamined representations, full production configuration and multi-host replication remain open. |
+| C — memory scan blind spots / production config | Improved (bounded local scan) | Added explicit limitations and `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`; later implemented positive-controlled overlapping-fragment/transformed-copy/allocation-context scans over existing single-host unbound and pin+shard spot-check captures. No partial-only overlapping raw/canonical encoded fragments and no scanned transformed secret copies were found. A controlled CPython allocator experiment showed freed immutable-bytes exact residue in 6/6 minimal/GC controls, eliminated by one intentional reuse workload, and zero hits after controlled bytearray wiping; remaining representations/key-schedule state, full production configuration and multi-host replication remain open. |
 | D — independent primitive/AEAD review | Open (external) | `docs/EXTERNAL_SECURITY_REVIEW.md` records pending status, scope and required report; no reviewer/sign-off claimed. |
 | E — HKDF factor entropy assumptions | Improved (local) | Added factor entropy/assumption table in paper (`tab:v2factors`) and docs; independent composition review remains pending. |
 | F — section-layer security boundary | Improved (local) | Added `docs/CRYPTO_V2_SECTION_SECURITY.md`, paper boundary matrix (`tab:v2boundaries`), and `tests/test_crypto_v2_section_boundary.py` (22 tests: six direct negative cases plus sixteen integration-level emitted-loader tests covering valid execution, omission, duplication, reordering/relabelling, substitution, cross-build transplantation and no silent v2 downgrade). |
@@ -231,8 +235,8 @@ Still open/unperformed (explicitly not claimed): independent cryptographic
 review, independent reproduction, independent adjudication, full v2
 AI-attacker matrix, second model/provider lane, matched unprotected control,
 complete post-remediation rerun, production-provisioned multi-host
-performance/memory benchmark, allocator-liveness/free-list memory experiments
-and unexamined memory representations. Positive-controlled overlapping-fragment
+performance/memory benchmark, remaining memory representations/key-schedule
+state and multi-host replication. Positive-controlled overlapping-fragment
 and scanned transformed-copy checks are complete for the existing single-host
 captures only.
 
@@ -264,12 +268,13 @@ captures only.
   same-key substitution, cross-build splice, mutation cases, production
   self-check control/mutation, and re-stamped production-integrity-valid
   section-authentication cases).
-- **Still pending/open:** cross-host/live-migration nonce uniqueness after
-  bounded same-host positive reuse/vmgenid-control evidence,
+- **Still pending/open:** cross-host/heterogeneous migration nonce uniqueness
+  after bounded same-host memory-state and live-network migration evidence,
   production-provisioned memory and performance experiments,
-  allocator-liveness/free-list memory experiments and unexamined memory
-  representations (overlapping-fragment/scanned-transform checks now done on
-  existing single-host captures), independent human cryptographic review,
+  remaining memory representations/key-schedule state and multi-host memory
+  replication (overlapping encoded/raw fragment, scanned-transform and bounded
+  allocator-liveness controls now done on single-host/local captures),
+  independent human cryptographic review,
   independent reproduction/adjudication, full v2 AI campaign, second model
   lane, matched unprotected control and complete post-remediation rerun. No
   external/independent claim is made.
@@ -311,26 +316,49 @@ captures only.
   `docs/evidence/ai_assurance/independent_adjudication_ai.{md,json}`.
 - **Production/memory spot checks:** single-host production-provisioned
   pin+shard artifact benchmark (10/10 rc=0, median 1.171 s), three-point
-  production-provisioned memory capture, and positive-controlled context-aware
-  overlapping-fragment/transformed-copy scans. Across 15 unbound captures
+  production-provisioned memory capture, positive-controlled context-aware
+  overlapping-fragment/transformed-copy scans, and a controlled CPython
+  allocator-liveness/residue experiment. Across 15 unbound captures
   (1,651,920,896 bytes) the scan found 21 pre-wipe secret exact full copies,
-  525 overlapping fragments exactly contained in those copies, zero
-  partial-only fragments and zero scanned transformed secret copies; across
-  three pin+shard captures (331,374,592 bytes) it found four pre-wipe secret
-  exact full copies, 100 contained fragments, zero partial-only fragments and
-  zero scanned transformed secret copies. Allocation-shape context is
-  heuristic, not liveness proof. Multi-host/full-production and
-  allocator-liveness experiments remain pending.
+  525 overlapping raw fragments exactly contained in those copies, zero
+  partial-only raw/encoded fragments and zero scanned transformed secret
+  copies; across three pin+shard captures (331,374,592 bytes) it found four
+  pre-wipe secret exact full copies, 100 contained raw fragments, zero
+  partial-only raw/encoded fragments and zero scanned transformed secret
+  copies. The encoded scan covers canonical hex16/base64-12 overlapping
+  fragments plus independent padded base64/base64url encodings of overlapping
+  raw 8-byte fragments; the transformed scan covers reversed
+  raw/hex/base64/base64url, spaced/colon hex, and UTF-16/UTF-32 LE/BE
+  hex/base64 full copies; shorter encoded fragments, UTF-16/UTF-32
+  overlapping encoded fragments,
+  independent raw-fragment encodings outside the scoped padded
+  base64/base64url 8-byte forms, arbitrary/nested/compressed representations,
+  provisioning-input residue and key-schedule state remain unexamined. The
+  allocator experiment scanned 491,356,160 bytes across 24 controlled
+  captures: negative controls zero, live controls positive, freed
+  immutable `bytes` exact residue present in 6/6 minimal/GC captures with
+  zero-refcount/type/length shape, intentional same-size reuse zero in 3/3,
+  and wiped `bytearray` arms zero in 6/6. Allocation-shape context is still
+  heuristic, and the controlled experiment does not classify artifact hits.
+  Multi-host/full-production replication remains pending.
 - **VM snapshot/migration nonce evidence (AI-assisted):** the initial single
   internal-qcow2 snapshot negative is historical only and must not be read as
   safety evidence. In five of five same-host QEMU/TCG external memory-state
   migration-file restore trials without VM generation ID, source and restored
   VMs repeated the first three to four 32-byte `getrandom` outputs before
   divergence. Four vmgenid-enabled control trials showed no repetition; three
-  instrumented repeats confirmed a fresh restore GUID. This is bounded
+  instrumented repeats confirmed a fresh restore GUID. A follow-up same-host
+  loopback live-network migration study used a real concurrent `-incoming`
+  destination. Normal completed migration had no overlapping sequence/random
+  output in nine of nine trials while the source remained paused (expected
+  exact-state behavior, not clone-safety evidence). In deliberate
+  post-migration execution forks, outputs repeated in three of three trials
+  without vmgenid and three of three fixed-same-GUID trials, versus zero of
+  three with fresh auto-generated destination GUIDs. This is bounded
   probe-level evidence, not cross-host coverage or an NXAE2 end-to-end
-  collision. Reports: `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`
-  and `vm_snapshot_nonce_extended_summary.json`; cross-host/live migration
+  collision. Reports: `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`,
+  `vm_snapshot_nonce_extended_summary.json`, `vm_live_migration_nonce.md` and
+  `vm_live_migration_nonce_summary.json`; cross-host/heterogeneous migration
   remains open.
 
 - **Explicit limitation:** these are AI-assisted checks, not independent human
@@ -364,8 +392,9 @@ Residual status: AI-assisted review is supplementary evidence. An independent
 human cryptographic review (B05) remains required and unperformed.
 Post-remediation local verification: 170 passed (7-file focused suite), 449
 passed (27-file crypto/section/manifest/paper suite), 493 passed (extended
-30-file suite including build-id/failure-mode/hybrid-loader fixes), and 505
-passed in the latest 31-file suite adding the memory-context scanner; the
+30-file suite including build-id/failure-mode/hybrid-loader fixes), and 524
+passed in the latest 34-file suite adding memory-context-scanner,
+allocator-residue and VM evidence consistency tests; the
 `crypto-container` partition (185 files) reported 1497 passed, 1 skipped, and
 the `licensing-updates` partition (65 files) reported 499 passed. Both
 partitions returned rc=0; the 495-file `build-native-loader` partition was

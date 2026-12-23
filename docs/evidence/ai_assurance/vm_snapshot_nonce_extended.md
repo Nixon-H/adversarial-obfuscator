@@ -251,9 +251,14 @@ files remain operator-local and are not committed.
 
 ## Limitations
 
-- Same host only; no cross-host restore, no concurrent migration destination,
-  no live network migration, no KVM, no external disk-writing workload, no
-  older kernel, no virtio-rng device, and no hypervisor other than QEMU/TCG.
+- This migration-file study is same host only and used save/restore through
+  a migration-state file rather than a concurrently running network
+  destination. It does not provide cross-host restore, live network
+  migration, KVM, external disk-writing workload, older-kernel, virtio-rng,
+  or non-QEMU/TCG evidence. The same-host loopback live-network
+  migration/fork gap is addressed separately in
+  `vm_live_migration_nonce.md`; cross-host and heterogeneous coverage remains
+  open.
 - Five unmitigated external trials, four vmgenid-enabled external trials, and
   three internal repeats are still small samples.
 - The vmgenid trials did not trace the in-kernel reseed path; they establish
@@ -273,8 +278,11 @@ files remain operator-local and are not committed.
 
 ## Disposition
 
-B14 remains **PARTIALLY_RESOLVED**, not closed: cross-host/live migration and
-broader configuration coverage are still missing. However, the ledger and
+B14 remains **PARTIALLY_RESOLVED**, not closed: cross-host migration and
+broader configuration coverage are still missing. A separate same-host
+loopback live-network migration/fork study (`vm_live_migration_nonce.md`)
+adds concurrent-destination evidence but does not close the cross-host gap.
+However, the ledger and
 paper must no longer describe the evidence as a single negative snapshot
 result. The current operational evidence is positive for bounded same-host
 memory-state restore reuse when generation-ID support is absent, and positive

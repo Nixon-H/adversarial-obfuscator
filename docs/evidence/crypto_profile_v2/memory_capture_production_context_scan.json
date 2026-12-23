@@ -2,30 +2,39 @@
   "aggregate": {
     "bytes_scanned": 331374592,
     "capture_count": 3,
+    "captures_with_partial_only_encoded_fragment_hits": 0,
     "captures_with_partial_only_fragment_hits": 0,
     "captures_with_secret_exact_hits": 2,
     "captures_with_secret_transformed_hits": 0,
+    "encoded_fragment_hits": 0,
     "exact_hits": 8,
     "fragment_hits": 100,
     "hit_details_truncated_captures": 0,
     "members_scanned": 868,
+    "partial_only_encoded_fragment_hits": 0,
     "partial_only_fragment_hits": 0,
     "per_label": {
       "application_marker_component": {
+        "encoded_fragment_hits": 0,
         "exact_hits": 4,
         "fragment_hits": 0,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "transformed_hits": 0
       },
       "purpose_key:linux": {
+        "encoded_fragment_hits": 0,
         "exact_hits": 2,
         "fragment_hits": 50,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "transformed_hits": 0
       },
       "root_prk": {
+        "encoded_fragment_hits": 0,
         "exact_hits": 2,
         "fragment_hits": 50,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "transformed_hits": 0
       }
@@ -40,6 +49,24 @@
   "artifact_split_bootstrap": true,
   "captures": [
     {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "a8cc24df71988c1c24128af45a210173de393aed54a973a9d25dc745db08419e",
+          "size": 9816728
+        },
+        "memory/core.p1.gz": {
+          "sha256": "8135a2d56cf345a0bc1a903878c761c48024f05cd4a9c37a69615e8981993e11",
+          "size": 9817383
+        },
+        "memory/core.p2.gz": {
+          "sha256": "0157f7603710ab683d82724dcdf4abd57196e43b25271bb3bcbfc8395eeef89e",
+          "size": 14814797
+        },
+        "memory/core_index.json": {
+          "sha256": "fb390dcc82f136e0022d1f7c35f1ed3da8034804a31eeaca1bf83710782726c2",
+          "size": 60654
+        }
+      },
       "capture_dir": "capture-035",
       "delay_arg": 0.35,
       "dumped_bytes_total": 110260224,
@@ -133,7 +160,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 0,
@@ -159,7 +188,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 1,
@@ -185,7 +216,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 2,
@@ -211,7 +244,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 3,
@@ -237,7 +272,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 4,
@@ -263,7 +300,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 5,
@@ -289,7 +328,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 6,
@@ -315,7 +356,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 7,
@@ -369,7 +412,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 8,
@@ -395,7 +440,9 @@
             "offset_mod16": 9,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 9,
@@ -421,7 +468,9 @@
             "offset_mod16": 10,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 10,
@@ -447,7 +496,9 @@
             "offset_mod16": 11,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 11,
@@ -473,7 +524,9 @@
             "offset_mod16": 12,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 12,
@@ -499,7 +552,9 @@
             "offset_mod16": 13,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 13,
@@ -525,7 +580,9 @@
             "offset_mod16": 14,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 14,
@@ -551,7 +608,9 @@
             "offset_mod16": 15,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 15,
@@ -605,7 +664,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 16,
@@ -631,7 +692,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 17,
@@ -657,7 +720,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 18,
@@ -683,7 +748,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 19,
@@ -709,7 +776,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 20,
@@ -735,7 +804,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 21,
@@ -761,7 +832,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 22,
@@ -787,7 +860,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 23,
@@ -841,7 +916,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 24,
@@ -972,7 +1049,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 0,
@@ -998,7 +1077,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 1,
@@ -1024,7 +1105,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 2,
@@ -1050,7 +1133,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 3,
@@ -1076,7 +1161,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 4,
@@ -1102,7 +1189,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 5,
@@ -1128,7 +1217,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 6,
@@ -1154,7 +1245,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 7,
@@ -1208,7 +1301,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 8,
@@ -1234,7 +1329,9 @@
             "offset_mod16": 9,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 9,
@@ -1260,7 +1357,9 @@
             "offset_mod16": 10,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 10,
@@ -1286,7 +1385,9 @@
             "offset_mod16": 11,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 11,
@@ -1312,7 +1413,9 @@
             "offset_mod16": 12,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 12,
@@ -1338,7 +1441,9 @@
             "offset_mod16": 13,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 13,
@@ -1364,7 +1469,9 @@
             "offset_mod16": 14,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 14,
@@ -1390,7 +1497,9 @@
             "offset_mod16": 15,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 15,
@@ -1444,7 +1553,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 16,
@@ -1470,7 +1581,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 17,
@@ -1496,7 +1609,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 18,
@@ -1522,7 +1637,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 19,
@@ -1548,7 +1665,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 20,
@@ -1574,7 +1693,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 21,
@@ -1600,7 +1721,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 22,
@@ -1626,7 +1749,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 23,
@@ -1680,7 +1805,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 24,
@@ -1702,11 +1829,15 @@
       "launch_to_capture_s": 0.3506,
       "per_label": {
         "purpose_key:linux": {
+          "encoded_fragment_hits": 0,
+          "encodings_with_fragment_hits": [],
           "exact_hits": 1,
           "fragment_hits": 25,
           "mapping_classes_with_hits": [
             "anonymous_rw"
           ],
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_encoded_fragment_offsets": [],
           "partial_only_fragment_hits": 0,
           "partial_only_fragment_key_offsets": [],
           "processes_with_hits": [
@@ -1716,11 +1847,15 @@
           "transforms_with_hits": []
         },
         "root_prk": {
+          "encoded_fragment_hits": 0,
+          "encodings_with_fragment_hits": [],
           "exact_hits": 1,
           "fragment_hits": 25,
           "mapping_classes_with_hits": [
             "anonymous_rw"
           ],
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_encoded_fragment_offsets": [],
           "partial_only_fragment_hits": 0,
           "partial_only_fragment_key_offsets": [],
           "processes_with_hits": [
@@ -1734,9 +1869,11 @@
       "regions_total": 292,
       "scan_totals": {
         "bytes_scanned": 110260224,
+        "encoded_fragment_hits": 0,
         "exact_hits": 2,
         "fragment_hits": 50,
         "members_scanned": 286,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "secret_exact_hits": 2,
         "secret_transformed_hits": 0,
@@ -1745,6 +1882,24 @@
       "wait_marker": null
     },
     {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "ee38503390a708b857bd5ce17ea05d99b5303970ae3c4c88f9744d513646b1cb",
+          "size": 9811946
+        },
+        "memory/core.p1.gz": {
+          "sha256": "35826d3b5198dd3755438a94b2e4cf6f3494532b77e7b0f29ee02376e5ec3043",
+          "size": 9812770
+        },
+        "memory/core.p2.gz": {
+          "sha256": "62ae0d432c6bd18b8249a6c3c37a4b47793f1e9f1d313bb8f77c39d6f2bb202b",
+          "size": 14843978
+        },
+        "memory/core_index.json": {
+          "sha256": "2387bd4140402381f4ff271bf1c518b2c852ae605bfdd5878e5586459e274a17",
+          "size": 61157
+        }
+      },
       "capture_dir": "capture-045",
       "delay_arg": 0.45,
       "dumped_bytes_total": 110260224,
@@ -1838,7 +1993,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 0,
@@ -1864,7 +2021,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 1,
@@ -1890,7 +2049,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 2,
@@ -1916,7 +2077,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 3,
@@ -1942,7 +2105,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 4,
@@ -1968,7 +2133,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 5,
@@ -1994,7 +2161,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 6,
@@ -2020,7 +2189,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 7,
@@ -2074,7 +2245,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 8,
@@ -2100,7 +2273,9 @@
             "offset_mod16": 9,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 9,
@@ -2126,7 +2301,9 @@
             "offset_mod16": 10,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 10,
@@ -2152,7 +2329,9 @@
             "offset_mod16": 11,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 11,
@@ -2178,7 +2357,9 @@
             "offset_mod16": 12,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 12,
@@ -2204,7 +2385,9 @@
             "offset_mod16": 13,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 13,
@@ -2230,7 +2413,9 @@
             "offset_mod16": 14,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 14,
@@ -2256,7 +2441,9 @@
             "offset_mod16": 15,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 15,
@@ -2310,7 +2497,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 16,
@@ -2336,7 +2525,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 17,
@@ -2362,7 +2553,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 18,
@@ -2388,7 +2581,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 19,
@@ -2414,7 +2609,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 20,
@@ -2440,7 +2637,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 21,
@@ -2466,7 +2665,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 22,
@@ -2492,7 +2693,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 23,
@@ -2546,7 +2749,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 24,
@@ -2677,7 +2882,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 0,
@@ -2703,7 +2910,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 1,
@@ -2729,7 +2938,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 2,
@@ -2755,7 +2966,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 3,
@@ -2781,7 +2994,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 4,
@@ -2807,7 +3022,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 5,
@@ -2833,7 +3050,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 6,
@@ -2859,7 +3078,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 7,
@@ -2913,7 +3134,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 8,
@@ -2939,7 +3162,9 @@
             "offset_mod16": 9,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 9,
@@ -2965,7 +3190,9 @@
             "offset_mod16": 10,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 10,
@@ -2991,7 +3218,9 @@
             "offset_mod16": 11,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 11,
@@ -3017,7 +3246,9 @@
             "offset_mod16": 12,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 12,
@@ -3043,7 +3274,9 @@
             "offset_mod16": 13,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 13,
@@ -3069,7 +3302,9 @@
             "offset_mod16": 14,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 14,
@@ -3095,7 +3330,9 @@
             "offset_mod16": 15,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 15,
@@ -3149,7 +3386,9 @@
             "offset_mod16": 0,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 16,
@@ -3175,7 +3414,9 @@
             "offset_mod16": 1,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 17,
@@ -3201,7 +3442,9 @@
             "offset_mod16": 2,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 18,
@@ -3227,7 +3470,9 @@
             "offset_mod16": 3,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 19,
@@ -3253,7 +3498,9 @@
             "offset_mod16": 4,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 20,
@@ -3279,7 +3526,9 @@
             "offset_mod16": 5,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 21,
@@ -3305,7 +3554,9 @@
             "offset_mod16": 6,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 22,
@@ -3331,7 +3582,9 @@
             "offset_mod16": 7,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 23,
@@ -3385,7 +3638,9 @@
             "offset_mod16": 8,
             "payload_start_mod16": 0
           },
+          "contained_in_full_copy": true,
           "contained_in_full_raw_copy": true,
+          "encoding": "raw",
           "fragment_width_bytes": 8,
           "hit_length": 8,
           "key_offset": 24,
@@ -3407,11 +3662,15 @@
       "launch_to_capture_s": 0.4505,
       "per_label": {
         "purpose_key:linux": {
+          "encoded_fragment_hits": 0,
+          "encodings_with_fragment_hits": [],
           "exact_hits": 1,
           "fragment_hits": 25,
           "mapping_classes_with_hits": [
             "anonymous_rw"
           ],
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_encoded_fragment_offsets": [],
           "partial_only_fragment_hits": 0,
           "partial_only_fragment_key_offsets": [],
           "processes_with_hits": [
@@ -3421,11 +3680,15 @@
           "transforms_with_hits": []
         },
         "root_prk": {
+          "encoded_fragment_hits": 0,
+          "encodings_with_fragment_hits": [],
           "exact_hits": 1,
           "fragment_hits": 25,
           "mapping_classes_with_hits": [
             "anonymous_rw"
           ],
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_encoded_fragment_offsets": [],
           "partial_only_fragment_hits": 0,
           "partial_only_fragment_key_offsets": [],
           "processes_with_hits": [
@@ -3439,9 +3702,11 @@
       "regions_total": 295,
       "scan_totals": {
         "bytes_scanned": 110260224,
+        "encoded_fragment_hits": 0,
         "exact_hits": 2,
         "fragment_hits": 50,
         "members_scanned": 289,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "secret_exact_hits": 2,
         "secret_transformed_hits": 0,
@@ -3450,6 +3715,24 @@
       "wait_marker": null
     },
     {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "5bbc6942802f6b32ae2f023f1c3b4b21f2d344cc0024e2a8f3cc4549856e1704",
+          "size": 9818217
+        },
+        "memory/core.p1.gz": {
+          "sha256": "54920a01ae68fba251d1a2bc712ba85394dde1ffe48bdc5a5a7d06ef629375c8",
+          "size": 9819072
+        },
+        "memory/core.p2.gz": {
+          "sha256": "f690703f8628bd66d76973ba6a229a1f1eeffa57d3147594f21aa8685d6fbf6c",
+          "size": 14694122
+        },
+        "memory/core_index.json": {
+          "sha256": "b300798e598cfd42ad82d34082d49e190237317632d89e36c7a078dd11e68db4",
+          "size": 61904
+        }
+      },
       "capture_dir": "capture-marker",
       "delay_arg": null,
       "dumped_bytes_total": 110854144,
@@ -3552,12 +3835,16 @@
       "launch_to_capture_s": 0.5909,
       "per_label": {
         "application_marker_component": {
+          "encoded_fragment_hits": 0,
+          "encodings_with_fragment_hits": [],
           "exact_hits": 4,
           "fragment_hits": 0,
           "mapping_classes_with_hits": [
             "anonymous_rw",
             "heap"
           ],
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_encoded_fragment_offsets": [],
           "partial_only_fragment_hits": 0,
           "partial_only_fragment_key_offsets": [],
           "processes_with_hits": [
@@ -3571,9 +3858,11 @@
       "regions_total": 299,
       "scan_totals": {
         "bytes_scanned": 110854144,
+        "encoded_fragment_hits": 0,
         "exact_hits": 4,
         "fragment_hits": 0,
         "members_scanned": 293,
+        "partial_only_encoded_fragment_hits": 0,
         "partial_only_fragment_hits": 0,
         "secret_exact_hits": 0,
         "secret_transformed_hits": 0,
@@ -3584,8 +3873,39 @@
   ],
   "key_spec_count": 4,
   "method": {
+    "additional_full_copy_representations": [
+      "hex_spaced",
+      "hex_colon",
+      "hex_utf16le",
+      "hex_utf16be",
+      "hex_utf32le",
+      "hex_utf32be",
+      "base64_utf16le",
+      "base64_utf16be",
+      "base64_utf32le",
+      "base64_utf32be"
+    ],
     "allocation_context": "heuristic CPython object-shape and alignment inference; not liveness proof",
+    "artifact_hash_paths_relative_to_capture_dir": true,
     "base64_base64url": true,
+    "capture_archive_hashes_included": true,
+    "cpython_type_address_basis": "scanner-process built-in type-object addresses; on this host's non-PIE CPython executable the static built-in type addresses are stable across same-interpreter processes, but this heuristic is not portable to PIE, shared-library, other-interpreter or different-layout builds",
+    "encoded_fragment_bases": [
+      "sliding windows of the canonical full-key hex/base64/base64url encodings",
+      "independent padded base64/base64url encodings of overlapping 8-byte raw fragments"
+    ],
+    "encoded_fragment_encodings": [
+      "base64",
+      "base64url",
+      "hex_lower",
+      "hex_upper"
+    ],
+    "encoded_fragment_width_bytes": {
+      "base64": 12,
+      "base64url": 12,
+      "hex_lower": 16,
+      "hex_upper": 16
+    },
     "exact_raw": true,
     "exact_transform_hit_cap_per_needle_region": 256,
     "fragment_hit_cap_per_region": 65536,
@@ -3595,23 +3915,61 @@
     ],
     "hex_lower_upper": true,
     "hit_detail_cap_per_capture": 128,
+    "independent_raw_fragment_base64_base64url_examined": true,
+    "key_schedule_or_intermediate_state_examined": false,
     "numpy_vectorized": true,
     "operator_paths_redacted_to_basenames": true,
     "overlapping_fragment_width_bytes": 8,
+    "provisioning_input_residue_examined": false,
+    "provisioning_input_use": "optional licence/shard/pin arguments are used only to derive expected keys; their own residue is not a scan target",
     "raw_values_published": false,
+    "reversed_encoded_full_copy_range_classification": false,
     "reversed_raw": true,
-    "scanner_python_version": "3.13.5"
+    "scan_target_key_material": [
+      "raw combined key",
+      "root PRK",
+      "platform purpose keys"
+    ],
+    "scanner_python_executable_elf_type": "ET_EXEC",
+    "scanner_python_version": "3.13.5",
+    "shorter_encoded_partial_representations_examined": false,
+    "unexamined_full_copy_representations": [
+      "mixed-case hex",
+      "arbitrary whitespace/punctuation wrapping",
+      "chunked/MIME encodings with lines shorter than the fragment width",
+      "nested/proprietary encodings",
+      "secret-share-specific encodings",
+      "compressed/encrypted copies"
+    ],
+    "unexamined_partial_representations": [
+      "encoded fragments shorter than the configured widths",
+      "UTF-16/UTF-32 overlapping encoded fragments",
+      "independent raw-fragment encodings other than overlapping 8-byte padded base64/base64url forms"
+    ],
+    "utf16_utf32_overlapping_encoded_fragments_examined": false
   },
   "positive_control": {
+    "all_scanned_full_copy_transforms_detected": true,
     "base64_copy_detected": true,
     "exact_full_copy_detected": true,
     "expected_overlapping_positions": 25,
     "hex_copy_detected": true,
+    "missing_full_copy_transforms": [],
     "observed_overlapping_positions": 25,
     "overlapping_positions_match_reference": true,
+    "partial_only_encoded_fragment_detected": true,
     "partial_only_fragment_detected": true,
+    "partial_only_independent_base64_fragment_detected": true,
+    "partial_only_independent_base64url_fragment_detected": true,
+    "partial_only_reversed_encoded_fragment_detected": true,
+    "partial_only_reversed_fragment_detected": true,
+    "partial_only_reversed_independent_base64_fragment_detected": true,
+    "partial_only_reversed_independent_base64url_fragment_detected": true,
     "pass": true,
-    "reversed_copy_detected": true
+    "reversed_copy_detected": true,
+    "spaced_hex_copy_detected": true,
+    "utf16_base64_copy_detected": true,
+    "utf16_hex_copy_detected": true
   },
   "purpose_key_count": 1,
   "schema": "nx-crypto-v2-memory-context-scan/v1"

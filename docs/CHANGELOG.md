@@ -110,23 +110,37 @@ checks they agree).
   in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
   `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
   tests (`docs/evidence/ai_assurance/independent_reproduction_free_ai.md`).
-- **Context-aware memory scanning:** added
+- **Context-aware memory scanning and allocator-liveness controls:** added
   `scripts/analyze_crypto_v2_memory_context.py` and
   `tests/test_memory_context_scanner.py`; positive-controlled scans of the
   existing single-host captures examined 1,651,920,896 unbound-capture bytes
   and 331,374,592 pin+shard spot-check bytes. Exact secret copies remained
-  confined to the observed pre-wipe windows, overlapping fragments were
-  contained in full copies, and no partial-only fragments or scanned
-  reversed/hex/base64/base64url secret copies were found. This is bounded
-  pattern evidence, not zeroisation or allocator-liveness proof; B13 remains
-  PARTIALLY_RESOLVED.
+  confined to the observed pre-wipe windows, overlapping raw fragments were
+  contained in full copies, and no partial-only raw fragments, canonical
+  hex16/base64-12 encoded fragments, independent padded base64/base64url
+  raw-fragment encodings, or scanned transformed secret copies were found.
+  Scan targets are raw combined/root/purpose keys; provisioning-input residue
+  is outside these reports. Added
+  `scripts/cpython_allocator_residue_probe.py`,
+  `scripts/analyze_cpython_allocator_residue.py` and
+  `tests/test_cpython_allocator_residue.py`: across 24 controlled captures
+  and 491,356,160 scanned bytes, negative controls were zero, live controls
+  positive, freed immutable `bytes` exact residue appeared in 6/6 minimal/GC
+  captures with zero-refcount/type/length shape, intentional same-size reuse
+  eliminated hits in 3/3, and wiped `bytearray` arms were zero in 6/6. This
+  is bounded pattern/lifecycle evidence, not zeroisation or artifact-hit
+  classification; B13 remains PARTIALLY_RESOLVED.
 - **Extended VM snapshot/migration nonce evidence:** same-host QEMU/TCG
   memory-state migration-file trials repeated initial post-restore `getrandom`
   outputs in 5/5 unmitigated trials and in none of 4 vmgenid-enabled control
   trials (fresh restore GUID confirmed in 3 instrumented repeats); 108
-  operator-local artifact files matched recorded SHA-256/size values. This is
-  bounded AI-assisted operational evidence, not cross-host proof; B14 remains
-  PARTIALLY_RESOLVED.
+  operator-local artifact files matched recorded SHA-256/size values. A
+  follow-up same-host loopback live-network migration study used a real
+  concurrent destination: normal migration showed no overlap in 9/9 trials
+  (expected exact-state behavior), while deliberate post-migration execution
+  forks repeated randomness in 3/3 no-vmgenid and 3/3 fixed-same-GUID trials
+  but 0/3 fresh-auto-GUID trials. This is bounded AI-assisted operational
+  evidence, not cross-host proof; B14 remains PARTIALLY_RESOLVED.
 - **Reference-depth consistency cleanup:** current paper README/review counts
   now match the canonical claim-source matrix and claim-level audit: 17
   cached full-text PDFs selectively reviewed and 23 metadata/abstract-only
@@ -135,16 +149,17 @@ checks they agree).
 - Verification: focused 7-file suite **170 passed**; 27-file
   crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
   including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
-  latest 31-file suite adding the memory-context scanner **505 passed**;
+  latest 34-file suite adding memory-context-scanner, allocator-residue and
+  VM evidence consistency tests **524 passed**;
   `crypto-container` partition 1497 passed/1 skipped and `licensing-updates`
   partition 499 passed, both rc=0; the isolated 495-file
   `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
   green); `preflight.py --quick` all
   gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
-  hidden-vector demo PASS. Rebuilt PDF 56 pages, 0 overfull/undefined, SHA-256
-  `42be7556a5afded3449f695a44303d817b6a9c746481147687ff8748baac9368`;
+  hidden-vector demo PASS. Rebuilt PDF 57 pages, 0 overfull/undefined, SHA-256
+  `5da28b9f17b4f1c4c0367bd8cc5eeb24f9bfcfb2af1d06e2628e921ff4970661`;
   `main.tex` SHA-256
-  `051ee5876b835241b2591e449f8a54ef03acc7b627b8b7e129fcd9f4a5605de1`.
+  `66beaf422476192e27b729929624c9cb9e11289f296fa524bc68084f5a053f8f`.
   Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)

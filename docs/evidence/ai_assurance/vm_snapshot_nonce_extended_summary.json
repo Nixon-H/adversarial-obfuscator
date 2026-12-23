@@ -5,7 +5,7 @@
     "external_trials_with_multi_draw_reuse": 5,
     "not_tested": [
       "cross-host restore",
-      "live migration between two simultaneously running QEMU instances or physical hosts",
+      "live network migration in this migration-file study; same-host loopback live migration is assessed separately and cross-host live migration remains untested",
       "KVM",
       "older kernels",
       "external disk-snapshot consistency with a disk-writing guest",

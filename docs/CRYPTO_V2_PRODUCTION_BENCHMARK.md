@@ -12,9 +12,13 @@ SHA-256 `12392fce...02f3`), and three production-provisioned memory captures
 marker. The context-aware scan of those captures examined 331,374,592 bytes,
 passed its positive control, found four secret exact full copies pre-wipe,
 found 100 overlapping fragments exactly contained in those copies, and found
-zero partial-only fragments or scanned reversed/hex/base64/base64url secret
-copies. These remain single-host spot checks and must not be extrapolated to
-multi-host or fully licence/chain/signing-provisioned releases.
+zero partial-only raw fragments, zero canonical hex16/base64-12 encoded
+fragments or independent padded base64/base64url raw-fragment encodings, and
+zero scanned transformed secret copies. The scan target set was the raw
+combined key, root PRK and purpose keys; pin/shard provisioning-input residue
+was not measured. These remain single-host spot checks and must not be
+extrapolated to multi-host or fully licence/chain/signing-provisioned
+releases.
 
 A follow-up multi-host attempt provisioned three separate Devin cloud sandbox
 hosts. The pure-Python NXAE2 open primitive was measured on all three (64 KiB
@@ -38,10 +42,11 @@ performance remains open. Evidence:
 - Idle and representative CPU-load measurements, with p95/p99 reported only
   when sample size is sufficient.
 - Memory lifecycle sweep on the full production configuration across repeat
-  runs and independent processes/hosts. Overlapping-fragment, scanned
-  transformed-copy and allocation-context spot scans are done;
-  allocator-liveness/free-list residue experiments and unexamined
-  encoded/partial representations remain missing.
+  runs and independent processes/hosts. Overlapping raw/encoded-fragment,
+  scanned transformed-copy, allocation-context spot scans and a bounded local
+  CPython allocator-liveness/residue control are done; multi-host replication,
+  full production provisioning, remaining encoded/partial representations,
+  provisioning-input residue measurement and key-schedule state remain missing.
 
 ## Proposed protocol (to be run by an independent operator/reviewer)
 
@@ -58,7 +63,9 @@ performance remains open. Evidence:
    guarantee. Do not replace ChaCha20-Poly1305 with a weaker construction for
    speed.
 5. Measure complete startup (all gates + open + payload) and memory lifecycle
-   with production factors; repeat on at least two hosts/configurations.
+   with production factors; scan both derived-key material and provisioning-input
+   residue under an explicit redaction-safe protocol; repeat on at least two
+   hosts/configurations.
 6. Publish a versioned manifest with commands, hashes, environment and
    discrepancy log separate from the historical G2 bundle.
 
@@ -69,5 +76,6 @@ performance remains open. Evidence:
   process; Student's t mean-CI half-widths; p95/p99 descriptive.
 - `docs/CRYPTO_V2_MEMORY_FORENSICS.md`: 15 unbound captures on one
   host/artifact plus a three-point pin+shard production-provisioned spot
-  check; overlapping-fragment/scanned-transform/context analysis is included,
-  but full production provisioning and multi-host replication are not.
+  check; overlapping raw/encoded-fragment, scanned-transform/context analysis
+  and a bounded local allocator-liveness control are included, but full
+  production provisioning and multi-host replication are not.

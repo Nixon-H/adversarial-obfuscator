@@ -183,8 +183,9 @@ not a hardware guarantee.
 Detailed evidence: `docs/CRYPTO_V2_MEMORY_FORENSICS.md`,
 `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
 `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
-`docs/evidence/crypto_profile_v2/memory_capture_production_summary.json`, and
-`docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`.
+`docs/evidence/crypto_profile_v2/memory_capture_production_summary.json`,
+`docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`, and
+`docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md`.
 
 On one Linux x86-64 host, an unbound v2 sample artifact (595,106 bytes,
 split-bootstrap armed, capture payload sleeps after start) was frozen with
@@ -202,33 +203,43 @@ result was:
 
 A positive-controlled context-aware rescan examined 1,651,920,896 bytes across
 those 15 captures. It found 21 secret exact full copies total (11 root PRK and
-10 Linux purpose-key copies), all pre-wipe. All 525 overlapping 8-byte
+10 Linux purpose-key copies), all pre-wipe. All 525 overlapping 8-byte raw
 fragment hits were windows contained in those full copies; there were zero
-partial-only overlapping fragments and zero copies in the scanned
-reversed-raw, lower/upper hex, base64, or base64url forms. All exact secret
-copies were 16-byte aligned at inferred allocation boundaries after nearby
-`str`/length-1 `tuple` object-shaped headers. That allocation context is
-heuristic same-host CPython shape evidence, not object-liveness or allocator
-free-list proof.
+partial-only overlapping raw fragments, zero overlapping canonical encoded
+fragments (hex16/base64-12 widths), zero independent padded base64/base64url
+encodings of overlapping raw 8-byte fragments, and zero copies in the scanned
+reversed-raw, lower/upper hex, base64/base64url, spaced/colon hex, or
+UTF-16/UTF-32 LE/BE hex/base64 forms. All exact secret copies were 16-byte
+aligned at inferred allocation boundaries after nearby `str`/length-1 `tuple`
+object-shaped headers. That allocation context is heuristic same-host CPython
+shape evidence, not object-liveness or allocator free-list proof.
 
 A separate single-host pin+shard-provisioned spot check (unsigned manifest,
 no licence/chain/signing) captured 0.35 s, 0.45 s, and post-marker states.
 Its context scan examined 331,374,592 bytes and found root PRK + Linux
 purpose-key exact copies at 0.35/0.45 s (four secret exact full copies
-total), 100 overlapping fragments exactly contained in those copies, zero
-partial-only fragments, zero scanned transformed secret copies, and no secret
-hits post-marker.
+total), 100 overlapping raw fragments exactly contained in those copies, zero
+partial-only raw/encoded fragments, zero scanned transformed secret copies,
+and no secret hits post-marker.
 
 Interpretation remains deliberately narrow: root PRK exists from loader import
 until zeroize; purpose key exists from derivation through open and is wiped in
 a `finally`. v2 shortens and measures the mutable-key window but does not
 prove erasure. Absence after 0.55 s/post-marker is bounded pattern evidence
-for these captures only, not a guaranteed zeroisation timestamp. Multi-host
-replication, full licence/chain/signing production configuration,
-allocator-liveness/free-list experiments, finer timing, unexamined encoded or
-partial representations, and independent reproduction remain open. Raw capture
-archives are operator-local and not committed; only derived counts, offsets
-and context metadata are recorded.
+for these captures only, not a guaranteed zeroisation timestamp. A controlled
+CPython allocator probe (24 captures, 491,356,160 bytes scanned) found exact
+synthetic-key residue at the recorded freed immutable-`bytes` payload in 6/6
+minimal/GC captures with zero-refcount/type/length residue shape, while an
+intentional same-size reuse workload eliminated hits in 3/3 captures and
+wiped-`bytearray` arms had zero hits in 6/6 captures. This validates the
+liveness/residue boundary but does not classify artifact hits or prove loader
+erasure. The scan target set is the raw combined key, root PRK and purpose
+keys; pin/shard/licence/TOTP provisioning-input residue is outside these
+reports. Multi-host replication, full licence/chain/signing production
+configuration, finer timing, remaining unexamined encoded/partial
+representations and key-schedule state, and independent reproduction remain
+open. Raw capture archives are operator-local and not committed; only derived
+counts, offsets, context metadata and input archive/index hashes are recorded.
 
 ## 6. What cannot be reliably wiped
 
