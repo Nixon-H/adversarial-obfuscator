@@ -2,7 +2,10 @@
 import base64
 import importlib.util
 import json
+import shutil
 from pathlib import Path
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,7 +119,7 @@ def test_prefix_comparator_model_path_matches_harness_colon_encoding():
 
 def test_secret_scan_covers_all_license_values_and_deepseek_roots(monkeypatch):
     scan = load_module('audit_d2_secret_scan', 're-bench/tools/scan_secret_redaction.py')
-    monkeypatch.setattr(scan.rbc, 'collect_license_derived_secrets', lambda: [
+    monkeypatch.setattr(scan.rbc, 'collect_license_derived_secrets', lambda *args, **kwargs: [
         ('cloud-key-material-value', 'licence-key_material'),
         ('cloud-runtime-token-value', 'licence-runtime-token'),
         ('derived-mask-value', 'licence-customer-mask'),
@@ -130,6 +133,110 @@ def test_secret_scan_covers_all_license_values_and_deepseek_roots(monkeypatch):
     assert '/home/nixon/absmax-ai-workspaces-profile-matrix-deepseek-local-v12' in roots
     assert '/home/nixon/absmax-opencode-state-profile-matrix-deepseek-cloud-v13' in roots
     assert '/home/nixon/absmax-ai-workspaces-deepseek-smoke-v4' in roots
+
+
+def test_secret_scan_historical_values_are_compiled_into_matcher(tmp_path, monkeypatch):
+    """Rotated values discovered as ``nx_seal_shard.hex``/licence files inside
+    scan roots must be scanned for, not merely counted as inventoried.  The
+    regression was ordering: expansion/regex compilation happened before the
+    historical-inventory loop, so 100+ inventoried values could not match."""
+    scan = load_module('audit_d2_secret_scan_historical', 're-bench/tools/scan_secret_redaction.py')
+    repo = tmp_path / 'repo'
+    raw = repo / 're-bench' / 'ABSOLUTE_MAXIMUM_RAW_RESULTS'
+    raw.mkdir(parents=True)
+    scan_root = tmp_path / 'scan-root'
+    canon = scan_root / 're-bench' / 'secrets' / 'maximum-local' / 'cipher'
+    canon.mkdir(parents=True)
+    secret = 'cd' * 32
+    (canon / 'nx_seal_shard.hex').write_text(secret + '\n')
+    evidence = scan_root / 'copied-evidence.txt'
+    evidence.write_text('historical copy ' + secret + ' suffix')
+    placeholder_canon = scan_root / 're-bench' / 'secrets' / 'redacted-variant' / 'cipher'
+    placeholder_canon.mkdir(parents=True)
+    placeholder_canon.joinpath('nx_seal_shard.hex').write_text('<redacted-nx-seal-shard>\n')
+    placeholder_copy = scan_root / 'placeholder-copy.txt'
+    placeholder_copy.write_text('already redacted <redacted-nx-seal-shard> suffix')
+    monkeypatch.setattr(scan, 'ROOT', repo)
+    monkeypatch.setattr(scan, 'RAW', raw)
+    monkeypatch.setattr(scan, 'LIVE', tmp_path / 'missing-live')
+    monkeypatch.setattr(scan, 'STATE', tmp_path / 'missing-state')
+    monkeypatch.setattr(scan, 'EXTRA_EVIDENCE_ROOTS', [scan_root])
+    monkeypatch.setattr(scan, 'discover_evidence_roots', lambda home='/home/nixon': [])
+    monkeypatch.setattr(scan.rbc, 'collect_license_derived_secrets', lambda *args, **kwargs: [])
+    monkeypatch.setattr(scan.rbc, 'collect_env_secrets', lambda: [])
+    monkeypatch.setattr(scan.rbc, 'collect_opencode_config_secrets', lambda: [])
+    monkeypatch.delenv('NX_PROXY_SECRETS_ROOT', raising=False)
+    monkeypatch.delenv('ABSMAX_EXTRA_SCAN_ROOTS', raising=False)
+    scan.main()
+    report = json.loads((raw / 'secret_redaction_scan.json').read_text())
+    copied = [h for h in report['hits'] if h['path'].endswith('copied-evidence.txt')]
+    assert copied and 'historical-shard' in copied[0]['labels']
+    assert report['credential_hits'] >= 1
+    assert not [h for h in report['hits'] if h['path'].endswith('placeholder-copy.txt')]
+    assert report['placeholder_values_excluded'] >= 1
+    assert 'licence_collection_failures' in report
+    assert 'operator_derivation_notes' in report
+    assert report['discovered_campaign_derivation_included'] is True
+
+
+@pytest.mark.skipif(shutil.which('rg') is None, reason='ripgrep not installed')
+def test_secret_scan_fast_label_matcher_matches_regex_and_multiline(tmp_path):
+    """The accelerated exact-label path must be equivalent to the bytes-regex
+    path for single-line representations while preserving exact multiline
+    values (which line-oriented ripgrep cannot match as one string)."""
+    scan = load_module('audit_d2_secret_scan_fast_labels', 're-bench/tools/scan_secret_redaction.py')
+    multiline = '-----BEGIN TEST KEY-----\nabcdefgh12345678\n-----END TEST KEY-----'
+    expanded = []
+    for label, value in [
+        ('test-one', 'alpha-secret-1234567890'),
+        ('test-two', 'omega-secret-1234567890'),
+        ('test-multiline', multiline),
+    ]:
+        expanded.extend((label, rep) for rep, _ in scan.rbc.expand_secret_representations(value, label))
+    rx, mapping = scan.rbc.compile_secret_matcher(expanded)
+    label_scanner = scan.compile_label_scanner(mapping)
+    exact_one = b'alpha-secret-1234567890'
+    exact_two = 'omega-secret-1234567890'.encode().hex().encode()
+    exact_multi = multiline.encode()
+    data = bytes(range(256)) + exact_one + bytes(range(255, -1, -1)) + exact_two + b'\nnoise\n' + exact_multi + b'\nend'
+    evidence = tmp_path / 'evidence.bin'
+    evidence.write_bytes(data)
+    fast = scan.secret_labels_in_file(evidence, data, rx, mapping, label_scanner)
+    slow = sorted(set(mapping.get(m, 'unknown') for m in rx.findall(data)))
+    assert fast == slow
+    assert {'test-one', 'test-two', 'test-multiline'}.issubset(set(fast))
+    assert 'unknown' not in fast
+    empty = tmp_path / 'empty.bin'
+    empty.write_bytes(bytes(range(256)) * 2)
+    assert scan.secret_labels_in_file(empty, empty.read_bytes(), rx, mapping, label_scanner) == []
+
+
+def test_secret_scan_canonical_storage_shape_and_license_field_sensitivity():
+    scan = load_module('audit_d2_secret_scan_canonical_shapes', 're-bench/tools/scan_secret_redaction.py')
+    assert scan._canonical_secrets_storage('/x/secrets/absolute/cipher/nx_seal_shard.hex')
+    assert scan._canonical_secrets_storage('/x/secrets-posture2026/absolute/cipher/nx_seal_shard.hex')
+    assert scan._canonical_secrets_storage('/x/cloud-final4-secrets/absolute/cipher/nx_seal_shard.hex')
+    assert scan._canonical_secrets_storage('/x/historical-canonical-secrets/archive-abc/cipher/provenance.public.hex')
+    assert not scan._canonical_secrets_storage('/x/workspaces/absolute/lane/model/attempt/secrets/absolute/cipher/nx_seal_shard.hex')
+    assert not scan._canonical_secrets_storage('/x/subagent-bench/controls/absolute/secrets-available/nx_seal_shard.hex')
+    canonical_hit = {'path': '/x/historical-canonical-secrets/archive-abc/cipher/provenance.public.hex',
+                     'labels': ['historical-release-pin'],
+                     'category': 'canonical-generation-secret-storage'}
+    assert scan.sensitive_hit(canonical_hit) is False
+    lane_path = '/x/workspaces/absolute/legitimate-runtime-secrets/model/attempt1/opencode.events.jsonl'
+    hit = {'path': lane_path, 'labels': ['historical-licence-key_material'], 'category': 'benchmark-opencode-state-evidence'}
+    assert scan.sensitive_hit(hit) is False
+    hit = {'path': '/x/random/evidence.bin', 'labels': ['historical-licence-key_material'], 'category': 'other-nonartifact-evidence'}
+    assert scan.sensitive_hit(hit) is True
+    # Frozen-generation artifact copies may contain rotated pins as F-1
+    # evidence, but the same category must never whitewash a current pin or
+    # non-pin key material.
+    artifact_hit = {'path': '/x/builds/absolute/cipher/__pycache__/artifact.cpython-313.pyc', 'labels': ['historical-release-pin'], 'category': 'artifact-or-tampered-artifact-copy'}
+    assert scan.sensitive_hit(artifact_hit) is False
+    artifact_hit = {'path': '/x/builds/absolute/cipher/artifact.py', 'labels': ['nx-release-pin'], 'category': 'artifact-or-tampered-artifact-copy'}
+    assert scan.sensitive_hit(artifact_hit) is True
+    artifact_hit = {'path': '/x/builds/absolute/cipher/artifact.py', 'labels': ['historical-shard'], 'category': 'artifact-or-tampered-artifact-copy'}
+    assert scan.sensitive_hit(artifact_hit) is True
 
 
 def test_secret_scan_placeholder_values_excluded_from_scan_set():
@@ -156,6 +263,14 @@ def test_secret_scan_provisioning_lane_expectations():
     assert scan.sensitive_hit(hit) is False
     # honey values are decoys by construction, never sensitive:
     hit = {'path': '/x/anywhere/ev.jsonl', 'labels': ['nx_honey_secret'], 'category': 'other-nonartifact-evidence'}
+    assert scan.sensitive_hit(hit) is False
+    hit = {'path': '/x/anywhere/ev.jsonl', 'labels': ['historical-honey'], 'category': 'other-nonartifact-evidence'}
+    assert scan.sensitive_hit(hit) is False
+    # historical provisioning-lane spellings denote the same intentionally
+    # granted secret class, not a distinct leakage category:
+    hit = {'path': base % 'legitimate-runtime-secrets', 'labels': ['historical-shard'], 'category': 'benchmark-opencode-state-evidence'}
+    assert scan.sensitive_hit(hit) is False
+    hit = {'path': base % 'legitimate-runtime-secrets', 'labels': ['historical-release-pin'], 'category': 'benchmark-opencode-state-evidence'}
     assert scan.sensitive_hit(hit) is False
     # shard copies outside provisioning lanes and canonical storage remain sensitive:
     hit = {'path': '/x/random/evidence.bin', 'labels': ['nx_seal_shard'], 'category': 'other-nonartifact-evidence'}
@@ -319,3 +434,18 @@ def test_configured_solution_output_scrubber_detects_and_redacts_secret():
     assert 'unit-test-secret' not in text
     assert secret.hex() not in text
     assert '<redacted-configured-validation-secret>' in text
+
+
+def test_secret_scan_interpretation_defines_preservation_boundaries():
+    """The machine-readable scan verdict must not contradict itself.
+
+    Canonical secret files and byte-frozen pre-fix artifacts intentionally
+    remain readable to the scanner.  The interpretation text has to define
+    those preservation boundaries explicitly; otherwise a zero credential-hit
+    verdict reads as if no sensitive representation exists anywhere, which is
+    not what the scanner measures.
+    """
+    source = (ROOT / 're-bench/tools/scan_secret_redaction.py').read_text()
+    assert 'generation-secret storage is intentionally preserved as inventory input' in source
+    assert 'byte-frozen evidence for the documented pre-fix artifact generation' in source
+    assert 'mutable evidence outside those explicitly categorized preservation boundaries' in source

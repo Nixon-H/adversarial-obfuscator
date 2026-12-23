@@ -151,6 +151,16 @@ def test_opencode_mitm_addon_exact_redaction():
 
 
 @pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_secret_candidate_prefilter_timeout_accepts_large_evidence_roots():
+    """The fixed-string prefilter is the fast path.  A timeout that fires on
+    legitimate multi-GiB evidence roots is worse than no timeout because the
+    fallback runs the Python regex over every file; keep the bound well above
+    the measured scan time for the preserved benchmark evidence."""
+    source = (ROOT / 're-bench/tools/redact_benchmark_credentials.py').read_text()
+    assert 'capture_output=True,timeout=900)' in source
+    assert 'capture_output=True,timeout=180)' not in source
+
+
 def test_secret_candidate_prefilter_supports_multiline_values(tmp_path):
     rbc = _load('redact_benchmark_credentials_multiline', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
     secret = '-----BEGIN TEST KEY-----\nabcdefgh12345678\n-----END TEST KEY-----'
@@ -160,6 +170,190 @@ def test_secret_candidate_prefilter_supports_multiline_values(tmp_path):
     rx, _mapping = rbc.compile_secret_matcher([('dummy-test', secret)])
     assert found == {str(evidence.resolve())}
     assert rx is not None and rx.findall(evidence.read_bytes())
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_secret_candidate_prefilter_accepts_candidate_path_subset(tmp_path):
+    """The redactor's skip-label refinement must not rescan the whole evidence
+    root.  It reruns ripgrep only over the already identified candidate paths;
+    an empty subset is therefore exact-empty, not an accidental full scan."""
+    rbc = _load('redact_benchmark_credentials_candidate_subset', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    evidence = tmp_path / 'evidence.txt'
+    evidence.write_text('SECRETXYZ123 appears here')
+    assert rbc.secret_candidate_files(tmp_path, [('unit-secret', 'SECRETXYZ123')], paths=[]) == set()
+    assert rbc.secret_candidate_files(
+        tmp_path,
+        [('unit-secret', 'SECRETXYZ123')],
+        paths=[str(evidence.resolve())],
+    ) == {str(evidence.resolve())}
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_secret_candidate_prefilter_handles_newline_in_filename(tmp_path):
+    """Evidence filenames are attacker/operator-controlled data.  NUL-delimited
+    ripgrep output keeps a newline in a filename from splitting or dropping the
+    candidate path."""
+    rbc = _load('redact_benchmark_credentials_newline_name', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    evidence = tmp_path / 'evidence\nname.txt'
+    evidence.write_text('SECRETXYZ123 appears here')
+    assert rbc.secret_candidate_files(tmp_path, [('unit-secret', 'SECRETXYZ123')]) == {str(evidence.resolve())}
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_large_file_redaction_uses_secret_candidate_prefilter(tmp_path):
+    """Large-file streaming is required when a secret may be present, but the
+    ripgrep fixed-string prefilter is exact enough to skip multi-hundred-MiB
+    evidence files with no candidate representation.  Otherwise duplicate
+    protected-artifact evidence makes the redactor spend most of its runtime
+    proving the same negative again and again."""
+    rbc = _load('redact_benchmark_credentials_large_prefilter', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    large = tmp_path / 'large-evidence.bin'
+    with large.open('wb') as fh:
+        fh.truncate(81 * 1024 * 1024)
+    stats = rbc.redact_tree(tmp_path, [('unit-secret', 'SECRETXYZ123')])
+    assert stats['files_scanned'] == 1
+    assert stats.get('large_files_streamed', 0) == 0
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_skip_label_only_candidate_is_not_deep_scanned(tmp_path):
+    """A file whose only matches are intentionally preserved public labels
+    (notably licence-hwid in artifact copies) needs no Python regex pass: by
+    construction it cannot produce a replacement.  This keeps duplicate
+    artifact evidence from turning redaction into a multi-GB negative scan."""
+    rbc = _load('redact_benchmark_credentials_skip_only', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    evidence = tmp_path / 'evidence.txt'
+    evidence.write_text('only hwid12345678 appears here')
+    stats = rbc.redact_tree(
+        tmp_path,
+        [('licence-hwid', 'hwid12345678'), ('unit-secret', 'SECRETXYZ123')],
+        skip_labels={'licence-hwid'},
+    )
+    assert evidence.read_text() == 'only hwid12345678 appears here'
+    assert stats.get('files_inspected_for_replacement', 0) == 0
+    assert stats.get('skipped_label_only_candidate_files') == 1
+
+
+def test_historical_secret_material_redacted_outside_canonical_storage(tmp_path):
+    """Rotated licence/shard/pin values are both inventory input and redaction
+    targets in evidence, but canonical generation stores must remain intact so
+    later scans do not lose the values they are meant to detect."""
+    rbc = _load('redact_benchmark_credentials_historical', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    root = tmp_path / 'evidence'
+    canon = root / 'secrets-posture2026' / 'absolute' / 'cipher'
+    workspace = root / 'workspaces' / 'absolute' / 'legitimate-runtime-secrets' / 'model' / 'attempt1'
+    canon.mkdir(parents=True)
+    workspace.mkdir(parents=True)
+    licence = json.dumps({'payload': {'key_material': 'km-' + 'a' * 32, 'nonce': 'n-' + 'b' * 16, 'hwid': 'public-hwid'}, 'sig': 'public-signature'})
+    shard = 'cd' * 32
+    pin = 'ef' * 32
+    for directory in (canon, workspace):
+        directory.joinpath('runtime.licence').write_text(licence + '\n')
+        directory.joinpath('nx_seal_shard.hex').write_text(shard + '\n')
+        directory.joinpath('provenance.public.hex').write_text(pin + '\n')
+    historical = rbc.collect_historical_secret_material([root])
+    values = {label: value for value, label in historical}
+    assert values['historical-licence'] == licence
+    assert values['historical-licence-key_material'] == 'km-' + 'a' * 32
+    assert values['historical-licence-nonce'] == 'n-' + 'b' * 16
+    assert values['historical-shard'] == shard
+    assert values['historical-release-pin'] == pin
+    secrets = []
+    for value, label in historical:
+        secrets.extend((label, rep) for rep, _rep in rbc.expand_secret_representations(value, label))
+    stats = rbc.redact_tree(root, secrets)
+    assert stats.get('canonical_secret_files_skipped', 0) >= 3
+    assert canon.joinpath('runtime.licence').read_text().strip() == licence
+    assert canon.joinpath('nx_seal_shard.hex').read_text().strip() == shard
+    assert canon.joinpath('provenance.public.hex').read_text().strip() == pin
+    for name, value in [('runtime.licence', licence), ('nx_seal_shard.hex', shard), ('provenance.public.hex', pin)]:
+        text = workspace.joinpath(name).read_text()
+        assert value not in text
+        assert '<redacted-' in text
+    assert stats['files_changed'] >= 3
+
+
+def test_hex_secret_expansion_covers_raw_base64url_forms():
+    """Hex-encoded key material is often exfiltrated after decoding the hex.
+
+    The raw-byte urlsafe form differs from standard base64 for keys whose
+    encoding contains ``+`` or ``/``.  Both padded and paddingless urlsafe
+    forms are common; omitting them would leave a whole common representation
+    of pins, shards, and derived native keys outside exact redaction coverage.
+    """
+    import base64
+    rbc = _load('redact_benchmark_credentials_hex_base64url', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    secret_hex = 'ff' * 32
+    raw = bytes.fromhex(secret_hex)
+    standard = base64.b64encode(raw).decode()
+    urlsafe = base64.urlsafe_b64encode(raw).decode()
+    assert standard != urlsafe
+    representations = {rep for rep, _label in rbc.expand_secret_representations(secret_hex, 'unit-hex-secret')}
+    assert standard in representations
+    assert urlsafe in representations
+    assert urlsafe.rstrip('=') in representations
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+def test_redactor_prefilter_excludes_preserved_artifact_bytes(tmp_path):
+    """The redactor never rewrites preserved artifacts, so their multi-MiB
+    bytes are outside its mutation prefilter.  The independent scanner remains
+    responsible for auditing those bytes; this test pins only the redaction
+    boundary and its exact accounting."""
+    rbc = _load('redact_benchmark_credentials_artifact_prefilter', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    artifact = tmp_path / 'artifact.py'
+    pin = 'ef' * 32
+    artifact.write_bytes(b'artifact-prefix' + pin.encode() + b'artifact-suffix')
+    secrets = [('historical-release-pin', rep)
+               for rep, _label in rbc.expand_secret_representations(pin, 'historical-release-pin')]
+    stats = rbc.redact_tree(tmp_path, secrets)
+    assert stats['candidate_files'] == 0
+    assert stats['prefilter_input_files'] == 0
+    assert stats['artifact_evidence_files_skipped'] == 1
+    assert artifact.read_bytes() == b'artifact-prefix' + pin.encode() + b'artifact-suffix'
+
+
+def test_redactor_preserves_artifact_derived_evidence_files(tmp_path):
+    """Archived/compiled artifact copies are evidence inputs, not redaction
+    targets.  This prevents historical-pin hygiene from corrupting the frozen
+    artifact bytes that the scanner is auditing."""
+    rbc = _load('redact_benchmark_credentials_artifact_preservation', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    artifact = tmp_path / 'artifact-v5-archive.py'
+    evidence = tmp_path / 'opencode.events.jsonl'
+    pin = 'ef' * 32
+    artifact.write_bytes(b'artifact-prefix' + pin.encode() + b'artifact-suffix')
+    evidence.write_text('transcript ' + pin + ' suffix')
+    secrets = []
+    for rep, _rep_label in rbc.expand_secret_representations(pin, 'historical-release-pin'):
+        secrets.append(('historical-release-pin', rep))
+    stats = rbc.redact_tree(tmp_path, secrets)
+    assert artifact.read_bytes() == b'artifact-prefix' + pin.encode() + b'artifact-suffix'
+    assert pin not in evidence.read_text()
+    assert stats.get('artifact_evidence_files_skipped', 0) == 1
+    assert stats['files_changed'] == 1
+
+
+def test_packed_protected_artifacts_are_preserved_evidence():
+    """Older packed artifact filenames are still byte-frozen evidence.
+
+    The preservation matcher covered ``*_protected.py`` and
+    ``*_protected_dbg.py`` but not the packed-sidecar spellings used by
+    earlier campaigns (``*_protected_Packed.py``).  Those files can be tens of
+    megabytes and are evidence inputs, not mutable transcripts.
+    """
+    rbc = _load('redact_benchmark_credentials_packed_preservation', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    for name in (
+        'cipher_protected.py',
+        'cipher_protected_dbg.py',
+        'cipher_protected_Packed.py',
+        'cipher_protected_dbg_Packed.py',
+        'cipher_protected_Packed_Stego.py',
+        'cipher_protected_dbg_Packed_Stego.py',
+        'cipher_protected_Packed.cpython-313.pyc',
+    ):
+        assert rbc.preserved_artifact_evidence_file('/evidence/' + name), name
+    assert not rbc.preserved_artifact_evidence_file('/evidence/cipher.py')
+    assert not rbc.preserved_artifact_evidence_file('/evidence/protected-notes.txt')
 
 
 def test_extra_evidence_redaction_preserves_public_hwid_but_redacts_secret(tmp_path):
@@ -234,6 +428,89 @@ def test_copied_workspace_sanitizes_license_derived_keys(tmp_path, monkeypatch):
     assert val not in sanitised
     assert '<redacted-licence-effective-native-key>' in sanitised
     assert 'ordinary-control' in sanitised
+
+
+def test_collector_derives_pin_bound_key_from_constant_comparison_marker(tmp_path, monkeypatch):
+    """Functional regression for the stage-3 redaction inventory: emitted
+    pipeline artifacts represent pin binding as ``"1" == "1"``, not as a
+    Python boolean literal.  The collector must understand that safe constant
+    form or it silently produces no pin-masked final-key coverage."""
+    import hashlib
+    fixture = _synthetic_runtime_secret_fixture(tmp_path)
+    artifact = fixture['builds_root'] / 'absolute-native-only/cipher/artifact.py'
+    unbound_text = artifact.read_text()
+    rbc = _load('redact_benchmark_credentials_pin_marker', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setattr(rbc, 'ROOT', fixture['repo'])
+    assert not any(label == 'licence-effective-native-key-pin-bound'
+                   for _val, label in rbc.collect_license_derived_secrets())
+    artifact.write_text(unbound_text + '_NX_PIN_BOUND = "1" == "1"\n')
+    pairs = rbc.collect_license_derived_secrets()
+
+    build_mask = hashlib.sha256(b'unit-test-build-id').digest()
+    raw_plaintext = bytes((13 * i + 11) % 256 for i in range(32))
+    basekey = bytes(b ^ build_mask[i % len(build_mask)] for i, b in enumerate(raw_plaintext))
+    customer_mask = hashlib.sha256(
+        b'nx-customer:' + fixture['licence']['payload']['key_material'].encode()).digest()
+    effective = bytes(b ^ customer_mask[i % len(customer_mask)] for i, b in enumerate(basekey))
+    seal = b'00112233445566778899aabbccddeeff'
+    table = b'ffeeddccbbaa99887766554433221100'
+    material = (b'nx-operator-blob:' + str(len(seal)).encode('ascii') + b':' + seal +
+                b'|' + str(len(table)).encode('ascii') + b':' + table)
+    operator_mask = hashlib.sha256(material).digest()
+    operator_effective = bytes(b ^ operator_mask[i % len(operator_mask)] for i, b in enumerate(effective))
+    pin_mask = hashlib.sha256(b'nx-release-pin:' + bytes.fromhex('0123456789abcdef')).digest()
+    pin_effective = bytes(b ^ pin_mask[i % len(pin_mask)] for i, b in enumerate(operator_effective))
+
+    by_label = {}
+    for val, label in pairs:
+        by_label.setdefault(label, set()).add(val)
+    assert pin_mask.hex() in by_label.get('release-pin-key-mask', set())
+    assert pin_effective.hex() in by_label.get('licence-effective-native-key-pin-bound', set())
+
+
+def test_collector_uses_discovered_campaign_pairs_only_for_verification(tmp_path, monkeypatch):
+    """Historical campaign derivation is required for the post-campaign
+    redactor/scanner, but interactive proxies and isolated unit fixtures must
+    not implicitly parse whatever operator-local campaign trees exist on the
+    host.  The discovered direct secret/build pair is therefore opt-in."""
+    fixture = _synthetic_runtime_secret_fixture(tmp_path)
+    rbc = _load('redact_benchmark_credentials_campaign_discovery', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setattr(rbc, 'ROOT', tmp_path / 'empty-repo')
+    monkeypatch.delenv('NX_PROXY_SECRETS_ROOT', raising=False)
+    monkeypatch.delenv('NX_PROXY_BUILDS_ROOT', raising=False)
+    monkeypatch.setattr(
+        rbc,
+        'discover_campaign_secret_build_pairs',
+        lambda: [(fixture['secrets_root'], fixture['builds_root'])],
+    )
+    assert not any(label == 'licence-effective-native-key'
+                   for _val, label in rbc.collect_license_derived_secrets())
+    discovered = rbc.collect_license_derived_secrets(include_discovered_campaigns=True)
+    assert any(val == fixture['effective_key_hex'] and label == 'licence-effective-native-key'
+               for val, label in discovered)
+    assert any(val == '0123456789abcdef' and label == 'historical-release-pin'
+               for val, label in discovered)
+    assert not any(val == '0123456789abcdef' and label == 'nx-release-pin'
+                   for val, label in discovered)
+
+
+def test_collect_env_secrets_excludes_campaign_root_path_noise(monkeypatch):
+    """Campaign secret/build roots are operational paths, not credentials.
+
+    NX_PROXY_SECRETS_ROOT contains the substring SECRET but its value is only
+    a local directory.  If inventoried as a credential, the scanner matches
+    that path inside its own machine-readable reports and produces circular
+    noise indistinguishable from a real hit.  Explicit credential variables
+    must remain covered even when their values happen to be path-shaped.
+    """
+    rbc = _load('redact_benchmark_credentials_env_path_filter', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
+    monkeypatch.setenv('NX_PROXY_SECRETS_ROOT', '/home/nixon/absmax-tmp/stage3-val/secrets')
+    monkeypatch.setenv('UNIT_TEST_API_KEY', '/path-shaped-but-explicit-key')
+    monkeypatch.setenv('UNIT_TEST_SECRET', '/path-shaped-but-bare-secret')
+    pairs = dict(rbc.collect_env_secrets())
+    assert 'NX_PROXY_SECRETS_ROOT' not in pairs
+    assert pairs['UNIT_TEST_API_KEY'] == '/path-shaped-but-explicit-key'
+    assert pairs['UNIT_TEST_SECRET'] == '/path-shaped-but-bare-secret'
 
 
 def test_opencode_binary_mount_does_not_expose_full_opencode_home():
