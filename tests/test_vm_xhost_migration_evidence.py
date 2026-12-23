@@ -52,16 +52,30 @@ def test_xhost_trial_a_records_cross_host_nonce_reuse():
     assert report["interpretation"]["cross_host_execution_fork_reuses_randomness"] is True
 
 
-def test_xhost_trial_b_pending_state_is_honestly_marked():
+def test_xhost_trial_b_records_complete_vmgenid_mitigation():
     report = _load_summary()
     trial = report["trials"]["B_vmgenid_fresh_auto_guid"]
-    # Trial B is executed but its analysis is blocked by cloud quota; the
-    # record must not present it as completed or as negative evidence.
-    assert trial["analysis_status"] == "pending"
-    assert "out_of_quota" in trial["restore_serial_fetch"]
-    assert "completed" in trial["restore_execution"]
+    assert trial["result"] == "completed"
+    assert trial["cross_host_nonce_reuse_observed"] is False
+    assert trial["vmgenid_mitigation_observed"] is True
+    # Identical emission geometry to trial A: restore resumes at seq 13,
+    # six overlapping positions 13-18.
+    assert trial["source_emissions"] == 19
+    assert trial["restore_emissions"] == 9
+    assert trial["restore_seq_range"] == "13-21"
+    assert trial["overlapping_sequence_positions"] == 6
+    # Zero overlap of any kind: no identical pairs, no restored value
+    # anywhere in the source stream, no within-stream duplicates.
+    assert trial["identical_seq_nonce_pairs"] == 0
+    assert trial["restore_values_found_anywhere_in_source_stream"] == 0
+    assert trial["within_source_duplicate_values"] is False
+    assert trial["within_restore_duplicate_values"] is False
     assert len(trial["migration_file_gz_sha256"]) == 64
     assert len(trial["serial_source_sha256"]) == 64
+    assert len(trial["serial_restore_sha256"]) == 64
+    interp = report["interpretation"]
+    assert interp["vmgenid_fresh_guid_prevents_reuse_cross_host"] is True
+    assert "vmgenid configuration" in interp["controlled_comparison_single_variable"]
 
 
 def test_xhost_report_is_consistent_with_summary():
@@ -71,8 +85,10 @@ def test_xhost_report_is_consistent_with_summary():
     assert "not independent human review" in report_text
     assert "five consecutive byte-identical" in normalized
     assert "sequences 13" in normalized
-    assert "out_of_quota" in report_text
-    assert "pending" in normalized
+    assert "single-variable controlled comparison" in normalized
+    assert "zero values overlapped" in normalized
+    assert "completely decorrelated" in normalized
+    assert "mitigation" in normalized
     assert "PARTIALLY_RESOLVED" in report_text
     assert "/home/" not in report_text
     assert "absmax-tmp" not in report_text

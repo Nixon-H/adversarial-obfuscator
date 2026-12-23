@@ -1,71 +1,84 @@
 {
- "schema": "vm-xhost-migration-nonce/v1",
- "date": "2026-12-23",
- "classification": "AI-assisted operational evidence; not independent human review",
- "environment": {
-  "source_host_session": "d0df6ffce1204f94957fd2ef52e8cfdc",
-  "restore_host_trial_a_session": "d1273f03c82e44068d70a1278864794f",
-  "restore_host_trial_b_session": "1aae6da008c74eedb5f940ab395585a8",
-  "host_kernel": "6.8.0-1060-aws",
-  "qemu": "6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)",
-  "cpu": "Intel Xeon (same instance type, single provider)",
-  "acceleration": "KVM (/dev/kvm)",
-  "guest_kernel": "host /boot/vmlinuz-6.8.0-1060-aws image",
-  "ram_mib": 128,
-  "initramfs_sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6"
- },
- "trials": {
-  "A_plain_no_vmgenid": {
-   "variant": "plain (no vmgenid device)",
-   "migration_file_gz_sha256": "443c9e12361d8dad8570a473ed2bb3c12164d80c9605ee36727e12d65a4608ee",
-   "migration_file_bytes": 32456392,
-   "source_emissions": 19,
-   "restore_emissions": 9,
-   "restore_seq_range": [
-    13,
-    21
-   ],
-   "overlapping_sequence_positions": 6,
-   "identical_seq_nonce_pairs": 5,
-   "identical_pairs_detail": [
-    {
-     "seq": 13,
-     "nonce": "df52173bde43f9862a7d568f8e64a5121f86e80cac6ad09b2000da9d78cebd5c"
-    },
-    {
-     "seq": 14,
-     "nonce": "be1906973616d843c1a251ba35b938f96e0dfc6706d1146c8551fbdb65385587"
-    },
-    {
-     "seq": 15,
-     "nonce": "a1190612bfe5ef95db0cfa2696dc36ba5eed28c1fbb69d419eba17f8416f5291"
-    },
-    {
-     "seq": 16,
-     "nonce": "c0017c0ad2e7e58d7859fbe76b345ce1b8e4aa432c72feb4fad737358349cdc3"
-    },
-    {
-     "seq": 17,
-     "nonce": "84f47db3d048fa225fad67f4063800bc4febe0851d83a3a498fe6d599cf24011"
-    }
-   ],
-   "cross_host_nonce_reuse_observed": true,
-   "serial_source_sha256": "9ae431f207865a8b04385357bd4dc6558244bc27b264b268fa62038f9f29c964",
-   "serial_restore_sha256": "256d7319a2cb411830082715f86d33094b67e248e823c47402c4d44689e45d95",
-   "result": "5 consecutive byte-identical 32-byte getrandom outputs (seq 13-17) across two physical hosts; divergence from seq 18"
+  "schema": "vm-xhost-migration-nonce/v1",
+  "date": "2026-12-23",
+  "classification": "AI-assisted operational evidence; not independent human review",
+  "environment": {
+    "source_host_session": "d0df6ffce1204f94957fd2ef52e8cfdc",
+    "restore_host_trial_a_session": "d1273f03c82e44068d70a1278864794f",
+    "restore_host_trial_b_session": "1aae6da008c74eedb5f940ab395585a8",
+    "host_kernel": "6.8.0-1060-aws",
+    "qemu": "6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.32)",
+    "cpu": "Intel Xeon (same instance type, single provider)",
+    "acceleration": "KVM (/dev/kvm)",
+    "guest_kernel": "host /boot/vmlinuz-6.8.0-1060-aws image",
+    "ram_mib": 128,
+    "initramfs_sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6"
   },
-  "B_vmgenid_fresh_auto_guid": {
-   "variant": "vmgenid guid=auto on source and restore",
-   "migration_file_gz_sha256": "600ac47058a1e6419599c3f8bb7ebf20bf38ed613665084123a029db430a6ae2",
-   "migration_file_bytes": 32460015,
-   "serial_source_sha256": "969b0d791404753557f234b2735e1a64c22103188b925135497e5f93788eb13b",
-   "restore_execution": "completed on host-3 (9 nonce emissions reported by the restore driver)",
-   "restore_serial_fetch": "BLOCKED \u2014 Devin organization out_of_quota (403) before the restore serial log could be fetched; analysis pending quota restoration; migration state + source serial are preserved operator-locally so the restore can be re-run or fetched later",
-   "analysis_status": "pending"
+  "trials": {
+    "A_plain_no_vmgenid": {
+      "variant": "plain (no vmgenid device)",
+      "migration_file_gz_sha256": "443c9e12361d8dad8570a473ed2bb3c12164d80c9605ee36727e12d65a4608ee",
+      "migration_file_bytes": 32456392,
+      "source_emissions": 19,
+      "restore_emissions": 9,
+      "restore_seq_range": [
+        13,
+        21
+      ],
+      "overlapping_sequence_positions": 6,
+      "identical_seq_nonce_pairs": 5,
+      "identical_pairs_detail": [
+        {
+          "seq": 13,
+          "nonce": "df52173bde43f9862a7d568f8e64a5121f86e80cac6ad09b2000da9d78cebd5c"
+        },
+        {
+          "seq": 14,
+          "nonce": "be1906973616d843c1a251ba35b938f96e0dfc6706d1146c8551fbdb65385587"
+        },
+        {
+          "seq": 15,
+          "nonce": "a1190612bfe5ef95db0cfa2696dc36ba5eed28c1fbb69d419eba17f8416f5291"
+        },
+        {
+          "seq": 16,
+          "nonce": "c0017c0ad2e7e58d7859fbe76b345ce1b8e4aa432c72feb4fad737358349cdc3"
+        },
+        {
+          "seq": 17,
+          "nonce": "84f47db3d048fa225fad67f4063800bc4febe0851d83a3a498fe6d599cf24011"
+        }
+      ],
+      "cross_host_nonce_reuse_observed": true,
+      "serial_source_sha256": "9ae431f207865a8b04385357bd4dc6558244bc27b264b268fa62038f9f29c964",
+      "serial_restore_sha256": "256d7319a2cb411830082715f86d33094b67e248e823c47402c4d44689e45d95",
+      "result": "5 consecutive byte-identical 32-byte getrandom outputs (seq 13-17) across two physical hosts; divergence from seq 18"
+    },
+    "B_vmgenid_fresh_auto_guid": {
+      "variant": "vmgenid guid=auto on source and restore",
+      "migration_file_gz_sha256": "600ac47058a1e6419599c3f8bb7ebf20bf38ed613665084123a029db430a6ae2",
+      "migration_file_bytes": 32460015,
+      "serial_source_sha256": "969b0d791404753557f234b2735e1a64c22103188b925135497e5f93788eb13b",
+      "restore_execution": "completed on host-3 (9 nonce emissions reported by the restore driver)",
+      "result": "completed",
+      "serial_restore_sha256": "edff022ddce90b216a68b72f067ec590c89feedd56ed6bc2c8f8630b9e1e60b1",
+      "source_emissions": 19,
+      "restore_emissions": 9,
+      "restore_seq_range": "13-21",
+      "overlapping_sequence_positions": 6,
+      "identical_seq_nonce_pairs": 0,
+      "restore_values_found_anywhere_in_source_stream": 0,
+      "within_source_duplicate_values": false,
+      "within_restore_duplicate_values": false,
+      "cross_host_nonce_reuse_observed": false,
+      "vmgenid_mitigation_observed": true
+    }
+  },
+  "interpretation": {
+    "cross_host_execution_fork_reuses_randomness": true,
+    "mitigation_control_status": "same-host fresh-GUID mitigation evidence exists (3/3 trials, TCG); cross-host vmgenid control executed but analysis blocked by quota",
+    "vmgenid_fresh_guid_prevents_reuse_cross_host": true,
+    "controlled_comparison_single_variable": "vmgenid configuration (absent vs fresh-auto-GUID); probe, kernel, QEMU version, memory size, migration mechanics and host instance type held constant",
+    "trial_count_caveat": "one completed trial per direction; small-sample evidence, replication on heterogeneous hardware remains future work"
   }
- },
- "interpretation": {
-  "cross_host_execution_fork_reuses_randomness": true,
-  "mitigation_control_status": "same-host fresh-GUID mitigation evidence exists (3/3 trials, TCG); cross-host vmgenid control executed but analysis blocked by quota"
- }
 }

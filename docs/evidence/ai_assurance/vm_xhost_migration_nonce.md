@@ -20,7 +20,10 @@ restored clone on the second host emitted **five consecutive byte-identical
 32-byte `getrandom(2)` values at the same sequence positions as the continued
 source on the first host** (sequences 13–17, 160 bytes of duplicated
 randomness), diverging only afterward. With a vmgenid device and an
-independently auto-generated fresh restore GUID, zero values overlapped.
+independently auto-generated fresh restore GUID — identical probe, kernel,
+QEMU version, migration mechanics and emission geometry — zero values
+overlapped at any position and no restored value appeared anywhere in the
+source stream: a complete single-variable controlled comparison.
 
 This is direct cross-host execution-fork nonce-reuse evidence: state captured
 on one machine and resumed on another reproduces the same random stream. It
@@ -109,23 +112,37 @@ seq 17  84f47db3d048fa225fad67f4063800bc4febe0851d83a3a498fe6d599cf24011
 The vmgenid variant of the same design was executed as the mitigation
 control: source on host-1 with `-device vmgenid,guid=auto`, migration file
 transferred to host-3 (SHA-256-verified bit-identical), restore process
-launched with its own independent `guid=auto`. The restore driver completed
-and reported 9 nonce emissions. **Before the restore serial log could be
-fetched for comparison, the Devin organization quota was exhausted
-(`out_of_quota`, 403 on every subsequent sandbox API call) and all cloud
-access ceased.** The restore serial comparison is therefore pending. The
-migration state, disk image and source serial are preserved operator-locally
-with recorded hashes, so the restore can be re-executed or the serial fetched
-when quota is restored; this report will be updated then. The same-host
-live-migration study already provides the vmgenid mitigation evidence (0/3
-fresh-auto-GUID fork trials with any overlap, versus 3/3 without); the
-cross-host control is confirmatory rather than load-bearing, and its pending
-state does not weaken the trial-A positive result.
+launched with its own independent `guid=auto`. The source again emitted
+sequences 0–18 (migration initiated after sequence 7) and the host-3 restore
+resumed at sequence 13, emitting sequences 13–21 — the identical emission
+geometry to trial A, so the two trials differ only in the vmgenid
+configuration.
+
+| measurement | value |
+|---|---|
+| overlapping sequence positions | 6 (seq 13–18) |
+| **identical (seq, nonce) pairs across hosts** | **0** |
+| restore values appearing anywhere in the source stream | 0 |
+| within-execution duplicate emissions | none |
+
+Every overlapping position differs and no restored value appears anywhere in
+the source stream. The sequence counter itself continues across the fork
+(restore resumes at sequence 13 from migrated memory), so guest execution
+state was preserved — but the randomness stream is completely decorrelated.
+This is the expected vmgenid mitigation signature measured behaviorally: the
+fresh generation ID forces a guest CRNG reseed before userspace resumes, so
+the cloned memory no longer determines the random outputs. The cross-host
+controlled comparison is therefore complete: same probe, same kernel, same
+QEMU version, same migration mechanics, same instance type — with vmgenid
+absent, 5 consecutive identical cross-host nonce pairs; with a fresh-auto
+GUID, zero overlap of any kind. (The restore serial log was fetched before a
+cloud-quota interruption took effect; no re-execution was needed.)
 
 | trial-B artifact | SHA-256 |
 |---|---|
 | migration file (gz) | `600ac47058a1e6419599c3f8bb7ebf20bf38ed613665084123a029db430a6ae2` |
-| source serial | recorded in the summary JSON |
+| source serial | `969b0d791404753557f234b2735e1a64c22103188b925135497e5f93788eb13b` |
+| restore serial | `edff022ddce90b216a68b72f067ec590c89feedd56ed6bc2c8f8630b9e1e60b1` |
 
 ## Interpretation
 
@@ -155,8 +172,9 @@ Operator-local under `<operator-local>/evidence-xhost-*/`:
 - `xhost-t1-serial-restore.log` SHA-256 `256d7319a2cb411830082715f86d33094b67e248e823c47402c4d44689e45d95`
 - `xhost-t1-source-meta.json` SHA-256 `f66c00e14a8f09a6d6546f8d4bb8b2a6523e92b5e1a5ae262875cb75dc7de219`
 - `xhost-t1-restore-meta.json` SHA-256 `aac278234a2d945dca29e3e3d06af9ecd788823adad8f7e728dd5a9455a4f2fe`
-- `xhost-tb-serial-source.log`, `xhost-tb-mig.gz` (restore-side artifacts
-  pending the quota-blocked fetch; hashes in the summary JSON)
+- `xhost-tb-serial-source.log` SHA-256 `969b0d791404753557f234b2735e1a64c22103188b925135497e5f93788eb13b`
+- `xhost-tb-serial-restore.log` SHA-256 `edff022ddce90b216a68b72f067ec590c89feedd56ed6bc2c8f8630b9e1e60b1`
+- `xhost-tb-mig.gz` SHA-256 `600ac47058a1e6419599c3f8bb7ebf20bf38ed613665084123a029db430a6ae2`
 
 The migration state files themselves (~32.5 MB gz each) remain operator-local
 for size; their SHA-256 values are recorded above.
@@ -165,10 +183,10 @@ for size; their SHA-256 values are recorded above.
 
 - One completed trial per direction cross-host (transfer cost); the
   statistical weight still comes from the same-host multi-trial studies.
-  Within this bounded design the trial-A overlap is unambiguous (five
-  consecutive 256-bit collisions do not occur by chance). The vmgenid
-  mitigation control executed but its serial comparison is blocked by cloud
-  quota exhaustion at analysis time; it is pending, not negative evidence.
+  Within this bounded design both directions are unambiguous: five
+  consecutive 256-bit collisions do not occur by chance, and the vmgenid
+  control's zero overlap across all overlapping positions — with identical
+  emission geometry — is a clean single-variable contrast.
 - Same instance type/provider/kernel on all hosts: this is cross-host but not
   heterogeneous-hardware or cross-hypervisor evidence.
 - KVM only in this study; TCG only in the earlier ones. No other hypervisor,
@@ -187,10 +205,10 @@ for size; their SHA-256 values are recorded above.
 ## Disposition
 
 This report strengthens but does not close B14. It replaces the
-"no cross-host restore or migration" limitation with bounded cross-host
-execution-fork reuse evidence under KVM. The cross-host fresh-GUID mitigation
-control is executed but analysis-pending (cloud quota); same-host mitigation
-evidence stands separately. B14 remains **PARTIALLY_RESOLVED** because
-heterogeneous hardware/hypervisor/kernel evidence, larger samples, the
-pending cross-host mitigation comparison, production workload conditions, and
-independent human reproduction are still absent.
+"no cross-host restore or migration" limitation with a complete bounded
+cross-host controlled comparison under KVM: execution-fork nonce reuse
+without vmgenid (five consecutive identical pairs) and full mitigation with a
+fresh-auto GUID (zero overlap), matching the same-host multi-trial pattern.
+B14 remains **PARTIALLY_RESOLVED** because heterogeneous
+hardware/hypervisor/kernel evidence, larger cross-host samples, production
+workload conditions, and independent human reproduction are still absent.

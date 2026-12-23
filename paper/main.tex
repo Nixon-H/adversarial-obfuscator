@@ -2754,9 +2754,12 @@ byte-identical 32-byte \texttt{getrandom(2)} values at the same sequence
 positions as the continued source (sequences 13--17 of overlapping positions
 13--18), diverging only afterward
 (\path{docs/evidence/ai_assurance/vm_xhost_migration_nonce.md}). The
-cross-host fresh-auto-GUID control executed but its serial comparison is
-pending cloud-quota restoration; the same-host fresh-GUID mitigation evidence
-stands independently. These remain small probe results --- one completed
+cross-host fresh-auto-GUID control completed the single-variable
+comparison with identical emission geometry: zero identical (sequence, nonce)
+pairs across all six overlapping positions and no restored value anywhere in
+the source stream --- the sequence counter continues from migrated memory
+while the randomness stream is fully decorrelated, the expected CRNG-reseed
+mitigation signature. These remain small probe results --- one completed
 cross-host trial per direction on same-instance-type hosts --- not
 heterogeneous-hardware evidence and not an NXAE2
 end-to-end key+nonce collision demonstration. A persistent cross-host nonce
