@@ -46,24 +46,38 @@ partial-only input fragments were found. Evidence:
 
 A follow-up multi-host attempt provisioned three separate Devin cloud sandbox
 hosts. The pure-Python NXAE2 open primitive was measured on all three (64 KiB
-median 0.1169/0.1387/0.1341 s; peak RSS 34.9/52.7/52.9 MB), but the
-production-provisioned protected artifact could not run there: it exits
-rc=137 with `Self-check error: native enforcement failed to apply` (also as
-root) under the sandbox's restricted container capabilities. The three-host
-numbers are therefore primitive-only, and production-artifact multi-host
-performance remains open. Evidence:
+median 0.1169/0.1387/0.1341 s; peak RSS 34.9/52.7/52.9 MB). Evidence:
 `docs/evidence/crypto_profile_v2/performance_multihost_primitive.json`.
 
-These remain single-host/lab-chain spot checks and must not be extrapolated
-to multi-host, public-chain/production-RPC, TOTP-enabled, or complete
-production lifecycle releases.
+**Correction and completion (2026-12-23).** The initial report attributed the
+protected artifact's rc=137 fail-closed in those sandboxes to "restricted
+container capabilities". That attribution was wrong: root cause was the
+CPython 3.13-vs-3.12 C-API mismatch of the embedded native payload module
+(`undefined symbol: PyObject_VisitManagedDict` reproduced offline) plus the
+absence of `os.memfd_create` in python-build-standalone 3.13.5. Under
+python-build-standalone CPython 3.13.18, the complete production-provisioned
+artifact — signed artifact+manifest, licence token, local py-evm/eth-tester
+chain gate, release pin, operator seal+table shards, artifact-local TOTP gate,
+native-only packaging — was measured on three cloud sandbox hosts: 30/30
+successful correct-provisioning runs per host, medians 0.6522/0.6513/0.7183 s
+(stdev 0.077-0.090 s); negative controls byte-identical across hosts and all
+failing closed; memory zeroization replicating on every host (root PRK and
+purpose key present pre-marker, zero exact copies post-marker). Evidence:
+`docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md` and
+`performance_multihost_production.json`.
+
+These remain lab-chain spot checks and must not be extrapolated to
+heterogeneous-hardware, public-chain/production-RPC, or complete production
+lifecycle releases.
 
 ## What is missing
 
-- Multi-host (at least three suitable hosts) protected-artifact performance
-  and memory measurements across independent benchmark sessions; the tested
-  cloud sandboxes cannot run the protected artifact because native
-  enforcement fails closed there.
+- Multi-host protected-artifact performance and memory measurements across
+  heterogeneous hardware/independent benchmark sessions. The 2026-12-23
+  three-host cloud measurement (same instance type, one provider) is a first
+  bounded data point, not heterogeneous-hardware evidence; the artifact
+  requires a CPython 3.13.x runtime with memfd support matching the
+  build-time interpreter.
 - A complete production configuration chosen by the operator/reviewer,
   including any TOTP gate and public-chain or production-RPC policy actually
   intended for release. The local-chain spot check is not public-chain

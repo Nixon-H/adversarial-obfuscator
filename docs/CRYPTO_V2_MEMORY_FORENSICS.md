@@ -200,7 +200,10 @@ Interpretation:
 
 - One host (Linux x86-64, kernel 7.3.4), one v2 artifact, 15 capture runs at
   0.05 s spacing plus two repeats at 0.35 s and 0.45 s and two marker-triggered
-  captures; no multi-host replication and no finer than 0.05 s timing sweep.
+  captures; no finer than 0.05 s timing sweep. A bounded three-cloud-host
+  replication of the zeroisation pattern now exists for the fullest production
+  configuration (§10), but it shares one instance type/provider/kernel and is
+  not heterogeneous-hardware replication.
 - User-namespace `CAP_SYS_PTRACE` capture, not true host-kernel privilege;
   privileged local administrator/kernel attacker is outside the local
   attacker model. Historical paper language corrected to avoid
@@ -223,10 +226,14 @@ Interpretation:
   provisioning inputs. In the pin+shard spot check the release pin and seal
   shard were independent scan targets in raw decoded and canonical encoded
   forms; the fuller-production spot check in §8 additionally measured licence
-  material, table shard and exact serialized licence-token copies. TOTP
-  seed/material was absent or not an independent scan target in either
-  production evidence set, and parsed/non-exact licence-token representations
-  remain outside the exact full-token measurement. Allocator-freed
+  material, table shard and exact serialized licence-token copies. In those
+  two earlier sets TOTP seed/material was absent or not an independent scan
+  target; the TOTP-enabled scan in §10 scans raw seed bytes and base32
+  enrolment text (zero hits), while the six-digit runtime code remains
+  deliberately unscanned as too collision-prone to mean anything. The schema-v3
+  rescan also added parsed licence-token representations (payload canonical/
+  compact JSON, signature hex/raw, key-material raw bytes); nested/compressed
+  or otherwise transformed token representations remain unexamined. Allocator-freed
   memory may retain fragments, and the allocation-boundary heuristic does not
   prove whether any particular bytes were live, freed, copied, or merely
   adjacent in an allocator arena. The controlled CPython experiment in §9
@@ -238,9 +245,10 @@ Interpretation:
   shards, but remains single-host, omits TOTP, uses a local loopback EVM
   rather than public-chain/production RPC, and is only a three-point memory
   sample. The observed 0.10--0.50 s unbound-sweep window must not be
-  extrapolated to every production configuration. See
-  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` for the still-pending multi-host
-  protocol.
+  extrapolated to every production configuration. A bounded three-cloud-host
+  spot-check replication now exists (§10); the full multi-host protocol in
+  `docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md` (heterogeneous hardware,
+  public-chain/production RPC, full lifecycle) remains pending.
 - Capture freezes whole process tree and kills it; payload never completes;
   production run may have different timing/memory layout.
 - No eBPF/perf tracing was available/used; untested.
@@ -354,7 +362,8 @@ This is a single-host, three-point spot check on a pin+shard-bound
 configuration, not the full production configuration (no licence/chain/signing)
 and not multi-host. It did not measure licence material or table shard; those
 classes are measured only in the separate fuller-production scan in §8. TOTP
-material remains unmeasured in both production evidence sets. Exact serialized
+seed representations are measured in the TOTP-enabled scan in §10 (zero hits
+in the scanned forms). Exact serialized
 licence-token copies are measured in the fuller-production scan in §8, but
 parsed/non-exact token
 representations remain unmeasured. See
@@ -443,11 +452,67 @@ immutable interpreter copies cannot be reliably overwritten, so a partial
 wipe patch must not be represented as erasure. Secret-manager/file-based
 provisioning or copy-count reduction would be separate hardening work
 requiring its own measurement. It remains single-host,
-local-chain, three-point evidence; public-chain/production-RPC, TOTP-enabled,
-full production lifecycle, multi-host replication, remaining representations
-and key-schedule-state scans are still open. Evidence:
+local-chain, three-point evidence; public-chain/production-RPC, full production
+lifecycle, heterogeneous-hardware replication, remaining representations and
+key-schedule-state scans are still open. TOTP-enabled single-host and
+multi-host replications are in §10. Evidence:
 `docs/evidence/crypto_profile_v2/full_production_spot_check.json` and
-`docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json`.
+`docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json`
+(schema v3: the same captures re-analysed with parsed licence-token
+representations and key-schedule intermediates as additional scan targets —
+the parsed payload/signature copies it found are documented input residue of
+the same class; zero exact decoded key-material-raw copies and zero
+intermediate-PRK hits were found in any capture).
+
+## 10. TOTP-enabled seven-point scan and three-cloud-host replication (2026-12-23)
+
+Two further AI-assisted evidence sets extended the fullest production
+configuration with the artifact-local TOTP gate.
+
+**TOTP-enabled single-host scan.** A native-only artifact (599,591 bytes,
+SHA-256 `09382df727204de0e9c4446ac83041bac034dcde001356b2446efa20ad852dc7`)
+combined signed artifact/manifest, licence-token key material, the local
+py-evm/eth-tester chain gate, release pin, both operator shards and the TOTP
+gate. Seven capture points were taken along one execution lifecycle — 0.0205,
+0.0408, 0.0607, 0.1007, 0.3783, 0.4945 s and post-marker +0.05 s (0.6371 s) —
+scanning 617,213,952 bytes. The earliest captures (0.0205/0.0408 s) precede
+provisioning-input exposure entirely (zero exact hits of any target). Root PRK
+and linux purpose key exact copies appear only in the 0.3783/0.4945 s
+pre-marker captures (one each); every later capture, including post-marker,
+has zero key-material exact copies. Zero TOTP-seed hits in the scanned raw and
+base32 enrolment representations in every capture; zero intermediate-PRK hits;
+zero partial-only overlapping fragments. Provisioning-input residue again
+persists post-marker (pin raw copy, licence-material copies, canonical hex
+text), consistent with the documented environment-provisioning boundary.
+Correct provisioning succeeded in 10/10 timed runs; negative controls failed
+closed (missing/wrong pin or TOTP rc=137, missing licence rc=78). Evidence:
+`docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json` and
+`docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json`.
+
+**Three-cloud-host replication.** The same fullest configuration (TOTP
+included; artifact 593,763 bytes, SHA-256
+`ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe`) was
+measured on three separately created cloud sandbox hosts: 30/30
+correct-provisioning runs per host (medians 0.6522/0.6513/0.7183 s) and
+byte-identical negative-control outcomes across hosts. Per host, three freeze
+captures (0.35 s, 0.45 s, post-marker +0.05 s; ~445 MB scanned per host with a
+byte-identical mirror of the repository scanner, positive control passing on
+each host) replicated the zeroisation pattern: root PRK and purpose key exact
+copies present pre-marker, completely absent post-marker, with zero
+TOTP-seed residue in the scanned representations and zero partial-only
+fragments. Remote captures were scanned in place and then deleted for
+hygiene; scan outputs are counts/booleans only. Full details, including the
+corrected native-enforcement root cause (CPython 3.13 ABI/runtime
+requirement, not sandbox restrictions), are in
+`docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md` and
+`performance_multihost_production.json`.
+
+These remain bounded spot checks: one artifact build each, same-instance-type
+single-provider hosts, local chain, AI-assisted analysis. Heterogeneous
+hardware, public-chain/production-RPC, full lifecycle, compressed/nested
+representations, key-schedule internals beyond the scanned intermediates, and
+independent human reproduction remain open.
+
 
 ## 9. Controlled CPython allocator-liveness/residue experiment (2026-12-22)
 

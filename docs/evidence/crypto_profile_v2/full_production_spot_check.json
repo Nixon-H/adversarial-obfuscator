@@ -165,7 +165,7 @@
     }
   ],
   "scan": {
-    "schema": "nx-crypto-v2-memory-context-scan/v2",
+    "schema": "nx-crypto-v2-memory-context-scan/v3",
     "bytes_scanned": 345591808,
     "members_scanned": 902,
     "positive_control_pass": true,
@@ -176,8 +176,8 @@
       "captures_with_partial_only_fragment_hits": 0,
       "captures_with_secret_exact_hits": 3,
       "captures_with_secret_transformed_hits": 3,
-      "encoded_fragment_hits": 2793,
-      "exact_hits": 23,
+      "encoded_fragment_hits": 3234,
+      "exact_hits": 31,
       "fragment_hits": 688,
       "hit_details_truncated_captures": 3,
       "members_scanned": 902,
@@ -192,6 +192,14 @@
           "partial_only_fragment_hits": 0,
           "transformed_hits": 0
         },
+        "provisioning_input:licence_key_material_raw": {
+          "encoded_fragment_hits": 441,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 9
+        },
         "provisioning_input:licence_material": {
           "encoded_fragment_hits": 0,
           "exact_hits": 9,
@@ -199,6 +207,38 @@
           "partial_only_encoded_fragment_hits": 0,
           "partial_only_fragment_hits": 0,
           "transformed_hits": 0
+        },
+        "provisioning_input:licence_payload_canonical_json": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 2,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_payload_compact_json": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 3,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_signature_hex": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 3,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_signature_raw": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 3
         },
         "provisioning_input:licence_token_json": {
           "encoded_fragment_hits": 0,
@@ -267,32 +307,45 @@
           "transformed_hits": 0
         },
         "provisioning_input": {
-          "encoded_fragment_hits": 2793,
-          "exact_hits": 15,
+          "encoded_fragment_hits": 3234,
+          "exact_hits": 23,
           "fragment_hits": 588,
           "partial_only_encoded_fragment_hits": 0,
           "partial_only_fragment_hits": 0,
-          "transformed_hits": 57
+          "transformed_hits": 69
         }
       },
-      "secret_exact_hits": 19,
-      "secret_transformed_hits": 57,
-      "transformed_hits": 57
+      "secret_exact_hits": 24,
+      "secret_transformed_hits": 66,
+      "transformed_hits": 69
     },
     "provisioning_input_scan_targets": [
+      "provisioning_input:licence_key_material_raw",
       "provisioning_input:licence_material",
+      "provisioning_input:licence_payload_canonical_json",
+      "provisioning_input:licence_payload_compact_json",
+      "provisioning_input:licence_signature_hex",
+      "provisioning_input:licence_signature_raw",
       "provisioning_input:licence_token_json",
       "provisioning_input:release_pin",
       "provisioning_input:seal_shard",
       "provisioning_input:table_shard"
     ],
-    "full_copy_only_scan_targets": [
-      "provisioning_input:licence_token_json"
-    ]
+    "licence_token_parsed_representations_examined": true,
+    "key_schedule_or_intermediate_state_examined": true,
+    "key_schedule_representation_scope": "non-final HKDF-Extract intermediate PRK outputs only; HMAC pad/state objects, SHA-256 compression internals, HKDF-Expand internal counters, and ChaCha/Poly1305 round/accumulator state remain unexamined"
   },
   "redaction": {
     "secret_values_published": false,
     "secret_files_mode": "0600 operator-local",
     "scan_report_serializes_labels_counts_offsets_context_only": true
-  }
+  },
+  "limitations": [
+    "single host; no multi-host replication",
+    "local py-evm/eth-tester loopback chain, not a public chain or production RPC",
+    "three capture points; timing and allocation layout are sample-specific",
+    "no TOTP gate in this artifact; TOTP is measured only in the separate TOTP-enabled spot check",
+    "scan representation set remains bounded; HMAC pad/state objects, SHA-256 compression internals, HKDF-Expand internals, ChaCha/Poly1305 state, compressed/encrypted copies, shorter/custom encodings and allocator metadata are not fully examined",
+    "exact-hit object-shape context is not liveness proof"
+  ]
 }

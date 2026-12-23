@@ -66,11 +66,17 @@ def _key_specs(exp: dict) -> list[KeySpec]:
     ]
     for platform, key in sorted(exp.get("purpose_keys", {}).items()):
         specs.append(KeySpec("purpose_key:" + str(platform), bytes(key)))
+    for stage, key in sorted(exp.get("intermediate_prks", {}).items()):
+        specs.append(KeySpec("intermediate_prk:" + str(stage), bytes(key)))
+    scan_fragment_overrides = exp.get("provisioning_input_scan_fragments", {})
+    secret_overrides = exp.get("provisioning_input_secret", {})
     for name, value in sorted(exp.get("provisioning_inputs", {}).items()):
         if value:
-            scan_fragments = name != "licence_token_json"
+            scan_fragments = scan_fragment_overrides.get(
+                name, name != "licence_token_json")
+            secret = secret_overrides.get(name, True)
             specs.append(KeySpec("provisioning_input:" + str(name), bytes(value),
-                                 scan_fragments=scan_fragments))
+                                 secret=secret, scan_fragments=scan_fragments))
     specs.append(KeySpec("application_marker_component",
                          b"V2_CAPTURE_PAYLOAD_RUNNING", secret=False))
     return specs
@@ -960,12 +966,14 @@ def main() -> int:
                     help="hex table shard, or @path to read it without exposing it in argv")
     ap.add_argument("--release-pin", default="",
                     help="hex release pin, or @path to read it without exposing it in argv")
+    ap.add_argument("--totp-seed", default="",
+                    help="canonical base32 artifact-gate TOTP seed, or @path to read it without exposing it in argv")
     ap.add_argument("--detail-cap", type=int, default=128)
     args = ap.parse_args()
     if not HAS_NUMPY:
         raise SystemExit("numpy is required for the vectorized overlapping-fragment scan")
     artifact = Path(args.artifact).resolve()
-    for attr in ("licence_material", "licence_token", "seal_shard", "table_shard", "release_pin"):
+    for attr in ("licence_material", "licence_token", "seal_shard", "table_shard", "release_pin", "totp_seed"):
         setattr(args, attr, _secret_arg_value(getattr(args, attr)))
     exp = _expected_keys(artifact, args)
     specs = _key_specs(exp)
@@ -973,12 +981,13 @@ def main() -> int:
         spec.label for spec in specs if spec.label.startswith("provisioning_input:"))
     scan_target_key_material = [
         "raw combined key", "root PRK", "platform purpose keys",
+        "non-final HKDF-Extract intermediate PRK outputs",
     ]
     if provisioning_labels:
         scan_target_key_material.append(
             "supplied provisioning inputs (key-factor inputs in key-derivation byte forms; optional full licence token as exact/transformed token text; encoded representations covered by generic transforms)")
     results = {
-        "schema": "nx-crypto-v2-memory-context-scan/v2",
+        "schema": "nx-crypto-v2-memory-context-scan/v3",
         "artifact": artifact.name,
         "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
         "artifact_profile": exp["values"].get("_NX_CRYPTO_PROFILE"),
@@ -1000,7 +1009,8 @@ def main() -> int:
                 "mixed-case hex", "arbitrary whitespace/punctuation wrapping",
                 "chunked/MIME encodings with lines shorter than the fragment width",
                 "nested/proprietary encodings", "secret-share-specific encodings",
-                "compressed/encrypted copies",
+                "compressed/encrypted copies", "lowercase/mixed-case or whitespace-grouped base32",
+                "otpauth URIs and complete enrolment JSON documents",
             ],
             "unexamined_partial_representations": [
                 "encoded fragments shorter than the configured widths",
@@ -1016,14 +1026,35 @@ def main() -> int:
                 "canonical lowercase and uppercase hex text are scanned as encoded copies of "
                 "those raw bytes. An optional full licence-token target scans exact/transformed "
                 "copies of the supplied token text only; its overlapping JSON fragments are not "
-                "treated as independent secret-fragment targets."
+                "treated as independent secret-fragment targets. When the token parses, canonical "
+                "and compact signed-payload JSON, key_material text/decoded bytes, and signature "
+                "hex/decoded bytes are additional bounded parsed-representation targets; payload "
+                "and signature forms are full-copy-only. When a TOTP seed is supplied, raw decoded "
+                "seed bytes and canonical/padded base32 text are additional secret targets. The "
+                "six-digit runtime TOTP code is not scanned because it is too short/collision-prone."
             ),
             "provisioning_input_residue_examined": bool(provisioning_labels),
             "provisioning_input_scan_targets": provisioning_labels,
             "full_copy_only_scan_targets": sorted(
                 spec.label for spec in specs
                 if spec.label.startswith("provisioning_input:") and not spec.scan_fragments),
-            "key_schedule_or_intermediate_state_examined": False,
+            "licence_token_parsed_representations_examined": any(
+                label.startswith("provisioning_input:licence_payload_")
+                or label.startswith("provisioning_input:licence_key_material_")
+                or label.startswith("provisioning_input:licence_signature_")
+                for label in provisioning_labels),
+            "totp_seed_representations_examined": any(
+                label.startswith("provisioning_input:totp_seed")
+                for label in provisioning_labels),
+            "totp_runtime_code_scanned": False,
+            "totp_runtime_code_exclusion_reason": (
+                "six-digit runtime codes are too collision-prone for meaningful "
+                "exact matching in hundred-megabyte memory captures"),
+            "key_schedule_or_intermediate_state_examined": bool(exp.get("intermediate_prks")),
+            "key_schedule_representation_scope": (
+                "non-final HKDF-Extract intermediate PRK outputs only; HMAC pad/state objects, "
+                "SHA-256 compression internals, HKDF-Expand internal counters, and "
+                "ChaCha/Poly1305 round/accumulator state remain unexamined"),
             "utf16_utf32_overlapping_encoded_fragments_examined": False,
             "reversed_encoded_full_copy_range_classification": False,
             "overlapping_fragment_width_bytes": 8,

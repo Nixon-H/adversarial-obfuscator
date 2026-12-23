@@ -237,10 +237,30 @@ for 30 repeats:
 | cloud-3 | 0.1341 | 0.0221 | 0.1174 | 0.2127 | 52,876 |
 
 This is a primitive-only cross-host measurement, not a full production-artifact
-benchmark: the production-provisioned protected artifact
-(`12392fce...02f3`) fails closed in the cloud sandboxes with rc=137 and
-`Self-check error: native enforcement failed to apply` (also as root), because
-the sandbox container does not provide the required native-enforcement
-capabilities. Production-artifact multi-host performance therefore remains
-unmeasured. Evidence:
+benchmark. Evidence:
 `docs/evidence/crypto_profile_v2/performance_multihost_primitive.json`.
+
+**Correction and completion (2026-12-23).** This section originally reported
+that the production-provisioned artifact could not run in the cloud sandboxes
+"because the sandbox container does not provide the required
+native-enforcement capabilities". That root-cause attribution was wrong. The
+rc=137 fail-closed was caused by (1) the native payload module being compiled
+against CPython 3.13 C-API symbols (e.g. `PyObject_VisitManagedDict`) that do
+not exist in the sandbox-default Python 3.12 — reproduced offline as an
+`OSError: undefined symbol` at `ctypes.CDLL` time — and (2)
+python-build-standalone CPython 3.13.5 lacking `os.memfd_create` entirely (a
+PBS build-time feature-detection artifact fixed upstream in 2026). Under
+python-build-standalone CPython 3.13.18 the **complete production-provisioned
+artifact was measured on three cloud sandbox hosts** with the fullest
+configuration to date (signed artifact+manifest, licence token, deterministic
+local py-evm/eth-tester chain gate, release pin, operator seal+table shards,
+artifact-local TOTP gate, native-only packaging): 30/30 successful runs per
+host, medians 0.6522/0.6513/0.7183 s (stdev 0.077-0.090 s) versus an
+operator-workstation smoke median of 0.579 s; negative controls byte-identical
+across hosts and all failing closed. Evidence:
+`docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md` and
+`performance_multihost_production.json`. The deployment constraint is a
+CPython 3.13.x runtime with memfd support matching the build-time
+interpreter. The measurement remains a bounded spot check (one build,
+same-instance-type cloud hosts, local-chain rather than public-chain RPC);
+it is not the full production benchmark.

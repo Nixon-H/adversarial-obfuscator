@@ -1102,7 +1102,17 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     assert "not a zeroisation guarantee" in c14["limitations"]
     assert "release-pin/seal-shard residue" in c14["limitations"]
     assert "fuller-production signed/licence/local-chain" in c14["limitations"]
-    assert "TOTP seed/code and non-exact/parsed licence-token representations remain unmeasured" in c14["limitations"]
+    assert "zero TOTP-seed residue in scanned representations" in c14["limitations"]
+    assert "six-digit runtime TOTP code remains deliberately unscanned" in c14["limitations"]
+    assert "non-exact/nested/compressed licence-token representations" not in c14["limitations"]
+    assert "arbitrary/nested/compressed representations" in c14["limitations"]
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json",
+        "docs/evidence/crypto_profile_v2/performance_multihost_production.json",
+        "docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
     assert "public-chain" in c14["limitations"]
     assert "provisioning-input residue is outside these reports" not in c14["limitations"]
     assert "~23-25x slower" in c14["limitations"]
@@ -1114,7 +1124,9 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     assert "Fuller-production signed/licence/local-chain spot check" in memory_normalized
     assert "345,591,808 bytes" in memory_normalized
     assert "exact serialized licence-token copies" in memory_normalized
-    assert "parsed/non-exact licence-token representations" in memory_normalized
+    assert "nested/compressed or otherwise transformed token representations remain unexamined" in memory_normalized
+    assert "TOTP-enabled seven-point scan" in memory_normalized
+    assert "three-cloud-host replication" in memory_normalized
     scoring = " ".join(c14["scoring_rules"])
     assert "tests/test_memory_context_scanner.py" in scoring
     assert "tests/test_cpython_allocator_residue.py" in scoring

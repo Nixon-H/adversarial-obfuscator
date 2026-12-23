@@ -2075,8 +2075,16 @@ but this is not a zeroisation guarantee: CPython immutable copies cannot be
 reliably wiped; shorter encoded fragments, UTF-16/UTF-32 overlapping encoded
 fragments, independent fragment re-encodings outside the scoped padded
 base64/base64url 8-byte forms, arbitrary/nested/compressed representations,
-TOTP input residue, non-exact/parsed licence-token representations, and
-key-schedule state remain unexamined; and multi-host replication is absent. The pin+shard spot scan
+non-exact/parsed licence-token representations, and
+key-schedule state remain unexamined. A three-host cloud replication
+(2026-12-23, AI-assisted) measured the fullest production configuration to
+date --- signed artifact and manifest, licence token, local py-evm chain
+gate, release pin, both operator shards, artifact-local TOTP gate,
+native-only packaging --- and reproduced the zeroisation pattern on every
+host: root PRK and purpose key present pre-marker, zero exact copies
+post-marker, zero partial-only fragments, and zero TOTP-seed residue in the
+scanned seed representations; it remains same-instance-type single-provider
+evidence rather than heterogeneous-hardware replication. The pin+shard spot scan
 measured release-pin/seal-shard residue and found canonical hex text plus one
 exact raw pin copy persisting post-marker, consistent with the
 environment-provisioning boundary rather than post-start input erasure. A
@@ -2109,9 +2117,15 @@ but exact licence-material input copies, one exact serialized licence-token
 copy per capture, one exact raw pin copy per capture, and canonical
 pin/seal/table lowercase hex text persisted post-marker. This
 is input/environment residue, not key-material residue or post-start input
-erasure; it remains single-host, lab-chain, three-point evidence. Complete
-production configurations and multi-host production memory measurements
-remain untested; see \path{docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md}
+erasure; it remains single-host, lab-chain, three-point evidence.
+A bounded three-host cloud spot check now exists for both timing and memory
+(30/30 correct-provisioning runs per host, medians 0.652/0.651/0.718~s, all
+negative controls failing closed byte-identically across hosts; memory
+zeroisation replicating as described above), but heterogeneous-hardware
+multi-host measurement and public-chain/production-RPC lifecycle
+configurations remain untested; see
+\path{docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md},
+\path{docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md}
 and \path{docs/EXTERNAL_SECURITY_REVIEW.md}. The redesign does not alter
 historical G2 NXS1 results or claims.
 
@@ -2459,8 +2473,8 @@ Campaign G2 aggregate, validity and scoring & First-party experimental measureme
 F-1/F-1b defect and remediation & First-party experimental measurement/event record plus operator-side reproduction and automated regression tests & Not performed (third-party reproduction open) \\
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
-Authenticated-envelope performance & First-party single-host measurement (within-process repeats, not independent sessions) & Not performed (multi-host/session-level and production-provisioned measurements open) \\
-Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning & Not performed (remaining representations/key-schedule state, unmeasured TOTP and non-exact licence-token representations, multi-host/full-production sweeps, independent reproduction open) \\
+Authenticated-envelope performance & First-party single-host measurement plus a bounded three-cloud-host production-provisioned spot check (30/30 correct runs per host, medians 0.652/0.651/0.718~s; fullest gate configuration; negative controls failing closed byte-identically across hosts) & Not performed (heterogeneous-hardware, session-level and public-chain production measurements open) \\
+Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations) & Not performed (remaining representations/key-schedule state, non-exact licence-token representations, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\
 AI-assisted clean-worktree reproduction & AI subagent in a detached worktree at commit \texttt{9a940916} reproduced \texttt{reproduce.py}, \texttt{scoring\_verifier.py}, hidden-vector demo and 164 focused tests & AI-assisted only; independent human/third-party reproduction pending \\
 AI-assisted blinded adjudication & AI subagent independently reproduced Policy A/B counts and 14 per-lane fields with 0 disagreements; differences limited to 3 timeout exclusion-reason wordings, 2 depth overrides absent from blinded input, and Policy C's operator-recorded flag & AI-assisted only; independent human adjudication pending \\
 Bibliography and related-work claims & Structural bibliography verification plus selective full-text/metadata/abstract review; claim-source matrix records review depth & No fresh independent publisher-by-publisher claim verification \\
@@ -2806,8 +2820,22 @@ overlapping raw/encoded input fragments were contained in full
 copies and no partial-only input fragments were found. Detail serialization
 was capped and truncated redundant fragment records, while aggregate/per-label
 counts are complete. This remains single-host, lab-chain, three-point
-evidence, not multi-host, public-chain, TOTP-enabled, or complete production
-lifecycle evidence. The profile narrows and measures
+evidence. A bounded three-cloud-host follow-up (2026-12-23, AI-assisted) added
+the artifact-local TOTP gate to the same fullest configuration and measured
+30/30 correct-provisioning runs per host (medians 0.652/0.651/0.718~s, stdev
+0.077--0.090~s, versus an operator-workstation smoke median of 0.579~s) on
+the 593,763-byte artifact (SHA-256
+\hexhash{ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe});
+negative controls were byte-identical across hosts (missing licence/shards
+rc=78, missing/wrong pin or TOTP rc=137, no payload execution), and per-host
+memory captures reproduced the zeroisation pattern (root PRK/purpose key
+present pre-marker, zero exact copies post-marker) with zero TOTP-seed
+residue in scanned representations. The sandboxed execution required a
+CPython 3.13 runtime with \texttt{memfd} support; an earlier attribution of
+the sandbox failure to container restrictions was corrected to a CPython
+ABI/runtime mismatch. It remains a same-instance-type single-provider,
+lab-chain spot check, not heterogeneous-hardware, public-chain or complete
+production lifecycle evidence. The profile narrows and measures
 the key window (purpose key wiped in \texttt{finally}, mutable buffers, root
 wiped before memfd/dlopen) but does not guarantee zeroisation, and CPython
 immutable copies cannot be reliably wiped.
