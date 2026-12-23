@@ -297,11 +297,16 @@ or parse/context errors before plaintext release).
   zlib/gzip/raw-deflate, mixed-case hex, base32/base32hex full copies;
   UTF-16LE/BE overlapping hex and hex-of-raw key-material fragments; HMAC
   ipad/opad pad forms). A key-schedule-state scan
-  (`tests/test_memory_keystream_state_scanner.py`, 11 tests) covers the
+  (`tests/test_memory_keystream_state_scanner.py`, 12 tests) covers the
   derived-material scanner used for the keystream/Poly1305/state-block/
-  HOTP and provisioning-input extended-fragment sweep, which found bounded
-  keystream residue (91 unique bytes) in the post-decryption marker
-  capture. Representations beyond the scanned forms (nested
+  HOTP and provisioning-input extended-fragment sweep, including the
+  ciphertext-coincidence filter: 80 of the envelope's 4,836 ciphertext
+  blocks are byte-identical to keystream where plaintext is zero, so
+  coincident needles are excluded and a surviving hit can only be
+  genuine residue. The corrected scan found one Poly1305 one-time-key
+  copy per pre capture (remediated via a wiped caller-owned keystream
+  buffer; a re-captured verification scan found zero hits in every
+  derived-material class). Representations beyond the scanned forms (nested
   encodings, compression codecs beyond zlib/gzip/raw-deflate, arbitrary
   wrapping, hash-internal compression state) remain unmeasured.
 - **VM snapshot/migration evidence consistency:** four tests in

@@ -92,7 +92,8 @@ def _payload_key(artifact: Path, args) -> tuple[bytes, bytes, dict]:
                      "envelope — needle derivation unproven")
 
 
-def _keystream_needles(key: bytes, nonce: bytes, ct_len: int) -> dict:
+def _keystream_needles(key: bytes, nonce: bytes, ct_len: int,
+                       ciphertext: bytes = b""):
     nblocks = (ct_len + 63) // 64
     needles = {
         "chacha20_state_block": [],
@@ -127,7 +128,20 @@ def _keystream_needles(key: bytes, nonce: bytes, ct_len: int) -> dict:
         seen.add(frag)
         needles["keystream_fragment_16b"].append(
             {"form": f"frag_off{off}", "needle": frag})
-    return needles
+    # Wherever the plaintext is all zeros the ciphertext equals the
+    # keystream (ct = pt XOR ks), so a keystream-pattern match there is
+    # indistinguishable from a copy of the envelope's own ciphertext —
+    # which legitimately resides in memory.  Drop such needles; hits on
+    # the remainder can only be genuine derived-material residue.  The
+    # block-0 one-time key can never coincide (counter 0 is not XORed).
+    meta = {"ciphertext_coincident_excluded": 0}
+    if ciphertext:
+        for group in ("keystream_block_sampled", "keystream_fragment_16b",
+                      "keystream_head"):
+            kept = [n for n in needles[group] if n["needle"] not in ciphertext]
+            meta["ciphertext_coincident_excluded"] += len(needles[group]) - len(kept)
+            needles[group] = kept
+    return needles, meta
 
 
 def _hotp_needles(seed_text: str, capture_epochs: list) -> list:
@@ -315,7 +329,8 @@ def main() -> int:
     exp = info["expected"]
     parsed = info["envelope"]
     ct_len = parsed["ciphertext_len"]
-    groups = _keystream_needles(key, nonce, ct_len)
+    groups, needle_meta = _keystream_needles(key, nonce, ct_len,
+                                           parsed["ciphertext"])
 
     capture_epochs = []
     for cd in args.capture_dirs:
@@ -339,6 +354,8 @@ def main() -> int:
             "keystream_blocks": (ct_len + 63) // 64,
             "payload_platform": info["platform"],
             "poly1305_tag_verified": True,
+            "ciphertext_coincident_needles_excluded": needle_meta[
+                "ciphertext_coincident_excluded"],
         },
         "needle_count": needle_count,
         "classes": {g: len(v) for g, v in sorted(groups.items())},

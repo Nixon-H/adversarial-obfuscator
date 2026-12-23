@@ -360,14 +360,18 @@ captures only.
   base32/base32hex full copies, zero UTF-16LE/BE overlapping hex and
   hex-of-raw key-material fragments, and zero HMAC ipad/opad pad forms. A
   key-schedule-state scan (keystream needles proven correct by envelope
-  Poly1305 verification) found bounded derived-material residue — one
-  sampled keystream block and a ~23-byte contiguous keystream span (91
-  unique bytes, ~0.03% of the stream) still present in the post-decryption
-  marker capture plus one Poly1305 one-time-key copy per pre capture, held
-  in loop-local temporaries the open routine does not wipe — with zero
-  full RFC 8439 state blocks, zero HOTP digests, and zero UTF-16
-  provisioning-input fragments (all input extended-fragment hits are
-  substrings of the documented canonical hex-text residue). The
+  Poly1305 verification, ciphertext-coincident needles excluded — 80 of
+  4,836 envelope blocks are byte-identical to keystream where plaintext is
+  zero, so unfiltered matches are indistinguishable from legitimate
+  in-memory ciphertext copies) found one genuine derived-material residue
+  class: one Poly1305 one-time-key copy per pre capture (counter-0 output
+  cannot coincide with ciphertext). That residue was remediated —
+  keystream blocks now pack into a wiped caller-owned `bytearray` so no
+  immutable temporary exists — and a seven-capture verification scan on
+  the rebuilt artifact found zero Poly1305-OTK copies, zero keystream,
+  zero full RFC 8439 state blocks, and zero HOTP digests; all input
+  extended-fragment hits are substrings of the documented canonical
+  hex-text residue. The
   allocator experiment scanned 491,356,160 bytes across 24 controlled
   captures: negative controls zero, live controls positive, freed
   immutable `bytes` exact residue present in 6/6 minimal/GC captures with

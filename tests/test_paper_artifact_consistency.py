@@ -1123,6 +1123,7 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
         "docs/evidence/crypto_profile_v2/memory_capture_base32_scan.json",
         "docs/evidence/crypto_profile_v2/memory_capture_hmac_pad_scan.json",
         "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan_verify.json",
     ):
         assert any(path.endswith(suffix) for path in evidence), suffix
     assert "public-chain" in c14["limitations"]
@@ -1142,7 +1143,9 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     assert "memory_capture_extended_repr_scan.json" in memory_normalized
     assert "Key-schedule-state and derived-material scan" in memory_normalized
     assert "memory_capture_keystream_state_scan.json" in memory_normalized
-    assert "91 unique keystream bytes" in memory_normalized
+    assert "memory_capture_keystream_state_scan_verify.json" in memory_normalized
+    assert "ciphertext/keystream coincidence" in memory_normalized
+    assert "zero keystream hits in every class" in memory_normalized
     assert "key-schedule-state/derived-material scans" in c14["claim"]
     assert "TOTP-enabled seven-point scan" in memory_normalized
     assert "three-cloud-host replication" in memory_normalized

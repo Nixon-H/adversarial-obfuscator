@@ -50,7 +50,7 @@ def _nx_aead_quarter_round(state, a, b, c, d):
     state[b] = _nx_aead_rotl32(state[b] ^ state[c], 7)
 
 
-def _nx_aead_block(key, nonce, counter):
+def _nx_aead_block_words(key, nonce, counter):
     initial = list(_nx_aead_struct.unpack("<4I", b"expand 32-byte k"))
     initial += list(_nx_aead_struct.unpack("<8I", key))
     initial += [counter & _NX_AEAD_MASK32]
@@ -65,17 +65,31 @@ def _nx_aead_block(key, nonce, counter):
         _nx_aead_quarter_round(state, 1, 6, 11, 12)
         _nx_aead_quarter_round(state, 2, 7, 8, 13)
         _nx_aead_quarter_round(state, 3, 4, 9, 14)
+    return [(a + b) & _NX_AEAD_MASK32 for a, b in zip(state, initial)]
+
+
+def _nx_aead_block(key, nonce, counter):
     return _nx_aead_struct.pack(
-        "<16I", *((a + b) & _NX_AEAD_MASK32 for a, b in zip(state, initial)))
+        "<16I", *_nx_aead_block_words(key, nonce, counter))
+
+
+def _nx_aead_block_into(key, nonce, counter, out):
+    _nx_aead_struct.pack_into(
+        "<16I", out, 0, *_nx_aead_block_words(key, nonce, counter))
 
 
 def _nx_aead_xor_ciphertext(key, nonce, data, counter=1):
     output = bytearray(len(data))
-    for offset in range(0, len(data), 64):
-        stream = _nx_aead_block(key, nonce, counter + offset // 64)
-        chunk = data[offset:offset + 64]
-        output[offset:offset + len(chunk)] = bytes(
-            value ^ mask for value, mask in zip(chunk, stream))
+    stream = bytearray(64)
+    try:
+        for offset in range(0, len(data), 64):
+            _nx_aead_block_into(key, nonce, counter + offset // 64, stream)
+            chunk = data[offset:offset + 64]
+            for index in range(len(chunk)):
+                output[offset + index] = chunk[index] ^ stream[index]
+    finally:
+        for index in range(64):
+            stream[index] = 0
     return bytes(output)
 
 
@@ -108,10 +122,16 @@ def _nx_aead_seal(key, nonce, plaintext, aad):
     _nx_aead_validate(key, nonce)
     if len(plaintext) > (0xFFFFFFFF - 1) * 64:
         raise ValueError("ChaCha20-Poly1305 plaintext exceeds the counter limit")
-    poly_key = _nx_aead_block(key, nonce, 0)[:32]
-    ciphertext = _nx_aead_xor_ciphertext(key, nonce, plaintext)
-    tag = _nx_aead_poly1305(_nx_aead_mac_data(aad, ciphertext), poly_key)
-    return ciphertext + tag
+    poly_block = bytearray(64)
+    try:
+        _nx_aead_block_into(key, nonce, 0, poly_block)
+        ciphertext = _nx_aead_xor_ciphertext(key, nonce, plaintext)
+        tag = _nx_aead_poly1305(
+            _nx_aead_mac_data(aad, ciphertext), memoryview(poly_block)[:32])
+        return ciphertext + tag
+    finally:
+        for index in range(64):
+            poly_block[index] = 0
 
 
 def _nx_aead_open_envelope(key, nonce, envelope, aad):
@@ -123,11 +143,17 @@ def _nx_aead_open_envelope(key, nonce, envelope, aad):
     tag = envelope[-_NX_AEAD_TAG_SIZE:]
     if len(ciphertext) > (0xFFFFFFFF - 1) * 64:
         raise ValueError("ChaCha20-Poly1305 ciphertext exceeds the counter limit")
-    poly_key = _nx_aead_block(key, nonce, 0)[:32]
-    expected = _nx_aead_poly1305(_nx_aead_mac_data(aad, ciphertext), poly_key)
-    if not _nx_aead_hmac.compare_digest(expected, tag):
-        raise ValueError("ChaCha20-Poly1305 authentication failed")
-    return _nx_aead_xor_ciphertext(key, nonce, ciphertext)
+    poly_block = bytearray(64)
+    try:
+        _nx_aead_block_into(key, nonce, 0, poly_block)
+        expected = _nx_aead_poly1305(
+            _nx_aead_mac_data(aad, ciphertext), memoryview(poly_block)[:32])
+        if not _nx_aead_hmac.compare_digest(expected, tag):
+            raise ValueError("ChaCha20-Poly1305 authentication failed")
+        return _nx_aead_xor_ciphertext(key, nonce, ciphertext)
+    finally:
+        for index in range(64):
+            poly_block[index] = 0
 '''
 
 # Define the canonical helpers in this module.  They are deliberately private;

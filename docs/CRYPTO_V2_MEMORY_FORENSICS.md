@@ -582,12 +582,14 @@ hash-internal compression state beyond the HMAC pad forms; and the
 principled/unbounded exclusions above. Independent human reproduction
 remains open.
 
-## 12. Key-schedule-state and derived-material scan (2026-12-23)
+## 12. Key-schedule-state and derived-material scan, ciphertext-coincidence correction, and remediation (2026-12-23)
 
 A fourth supplementary AI-assisted scan
 (`scripts/scan_memory_keystream_state.py`, schema
 `nx-crypto-v2-memory-keystream-state-scan/v1`, evidence
 `docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`,
+post-remediation verification
+`docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan_verify.json`,
 regression tests `tests/test_memory_keystream_state_scanner.py`) examined
 the same seven TOTP-enabled captures (617,213,952 bytes across 1,557
 region members, same artifact SHA-256) for **derived decryption
@@ -604,53 +606,75 @@ envelope (nonce `eb2239487f72a329d9d838ed`, ciphertext 309,480 bytes =
 4,836 blocks); the payload purpose key was derived through the emitted
 HKDF schedule and **proven correct by verifying the envelope's Poly1305
 tag before scanning** — zero-hit results on these needles are not
-vacuous. 1,494 needles across 13 classes; positive control passed.
+vacuous. Positive control passed.
 
-**Results — derived material does survive, bounded:**
+**Methodology correction — ciphertext/keystream coincidence.** The
+first version of this scan reported 9 keystream-block and 108
+keystream-fragment hits. Post-review analysis identified a coincidence
+class: the payload plaintext contains large zero regions, and where
+plaintext is all-zero the ciphertext equals the keystream byte-for-byte
+(ct = pt XOR ks). A memory pattern matching such a keystream span is
+indistinguishable from a copy of the envelope's own ciphertext, which
+legitimately resides in memory. 80 of the 4,836 ciphertext blocks are
+ciphertext-identical to keystream blocks. The scanner now drops any
+keystream needle whose bytes appear in the envelope ciphertext (13
+needles excluded for this artifact; recorded as
+`envelope.ciphertext_coincident_needles_excluded`) so a remaining hit
+can only be genuine derived-material residue. Re-scanning the original
+captures with corrected needles (a pure-function re-analysis of
+preserved evidence) yielded **zero keystream hits in every class** —
+the earlier numbers were ciphertext copies, not keystream residue.
+The Poly1305 one-time key can never coincide this way (counter-0
+output is consumed as the MAC key, never XORed into ciphertext), so
+the OTK findings below are unaffected by the correction.
 
-- **Keystream residue**: the 0.38 s and 0.49 s pre captures each held
-  four copies of one sampled 64-byte keystream block (block 4,321, which
-  decrypts plaintext offset 276,480-276,543) plus a ~23-byte contiguous
-  keystream span covering plaintext offset ~69-91 at four positions each
-  (~3 MB-strided offsets inside the same anonymous rw heap region;
-  identical intra-region offsets across both runs, consistent with
-  deterministic allocator layout), and one Poly1305 one-time-key copy
-  each. **The post-decryption marker capture (0.637 s) still held one
-  keystream-block copy and the same ~23-byte fragment span** — 91 unique
-  keystream bytes in total, ~0.03 % of the stream — while the earlier
-  sweeps simultaneously show zero key-material copies at that point.
-  The four earliest captures (0.02-0.10 s, pre-decryption) held zero
-  keystream, as expected.
+**Results — corrected:**
+
+- **Poly1305 one-time key (genuine residue, since remediated)**: the
+  0.38 s and 0.49 s pre captures each held one copy of the 32-byte
+  Poly1305 one-time key (ChaCha20 block-0 output first half) — a real
+  decryption-equivalent temporary surviving the open routine. The
+  marker capture held zero.
+- **Keystream**: zero hits in every capture after ciphertext-coincident
+  needles are excluded.
 - **Full 64-byte state blocks**: zero hits in every capture — no
   surviving constants||key||counter||nonce layout copy.
 - **TOTP intermediates**: zero HOTP digest hits across all captures;
-  zero TOTP-seed raw/base32 hits (the seed representations were already
-  zero in the committed scans; extended forms corroborate).
+  zero TOTP-seed raw/base32 hits.
 - **Provisioning-input fragments in extended classes**: hex-of-raw
   overlapping-window fragments of release-pin, seal/table shard,
   licence material, and licence key-material were found in every
-  capture (50-175 hits per input per capture) — but every hit is a
+  capture (counts unchanged by the correction) — but every hit is a
   substring of the canonical hex-text input copies the committed v3
   scan already documents as positive residue; **zero UTF-16LE/BE
-  fragments of any input**, i.e. no additional encoding family exists
-  beyond the documented hex-text residue.
+  fragments of any input**.
 
-**Interpretation.** The open routine holds each 64-byte keystream block
-and the Poly1305 key only in loop-local temporaries
-(`obfuscator/core/crypto_profile_v2.py::_nx_v2_open_with_key`), which the routine never
-wipes — disposal relies on CPython allocator reuse, the same boundary
-the allocator-liveness experiment measured. Residue decays with reuse
-(four block copies at 0.38/0.49 s to one at 0.64 s) and is decryption
-material, not key material: it cannot recover the key, and its attacker
-value is limited to the covered plaintext offsets (<= 91 bytes,
-~0.03 %) given the attacker already holds the ciphertext, which ships
-in the artifact. It nonetheless means the wipe boundary does not
-extend to derived stream temporaries — a documented limitation, not a
-contradiction of the key-material zeroisation observations. Options a
-remediation could evaluate (not claimed): keeping one reusable wiped
-stream buffer, or re-encrypting the payload before payload execution.
-The surviving non-fragment keystream scan classes (head block run,
-state blocks) were zero in all captures.
+**Remediation and verification.** The OTK residue traced to
+`_nx_v2_open_with_key` and the emitted `_nx_aead_*` helpers
+(`obfuscator/core/crypto_profile_v2.py`,
+`obfuscator/core/artifact_aead.py`), which materialised each 64-byte
+keystream block — including block 0, whose first 32 bytes are the
+Poly1305 key — as immutable `bytes` temporaries that CPython cannot
+wipe. The emitted source now packs blocks into a caller-owned 64-byte
+`bytearray` (`_nx_aead_block_into`), reused for both the block-0/Poly1305
+key derivation and the XOR pass and wiped in a `finally` block, so no
+immutable keystream object is ever created (the Rust runtime already
+scrubs via `ScrubOnDrop`; only the pure-Python path leaked). A fresh
+seven-capture run against the rebuilt artifact
+(SHA-256 `684a8817…`, 687,181,824 bytes) scanned with the corrected
+needles found **zero Poly1305-OTK copies, zero keystream, zero state
+blocks, zero HOTP digests** — every derived-material class eliminated —
+while the provisioning-input hex-text residue class reproduced
+unchanged (expected; that residue is the documented input-copy
+persistence, not decryption temporaries).
+
+**Bounded limitation.** The ChaCha `initial`/`state` word lists inside
+the emitted block function remain Python `int`s, which are
+unwipeable; a 64-byte state-block layout (the only form scanned that
+embeds the key) is never materialised contiguously by the fixed code
+and remained zero in all captures, so the residual risk is confined to
+scattered 4-byte word objects with no demonstrated contiguous-form
+recovery path.
 
 
 ## 9. Controlled CPython allocator-liveness/residue experiment (2026-12-22)

@@ -159,15 +159,27 @@ checks they agree).
   key-material fragments; XOR-pad key forms). The key-schedule-state scan
   (`scripts/scan_memory_keystream_state.py`,
   `tests/test_memory_keystream_state_scanner.py`; keystream needles proven
-  correct by envelope Poly1305 verification) found bounded derived-material
-  residue: one sampled keystream block plus a ~23-byte contiguous keystream
-  span (91 unique bytes, ~0.03% of the stream) still present in the
-  post-decryption marker capture and one Poly1305 one-time-key copy per
-  pre capture — decryption material in unwiped loop-local temporaries, not
-  key material — alongside zero full RFC 8439 state blocks, zero HOTP
-  digests, and zero UTF-16 provisioning-input fragments. Evidence:
-  `docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`;
-  methodology: `docs/CRYPTO_V2_MEMORY_FORENSICS.md` §12.
+  correct by envelope Poly1305 verification) initially reported 9
+  keystream-block and 108 keystream-fragment hits. A
+  ciphertext/keystream-coincidence correction — zero-plaintext regions
+  make envelope ciphertext byte-identical to keystream (80 of 4,836
+  blocks coincide), and those bytes legitimately exist in memory — now
+  drops coincident needles, reducing genuine residue to exactly one
+  class: one Poly1305 one-time-key copy per pre capture (counter-0
+  output cannot coincide with ciphertext). That residue was remediated:
+  the emitted `_nx_aead_*` helpers and `_nx_v2_open_with_key` now pack
+  keystream blocks into a caller-owned 64-byte `bytearray` wiped in a
+  `finally` block, so no immutable keystream temporary exists (the Rust
+  runtime already scrubs via `ScrubOnDrop`). A seven-capture
+  verification run on the rebuilt artifact found zero OTK/keystream/
+  state-block/HOTP hits — every derived-material class eliminated.
+  Bounded limitation: the unwipeable Python-int state words inside the
+  block function have no contiguous-form recovery path, and the scanned
+  64-byte state-block layout stayed zero in every capture. Evidence:
+  `docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`
+  (corrected re-analysis) and `memory_capture_keystream_state_scan_verify.json`
+  (post-remediation verification); methodology:
+  `docs/CRYPTO_V2_MEMORY_FORENSICS.md` §12.
 - **Extended VM snapshot/migration nonce evidence:** same-host QEMU/TCG
   memory-state migration-file trials repeated initial post-restore `getrandom`
   outputs in 5/5 unmitigated trials and in none of 4 vmgenid-enabled control

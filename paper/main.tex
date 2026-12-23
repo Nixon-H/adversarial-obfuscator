@@ -2085,15 +2085,19 @@ UTF-16LE/BE overlapping hex key-material fragments, zero hex-of-raw
 key-material fragments, and zero HMAC ipad/opad pad forms
 (617{,}213{,}952~bytes; AI-assisted). A key-schedule-state scan of the
 same captures (keystream needles proven correct by envelope
-Poly1305 verification) found bounded derived-material residue: one
-sampled keystream block and a $\sim$23-byte contiguous keystream span
-(91 unique bytes, $\approx$0.03\% of the stream) still present in the
-post-decryption marker capture plus one Poly1305 one-time-key copy per
-pre capture --- decryption material held in loop-local temporaries the
-open routine does not wipe, not key material --- with zero full
-RFC~8439 state blocks, zero HOTP digests, and zero UTF-16
-provisioning-input fragments (all input extended-fragment hits were
-substrings of the documented hex-text residue). Shorter encoded
+Poly1305 verification, with ciphertext-coincident needles excluded ---
+80 of the 4{,}836 envelope blocks are byte-identical to keystream where
+the plaintext is zero, so unfiltered matches are indistinguishable from
+legitimate in-memory ciphertext copies) found exactly one genuine
+derived-material residue class: a single Poly1305 one-time-key copy in
+each of the two pre captures (counter-0 output can never coincide with
+ciphertext). That residue was remediated --- keystream blocks now pack
+into a wiped caller-owned \texttt{bytearray} so no immutable temporary
+exists --- and a seven-capture verification run on the rebuilt artifact
+found zero Poly1305 one-time-key copies, zero keystream, zero
+RFC~8439 state blocks, and zero HOTP digests; provisioning-input
+extended-fragment hits were all substrings of the documented hex-text
+residue with zero UTF-16 forms. Shorter encoded
 fragments, UTF-32
 overlapping encoded fragments, other compression codecs,
 arbitrary/nested representations, and hash-internal compression state
@@ -2495,7 +2499,7 @@ F-1/F-1b defect and remediation & First-party experimental measurement/event rec
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
 Authenticated-envelope performance & First-party single-host measurement plus a bounded three-cloud-host production-provisioned spot check (30/30 correct runs per host, medians 0.652/0.651/0.718~s; fullest gate configuration; negative controls failing closed byte-identically across hosts) & Not performed (heterogeneous-hardware, session-level and public-chain production measurements open) \\
-Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations); supplementary extended-representation, base32, HMAC-pad, and key-schedule-state scans of the TOTP-enabled captures (zero hits in every scanned class except bounded loop-temporary keystream residue: 91 unique bytes at the marker capture) & Not performed (representation classes beyond the scanned forms, hash-internal compression state, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\
+Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations); supplementary extended-representation, base32, HMAC-pad, and key-schedule-state scans of the TOTP-enabled captures (the single genuine derived-material residue found --- one Poly1305 one-time-key copy per pre capture --- was remediated and a re-captured verification scan found zero hits in every derived-material class) & Not performed (representation classes beyond the scanned forms, hash-internal compression state, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\
 AI-assisted clean-worktree reproduction & AI subagent in a detached worktree at commit \texttt{9a940916} reproduced \texttt{reproduce.py}, \texttt{scoring\_verifier.py}, hidden-vector demo and 164 focused tests & AI-assisted only; independent human/third-party reproduction pending \\
 AI-assisted blinded adjudication & AI subagent independently reproduced Policy A/B counts and 14 per-lane fields with 0 disagreements; differences limited to 3 timeout exclusion-reason wordings, 2 depth overrides absent from blinded input, and Policy C's operator-recorded flag & AI-assisted only; independent human adjudication pending \\
 Bibliography and related-work claims & Structural bibliography verification plus selective full-text/metadata/abstract review; claim-source matrix records review depth & No fresh independent publisher-by-publisher claim verification \\

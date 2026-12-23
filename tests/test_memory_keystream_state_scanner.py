@@ -24,7 +24,7 @@ NONCE = bytes(range(12))
 
 
 def test_state_block_embeds_key_verbatim():
-    needles = _keystream_needles(KEY, NONCE, 4096)
+    needles, _meta = _keystream_needles(KEY, NONCE, 4096)
     states = {n["form"]: n["needle"] for n in needles["chacha20_state_block"]}
     for counter in range(5):
         state = states[f"state_ctr{counter}"]
@@ -36,27 +36,27 @@ def test_state_block_embeds_key_verbatim():
 
 
 def test_poly1305_otk_is_block0_prefix():
-    needles = _keystream_needles(KEY, NONCE, 4096)
+    needles, _meta = _keystream_needles(KEY, NONCE, 4096)
     otk = needles["poly1305_otk"][0]["needle"]
     assert otk == chacha20_block(KEY, 0, NONCE)[:32]
 
 
 def test_keystream_head_matches_block_function():
-    needles = _keystream_needles(KEY, NONCE, 4096)
+    needles, _meta = _keystream_needles(KEY, NONCE, 4096)
     head = needles["keystream_head"][0]["needle"]
     expect = b"".join(chacha20_block(KEY, ctr, NONCE) for ctr in range(1, 9))
     assert head == expect
 
 
 def test_sampled_blocks_are_real_keystream():
-    needles = _keystream_needles(KEY, NONCE, 4096)
+    needles, _meta = _keystream_needles(KEY, NONCE, 4096)
     for item in needles["keystream_block_sampled"]:
         ctr = int(item["form"].split("_")[1])
         assert item["needle"] == chacha20_block(KEY, ctr, NONCE)
 
 
 def test_fragments_are_substrings_of_head_keystream():
-    needles = _keystream_needles(KEY, NONCE, 4096)
+    needles, _meta = _keystream_needles(KEY, NONCE, 4096)
     stream = b"".join(chacha20_block(KEY, ctr, NONCE) for ctr in range(1, 5))
     for item in needles["keystream_fragment_16b"]:
         assert item["needle"] in stream
@@ -126,3 +126,14 @@ def test_positive_control_detects_all_classes():
     }
     pc = _positive_control(groups)
     assert pc["passed"] and pc["classes_checked"] == 2
+
+
+def test_ciphertext_coincident_needles_excluded():
+    # zero-plaintext region -> ciphertext equals keystream -> needle dropped
+    key = bytes(range(32))
+    nonce = bytes(range(12))
+    stream = b"".join(chacha20_block(key, ctr, nonce) for ctr in range(1, 9))
+    needles, meta = _keystream_needles(key, nonce, 512, ciphertext=stream)
+    assert meta["ciphertext_coincident_excluded"] > 0
+    all_needles = [n["needle"] for v in needles.values() for n in v]
+    assert stream[:512] not in all_needles
