@@ -1092,13 +1092,16 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
         "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
         "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
         "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "docs/evidence/ai_assurance/vm_xhost_migration_nonce_summary.json",
         "tests/test_vm_snapshot_nonce_extended.py",
         "tests/test_vm_live_migration_evidence.py",
     ):
         assert any(path.endswith(suffix) for path in evidence), suffix
     assert "not independent human cryptographic review" in c14["independence"].lower() or \
         "independent human cryptographic review NOT PERFORMED" in c14["independence"]
-    assert "not cross-host evidence" in c14["limitations"]
+    assert "direct cross-host execution-fork nonce-reuse evidence" in c14["limitations"]
+    assert "not heterogeneous-hardware evidence" in c14["limitations"]
+    assert "pending cloud-quota restoration" in c14["limitations"]
     assert "not a zeroisation guarantee" in c14["limitations"]
     assert "release-pin/seal-shard residue" in c14["limitations"]
     assert "fuller-production signed/licence/local-chain" in c14["limitations"]
@@ -1135,6 +1138,8 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
     assert "tests/test_vm_snapshot_nonce_extended.py" in tex
     assert "tests/test_vm_live_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in scoring
 
     for rel, status_text in (
         ("docs/blockers/B13-expanded-memory-forensics.md", "PARTIALLY_RESOLVED"),
