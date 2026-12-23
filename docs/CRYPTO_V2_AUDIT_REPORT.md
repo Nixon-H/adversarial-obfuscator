@@ -440,5 +440,6 @@ secrets and failed closed without them; its AI lane returned `null`/`null`
 (confidence 0.8) after identifying the pin/shard binding and failing
 Poly1305 authentication with artifact-only material. This is a bounded
 one-lane signal on one synthetic target, not the Campaign G2 matched-control
-protocol or a statistical result. Ledger B08 is PARTIALLY_RESOLVED; the full
-campaign remains open.
+protocol or a statistical result. Ledger B08 is RESOLVED: the frozen-protocol
+matched campaign ran 2026-12-23 (60/60 valid, 36/60 exact, 60/60 verified
+vs protected 0/60/0/60; `docs/evidence/ai_assurance/matched_control_campaign.md`).

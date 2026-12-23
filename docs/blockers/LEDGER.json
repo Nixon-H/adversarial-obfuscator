@@ -1,158 +1,158 @@
 {
-  "schema": "adversarial-obfuscator-external-blockers-ledger/v1",
-  "baseline_commit": "9a94091688616cdcf9b2198febc31a20c2d82e33",
-  "baseline_tag": "audit-baseline-2026-12-22",
-  "updated": "2026-12-23",
-  "entries": [
-    {
-      "id": "B01",
-      "title": "Section-authentication closure in emitted loader",
-      "status": "RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "tests/test_crypto_v2_section_boundary.py (22 tests), 164 focused passed",
-      "notes": "Local tests at 9a940916 prove outer integrity passes then section layer rejects; independent verification of pushed commit still desirable",
-      "closure_commit": "9a940916"
-    },
-    {
-      "id": "B02",
-      "title": "Documentation/audit consistency guard",
-      "status": "RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "test_audit_documentation_counts_and_status_are_consistent; docs/CRYPTO_V2_AUDIT_REPORT.md",
-      "notes": "Counts, REVIEW status, claim matrix and audit docs synchronized; automated guard added",
-      "closure_commit": "9a940916"
-    },
-    {
-      "id": "B03",
-      "title": "Operator-local path cleanup in artifact helper",
-      "status": "RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "paper/artifact/make_build_seed_audit.py; reproduce.py PASS",
-      "notes": "absmax-tmp default path removed from make_build_seed_audit.py",
-      "closure_commit": "9a940916"
-    },
-    {
-      "id": "B04",
-      "title": "Exact-commit GitHub Actions CI",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "GitHub Actions API for 9a940916; run 50922098650",
-      "notes": "Dependency Review and OSSF Scorecard succeeded; All checks run 50922098650 pending/queued, no jobs yet; not full green",
-      "closure_commit": "9a940916"
-    },
-    {
-      "id": "B05",
-      "title": "Independent cryptographic review",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagent (independent context); human external reviewer pending",
-      "evidence_required": "AI-assisted review report plus signed attributable human review covering listed questions",
-      "notes": "AI-assisted independent-context cryptographic source review completed at baseline 9a940916 (docs/evidence/ai_assurance/crypto_review_ai.md): no Critical/High in NXAE2 core; findings F-1..F-9 triaged and remediated (F-1 seeded section nonce/pack-id binding, F-2 legacy section default refusal, F-3 unsigned crypto manifest refusal, F-5 key zeroization, F-6 v2 rollback lineage root, F-7 explicit nonce test-only enforcement, F-8 purpose token validation, F-9 keyed-PRF artifact-core nonce; F-4 withdrawn after RFC 7539 KAT adjudication). No independent human reviewer has signed off; metadata_mac remains build-root-keyed and is only authenticated publicly via a signed manifest. A second free OpenCode model lane re-reviewed the fixes and found one F-2 opt-in inconsistency, now fixed with a regression test.",
-      "closure_commit": null
-    },
-    {
-      "id": "B06",
-      "title": "Independent reproduction",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagent (independent context); human external reviewer pending",
-      "evidence_required": "AI-assisted clean-worktree report plus independent human/third-party report and discrepancy log",
-      "notes": "AI-assisted independent-context clean-worktree reproduction completed: reproduce.py PASS, scoring_verifier PASS, hidden_vector demo PASS, 164 focused tests passed; report docs/evidence/ai_assurance/independent_reproduction_ai.md. Human external reproduction remains pending. A second AI-assisted clean-worktree reproduction at HEAD 98ae0199 (free OpenCode model lane) re-verified SHA256SUMS (54/54), reproduce.py, scoring_verifier.py, hidden-vector demo and 170 focused tests; report docs/evidence/ai_assurance/independent_reproduction_free_ai.md. Human external reproduction remains pending.",
-      "closure_commit": null
-    },
-    {
-      "id": "B07",
-      "title": "Independent lane/validity adjudication",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagents (blinded independent context, including a free OpenCode model lane); human external adjudicator pending",
-      "evidence_required": "AI-assisted adjudication JSON/report plus independent human adjudication and disagreement table",
-      "notes": "AI-assisted blinded adjudication completed: Policy A/B aggregate counts and 14 per-lane fields matched with 0 disagreements; 3 timeout exclusion_reasons wording differences and 2 depth override differences documented; Policy C observed flag not independently computable from blinded bundle. Human external adjudication remains pending. A second free-model adjudicator (Iceman Contributor Free) independently re-derived Policy A/B from the four blinded inputs: all aggregate counts matched (A 48/33, B 65/45), 0 semantic per-lane disagreements over the compared validity/scoring fields, 62 null-vs-empty representation differences, and 2 documented depth overrides plus 1 ambiguous contaminated-secret case; Policy C remained non-computable from blinded inputs. Report docs/evidence/ai_assurance/independent_adjudication_free_ai.md.",
-      "closure_commit": null
-    },
-    {
-      "id": "B08",
-      "title": "Matched unprotected control",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagent (independent context); full frozen-protocol campaign pending",
-      "evidence_required": "AI-assisted bounded pilot plus frozen protocol + both-arm results and uncertainty intervals",
-      "notes": "AI-only bounded pilot completed (docs/evidence/ai_assurance/matched_control_pilot.md): unprotected source lane recovered SECRET and hidden(3); an unbound protected artifact was also recovered (invalid, expected client-side ceiling); a pin+shard-bound native-only artifact (SHA-256 501eb75b...7127) returned null/null from one AI lane (confidence 0.8), with key derivation failing without the withheld pin/shard. One synthetic target, one lane, static-only, no uncertainty intervals; not the Campaign G2 matched-control protocol. Full campaign remains open.",
-      "closure_commit": null
-    },
-    {
-      "id": "B09",
-      "title": "Second model/provider attacker lane",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagents: Beam Contributor, Iceman Contributor Free, SubQ Savant 1.4 Free (all free OpenCode models)",
-      "evidence_required": "pinned model/provider metadata + results under same protocol",
-      "notes": "Three distinct free OpenCode model families completed the bounded bound-artifact matched-control pilot (docs/evidence/ai_assurance/matched_control_pilot.md), all returning null/null. Model/agent metadata is recorded, but this is the pilot protocol, not Campaign G2; a pinned second lane under the G2 protocol remains open.",
-      "closure_commit": null
-    },
-    {
-      "id": "B10",
-      "title": "Complete post-remediation campaign rerun",
-      "status": "NOT_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "full before/after disposition table per scenario",
-      "notes": "64 of 76 baseline scenarios not rerun; only focused waves",
-      "closure_commit": null
-    },
-    {
-      "id": "B11",
-      "title": "Full v2 AI-attacker campaign",
-      "status": "NOT_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1",
-      "notes": "Authenticated-envelope redesign not AI-benchmarked as a full campaign. A bounded pilot on a pin+shard-bound v2 native artifact was attempted by three free OpenCode model lanes (Beam, Iceman, SubQ Savant); all returned null/null without the withheld pin/shards. This is not a versioned full v2 campaign dataset; G2 NXS1 evidence remains separate.",
-      "closure_commit": null
-    },
-    {
-      "id": "B12",
-      "title": "Production-provisioned multi-host performance",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": null,
-      "evidence_required": "multi-host (>=3) and full production-provisioned performance results",
-      "notes": "Multi-host production-provisioned measurement completed 2026-12-23 (AI-assisted): three separate cloud sandbox hosts, 30/30 correct-provisioning successes per host, medians 0.6522/0.6513/0.7183 s; fullest configuration measured (signed artifact+manifest, licence token, local py-evm chain gate, release pin, seal+table shards, TOTP gate, native-only); negative controls byte-identical across hosts and all fail closed. Prior rc=137 failure root-caused to CPython 3.13-vs-3.12 C-API mismatch plus PBS-3.13.5 memfd_create gap \u2014 NOT sandbox restrictions; corrected by CPython 3.13.18 runtime. Evidence: docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md + performance_multihost_production.json. Bounded spot check (one build, same-instance-type hosts, local chain); heterogeneous-hardware benchmark and human reproduction remain open.",
-      "closure_commit": null
-    },
-    {
-      "id": "B13",
-      "title": "Expanded memory forensics",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI-assisted operator-side scanner/experiment implementation and analysis; no independent human reproduction",
-      "evidence_required": "multi-host/full-production memory sweep and TOTP provisioning-input residue measurement (both done in bounded form); remaining unexamined representation classes enumerated in B13 notes, including provisioning-input residue fragments in the extended classes, non-exact licence-token fragments, key-schedule state beyond HMAC pad forms; independent human reproduction",
-      "notes": "Memory zeroization/residue pattern replicated across three cloud hosts 2026-12-23 with the fullest production configuration incl. TOTP gate: root PRK + purpose key present at 0.35/0.45 s, zero exact copies post-marker on every host; provisioning-input residue matches single-host analyses. Byte-identical scanner mirror used; captures deleted post-scan. Open: public-chain/production-RPC lifecycle config, heterogeneous hardware, remaining representations, key-schedule state, human reproduction. Extended-representation closure scans 2026-12-23 on the seven TOTP-enabled captures (617,213,952 bytes, positive controls passing): zero hits for zlib/gzip/raw-deflate compressed full copies, mixed-case hex full copies, base32/base32hex full copies (independently corroborated), UTF-16LE/BE overlapping hex key-material fragments, hex-of-raw key-material fragments, and HMAC ipad/opad pad forms. Still open: representation classes enumerated in the B13 doc, non-exact token fragments, key-schedule state beyond HMAC pads, public-chain lifecycle, heterogeneous hardware, finer timing, independent human reproduction.",
-      "closure_commit": null
-    },
-    {
-      "id": "B14",
-      "title": "Nonce snapshot/clone/cross-host operational testing",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "Devin CLI autonomous QEMU experiment plus AI-assisted replication/mitigation/live-migration runs; no independent human reproduction",
-      "evidence_required": "cross-host live-migration/restore evidence across additional hypervisor/kernel configurations; independent human reproduction",
-      "notes": "The first internal-qcow2 snapshot run was negative but is now historical only. External memory-state migration-file restore trials without VM generation ID repeated the first 3-4 32-byte getrandom outputs in 5/5 trials; vmgenid migration-file controls showed no repeated values in 4/4 trials with fresh restore generation IDs. A follow-up same-host live-network migration study used a real concurrently running incoming QEMU destination over loopback TCP. Normal completed migration showed no overlap in 9/9 trials (expected exact-state behavior, not clone-safety evidence). In the deliberate post-postmigrate execution-fork control, values repeated in 3/3 no-vmgenid trials and 3/3 fixed-same-GUID vmgenid trials (3-4 consecutive outputs each), while 0/3 fresh-auto-GUID trials repeated any value. See docs/evidence/ai_assurance/vm_snapshot_nonce_test.md (historical), vm_snapshot_nonce_extended.md/.json, and vm_live_migration_nonce.md/.json. Limitations: same host, QEMU/TCG only, modern kernel, small samples, no disk-writing workload, no other hypervisor/kernel generations (cross-host restore now tested, see the 2026-12-23 update), no in-kernel reseed trace, and no real NXAE2 envelope collision. Auto-GUID trials do not prove migration-time re-randomization; device presence without a fresh GUID is insufficient. Cross-host heterogeneous-hardware/hypervisor-diversity nonce testing remains open. Cross-host update 2026-12-23: KVM cross-host execution-fork restore reproduced 5 consecutive identical 32-byte getrandom values (seq 13-17) across two physical hosts without vmgenid (docs/evidence/ai_assurance/vm_xhost_migration_nonce.md); the vmgenid fresh-auto-GUID control completed the single-variable comparison with identical emission geometry: zero identical (seq, nonce) pairs across all six overlapping positions and no restored value anywhere in the source stream \u2014 cross-host mitigation confirmed; sequence counter continuity with decorrelated randomness is the expected CRNG-reseed signature.",
-      "closure_commit": null
-    },
-    {
-      "id": "B15",
-      "title": "Claim-level reference audit + venue formatting + visual PDF audit",
-      "status": "PARTIALLY_RESOLVED",
-      "owner": "external/research owner (pending assignment)",
-      "reviewer": "AI subagents (reference audit, visual PDF audit); human scholarly review/venue checks pending",
-      "evidence_required": "claim-level audit report (AI-assisted available), venue template and visual PDF audit",
-      "notes": "AI-assisted claim-level reference audit completed (docs/evidence/ai_assurance/reference_claim_audit_ai.md): no fabricated/mismatched refs; P0/P1/P2 wording/table/ledger corrections applied in paper; post-audit remediation-status addendum appended to the audit report. AI-assisted visual PDF audit completed on the 56-page build: all pages rendered/text-checked (no blanks), key pages inspected, title-before-abstract ordering and a float overflow fixed; 0 overfull boxes and 0 undefined references. Venue-specific template/formatting remains pending.",
-      "closure_commit": null
-    }
-  ]
+ "schema": "adversarial-obfuscator-external-blockers-ledger/v1",
+ "baseline_commit": "9a94091688616cdcf9b2198febc31a20c2d82e33",
+ "baseline_tag": "audit-baseline-2026-12-22",
+ "updated": "2026-12-23",
+ "entries": [
+  {
+   "id": "B01",
+   "title": "Section-authentication closure in emitted loader",
+   "status": "RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "tests/test_crypto_v2_section_boundary.py (22 tests), 164 focused passed",
+   "notes": "Local tests at 9a940916 prove outer integrity passes then section layer rejects; independent verification of pushed commit still desirable",
+   "closure_commit": "9a940916"
+  },
+  {
+   "id": "B02",
+   "title": "Documentation/audit consistency guard",
+   "status": "RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "test_audit_documentation_counts_and_status_are_consistent; docs/CRYPTO_V2_AUDIT_REPORT.md",
+   "notes": "Counts, REVIEW status, claim matrix and audit docs synchronized; automated guard added",
+   "closure_commit": "9a940916"
+  },
+  {
+   "id": "B03",
+   "title": "Operator-local path cleanup in artifact helper",
+   "status": "RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "paper/artifact/make_build_seed_audit.py; reproduce.py PASS",
+   "notes": "absmax-tmp default path removed from make_build_seed_audit.py",
+   "closure_commit": "9a940916"
+  },
+  {
+   "id": "B04",
+   "title": "Exact-commit GitHub Actions CI",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "GitHub Actions API for 9a940916; run 50922098650",
+   "notes": "Dependency Review and OSSF Scorecard succeeded; All checks run 50922098650 pending/queued, no jobs yet; not full green",
+   "closure_commit": "9a940916"
+  },
+  {
+   "id": "B05",
+   "title": "Independent cryptographic review",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagent (independent context); human external reviewer pending",
+   "evidence_required": "AI-assisted review report plus signed attributable human review covering listed questions",
+   "notes": "AI-assisted independent-context cryptographic source review completed at baseline 9a940916 (docs/evidence/ai_assurance/crypto_review_ai.md): no Critical/High in NXAE2 core; findings F-1..F-9 triaged and remediated (F-1 seeded section nonce/pack-id binding, F-2 legacy section default refusal, F-3 unsigned crypto manifest refusal, F-5 key zeroization, F-6 v2 rollback lineage root, F-7 explicit nonce test-only enforcement, F-8 purpose token validation, F-9 keyed-PRF artifact-core nonce; F-4 withdrawn after RFC 7539 KAT adjudication). No independent human reviewer has signed off; metadata_mac remains build-root-keyed and is only authenticated publicly via a signed manifest. A second free OpenCode model lane re-reviewed the fixes and found one F-2 opt-in inconsistency, now fixed with a regression test.",
+   "closure_commit": null
+  },
+  {
+   "id": "B06",
+   "title": "Independent reproduction",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagent (independent context); human external reviewer pending",
+   "evidence_required": "AI-assisted clean-worktree report plus independent human/third-party report and discrepancy log",
+   "notes": "AI-assisted independent-context clean-worktree reproduction completed: reproduce.py PASS, scoring_verifier PASS, hidden_vector demo PASS, 164 focused tests passed; report docs/evidence/ai_assurance/independent_reproduction_ai.md. Human external reproduction remains pending. A second AI-assisted clean-worktree reproduction at HEAD 98ae0199 (free OpenCode model lane) re-verified SHA256SUMS (54/54), reproduce.py, scoring_verifier.py, hidden-vector demo and 170 focused tests; report docs/evidence/ai_assurance/independent_reproduction_free_ai.md. Human external reproduction remains pending.",
+   "closure_commit": null
+  },
+  {
+   "id": "B07",
+   "title": "Independent lane/validity adjudication",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagents (blinded independent context, including a free OpenCode model lane); human external adjudicator pending",
+   "evidence_required": "AI-assisted adjudication JSON/report plus independent human adjudication and disagreement table",
+   "notes": "AI-assisted blinded adjudication completed: Policy A/B aggregate counts and 14 per-lane fields matched with 0 disagreements; 3 timeout exclusion_reasons wording differences and 2 depth override differences documented; Policy C observed flag not independently computable from blinded bundle. Human external adjudication remains pending. A second free-model adjudicator (Iceman Contributor Free) independently re-derived Policy A/B from the four blinded inputs: all aggregate counts matched (A 48/33, B 65/45), 0 semantic per-lane disagreements over the compared validity/scoring fields, 62 null-vs-empty representation differences, and 2 documented depth overrides plus 1 ambiguous contaminated-secret case; Policy C remained non-computable from blinded inputs. Report docs/evidence/ai_assurance/independent_adjudication_free_ai.md.",
+   "closure_commit": null
+  },
+  {
+   "id": "B08",
+   "title": "Matched unprotected control",
+   "status": "RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagent (independent context); independent human review remains separate (B05-B07)",
+   "evidence_required": "AI-assisted bounded pilot plus frozen protocol + both-arm results and uncertainty intervals",
+   "notes": "Full 60-lane frozen-protocol matched control executed 2026-12-23 (FROZEN_PROTOCOL.md + pre-outcome amendments A1/A2; pre-registered commits 9eef5067/88465aeb). Control arm: 60/60 valid, 36/60 exact secret recoveries (60.0%, Wilson95 [0.474,0.714]), 60/60 independent hidden-vector passes (100%), 52/60 output-vector recoveries; protected arm frozen reference: 0/60 exact, 0/60 hidden-vector, 3/60 output-vector on the identical scenario set. Non-overlapping Wilson intervals support (do not prove) attribution of protected-arm zeros to the protection layer. Evidence: docs/evidence/ai_assurance/matched_control_campaign.md + re-bench/control-arm/. AI-assisted evidence, not independent human review.",
+   "closure_commit": "pending (control-arm evidence batch)"
+  },
+  {
+   "id": "B09",
+   "title": "Second model/provider attacker lane",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagents: Beam Contributor, Iceman Contributor Free, SubQ Savant 1.4 Free (all free OpenCode models)",
+   "evidence_required": "pinned model/provider metadata + results under same protocol",
+   "notes": "Three distinct free OpenCode model families completed the bounded bound-artifact matched-control pilot (docs/evidence/ai_assurance/matched_control_pilot.md), all returning null/null. Model/agent metadata is recorded, but this is the pilot protocol, not Campaign G2; a pinned second lane under the G2 protocol remains open.",
+   "closure_commit": null
+  },
+  {
+   "id": "B10",
+   "title": "Complete post-remediation campaign rerun",
+   "status": "NOT_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "full before/after disposition table per scenario",
+   "notes": "64 of 76 baseline scenarios not rerun; only focused waves",
+   "closure_commit": null
+  },
+  {
+   "id": "B11",
+   "title": "Full v2 AI-attacker campaign",
+   "status": "NOT_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1",
+   "notes": "Authenticated-envelope redesign not AI-benchmarked as a full campaign. A bounded pilot on a pin+shard-bound v2 native artifact was attempted by three free OpenCode model lanes (Beam, Iceman, SubQ Savant); all returned null/null without the withheld pin/shards. This is not a versioned full v2 campaign dataset; G2 NXS1 evidence remains separate.",
+   "closure_commit": null
+  },
+  {
+   "id": "B12",
+   "title": "Production-provisioned multi-host performance",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": null,
+   "evidence_required": "multi-host (>=3) and full production-provisioned performance results",
+   "notes": "Multi-host production-provisioned measurement completed 2026-12-23 (AI-assisted): three separate cloud sandbox hosts, 30/30 correct-provisioning successes per host, medians 0.6522/0.6513/0.7183 s; fullest configuration measured (signed artifact+manifest, licence token, local py-evm chain gate, release pin, seal+table shards, TOTP gate, native-only); negative controls byte-identical across hosts and all fail closed. Prior rc=137 failure root-caused to CPython 3.13-vs-3.12 C-API mismatch plus PBS-3.13.5 memfd_create gap \u2014 NOT sandbox restrictions; corrected by CPython 3.13.18 runtime. Evidence: docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md + performance_multihost_production.json. Bounded spot check (one build, same-instance-type hosts, local chain); heterogeneous-hardware benchmark and human reproduction remain open.",
+   "closure_commit": null
+  },
+  {
+   "id": "B13",
+   "title": "Expanded memory forensics",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI-assisted operator-side scanner/experiment implementation and analysis; no independent human reproduction",
+   "evidence_required": "multi-host/full-production memory sweep and TOTP provisioning-input residue measurement (both done in bounded form); remaining unexamined representation classes enumerated in B13 notes, including provisioning-input residue fragments in the extended classes, non-exact licence-token fragments, key-schedule state beyond HMAC pad forms; independent human reproduction",
+   "notes": "Memory zeroization/residue pattern replicated across three cloud hosts 2026-12-23 with the fullest production configuration incl. TOTP gate: root PRK + purpose key present at 0.35/0.45 s, zero exact copies post-marker on every host; provisioning-input residue matches single-host analyses. Byte-identical scanner mirror used; captures deleted post-scan. Open: public-chain/production-RPC lifecycle config, heterogeneous hardware, remaining representations, key-schedule state, human reproduction. Extended-representation closure scans 2026-12-23 on the seven TOTP-enabled captures (617,213,952 bytes, positive controls passing): zero hits for zlib/gzip/raw-deflate compressed full copies, mixed-case hex full copies, base32/base32hex full copies (independently corroborated), UTF-16LE/BE overlapping hex key-material fragments, hex-of-raw key-material fragments, and HMAC ipad/opad pad forms. Still open: representation classes enumerated in the B13 doc, non-exact token fragments, key-schedule state beyond HMAC pads, public-chain lifecycle, heterogeneous hardware, finer timing, independent human reproduction.",
+   "closure_commit": null
+  },
+  {
+   "id": "B14",
+   "title": "Nonce snapshot/clone/cross-host operational testing",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "Devin CLI autonomous QEMU experiment plus AI-assisted replication/mitigation/live-migration runs; no independent human reproduction",
+   "evidence_required": "cross-host live-migration/restore evidence across additional hypervisor/kernel configurations; independent human reproduction",
+   "notes": "The first internal-qcow2 snapshot run was negative but is now historical only. External memory-state migration-file restore trials without VM generation ID repeated the first 3-4 32-byte getrandom outputs in 5/5 trials; vmgenid migration-file controls showed no repeated values in 4/4 trials with fresh restore generation IDs. A follow-up same-host live-network migration study used a real concurrently running incoming QEMU destination over loopback TCP. Normal completed migration showed no overlap in 9/9 trials (expected exact-state behavior, not clone-safety evidence). In the deliberate post-postmigrate execution-fork control, values repeated in 3/3 no-vmgenid trials and 3/3 fixed-same-GUID vmgenid trials (3-4 consecutive outputs each), while 0/3 fresh-auto-GUID trials repeated any value. See docs/evidence/ai_assurance/vm_snapshot_nonce_test.md (historical), vm_snapshot_nonce_extended.md/.json, and vm_live_migration_nonce.md/.json. Limitations: same host, QEMU/TCG only, modern kernel, small samples, no disk-writing workload, no other hypervisor/kernel generations (cross-host restore now tested, see the 2026-12-23 update), no in-kernel reseed trace, and no real NXAE2 envelope collision. Auto-GUID trials do not prove migration-time re-randomization; device presence without a fresh GUID is insufficient. Cross-host heterogeneous-hardware/hypervisor-diversity nonce testing remains open. Cross-host update 2026-12-23: KVM cross-host execution-fork restore reproduced 5 consecutive identical 32-byte getrandom values (seq 13-17) across two physical hosts without vmgenid (docs/evidence/ai_assurance/vm_xhost_migration_nonce.md); the vmgenid fresh-auto-GUID control completed the single-variable comparison with identical emission geometry: zero identical (seq, nonce) pairs across all six overlapping positions and no restored value anywhere in the source stream \u2014 cross-host mitigation confirmed; sequence counter continuity with decorrelated randomness is the expected CRNG-reseed signature.",
+   "closure_commit": null
+  },
+  {
+   "id": "B15",
+   "title": "Claim-level reference audit + venue formatting + visual PDF audit",
+   "status": "PARTIALLY_RESOLVED",
+   "owner": "external/research owner (pending assignment)",
+   "reviewer": "AI subagents (reference audit, visual PDF audit); human scholarly review/venue checks pending",
+   "evidence_required": "claim-level audit report (AI-assisted available), venue template and visual PDF audit",
+   "notes": "AI-assisted claim-level reference audit completed (docs/evidence/ai_assurance/reference_claim_audit_ai.md): no fabricated/mismatched refs; P0/P1/P2 wording/table/ledger corrections applied in paper; post-audit remediation-status addendum appended to the audit report. AI-assisted visual PDF audit completed on the 56-page build: all pages rendered/text-checked (no blanks), key pages inspected, title-before-abstract ordering and a float overflow fixed; 0 overfull boxes and 0 undefined references. Venue-specific template/formatting remains pending.",
+   "closure_commit": null
+  }
+ ]
 }

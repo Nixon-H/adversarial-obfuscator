@@ -1163,3 +1163,64 @@ def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
     b13_text = (ROOT / "docs/blockers/B13-expanded-memory-forensics.md").read_text(encoding="utf-8")
     b13_requirement = next(line for line in b13_text.splitlines() if line.startswith("- **Evidence required:**"))
     assert "provisioning-input residue" in b13_requirement
+
+
+def test_matched_control_campaign_evidence_consistency():
+    """B08: the completed matched unprotected-control campaign is consistent
+    across the lane records, analysis output, claim matrix, blocker ledger,
+    and paper passages."""
+    results_dir = ROOT / "re-bench" / "control-arm" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 60, len(records)
+    first_pass = list(results_dir.glob("*.invalid-first-pass.json"))
+    assert len(first_pass) == 3  # transient provider.invalid-request records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "control-arm" / "control_analysis.json").read_text())
+    assert analysis["valid_lanes"] == 60
+    assert analysis["exact_recovery"]["k"] == 36
+    assert analysis["exact_recovery"]["n"] == 60
+    assert analysis["hidden_vector_pass"]["k"] == 60
+    assert analysis["output_vector_recovery"]["k"] == 52
+    assert analysis["protected_reference"]["exact_recoveries"] == 0
+    assert analysis["protected_reference"]["hidden_vector_passes"] == 0
+
+    # Every valid record carries the frozen validity shape.
+    valid = 0
+    for rec_path in records:
+        rec = json.loads(rec_path.read_text())
+        v = rec.get("validation") or {}
+        if (not rec.get("provider_error") and not rec.get("harness_error")
+                and not rec.get("timeout") and v.get("answer_json_valid")):
+            valid += 1
+            assert v.get("independent_solution_validation", {}).get("all_passed") is True
+    assert valid == 60
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "matched_control_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "secret recovery: 36/60" in normalized
+    assert "hidden-vector validation pass: 60/60" in normalized
+    assert "0.4737, 0.7143" in normalized
+    assert "not independent human review" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c15 = next(c for c in matrix["claims"] if c["claim_id"] == "C15")
+    assert "36/60" in c15["claim"]
+    assert any("matched_control_campaign.md" in p for p in c15["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b08 = next(e for e in ledger["entries"] if e["id"] == "B08")
+    assert b08["status"] == "RESOLVED"
+    assert "36/60" in b08["notes"]
+
+    b08_doc = (ROOT / "docs" / "blockers" / "B08-matched-unprotected-control.md").read_text()
+    assert "RESOLVED" in b08_doc
+    assert "36/60" in b08_doc
+    assert "not independent human review" in b08_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Matched unprotected-artifact control" in tex
+    assert "36/60 exact" in tex
+    assert "non-overlapping Wilson intervals" in tex
+    assert "Missing matched unprotected-artifact control" not in tex

@@ -1931,15 +1931,21 @@ preserves the zero source-free recovery/pass result, but does not replace
 independent adjudication; the endpoint requirements should be independently
 reviewed before treating Policy B as a general experimental standard.
 
-\paragraph{Missing matched unprotected-artifact control.} We did not run a
-matched control with the same application logic, hidden-vector interface,
-model, tool budget, timeout, and output schema but without the protection
-layer. The source-assisted controls establish that the evaluator can recognize
-and validate solutions when source/equivalent material is granted; they do not
-establish how difficult the same target would be for this model without the
-protected artifact. The source-free zero-recovery result is therefore evidence
-about the measured protected boundary and model lane, not proof that
-protection alone caused failure or a general resistance claim.
+\paragraph{Matched unprotected-artifact control.} A frozen-protocol matched
+control campaign was executed on the byte-exact pre-protection payload: the
+same 60 source-free scenarios, prompt templates (byte-identical modulo the
+variant token), model family, tool budget, timeout, and output schema, with
+only the protection layer removed. The unprotected arm produced 36/60 exact
+secret recoveries (60.0\%, Wilson 95\% [0.474, 0.714]) and 60/60
+independently verified working decryptions, versus the protected arm's 0/60
+and 0/60 on the identical lane matrix --- non-overlapping intervals. The lane
+stack can therefore extract and exploit this secret class when it is
+extractable, which supports --- does not prove --- attributing the protected
+arm's zero recoveries to the protection layer rather than to harness or model
+incapacity. Residual confounds (free serving tier vs.\ the paid lane, one
+payload, one day) and degraded-realism lanes are disclosed in the evidence
+record; the control remains AI-assisted evidence, not independent human
+review.
 
 \paragraph{Contamination, source grants, and disclosure positions.}
 Obfuscator-source and payload-source lanes contain the target key or payload
@@ -2506,13 +2512,12 @@ performed a cryptographic source review of the frozen baseline: it found no
 Critical/High defect in the NXAE2 core, and its nine filed findings were
 triaged and remediated with regression tests except F-4, which the RFC 7539
 Poly1305 known-answer vector showed to be a false positive. A small AI-only
-matched-control pilot is also recorded: the unprotected source lane recovered
-the secret, an unbound protected arm did too (the expected client-side
-ceiling, so that comparison is invalid), and a pin+shard-bound arm returned no
-secret across three free-model lanes. That is a bounded multi-lane signal, not
-the Campaign \gtwo{} matched-control experiment or a statistical result. These are
-AI-assisted checks, not independent human or third-party cryptographic
-review/reproduction/adjudication.
+matched-control campaign has since been executed under the frozen protocol:
+on the identical 60-scenario matrix the unprotected arm yielded 36/60 exact
+recoveries and 60/60 independently verified solutions versus the protected
+arm's 0/60 and 0/60 (non-overlapping Wilson intervals; disclosed serving-tier
+deviation). These are AI-assisted checks, not independent human or
+third-party cryptographic review/reproduction/adjudication.
 
 \section{Claim-to-evidence matrix}\label{app:claims}
 

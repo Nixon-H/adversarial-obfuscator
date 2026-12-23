@@ -22,7 +22,9 @@ these pending files as completed evidence.
   (`crypto_review_ai.md` and the free-model fix re-review
   `crypto_fix_review_free_ai.md`), claim-level reference audit
   (`reference_claim_audit_ai.md`), a bounded matched-control pilot
-  (`matched_control_pilot.md`), the historical single-run QEMU VM
+  (`matched_control_pilot.md`) and the completed frozen-protocol matched
+  unprotected-control campaign (`matched_control_campaign.md` with lane
+  records and analysis under `re-bench/control-arm/`), the historical single-run QEMU VM
   snapshot/restore nonce test (`vm_snapshot_nonce_test.md`), and extended
   snapshot/migration reuse plus vmgenid control evidence
   (`vm_snapshot_nonce_extended.md` and `.json`), and same-host live-network

@@ -96,7 +96,11 @@ checks they agree).
   SubQ Savant 1.4 Free) each returned `null`/`null` because the withheld
   factors prevented key derivation. One synthetic target, static-only.
   Record: `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08
-  is PARTIALLY_RESOLVED and the full campaign remains open.
+  is now RESOLVED — the full frozen-protocol campaign ran 2026-12-23:
+  60/60 valid lanes, 36/60 exact recoveries, 60/60 verified solutions on
+  the unprotected arm vs 0/60 and 0/60 on the protected arm
+  (`docs/evidence/ai_assurance/matched_control_campaign.md`,
+  `re-bench/control-arm/`).
 - **Free-model crypto fix re-review:** Iceman Contributor Free reviewed the
   remediation diff and found one F-2 opt-in inconsistency (missing-version
   legacy packs), now fixed with a cross-path regression test
