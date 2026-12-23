@@ -161,8 +161,13 @@ are secure:
   the source remained paused (expected exact-state behavior), but deliberate
   post-migration execution forks repeated randomness in three of three trials
   without vmgenid and three of three fixed-same-GUID trials, versus zero of
-  three with fresh auto-generated destination GUIDs. This is bounded
-  operational evidence, not cross-host or universal proof. Operators that
+  three with fresh auto-generated destination GUIDs. A cross-host KVM
+  experiment replicated the contrast across a physical host boundary: five
+  consecutive byte-identical cross-host nonce pairs without vmgenid versus
+  zero overlap with fresh auto-generated GUIDs under identical emission
+  geometry (`docs/evidence/ai_assurance/vm_xhost_migration_nonce.md`). This
+  remains bounded operational evidence — one cross-host trial per direction,
+  same instance type — not universal proof. Operators that
   clone VMs must configure generation-ID support/fresh IDs and still treat
   random nonces as collision-bound.
 - **No protection against malicious build environment or supply-chain

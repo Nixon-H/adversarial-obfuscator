@@ -282,19 +282,33 @@ or parse/context errors before plaintext release).
   classification. Scan targets are raw combined/root/purpose keys plus
   non-empty supplied provisioning inputs; pin/seal residue was measured in
   the pin+shard scan; licence/table-shard residue and exact serialized
-  licence-token copies were measured in the fuller-production scan, while TOTP seed/code
-  and non-exact/parsed licence-token representations remain unmeasured in
-  this evidence.
+  licence-token copies were measured in the fuller-production scan. The schema-v3
+  re-scan additionally measured parsed licence-token representations (payload
+  canonical/compact JSON, signature hex/raw, key-material text/raw) and
+  intermediate-PRK schedule stages; a TOTP-enabled scan
+  (`memory_capture_full_production_totp_context_scan.json`; 617,213,952 bytes
+  across seven lifecycle captures) measured TOTP-seed raw and base32 enrolment
+  representations with zero hits in every capture, zero intermediate-PRK hits,
+  and the same pre-marker-only key-material pattern, and the fullest
+  configuration including the artifact-local TOTP gate was replicated on three
+  cloud hosts (`MULTIHOST_PRODUCTION_MEASUREMENT.md`). Representations beyond
+  the scoped forms (compressed/nested encodings, arbitrary wrapping,
+  key-schedule internals beyond the scanned intermediates) remain unmeasured.
 - **VM snapshot/migration evidence consistency:** four tests in
-  `tests/test_vm_snapshot_nonce_extended.py` and four in
-  `tests/test_vm_live_migration_evidence.py` validate the machine-readable
+  `tests/test_vm_snapshot_nonce_extended.py`, four in
+  `tests/test_vm_live_migration_evidence.py`, and four in
+  `tests/test_vm_xhost_migration_evidence.py` validate the machine-readable
   summaries, per-trial timing/hash shape, artifact-hash record counts, and
-  mandatory safety caveats for the bounded same-host QEMU/TCG evidence. They
+  mandatory safety caveats for the bounded same-host QEMU/TCG evidence and
+  the cross-host KVM migration experiment. They
   cover the reported 5/5 unmitigated memory-state restore reuse trials, 4/4
   vmgenid migration-file controls, 9/9 normal live-migration no-overlap
-  trials, and 3/3 versus 0/3 deliberate-fork fixed/fresh-GUID contrasts.
+  trials, 3/3 versus 0/3 deliberate-fork fixed/fresh-GUID contrasts, and the
+  cross-host single-variable comparison (five consecutive identical
+  cross-host nonce pairs without vmgenid versus zero overlap with fresh-auto
+  GUIDs under identical emission geometry).
   These tests validate evidence consistency only; they do not rerun VMs and
-  do not supply cross-host, KVM, other-hypervisor, or human reproduction
+  do not supply heterogeneous-hardware, other-hypervisor, or human reproduction
   evidence.
 
 - **Validator reconciliation:** `paper/artifact/validator_revalidation_summary.json`

@@ -81,7 +81,10 @@ show bounded same-host QEMU/TCG memory-state restore reuse when VM generation
 ID is absent and negative vmgenid-enabled controls with fresh restore GUIDs
 (`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`). Same-host
 live-network migration/fork controls add fixed-GUID versus fresh-GUID evidence
-(`docs/evidence/ai_assurance/vm_live_migration_nonce.md`); these do not
-replace independent review or cross-host testing. See `paper/REVIEW.md`,
+(`docs/evidence/ai_assurance/vm_live_migration_nonce.md`), and a cross-host
+KVM migration experiment adds a bounded single-variable controlled comparison
+across a physical host boundary
+(`docs/evidence/ai_assurance/vm_xhost_migration_nonce.md`); these do not
+replace independent review or heterogeneous-hardware/hypervisor testing. See `paper/REVIEW.md`,
 `docs/CRYPTO_V2_AUDIT_REPORT.md` and `paper/artifact/claim_evidence_matrix.json`
 for the bounded claims actually supported.
