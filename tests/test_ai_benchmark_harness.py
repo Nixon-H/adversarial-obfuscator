@@ -161,6 +161,7 @@ def test_secret_candidate_prefilter_timeout_accepts_large_evidence_roots():
     assert 'capture_output=True,timeout=180)' not in source
 
 
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
 def test_secret_candidate_prefilter_supports_multiline_values(tmp_path):
     rbc = _load('redact_benchmark_credentials_multiline', ROOT / 're-bench/tools/redact_benchmark_credentials.py')
     secret = '-----BEGIN TEST KEY-----\nabcdefgh12345678\n-----END TEST KEY-----'

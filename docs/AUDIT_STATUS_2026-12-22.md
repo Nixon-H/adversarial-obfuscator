@@ -120,7 +120,7 @@ evidence, not independent human validation.
   (`test_build_id`, `test_failure_modes`, `test_hybrid_loader`), and the
   extended 30-file focused suite passes.
 - Historical/section/research suite (earlier run at this revision family):
-  141 passed, 1 skipped (not rerun after doc-only edits).
+  141 passed, 1 skipped (verified historical count; not rerun after doc-only edits).
 - `scripts/verify/preflight.py --quick`: all gates pass.
 - `paper/artifact/reproduce.py`: PASS (54 files); `scoring_verifier.py`: PASS;
   `hidden_vector_evaluator.py --demo`: PASS.

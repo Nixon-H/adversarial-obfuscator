@@ -192,10 +192,9 @@ external reviewer; until then status remains **NOT REVIEWED**.
 - `tests/test_crypto_profile_v2.py`: **56 passed at the baseline snapshot** (54 original plus 2 multiprocess/fork nonce tests); 62 after the AI-review remediation tests were added; `tests/test_crypto_v2_section_boundary.py`: 22 passed; combined focused v2 + section-boundary + seed-policy + paper/artifact + manifest + CLI suite: **164 passed**.
 - New-profile + section-boundary + seed-policy + paper/artifact consistency +
   manifest + CLI-reference suite: **164 passed**.
-- Focused historical crypto/loader/artifact/research-numbers/section suite
-  (including NXS1, key_emit, operator shard, memory lifetime, native path,
-  ChaCha20-Poly1305, AEAD migration, artifact tamper, section split): **141
-  passed, 1 skipped**.
+- **141 passed, 1 skipped** in the verified historical crypto/loader/artifact suite and research-numbers/section suite. Coverage included NXS1, key_emit, operator
+  shard, memory lifetime, native path, ChaCha20-Poly1305, AEAD migration,
+  artifact tamper, and section split.
 - `scripts/verify/preflight.py --quick`: **all gates pass** (collection, ruff,
   undefined globals, core facade currency, CLI reference drift, workflow YAML,
   cargo runtime/relay).

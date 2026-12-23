@@ -637,9 +637,11 @@ def test_la1178_historical_inventory():
 
 
 def test_la1179_root_discovery():
-    src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
-    assert "discover_evidence_roots" in src
-    assert "absmax-ai-workspaces*" in src
+    scan_src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    redactor_src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "discover_evidence_roots" in scan_src
+    assert "return rbc.discover_evidence_roots" in scan_src
+    assert "absmax-ai-workspaces*" in redactor_src
 
 
 def test_la1180_honest_wrapper_semantics():

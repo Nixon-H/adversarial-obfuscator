@@ -651,7 +651,7 @@ captures only.
 - Focused v2 + section-boundary + seed-policy + paper/artifact consistency +
   manifest + CLI suite: **164 passed**.
 - Focused historical crypto/loader/artifact/research-numbers/section suite:
-  **141 passed, 1 skipped**.
+  **141 passed, 1 skipped** (verified historical count).
 - `scripts/verify/preflight.py --quick`: all gates pass.
 - `paper/artifact/reproduce.py`: PASS over the 54-file bundle with updated
   `SHA256SUMS`.

@@ -1,6 +1,10 @@
 name: Greetings
 on:
-  pull_request_target:
+  # pull_request_target now requires an explicit repository Actions event
+  # policy in public repositories.  This action does not checkout or execute
+  # PR code; use pull_request for same-repository PRs instead.  Fork PRs are
+  # skipped below because their token is read-only by design.
+  pull_request:
     types: [opened]
   issues:
     types: [opened]
@@ -9,6 +13,7 @@ permissions:
   pull-requests: write
 jobs:
   greeting:
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/first-interaction@2ec0f0fd78838633cd1c1342e4536d49ef72be54  # v1 immutable pin
