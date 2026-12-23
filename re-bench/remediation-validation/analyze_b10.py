@@ -25,12 +25,15 @@ def wilson(k, n, z=1.959963985):
 
 
 def lane_result(scenario):
-    safe = 'tokenharbor_deepseek-v4.1-flash_free'
-    p = RESULTS / ('absolute-native-only__%s__%s__a1.json' % (scenario, safe))
-    if not p.exists():
+    # Lanes that failed over from :free to the 1017 lane write their record
+    # under the *serving* model name (one() names files by the final model).
+    # Look up by scenario prefix across both possible model suffixes.
+    prefix = 'absolute-native-only__%s__' % scenario
+    cands = sorted(RESULTS.glob(prefix + '*__a1.json'))
+    if not cands:
         return None, 'missing'
     try:
-        rec = json.loads(p.read_text())
+        rec = json.loads(cands[-1].read_text())
     except Exception:
         return None, 'unparseable'
     return rec, 'ok'
