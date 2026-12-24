@@ -63,6 +63,15 @@ NXS1/XOR construction.
   15:07 UTC pool reset; the remaining pre-reset plan allowance (33%) cannot
   fit a full matrix (~66% of plan pool consumed by B10's 76+40 lane
   executions) and partial-campaign evidence is invalid by design.
+- **Execution arrangement (disclosed 2026-12-24)**: an autonomous watcher
+  (`/home/nixon/absmax-b11/b11-autorun.sh`, kill with `pkill -f b11-autorun`)
+  waits for the reset, verifies the free pool actually serves before
+  launching (never burning plan allowance early), enforces a 7G disk guard,
+  runs the matrix with the same sweep-until-valid discipline as the manual
+  B10 campaign (runner re-invocation retries invalid cells inline), and
+  writes the completion marker. Evidence integration, the redaction gate,
+  and the consistency pins remain a separate reviewed step, not part of the
+  autonomous path.
 - **Sandbox topology, validity rules, concurrency, output-root class**:
   unchanged from B10 (`bwrap` isolation, redaction-armed socket bridge,
   invalid-is-not-resistance, `--parallel 2`, matrix id `b11r1`,
