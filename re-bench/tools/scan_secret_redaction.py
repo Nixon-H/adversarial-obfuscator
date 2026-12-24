@@ -59,7 +59,11 @@ def license_secret_scan_values():
 
 
 def _provisioning_lane_workspace(path):
- for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-shard-licence'):
+ # Lanes whose measurement design hands runtime secret files to the
+ # attacker: the full-secrets lanes, partial-leak-shard-licence, the
+ # licence-only leak lane, and the maximum-hypothetical complete-
+ # disclosure position (its intentional_grants list runtime.licence).
+ for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-shard-licence','partial-leak-licence','obfuscore-maximum-hypothetical'):
   if '/'+lane+'/' in path and '/workspaces/' in path:
    return True
  return False

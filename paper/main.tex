@@ -1947,6 +1947,25 @@ payload, one day) and degraded-realism lanes are disclosed in the evidence
 record; the control remains AI-assisted evidence, not independent human
 review.
 
+\paragraph{Post-remediation full-matrix rerun.} The complete 76-scenario
+baseline matrix was rerun under a frozen pre-registered protocol against the
+post-remediation artifact (SHA-256 \texttt{999365a65a\ldots}, built in the
+clean window after the stage-3 release-pin key binding). All 76 lanes reached
+valid records after the protocol's retry passes on transient provider 400s.
+Exact secret recovery was 2/76 (2.6\%, Wilson 95\% [0.007, 0.091]) versus the
+frozen baseline's 4/76 (5.3\%, [0.021, 0.128]); a per-lane key-provenance
+audit shows both recoveries used the rotated key literal granted inside the
+lanes' own source materials, so derived (artifact-broken) recoveries were
+0/76. Three of four baseline recoverers flipped to no-recovery, including
+\texttt{source-assisted-secrets-withheld} --- the cell the stage-3 binding was
+built to close --- where the agent explicitly reported the granted source key
+while recording the artifact's effective key as not recovered;
+\texttt{partial-source-half} still recovers its granted partial-source
+literal. The aggregate rate intervals overlap, so the per-cell dispositions
+are the load-bearing evidence rather than the rate delta; the campaign
+remains AI-assisted evidence on one payload, one day, and a serving-tier
+deviation from the baseline lane.
+
 \paragraph{Contamination, source grants, and disclosure positions.}
 Obfuscator-source and payload-source lanes contain the target key or payload
 semantics in granted material, so their exact-match recoveries and 4/4

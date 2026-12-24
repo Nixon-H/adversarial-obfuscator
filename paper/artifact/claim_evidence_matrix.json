@@ -478,6 +478,36 @@
     "../../re-bench/control-arm/control_analysis.json",
     "../../re-bench/control-arm/results/"
    ]
+  },
+  {
+   "claim_id": "C16",
+   "claim": "Post-remediation full-matrix rerun (the exact 76 baseline scenarios on post-stage-3 artifact 999365a65a at 6094491b): 76/76 valid lanes, 2/76 exact secret recoveries (2.6%, Wilson95 [0.007,0.091]) vs frozen baseline 4/76 (5.3%, [0.021,0.128]). Both recoveries are key_provenance=provisioned (the rotated key literal was granted inside the lane's own source materials); zero derived/artifact-broken recoveries. 3 of 4 baseline recoverers flipped to no-recovery including source-assisted-secrets-withheld (the stage-3 pin-binding target cell); partial-source-half still recovers via its granted partial source.",
+   "evidence_paths": [
+    "../../docs/evidence/ai_assurance/remediation_validation_campaign.md",
+    "../../re-bench/remediation-validation/FROZEN_PROTOCOL.md",
+    "../../re-bench/remediation-validation/b10_analysis.json",
+    "../../re-bench/remediation-validation/RESULTS_SECTION.md",
+    "../../re-bench/remediation-validation/lane_list.json",
+    "../../re-bench/remediation-validation/baseline_reference.json",
+    "../../re-bench/remediation-validation/results/"
+   ],
+   "lane_ids": [
+    "76 absolute-native-only lanes (re-bench/remediation-validation/results/*__a1.json)"
+   ],
+   "artifact_sha256": [
+    "999365a65ab26ca4cf2ade7be4946e4574b083539af279c9cddd6ea9ee81ea4c"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "FROZEN_PROTOCOL.md (validity rules, retry policy, interpretation boundary)"
+   ],
+   "evidence_class": "frozen-protocol full-matrix post-remediation rerun, pre-registered before outcomes (commit 57a866fd)",
+   "independence": "AI-assisted; not independent human review or third-party reproduction",
+   "limitations": "Serving-tier deviation (tokenharbor :free + operator-authorised 1017 failover vs baseline opencode-go lane); target secret deliberately rotated (retired secret transited providers pre-redaction); chain transcript acquired relay-side rather than kernel-trace; recovery-rate intervals overlap (2/76 vs 4/76) so the aggregate change alone is not significant \u2014 per-cell dispositions are the load-bearing evidence; 11 invalid transient-provider records preserved; one lane needed a neutral SECRETS_ROOT spelling after a path-value detector false-positive.",
+   "machine_readable_metadata": [
+    "../../re-bench/remediation-validation/b10_analysis.json",
+    "../../re-bench/remediation-validation/results/"
+   ]
   }
  ]
 }

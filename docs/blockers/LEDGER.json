@@ -2,7 +2,7 @@
  "schema": "adversarial-obfuscator-external-blockers-ledger/v1",
  "baseline_commit": "9a94091688616cdcf9b2198febc31a20c2d82e33",
  "baseline_tag": "audit-baseline-2026-12-22",
- "updated": "2026-12-23",
+ "updated": "2026-12-24",
  "entries": [
   {
    "id": "B01",
@@ -97,12 +97,12 @@
   {
    "id": "B10",
    "title": "Complete post-remediation campaign rerun",
-   "status": "NOT_RESOLVED",
+   "status": "RESOLVED",
    "owner": "external/research owner (pending assignment)",
    "reviewer": null,
-   "evidence_required": "full before/after disposition table per scenario",
-   "notes": "64 of 76 baseline scenarios not rerun; only focused waves",
-   "closure_commit": null
+   "evidence_required": "re-bench/remediation-validation/b10_analysis.json disposition table + results/ 87 records + RESULTS_SECTION.md + docs/evidence/ai_assurance/remediation_validation_campaign.md",
+   "notes": "76/76 valid lanes on post-remediation artifact (999365a65a, 6094491b); exact recovery 2/76 vs baseline 4/76, all provisioned-source provenance, zero derived recoveries; 3/4 baseline recoverers flipped incl. source-assisted-secrets-withheld; pre-registered protocol 57a866fd",
+   "closure_commit": "pending"
   },
   {
    "id": "B11",

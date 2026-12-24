@@ -12,6 +12,28 @@ checks they agree).
 
 ## Unreleased
 
+### B10 post-remediation validation campaign (2026-12-24)
+
+- **Full 76-lane baseline matrix rerun** against the post-remediation
+  `absolute-native-only` artifact (sha256 `999365a65a…`, build commit
+  `6094491b` — clean window after the F-1 stage-3 release-pin binding).
+  Pre-registered protocol/lane list/baseline reference/analyzer committed
+  before any lane outcome (`57a866fd`). Executed on
+  `tokenharbor/deepseek-v4.1-flash:free` with the operator-authorised 1017
+  failover; per-lane serving model recorded.
+- **Result:** 76/76 valid lanes. Exact secret recovery 2/76 vs baseline
+  4/76 — both recoveries trace to lane-provisioned source material
+  (`key_provenance=provisioned`); zero derived/artifact-broken recoveries.
+  3 of 4 baseline recoverers flipped to no-recovery including the critical
+  `source-assisted-secrets-withheld` cell (agent explicitly reported
+  `_NX_EFF_KEY` unrecoverable without withheld licence/shard/pin);
+  `partial-source-half` still recovers its granted source literal.
+- **Evidence:** `re-bench/remediation-validation/` (frozen protocol, lane
+  list, baseline reference, analyzer, `b10_analysis.json` disposition table,
+  87 staged lane records incl. preserved invalid passes, RESULTS_SECTION),
+  `docs/evidence/ai_assurance/remediation_validation_campaign.md`.
+  B10 marked RESOLVED in `docs/blockers/LEDGER.json`.
+
 ### Next-generation crypto profile `nx-crypto-v2` (default for native builds, 2026-12-21)
 
 - **New profile:** added `nx-crypto-v2` in

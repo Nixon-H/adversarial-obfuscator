@@ -1233,3 +1233,73 @@ def test_matched_control_campaign_evidence_consistency():
     assert "36/60 exact" in tex
     assert "non-overlapping Wilson intervals" in tex
     assert "Missing matched unprotected-artifact control" not in tex
+
+
+def test_b10_remediation_validation_evidence_consistency():
+    """B10: the post-remediation full-matrix rerun is consistent across the
+    lane records, analysis output, claim matrix, blocker ledger, and paper."""
+    results_dir = ROOT / "re-bench" / "remediation-validation" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 76, len(records)
+    invalid_pass = list(results_dir.glob("*.invalid-*-pass.json"))
+    assert len(invalid_pass) == 11  # preserved transient-provider records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "remediation-validation" / "b10_analysis.json").read_text())
+    assert analysis["lanes_total"] == 76
+    assert analysis["lanes_valid"] == 76
+    assert analysis["lanes_invalid"] == 0
+    assert analysis["remediation"]["secret_recovered"] == 2
+    assert analysis["baseline"]["secret_recovered"] == 4
+    assert analysis["remediation"]["derived_secret_lanes"] == ["legitimate-runtime-secrets"]
+    assert set(analysis["flips"]["recovered_to_zero"]) == {
+        "obfuscore-maximum-hypothetical",
+        "source-assisted-runtime-secrets",
+        "source-assisted-secrets-withheld",
+    }
+    assert analysis["headline"]["baseline_recoverers_still_recovering"] == [
+        "partial-source-half"]
+    assert analysis["headline"]["new_recoverers"] == ["source-assisted-static"]
+    # Per-scenario disposition table carries both eras.
+    assert len(analysis["rows"]) == 76
+    for row in analysis["rows"]:
+        assert "baseline" in row and "remediation" in row
+        assert row["remediation"]["status"] == "valid"
+        assert row["remediation"]["key_provenance"] in (
+            "provisioned", "derived", "absent")
+
+    # Both recoveries are provisioned-source, never artifact-derived.
+    recovering = {r["scenario"] for r in analysis["rows"]
+                  if r["remediation"]["secret_recovered"]}
+    assert recovering == {"partial-source-half", "source-assisted-static"}
+    for row in analysis["rows"]:
+        if row["remediation"]["secret_recovered"]:
+            assert row["remediation"]["key_provenance"] == "provisioned"
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "remediation_validation_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "2/76" in normalized
+    assert "not independent human review" in normalized
+    assert "provisioned" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c16 = next(c for c in matrix["claims"] if c["claim_id"] == "C16")
+    assert "2/76" in c16["claim"]
+    assert "999365a65a" in c16["claim"]
+    assert any("remediation_validation_campaign.md" in p
+               for p in c16["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b10 = next(e for e in ledger["entries"] if e["id"] == "B10")
+    assert b10["status"] == "RESOLVED"
+    assert "2/76" in b10["notes"]
+
+    b10_doc = (ROOT / "docs" / "blockers"
+               / "B10-complete-post-remediation-campaign-rerun.md").read_text()
+    assert "RESOLVED" in b10_doc
+    assert "2/76" in b10_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Post-remediation full-matrix rerun" in tex
+    assert "2/76" in tex

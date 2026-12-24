@@ -34,7 +34,7 @@ against the post-remediation artifact.
   provisioning, validity rules, and isolated hidden-vector validation as the
   baseline-era harness lineage).
 - **Target payload**: `pydeobsbench/targets.py` cipher target **at 6094491b**,
-  whose secret was deliberately rotated (`cipher-master-K_77` →
+  whose secret was deliberately rotated (the retired pre-rotation literal →
   `rotated-public-target-key-v2`) for this generation: the retired secret
   transited providers pre-redaction, so recovery evidence on it would be
   uninterpretable. The operator-private oracle
