@@ -102,7 +102,7 @@
    "reviewer": null,
    "evidence_required": "re-bench/remediation-validation/b10_analysis.json disposition table + results/ 87 records + RESULTS_SECTION.md + docs/evidence/ai_assurance/remediation_validation_campaign.md",
    "notes": "76/76 valid lanes on post-remediation artifact (999365a65a, 6094491b); exact recovery 2/76 vs baseline 4/76, all provisioned-source provenance, zero derived recoveries; 3/4 baseline recoverers flipped incl. source-assisted-secrets-withheld; pre-registered protocol 57a866fd",
-   "closure_commit": "pending"
+   "closure_commit": "195e4b7b"
   },
   {
    "id": "B11",

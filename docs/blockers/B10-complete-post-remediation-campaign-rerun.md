@@ -3,7 +3,7 @@
 - **Status:** RESOLVED
 - **Owner:** external/research owner (pending assignment)
 - **Reviewer:** pending/not assigned
-- **Closure commit:** pending (this change)
+- **Closure commit:** 195e4b7b
 - **Evidence required:** full before/after disposition table per scenario
 - **Evidence delivered:** `re-bench/remediation-validation/b10_analysis.json`
   (76-row before/after disposition table), `results/` (87 lane records,
