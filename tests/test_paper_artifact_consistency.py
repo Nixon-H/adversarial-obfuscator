@@ -225,6 +225,18 @@ def test_model_provenance_and_claim_evidence_matrix_are_consistent():
             assert (ARTIFACT / "redacted_transcripts" / transcript).exists(), transcript
 
 
+def test_manuscript_claim_table_covers_every_matrix_claim():
+    """Every claim_id in claim_evidence_matrix.json must appear as a row in the
+    manuscript's claim-to-evidence longtable. C15/C16 drifted out of sync when
+    the matched-control and post-remediation campaigns landed; pin the
+    invariant so a matrix update without a manuscript row fails fast."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    missing = [c["claim_id"] for c in matrix["claims"]
+               if (c["claim_id"] + ":") not in tex]
+    assert not missing, "claim rows missing from paper/main.tex: %s" % missing
+
+
 def test_claim_source_matrix_and_reference_metadata():
     import re
 
