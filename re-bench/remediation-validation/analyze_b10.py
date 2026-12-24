@@ -34,16 +34,26 @@ def wilson(k, n, z=1.959963985):
 def lane_result(scenario):
     # Lanes that failed over from :free to the 1017 lane write their record
     # under the *serving* model name (one() names files by the final model).
-    # Look up by scenario prefix across both possible model suffixes.
+    # A retried lane can leave BOTH records: the stale invalid :free file and
+    # the retry outcome under the 1017 name.  Prefer a valid record over an
+    # invalid one; otherwise take the most recently written.
     prefix = 'absolute-native-only__%s__' % scenario
-    cands = sorted(RESULTS.glob(prefix + '*__a1.json'))
+    cands = sorted(RESULTS.glob(prefix + '*__a1.json'),
+                   key=lambda p: p.stat().st_mtime)
     if not cands:
         return None, 'missing'
-    try:
-        rec = json.loads(cands[-1].read_text())
-    except Exception:
+    recs = []
+    for c in cands:
+        try:
+            recs.append(json.loads(c.read_text()))
+        except Exception:
+            continue
+    if not recs:
         return None, 'unparseable'
-    return rec, 'ok'
+    for rec in reversed(recs):  # newest first
+        if not invalid_reasons(rec):
+            return rec, 'ok'
+    return recs[-1], 'ok'
 
 
 def invalid_reasons(rec):
