@@ -17,6 +17,11 @@
 - Benchmark secrets and licence-derived keys must remain outside agent sandboxes and must be redacted from provider-bound traffic.
 - Evidence redaction verification uses `python3 re-bench/tools/redact_benchmark_credentials.py` followed by `python3 re-bench/tools/scan_secret_redaction.py`; the scanner covers raw results, live copied workspaces, OpenCode state, historical invalid/smoke roots, copied OpenCode home, action-verification output, scratch evidence, and proxy operational logs across exact/JSON/base64/hex representations and should report `credential_hits=0`.
 
+## Known matrix-runner hazards (found 2026-12-25 during the B11 campaign)
+
+- `run_profile_matrix.py`'s resume/skip logic looks for records under the *requested* model filename, but failover lanes write their record under the *serving* model name (`ai_bench.one` rebinds `model` mid-lane). A full-matrix relaunch therefore cannot see failover completions and re-runs every completed lane — quota burn and evidence churn. B10 never hit this because its retries were surgical single-lane invocations. Until the runner learns any-serving-model skip semantics, matrix-level resume must compute remaining lanes externally (lanes with no valid record under ANY serving-model name) and pass only those via `--scenarios`; see `b11_preserve_and_remaining.py` in the B11 campaign root for the reference implementation.
+- `ai_bench.one` writes the result record to a fixed per-lane path and the workspace preservation replaces the prior attempt's copied workspace in place, so retrying a lane DESTROYS the invalid attempt's record and workspace evidence unless they are moved aside first. Cherry-picking-defense provenance depends on preserving invalid records (`*.invalid-<ordinal>-pass.json` convention) BEFORE any retry pass. Do not edit retry tooling mid-campaign; apply the external preservation step.
+
 ## Audit citation convention
 
 - Audit documents that are explicitly dated snapshots (e.g. `audit/2026-11-*/`) are historical records: do not rewrite them to fix drift.
