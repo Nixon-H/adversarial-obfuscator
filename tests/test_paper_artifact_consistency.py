@@ -225,6 +225,31 @@ def test_model_provenance_and_claim_evidence_matrix_are_consistent():
             assert (ARTIFACT / "redacted_transcripts" / transcript).exists(), transcript
 
 
+def test_attribution_campaigns_reported_in_results_not_validity():
+    """The matched-control and post-remediation-rerun campaigns are the
+    strongest attribution evidence in the manuscript; the 2026-12-25 review
+    pass moved them out of Threats-to-Validity into a Results II subsection.
+    Pin the placement: both paragraphs must appear between the Results II
+    section header and the Discussion section, and sec:attribution must be
+    referenced from the validity section's compression pointer."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    results2 = tex.index("\\section{Results II")
+    discussion = tex.index("\\section{Discussion}")
+    validity = tex.index("\\section{Threats to Validity")
+    assert results2 < discussion < validity
+    for marker in (
+        "\\paragraph{Matched unprotected-artifact control.}",
+        "\\paragraph{Post-remediation full-matrix rerun.}",
+    ):
+        pos = tex.index(marker)
+        assert results2 < pos < discussion, (
+            marker + " must report inside Results II, not validity")
+    assert "\\label{sec:attribution}" in tex
+    validity_body = tex[validity:]
+    assert "sec:attribution" in validity_body, (
+        "validity section must point back at the attribution results")
+
+
 def test_manuscript_claim_table_covers_every_matrix_claim():
     """Every claim_id in claim_evidence_matrix.json must appear as a row in the
     manuscript's claim-to-evidence longtable. C15/C16 drifted out of sync when
