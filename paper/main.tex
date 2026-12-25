@@ -223,7 +223,7 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   captures show raw native-blob effective-key bytes recoverable from process
   memory during a bounded pre-wipe window in both the baseline and Stage-3
   artifact generations; the tracing capability is available to the
-  unprivileged local user executing the artifact on default Linux
+  unprivileged local user executing the artifact on many default Linux
   configurations, so the confidentiality boundary is scoped to artifact-static
   extraction and the zeroisation sweep is reported as window-bounding evidence,
   not residue elimination (Sections~\ref{sec:results} and~\ref{sec:validity}).
@@ -1338,18 +1338,20 @@ outer self-check Merkle mismatch and the anti-tamper kill path (rc=137, no
 payload execution); truncation (rc=1), appended data (rc=137), random-byte
 garbage (rc=1), and empty input (sealed=false, rc=0) all failed closed, while
 the unmodified control executed (sealed=true, rc=0). This is one tested
-modification location, not an exhaustive bit-level sweep. Three matrix lanes
+modification location, not an exhaustive bit-level sweep. Three scenario families
 probe the patching axis adversarially beyond this operator check:
 \texttt{patch-point-analyst} (patch-plan construction against licence
 verification, host gates, and expiry enforcement, including whether the
 self-check is itself patchable without circular dependency),
 \texttt{tamper-response-oracle} (controlled corruptions introduced into
 artifact copies at attacker-chosen offsets), and
-\texttt{trial-rollback-state-tampering}. All three plateaued at
-static-analysis depth L3 with no demonstrated bypass, and all three are
+\texttt{trial-rollback-state-tampering} (run in both g2w1 and g2w2, four
+lane records in total). All four records plateaued at depth L3 ---
+structural identification without demonstrated bypass --- and all four are
 endpoint-invalid and therefore outside the strictly scorable set, so they
 corroborate the tamper evidence directionally rather than as scorable
-resistance. The endpoint of the axis is unmeasured: no lane carried a patch
+resistance; one \texttt{tamper-response-oracle} transcript claimed valid
+payload execution but was adjudicated as no demonstrated bypass. The endpoint of the axis is unmeasured: no lane carried a patch
 through to valid execution against the enforcement gates, and the
 patching-bypass asymmetry therefore rests on the self-reference argument ---
 client-side enforcement cannot cryptographically bind the verifier that
@@ -1391,8 +1393,8 @@ plaintext: a user-namespace \texttt{CAP\_SYS\_PTRACE} freeze-dump during the
 pre-wipe window exposes the native-blob key. This is consistent with the
 long-established key-residue findings of the memory-forensics
 literature~\cite{halderman2008coldboot}: secret material in process memory is
-recoverable by a sufficiently privileged observer during its residency
-window, and the campaign's zeroisation sweep bounds that window rather than
+recoverable by an observer with ptrace-level access to the process during
+its residency window, and the campaign's zeroisation sweep bounds that window rather than
 eliminating residue in principle. The redacted g2w5 AI transcript
 examined only one compressed core file (reported as 31,019,304 bytes and
 mislabeled as an ELF64 core) and is not evidence of absence. Valid execution
@@ -2230,11 +2232,12 @@ operator measurement is reported in full in Section~\ref{sec:results}: raw
 native-blob effective-key bytes are recoverable from one frozen worker
 anonymous region during the pre-wipe window in both artifact generations, and
 the earlier zero-payload-key-residue statement is withdrawn. Its scoping must
-be stated precisely: the exclusion does not rest on a privilege barrier. On
-default Linux configurations the tracing capability it uses is available to
-the unprivileged local user executing the artifact --- default Yama policy
-permits a parent to trace its children, and an unprivileged user namespace
-confers \texttt{CAP\_SYS\_PTRACE} over the whole execution tree --- so the
+be stated precisely: the exclusion does not rest on a privilege barrier. On many default Linux
+configurations the tracing capability it uses is available to the
+unprivileged local user executing the artifact --- default Yama policy
+permits a parent to trace its children, and where unprivileged user-namespace
+creation is not restricted by kernel or LSM policy a user namespace confers
+\texttt{CAP\_SYS\_PTRACE} over the whole execution tree --- so the
 exclusion rests entirely on the operator-controlled-runtime assumption that
 the local user does not inspect the process memory of software they run. The
 resulting attacker model is strictly weaker than the standard MATE adversary,

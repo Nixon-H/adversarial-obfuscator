@@ -53,7 +53,7 @@
       "env_name_NX_SEAL_SHARD_member_hits": 4
     },
     "mitigating_control": "The loader calls _nx_zeroize_key_material() after native-blob decryption and before memfd/dlopen; effective-key residue is a transient pre-wipe timing window at the +0.85 s capture point, not evidence of post-execution residue.",
-    "interpretation": "A user-namespace CAP_SYS_PTRACE freeze-dump of the fresh stage-3 artifact at +0.85 s contains raw native-blob effective-key bytes in the pre-wipe window, while the target application secret and output vector were not found. The prior claim that the capture contained no payload-key plaintext is withdrawn; this is a privileged instrumentation position outside the unprivileged local attacker model."
+    "interpretation": "A user-namespace CAP_SYS_PTRACE freeze-dump of the fresh stage-3 artifact at +0.85 s contains raw native-blob effective-key bytes in the pre-wipe window, while the target application secret and output vector were not found. The prior claim that the capture contained no payload-key plaintext is withdrawn; the tracing capability is available to the unprivileged local user executing the artifact on many default Linux configurations (default Yama parent-tracing; user namespaces confer CAP_SYS_PTRACE over the execution tree where unprivileged creation is not restricted), so the position is excluded from the claimed boundary only under the operator-controlled-runtime assumption that the local user does not inspect process memory, not by any privilege barrier."
   },
   "limitations": [
     "one host and one capture time (+0.85 s); no timing sweep",
