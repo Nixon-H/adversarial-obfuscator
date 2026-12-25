@@ -1,2001 +1,2001 @@
 {
-  "barak2012": {
-    "type": "article",
-    "doi": "10.1145/2160158.2160159",
-    "openalex": "https://openalex.org/W2084641398",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "On the (im)possibility of obfuscating programs",
-    "year": 2012,
-    "venue": "Journal of the ACM",
-    "authors": [
-      "Boaz Barak",
-      "Oded Goldreich",
-      "Russell Impagliazzo",
-      "Steven Rudich",
-      "Amit Sahai",
-      "Salil P. Vadhan",
-      "Ke Yang"
+ "barak2012": {
+  "type": "article",
+  "doi": "10.1145/2160158.2160159",
+  "openalex": "https://openalex.org/W2084641398",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "On the (im)possibility of obfuscating programs",
+  "year": 2012,
+  "venue": "Journal of the ACM",
+  "authors": [
+   "Boaz Barak",
+   "Oded Goldreich",
+   "Russell Impagliazzo",
+   "Steven Rudich",
+   "Amit Sahai",
+   "Salil P. Vadhan",
+   "Ke Yang"
+  ],
+  "volume": "59",
+  "issue": "2",
+  "pages": "1--48",
+  "url": "https://doi.org/10.1145/2160158.2160159",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S1"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S1",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
     ],
-    "volume": "59",
-    "issue": "2",
-    "pages": "1--48",
-    "url": "https://doi.org/10.1145/2160158.2160159",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S1"
+    "support_limit": "Supports impossibility bound only; no empirical claim about this artifact.",
+    "source_review": "metadata/abstract only (PDF 403); DOI metadata verified"
+   }
+  ]
+ },
+ "schrittwieser2016": {
+  "type": "article",
+  "doi": "10.1145/2886012",
+  "openalex": "https://openalex.org/W2314464932",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Protecting Software through Obfuscation: Can It Keep Pace with Progress in Code Analysis?",
+  "year": 2016,
+  "venue": "ACM Computing Surveys",
+  "authors": [
+   "Sebastian Schrittwieser",
+   "Stefan Katzenbeisser",
+   "Johannes Kinder",
+   "Georg Merzdovnik",
+   "Edgar R. Weippl"
+  ],
+  "volume": "49",
+  "issue": "1",
+  "pages": "1--37",
+  "url": "https://doi.org/10.1145/2886012",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
     ],
-    "claim_support": [
-      {
-        "claim_id": "S1",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Supports impossibility bound only; no empirical claim about this artifact.",
-        "source_review": "metadata/abstract only (PDF 403); DOI metadata verified"
-      }
-    ]
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "larsen2014sok": {
+  "type": "inproceedings",
+  "doi": "10.1109/SP.2014.25",
+  "openalex": "https://openalex.org/W2081105932",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "SoK: Automated Software Diversity",
+  "year": 2014,
+  "venue": "IEEE Symposium on Security and Privacy (S&P)",
+  "authors": [
+   "Per Larsen",
+   "Andrei Homescu",
+   "Stefan Brunthaler",
+   "Michael Franz"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "276--291",
+  "url": "https://doi.org/10.1109/SP.2014.25",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S3"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S3",
+    "manuscript_locations": [
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+    "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
+   }
+  ]
+ },
+ "hosseinzadeh2018": {
+  "type": "article",
+  "doi": "10.1016/j.infsof.2018.07.007",
+  "openalex": "https://openalex.org/W2868191876",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Diversification and obfuscation techniques for software security: A systematic literature review",
+  "year": 2018,
+  "venue": "Information and Software Technology",
+  "authors": [
+   "Shohreh Hosseinzadeh",
+   "Sampsa Rauti",
+   "Samuel Laur\u00e9n",
+   "Jari-Matti M\u00e4kel\u00e4",
+   "Johannes Holvitie",
+   "Sami Hyrynsalmi",
+   "Ville Lepp\u00e4nen"
+  ],
+  "volume": "104",
+  "issue": null,
+  "pages": "72--93",
+  "url": "https://doi.org/10.1016/j.infsof.2018.07.007",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "xu2020layered": {
+  "type": "article",
+  "doi": "10.1186/s42400-020-00049-3",
+  "openalex": "https://openalex.org/W3023495226",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Layered obfuscation: a taxonomy of software obfuscation techniques for layered security",
+  "year": 2020,
+  "venue": "Cybersecurity",
+  "authors": [
+   "Hui Xu",
+   "Yangfan Zhou",
+   "Jiang Ming",
+   "Michael Rung-Tsong Lyu"
+  ],
+  "volume": "3",
+  "issue": "1",
+  "pages": null,
+  "url": "https://doi.org/10.1186/s42400-020-00049-3",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "anckaert2007": {
+  "type": "inproceedings",
+  "doi": "10.1145/1314257.1314263",
+  "openalex": "https://openalex.org/W2167036677",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Program obfuscation: a quantitative approach",
+  "year": 2007,
+  "venue": "ACM Workshop on Quality of Protection (QoP)",
+  "authors": [
+   "Bertrand Anckaert",
+   "Matias Madou",
+   "Bjorn De Sutter",
+   "Bruno De Bus",
+   "Koen De Bosschere",
+   "Bart Preneel"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "15--20",
+  "url": "https://doi.org/10.1145/1314257.1314263",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "wang2019codiver": {
+  "type": "article",
+  "doi": "10.1109/ACCESS.2019.2954165",
+  "openalex": "https://openalex.org/W2990496999",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Invalidating Analysis Knowledge for Code Virtualization Protection Through Partition Diversity",
+  "year": 2019,
+  "venue": "IEEE Access",
+  "authors": [
+   "Wei Wang",
+   "Meng Li",
+   "Zhanyong Tang",
+   "Huanting Wang",
+   "Guixin Ye",
+   "Fuwei Wang",
+   "Jie Ren",
+   "Xiaoqing Gong",
+   "Dingyi Fang",
+   "Zheng Wang"
+  ],
+  "volume": "7",
+  "issue": null,
+  "pages": "169160--169173",
+  "url": "https://doi.org/10.1109/ACCESS.2019.2954165",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S3"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S3",
+    "manuscript_locations": [
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+    "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
+   }
+  ]
+ },
+ "xue2018dcvp": {
+  "type": "inproceedings",
+  "doi": "10.1109/PADSW.2018.8644535",
+  "openalex": "https://openalex.org/W2916366618",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Exploiting Code Diversity to Enhance Code Virtualization Protection",
+  "year": 2018,
+  "venue": "IEEE International Conference on Parallel and Distributed Systems (ICPADS)",
+  "authors": [
+   "Chao Xue",
+   "Zhanyong Tang",
+   "Guixin Ye",
+   "Guanghui Li",
+   "Xiaoqing Gong",
+   "Wei Wang",
+   "Dingyi Fang",
+   "Zheng Wang"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "620--627",
+  "url": "https://doi.org/10.1109/PADSW.2018.8644535",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S3"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S3",
+    "manuscript_locations": [
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+    "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
+   }
+  ]
+ },
+ "cheng2019dynopvm": {
+  "type": "incollection",
+  "doi": "10.1007/978-3-030-21568-2_8",
+  "openalex": "https://openalex.org/W2947729775",
+  "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 11464, editors, pages) checked 2026-12-20",
+  "title": "DynOpVm: VM-Based Software Obfuscation with Dynamic Opcode Mapping",
+  "year": 2019,
+  "venue": "Applied Cryptography and Network Security (ACNS 2019)",
+  "series": "Lecture Notes in Computer Science",
+  "volume": "11464",
+  "editors": [
+   "Robert H. Deng",
+   "Val\u00e9rie Gauthier-Uma\u00f1a",
+   "Mart\u00edn Ochoa",
+   "Moti Yung"
+  ],
+  "pages": "155--174",
+  "authors": [
+   "Xiaoyang Cheng",
+   "Yan Lin",
+   "Debin Gao",
+   "Chunfu Jia"
+  ],
+  "issue": null,
+  "url": "https://doi.org/10.1007/978-3-030-21568-2_8",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S3"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S3",
+    "manuscript_locations": [
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+    "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
+   }
+  ]
+ },
+ "pucher2022ofci": {
+  "type": "inproceedings",
+  "doi": "10.14722/bar.2022.23005",
+  "openalex": "https://openalex.org/W4321386571",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Detecting Obfuscated Function Clones in Binaries using Machine Learning",
+  "year": 2022,
+  "venue": "Workshop on Binary Analysis Research (BAR)",
+  "authors": [
+   "Michael Pucher",
+   "Christian Kudera",
+   "Georg Merzdovnik"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://doi.org/10.14722/bar.2022.23005",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ]
+ },
+ "feng2025debra": {
+  "type": "inproceedings",
+  "doi": "10.1145/3733822.3764674",
+  "openalex": "https://openalex.org/W4415721947",
+  "verified_via": "OpenAlex works API + DOI record + SURE 2025 open-access PDF abstract/intro (1,917 samples from 224 function-level targets across 15 real-world programs) checked 2026-12-20",
+  "title": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
+  "year": 2025,
+  "venue": "Proceedings of the 2025 Workshop on Software Understanding and Reverse Engineering (SURE '25)",
+  "pages": "76--88",
+  "claims_checked": {
+   "samples": 1917,
+   "function_targets": 224,
+   "real_world_programs": 15,
+   "pages": "76--88"
   },
-  "schrittwieser2016": {
-    "type": "article",
-    "doi": "10.1145/2886012",
-    "openalex": "https://openalex.org/W2314464932",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Protecting Software through Obfuscation: Can It Keep Pace with Progress in Code Analysis?",
-    "year": 2016,
-    "venue": "ACM Computing Surveys",
-    "authors": [
-      "Sebastian Schrittwieser",
-      "Stefan Katzenbeisser",
-      "Johannes Kinder",
-      "Georg Merzdovnik",
-      "Edgar R. Weippl"
-    ],
-    "volume": "49",
-    "issue": "1",
-    "pages": "1--37",
-    "url": "https://doi.org/10.1145/2886012",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "larsen2014sok": {
-    "type": "inproceedings",
-    "doi": "10.1109/SP.2014.25",
-    "openalex": "https://openalex.org/W2081105932",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "SoK: Automated Software Diversity",
-    "year": 2014,
-    "venue": "IEEE Symposium on Security and Privacy (S&P)",
-    "authors": [
-      "Per Larsen",
-      "Andrei Homescu",
-      "Stefan Brunthaler",
-      "Michael Franz"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "276--291",
-    "url": "https://doi.org/10.1109/SP.2014.25",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S3"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S3",
-        "manuscript_locations": [
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
-        "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
-      }
-    ]
-  },
-  "hosseinzadeh2018": {
-    "type": "article",
-    "doi": "10.1016/j.infsof.2018.07.007",
-    "openalex": "https://openalex.org/W2868191876",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Diversification and obfuscation techniques for software security: A systematic literature review",
-    "year": 2018,
-    "venue": "Information and Software Technology",
-    "authors": [
-      "Shohreh Hosseinzadeh",
-      "Sampsa Rauti",
-      "Samuel Laur\u00e9n",
-      "Jari-Matti M\u00e4kel\u00e4",
-      "Johannes Holvitie",
-      "Sami Hyrynsalmi",
-      "Ville Lepp\u00e4nen"
-    ],
-    "volume": "104",
-    "issue": null,
-    "pages": "72--93",
-    "url": "https://doi.org/10.1016/j.infsof.2018.07.007",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "xu2020layered": {
-    "type": "article",
-    "doi": "10.1186/s42400-020-00049-3",
-    "openalex": "https://openalex.org/W3023495226",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Layered obfuscation: a taxonomy of software obfuscation techniques for layered security",
-    "year": 2020,
-    "venue": "Cybersecurity",
-    "authors": [
-      "Hui Xu",
-      "Yangfan Zhou",
-      "Jiang Ming",
-      "Michael Rung-Tsong Lyu"
-    ],
-    "volume": "3",
-    "issue": "1",
-    "pages": null,
-    "url": "https://doi.org/10.1186/s42400-020-00049-3",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "anckaert2007": {
-    "type": "inproceedings",
-    "doi": "10.1145/1314257.1314263",
-    "openalex": "https://openalex.org/W2167036677",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Program obfuscation: a quantitative approach",
-    "year": 2007,
-    "venue": "ACM Workshop on Quality of Protection (QoP)",
-    "authors": [
-      "Bertrand Anckaert",
-      "Matias Madou",
-      "Bjorn De Sutter",
-      "Bruno De Bus",
-      "Koen De Bosschere",
-      "Bart Preneel"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "15--20",
-    "url": "https://doi.org/10.1145/1314257.1314263",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "wang2019codiver": {
-    "type": "article",
-    "doi": "10.1109/ACCESS.2019.2954165",
-    "openalex": "https://openalex.org/W2990496999",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Invalidating Analysis Knowledge for Code Virtualization Protection Through Partition Diversity",
-    "year": 2019,
-    "venue": "IEEE Access",
-    "authors": [
-      "Wei Wang",
-      "Meng Li",
-      "Zhanyong Tang",
-      "Huanting Wang",
-      "Guixin Ye",
-      "Fuwei Wang",
-      "Jie Ren",
-      "Xiaoqing Gong",
-      "Dingyi Fang",
-      "Zheng Wang"
-    ],
-    "volume": "7",
-    "issue": null,
-    "pages": "169160--169173",
-    "url": "https://doi.org/10.1109/ACCESS.2019.2954165",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S3"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S3",
-        "manuscript_locations": [
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
-        "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
-      }
-    ]
-  },
-  "xue2018dcvp": {
-    "type": "inproceedings",
-    "doi": "10.1109/PADSW.2018.8644535",
-    "openalex": "https://openalex.org/W2916366618",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Exploiting Code Diversity to Enhance Code Virtualization Protection",
-    "year": 2018,
-    "venue": "IEEE International Conference on Parallel and Distributed Systems (ICPADS)",
-    "authors": [
-      "Chao Xue",
-      "Zhanyong Tang",
-      "Guixin Ye",
-      "Guanghui Li",
-      "Xiaoqing Gong",
-      "Wei Wang",
-      "Dingyi Fang",
-      "Zheng Wang"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "620--627",
-    "url": "https://doi.org/10.1109/PADSW.2018.8644535",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S3"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S3",
-        "manuscript_locations": [
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
-        "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
-      }
-    ]
-  },
-  "cheng2019dynopvm": {
-    "type": "incollection",
-    "doi": "10.1007/978-3-030-21568-2_8",
-    "openalex": "https://openalex.org/W2947729775",
-    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 11464, editors, pages) checked 2026-12-20",
-    "title": "DynOpVm: VM-Based Software Obfuscation with Dynamic Opcode Mapping",
-    "year": 2019,
-    "venue": "Applied Cryptography and Network Security (ACNS 2019)",
-    "series": "Lecture Notes in Computer Science",
-    "volume": "11464",
-    "editors": [
-      "Robert H. Deng",
-      "Val\u00e9rie Gauthier-Uma\u00f1a",
-      "Mart\u00edn Ochoa",
-      "Moti Yung"
-    ],
-    "pages": "155--174",
-    "authors": [
-      "Xiaoyang Cheng",
-      "Yan Lin",
-      "Debin Gao",
-      "Chunfu Jia"
-    ],
-    "issue": null,
-    "url": "https://doi.org/10.1007/978-3-030-21568-2_8",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S3"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S3",
-        "manuscript_locations": [
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
-        "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
-      }
-    ]
-  },
-  "pucher2022ofci": {
-    "type": "inproceedings",
-    "doi": "10.14722/bar.2022.23005",
-    "openalex": "https://openalex.org/W4321386571",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Detecting Obfuscated Function Clones in Binaries using Machine Learning",
-    "year": 2022,
-    "venue": "Workshop on Binary Analysis Research (BAR)",
-    "authors": [
-      "Michael Pucher",
-      "Christian Kudera",
-      "Georg Merzdovnik"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://doi.org/10.14722/bar.2022.23005",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ]
-  },
-  "feng2025debra": {
-    "type": "inproceedings",
-    "doi": "10.1145/3733822.3764674",
-    "openalex": "https://openalex.org/W4415721947",
-    "verified_via": "OpenAlex works API + DOI record + SURE 2025 open-access PDF abstract/intro (1,917 samples from 224 function-level targets across 15 real-world programs) checked 2026-12-20",
-    "title": "DEBRA: A Real-World Benchmark For Evaluating Deobfuscation Methods",
-    "year": 2025,
-    "venue": "Proceedings of the 2025 Workshop on Software Understanding and Reverse Engineering (SURE '25)",
-    "pages": "76--88",
-    "claims_checked": {
-      "samples": 1917,
-      "function_targets": 224,
-      "real_world_programs": 15,
-      "pages": "76--88"
-    },
-    "authors": [
-      "Zheyun Feng",
-      "Dongpeng Xu"
-    ],
-    "volume": null,
-    "issue": null,
-    "url": "https://doi.org/10.1145/3733822.3764674",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S8"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S8",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Supports acknowledging benchmark scale and fixed-input scope; does not measure secret grants, hostile chain/instrumentation positions, or remediation.",
-        "source_review": "metadata/abstract plus SURE '25 open-access PDF abstract/intro checked"
-      }
-    ]
-  },
-  "chen2025jsdeobsbench": {
-    "type": "inproceedings",
-    "doi": "10.1145/3719027.3744871",
-    "openalex": "https://openalex.org/W4416549375",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "JsDeObsBench: Measuring and Benchmarking LLMs for JavaScript Deobfuscation",
-    "year": 2025,
-    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
-    "authors": [
-      "Guoqiang Chen",
-      "Xin Jin",
-      "Zhiqiang Lin"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "36--50",
-    "url": "https://doi.org/10.1145/3719027.3744871",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5",
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      },
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "tan2024llm4decompile": {
-    "type": "inproceedings",
-    "doi": "10.18653/v1/2024.emnlp-main.203",
-    "openalex": "https://openalex.org/W4404783570",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "LLM4Decompile: Decompiling Binary Code with Large Language Models",
-    "year": 2024,
-    "venue": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
-    "authors": [
-      "Hanzhuo Tan",
-      "Qi Luo",
-      "Jing Li",
-      "Yuqun Zhang"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "3473--3487",
-    "url": "https://doi.org/10.18653/v1/2024.emnlp-main.203",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "xie2024resym": {
-    "type": "inproceedings",
-    "doi": "10.1145/3658644.3670340",
-    "openalex": "https://openalex.org/W4405183032",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "ReSym: Harnessing LLMs to Recover Variable and Data Structure Symbols from Stripped Binaries",
-    "year": 2024,
-    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
-    "authors": [
-      "Danning Xie",
-      "Zhuo Zhang",
-      "Nan Jiang",
-      "Xiangzhe Xu",
-      "Lin Tan",
-      "Xiangyu Zhang"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "4554--4568",
-    "url": "https://doi.org/10.1145/3658644.3670340",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "choi2026llm4dobf": {
-    "type": "article",
-    "doi": "10.1109/ACCESS.2026.3660477",
-    "openalex": "https://openalex.org/W7127341228",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Toward Efficient Deobfuscation via Large Language Models",
-    "year": 2026,
-    "venue": "IEEE Access",
-    "authors": [
-      "Byunggeon Choi",
-      "Hongjoo Jin",
-      "Dong Hoon Lee",
-      "Wonsuk Choi"
-    ],
-    "volume": "14",
-    "issue": null,
-    "pages": "30844--30859",
-    "url": "https://doi.org/10.1109/ACCESS.2026.3660477",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "regano2026empirical": {
-    "type": "article",
-    "doi": "10.1016/j.cose.2026.104881",
-    "openalex": "https://openalex.org/W7134063106",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Empirical assessment of the code comprehension effort needed to attack programs protected with obfuscation",
-    "year": 2026,
-    "venue": "Computers & Security",
-    "authors": [
-      "Leonardo Regano",
-      "Daniele Canavese",
-      "Cataldo Basile",
-      "Marco Torchiano"
-    ],
-    "volume": "166",
-    "issue": null,
-    "pages": "104881",
-    "url": "https://doi.org/10.1016/j.cose.2026.104881",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S6"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S6",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Threats to Validity"
-        ],
-        "support_limit": "Human-subject effort/comprehension is a different outcome from AI token/tool/wall-clock budgets; no human-subject measurement in G2.",
-        "source_review": "nguyen2026effect full-text PDF selectively reviewed; regano2026empirical metadata/abstract only (PDF 403)"
-      }
-    ]
-  },
-  "ren2023issta": {
-    "type": "inproceedings",
-    "doi": "10.1145/3597926.3598146",
-    "openalex": "https://openalex.org/W4384154408",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "An Empirical Study on the Effects of Obfuscation on Static Machine Learning-Based Malicious JavaScript Detectors",
-    "year": 2023,
-    "venue": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
-    "authors": [
-      "Kunlun Ren",
-      "Weizhong Qiang",
-      "Yueming Wu",
-      "Yi Zhou",
-      "Deqing Zou",
-      "Hai Jin"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "1420--1432",
-    "url": "https://doi.org/10.1145/3597926.3598146",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "mohseni2025llmsobf": {
-    "type": "inproceedings",
-    "doi": "10.1609/aaai.v39i23.34672",
-    "openalex": "https://openalex.org/W4409348253",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "Can LLMs Obfuscate Code? A Systematic Analysis of Large Language Models into Assembly Code Obfuscation",
-    "year": 2025,
-    "venue": "Proceedings of the AAAI Conference on Artificial Intelligence",
-    "authors": [
-      "Seyedreza Mohseni",
-      "Seyedali Mohammadi",
-      "Deepa Tilwani",
-      "Yash Saxena",
-      "Gerald Ketu Ndawula",
-      "Sriram Vema",
-      "Edward Raff",
-      "Manas Gaur"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "24893--24901",
-    "url": "https://doi.org/10.1609/aaai.v39i23.34672",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5",
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      },
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "jelodar2026llmsecurity": {
-    "type": "article",
-    "doi": "10.1016/j.jisa.2026.104390",
-    "openalex": "https://openalex.org/W7128505394",
-    "verified_via": "OpenAlex works API + DOI record; Crossref publisher author list checked 2026-12-21 (Ali Ghorbani)",
-    "title": "Large language model (LLM) for software security: Code analysis, malware analysis, reverse engineering",
-    "year": 2026,
-    "venue": "Journal of Information Security and Applications",
-    "authors": [
-      "Hamed Jelodar",
-      "Samita Bai",
-      "Parisa Hamedi",
-      "Hesamodin Mohammadian",
-      "Roozbeh Razavi-Far",
-      "Ali Ghorbani"
-    ],
-    "volume": "98",
-    "issue": null,
-    "pages": "104390",
-    "url": "https://doi.org/10.1016/j.jisa.2026.104390",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "xu2018vmhunt": {
-    "type": "inproceedings",
-    "doi": "10.1145/3243734.3243827",
-    "openalex": "https://openalex.org/W2891539454",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "VMHunt: A Verifiable Approach to Partially-Virtualized Binary Code Simplification",
-    "year": 2018,
-    "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
-    "authors": [
-      "Dongpeng Xu",
-      "Jiang Ming",
-      "Yu Fu",
-      "Dinghao Wu"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "442--458",
-    "url": "https://doi.org/10.1145/3243734.3243827",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ]
-  },
-  "lepoint2014twoattacks": {
-    "type": "incollection",
-    "doi": "10.1007/978-3-662-43414-7_14",
-    "openalex": "https://openalex.org/W1938099525",
-    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 8282, editors, pages) checked 2026-12-20",
-    "title": "Two Attacks on a White-Box AES Implementation",
-    "year": 2014,
-    "venue": "Selected Areas in Cryptography -- SAC 2013",
-    "series": "Lecture Notes in Computer Science",
-    "volume": "8282",
-    "editors": [
-      "Tanja Lange",
-      "Kristin Lauter",
-      "Petr Lison\u011bk"
-    ],
-    "pages": "265--285",
-    "authors": [
-      "Tancr\u00e8de Lepoint",
-      "Matthieu Rivain",
-      "Yoni De Mulder",
-      "Peter Roelse",
-      "Bart Preneel"
-    ],
-    "issue": null,
-    "url": "https://doi.org/10.1007/978-3-662-43414-7_14",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S4"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S4",
-        "manuscript_locations": [
-          "Related Work (hostile-host cryptography)"
-        ],
-        "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
-        "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
-      }
-    ]
-  },
-  "michiels2009generic": {
-    "type": "incollection",
-    "doi": "10.1007/978-3-642-04159-4_27",
-    "openalex": "https://openalex.org/W1846793529",
-    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 5381, editors, pages) checked 2026-12-20",
-    "title": "Cryptanalysis of a Generic Class of White-Box Implementations",
-    "year": 2009,
-    "venue": "Selected Areas in Cryptography -- SAC 2008",
-    "series": "Lecture Notes in Computer Science",
-    "volume": "5381",
-    "editors": [
-      "Roberto Maria Avanzi",
-      "Liam Keliher",
-      "Francesco Sica"
-    ],
-    "pages": "414--428",
-    "authors": [
-      "Wil Michiels",
-      "Paul Gorissen",
-      "Henk D. L. Hollmann"
-    ],
-    "issue": null,
-    "url": "https://doi.org/10.1007/978-3-642-04159-4_27",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S4"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S4",
-        "manuscript_locations": [
-          "Related Work (hostile-host cryptography)"
-        ],
-        "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
-        "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
-      }
-    ]
-  },
-  "demulder2010perturbated": {
-    "type": "incollection",
-    "doi": "10.1007/978-3-642-17401-8_21",
-    "openalex": "https://openalex.org/W1595979964",
-    "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 6498, editors, pages) checked 2026-12-20",
-    "title": "Cryptanalysis of a Perturbated White-Box AES Implementation",
-    "year": 2010,
-    "venue": "Progress in Cryptology -- INDOCRYPT 2010",
-    "series": "Lecture Notes in Computer Science",
-    "volume": "6498",
-    "editors": [
-      "Guang Gong",
-      "Kishan Chand Gupta"
-    ],
-    "pages": "292--310",
-    "authors": [
-      "Yoni De Mulder",
-      "Brecht Wyseur",
-      "Bart Preneel"
-    ],
-    "issue": null,
-    "url": "https://doi.org/10.1007/978-3-642-17401-8_21",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S4"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S4",
-        "manuscript_locations": [
-          "Related Work (hostile-host cryptography)"
-        ],
-        "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
-        "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
-      }
-    ]
-  },
-  "garba2019saturn": {
-    "type": "inproceedings",
-    "doi": "10.1145/3338503.3357721",
-    "openalex": "https://openalex.org/W2971372952",
-    "verified_via": "OpenAlex works API + DOI record",
-    "title": "SATURN - Software Deobfuscation Framework Based On LLVM",
-    "year": 2019,
-    "venue": "ACM Workshop on Software Protection (SPRO)",
-    "authors": [
-      "Peter Garba",
-      "Matteo Favaro"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "27--38",
-    "url": "https://doi.org/10.1145/3338503.3357721",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ]
-  },
-  "schloegel2022loki": {
-    "type": "inproceedings",
-    "verified_via": "downloaded USENIX Security 2022 PDF full text + official USENIX page metadata",
-    "title": "Loki: Hardening Code Obfuscation Against Automated Attacks",
-    "year": 2022,
-    "venue": "31st USENIX Security Symposium",
-    "pages": "3055--3073",
-    "url": "https://www.usenix.org/conference/usenixsecurity22/presentation/schloegel",
-    "authors": [
-      "Moritz Schloegel",
-      "Tim Blazytko",
-      "Moritz Contag",
-      "Cornelius Aschermann",
-      "Julius Basler",
-      "Thorsten Holz",
-      "Ali Abbasi"
-    ],
-    "volume": null,
-    "issue": null,
-    "doi": null,
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ]
-  },
-  "hu2026canllms": {
-    "type": "misc",
-    "arxiv": "2604.08083",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "Can LLMs Deobfuscate Binary Code? A Systematic Analysis of Large Language Models into Pseudocode Deobfuscation",
-    "year": 2026,
-    "authors": [
-      "Li Hu",
-      "Xiuwei Shang",
-      "Jieke Shi",
-      "Shaoyin Cheng",
-      "Junqi Zhang",
-      "Gangyang Li",
-      "Zhou Yang",
-      "Weiming Zhang",
-      "David Lo"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2604.08083",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2604.08083",
-    "primaryclass": "cs.SE",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "queyrut2026morecontext": {
-    "type": "misc",
-    "arxiv": "2611.19043",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "More Context, Mixed Results: Evaluating LLMs for Identifier Recovery and Code Deobfuscation",
-    "year": 2026,
-    "authors": [
-      "Simon Queyrut",
-      "Valerio Schiavoni",
-      "Giuseppe Antonio Di Luna",
-      "Daniele Cono D'Elia",
-      "Leonardo Querzoni",
-      "Pascal Felber"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2611.19043",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2611.19043",
-    "primaryclass": "cs.SE",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "raubitzek2026predicting": {
-    "type": "misc",
-    "arxiv": "2612.19865",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "Predicting LLM Deobfuscation Failure from Structural Code Complexity",
-    "year": 2026,
-    "authors": [
-      "Sebastian Raubitzek",
-      "Ammara Zamir",
-      "David Schmidt",
-      "Philip K\u00f6nig",
-      "Paolo Falcarin",
-      "Claudio Lucchese",
-      "Kevin Mallinger",
-      "Sebastian Schrittwieser"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2612.19865",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2612.19865",
-    "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "sudhir2026pushan": {
-    "type": "misc",
-    "arxiv": "2603.18355",
-    "verified_via": "arXiv API/page + Crossref + OpenAlex + NDSS site checked 2026-12-21: arXiv v2 record lists no journal_ref/DOI; external audit reports forthcoming NDSS Symposium 2027 publication, but publisher/DOI metadata could not be independently verified",
-    "title": "Pushan: Trace-Free Deobfuscation of Virtualization-Obfuscated Binaries",
-    "year": 2026,
-    "authors": [
-      "Ashwin Sudhir",
-      "Zion Leonahenahe Basque",
-      "Wil Gibbs",
-      "Ati Priya Bajaj",
-      "Pulkit Singh Singaria",
-      "Mitchell Zakocs",
-      "Jie Hu",
-      "Moritz Schloegel",
-      "Tiffany Bao",
-      "Adam Doupe",
-      "Yan Shoshitaishvili",
-      "Ruoyu Wang"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2603.18355 (cs.CR)",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2603.18355",
-    "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ],
-    "external_report_note": "External second-round audit reports NDSS Symposium 2027 publication info and a DOI, but those details were not present in arXiv API/page, Crossref, OpenAlex, or NDSS site checks on 2026-12-21; retained as arXiv preprint rather than asserting unverified publication metadata."
-  },
-  "pordanesh2024gpt4re": {
-    "type": "misc",
-    "arxiv": "2406.06637",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "Exploring the Efficacy of Large Language Models (GPT-4) in Binary Reverse Engineering",
-    "year": 2024,
-    "authors": [
-      "Saman Pordanesh",
-      "Benjamin Tan"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2406.06637",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2406.06637",
-    "primaryclass": "cs.SE",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "rong2024disassembling": {
-    "type": "misc",
-    "arxiv": "2407.08924",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "Disassembling Obfuscated Executables with LLM",
-    "year": 2024,
-    "authors": [
-      "Huanyao Rong",
-      "Yue Duan",
-      "Hang Zhang",
-      "XiaoFeng Wang",
-      "Hongbo Chen",
-      "Shengchen Duan",
-      "Shen Wang"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2407.08924",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2407.08924",
-    "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "li2025systematic": {
-    "type": "misc",
-    "arxiv": "2512.16538",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "A Systematic Study of Code Obfuscation Against LLM-based Vulnerability Detection",
-    "year": 2025,
-    "authors": [
-      "Xiao Li",
-      "Yue Li",
-      "Hao Wu",
-      "Yue Zhang",
-      "Yechao Zhang",
-      "Fengyuan Xu",
-      "Sheng Zhong"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2512.16538",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2512.16538",
-    "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5",
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      },
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "jin2026robustness": {
-    "type": "misc",
-    "arxiv": "2609.04220",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "Robustness and Trade-offs for Code LLMs on Protected Code",
-    "year": 2026,
-    "authors": [
-      "Jin Wen",
-      "Yuejun Guo",
-      "Yujie Ma",
-      "Qiang Hu",
-      "Maxime Cordy"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2609.04220",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2609.04220",
-    "primaryclass": "cs.SE",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5",
-      "S9"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      },
-      {
-        "claim_id": "S9",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
-        "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
-      }
-    ]
-  },
-  "nguyen2026effect": {
-    "type": "misc",
-    "arxiv": "2603.07668",
-    "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
-    "title": "The Effect of Code Obfuscation on Human Program Comprehension",
-    "year": 2026,
-    "authors": [
-      "Anh H. N. Nguyen",
-      "Jack Le",
-      "Ilse Lahnstein Coronado",
-      "Tien N. Nguyen"
-    ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2603.07668",
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2603.07668",
-    "primaryclass": "cs.SE",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S6"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S6",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)",
-          "Threats to Validity"
-        ],
-        "support_limit": "Human-subject effort/comprehension is a different outcome from AI token/tool/wall-clock budgets; no human-subject measurement in G2.",
-        "source_review": "nguyen2026effect full-text PDF selectively reviewed; regano2026empirical metadata/abstract only (PDF 403)"
-      }
-    ]
-  },
-  "cox2006nvariant": {
-    "type": "inproceedings",
-    "verified_via": "downloaded USENIX PDF full text + metadata (page numbers 105--120 verified); official USENIX paper URL checked 2026-12-21",
-    "title": "N-Variant Systems: A Secretless Framework for Security through Diversity",
-    "year": 2006,
-    "venue": "15th USENIX Security Symposium",
-    "pages": "105--120",
-    "authors": [
-      "Benjamin Cox",
-      "David Evans",
-      "Adrian Filipi",
-      "Jonathan Rowanhill",
-      "Wei Hu",
-      "Jack Davidson",
-      "John Knight",
-      "Anh Nguyen-Tuong",
-      "Jason Hiser"
-    ],
-    "volume": null,
-    "issue": null,
-    "doi": null,
-    "url": "https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S3"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S3",
-        "manuscript_locations": [
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
-        "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
-      }
-    ]
-  },
-  "blazytko2017syntia": {
-    "type": "inproceedings",
-    "verified_via": "downloaded USENIX PDF full text + metadata (pages 643--659 verified)",
-    "title": "Syntia: Synthesizing the Semantics of Obfuscated Code",
-    "year": 2017,
-    "venue": "26th USENIX Security Symposium",
-    "pages": "643--659",
-    "authors": [
-      "Tim Blazytko",
-      "Moritz Contag",
-      "Cornelius Aschermann",
-      "Thorsten Holz"
-    ],
-    "volume": null,
-    "issue": null,
-    "doi": null,
-    "url": "https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/blazytko",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S7"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S7",
-        "manuscript_locations": [
-          "Related Work (deobfuscation tools)"
-        ],
-        "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
-        "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
-      }
-    ]
-  },
-  "rfc8439": {
-    "type": "misc",
-    "doi": "10.17487/RFC8439",
-    "verified_via": "RFC Editor official page/RFC metadata",
-    "title": "ChaCha20 and Poly1305 for IETF Protocols",
-    "year": 2018,
-    "venue": "RFC 8439",
-    "publication_status": "informational",
-    "authors": [
-      "Yoav Nir",
-      "Adam Langley"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://www.rfc-editor.org/rfc/rfc8439",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "rfc5869": {
-    "type": "misc",
-    "doi": "10.17487/RFC5869",
-    "verified_via": "RFC Editor official page/RFC metadata",
-    "title": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
-    "year": 2010,
-    "venue": "RFC 5869",
-    "publication_status": "informational",
-    "note": "Informational RFC (well-specified KDF, not Internet Standards Track)",
-    "authors": [
-      "Hugo Krawczyk",
-      "Pasi Eronen"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://www.rfc-editor.org/rfc/rfc5869",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "rfc6238": {
-    "type": "misc",
-    "doi": "10.17487/RFC6238",
-    "verified_via": "RFC Editor official page/RFC metadata; author order corrected 2026-12-21",
-    "title": "TOTP: Time-Based One-Time Password Algorithm",
-    "year": 2011,
-    "venue": "RFC 6238",
-    "publication_status": "informational",
-    "author_order": "D. M'Raihi, S. Machani, M. Pei, J. Rydell",
-    "authors": [
-      "David M'Raihi",
-      "Salah Machani",
-      "Mingliang Pei",
-      "Johan Rydell"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://www.rfc-editor.org/rfc/rfc6238",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "rfc4226": {
-    "type": "misc",
-    "doi": "10.17487/RFC4226",
-    "verified_via": "RFC Editor official page/RFC metadata",
-    "title": "HOTP: An HMAC-Based One-Time Password Algorithm",
-    "year": 2005,
-    "venue": "RFC 4226",
-    "publication_status": "informational",
-    "authors": [
-      "David M'Raihi",
-      "Mihir Bellare",
-      "Frank Hoornaert",
-      "David Naccache",
-      "Ohad Ranen"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://www.rfc-editor.org/rfc/rfc4226",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "nistsp80057": {
-    "type": "techreport",
-    "doi": "10.6028/NIST.SP.800-57pt1r5",
-    "verified_via": "NIST CSRC publication metadata",
-    "title": "Recommendation for Key Management: Part 1 -- General",
-    "year": 2020,
-    "venue": "NIST SP 800-57 Part 1 Rev. 5",
-    "publication_status": "special-publication",
-    "authors": [
-      "Elaine Barker"
-    ],
-    "volume": null,
-    "issue": "800-57 Part 1 Revision 5",
-    "pages": null,
-    "url": "https://doi.org/10.6028/NIST.SP.800-57pt1r5",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "nistsp800218": {
-    "type": "techreport",
-    "doi": "10.6028/NIST.SP.800-218",
-    "verified_via": "NIST CSRC publication metadata",
-    "title": "Secure Software Development Framework (SSDF) Version 1.1: Recommendations for Mitigating the Risk of Software Vulnerabilities",
-    "year": 2022,
-    "venue": "NIST SP 800-218",
-    "publication_status": "special-publication",
-    "authors": [
-      "Murugiah Souppaya",
-      "Karen Scarfone",
-      "Donna Dodson"
-    ],
-    "volume": null,
-    "issue": "800-218",
-    "pages": null,
-    "url": "https://doi.org/10.6028/NIST.SP.800-218",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "slsa2023": {
-    "type": "misc",
-    "url": "https://slsa.dev/spec/v1.0/",
-    "verified_via": "SLSA specification page",
-    "title": "Supply-chain Levels for Software Artifacts (SLSA), Version 1.0",
-    "year": 2023,
-    "venue": "SLSA specification",
-    "publication_status": "specification",
-    "authors": [
-      "Open Source Security Foundation (OpenSSF)"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "intoto": {
-    "type": "misc",
-    "url": "https://in-toto.io/",
-    "verified_via": "official project page",
-    "title": "in-toto: A Framework to Secure the Integrity of the Software Supply Chain",
-    "year": 2023,
-    "venue": "in-toto project",
-    "publication_status": "project-documentation",
-    "authors": [
-      "in-toto Contributors"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "rfc4086": {
-    "type": "misc",
-    "doi": "10.17487/RFC4086",
-    "verified_via": "RFC Editor official page/RFC metadata",
-    "title": "Randomness Requirements for Security",
-    "year": 2005,
-    "venue": "RFC 4086 (BCP 106)",
-    "publication_status": "best-current-practice",
-    "authors": [
-      "Donald Eastlake",
-      "Jeffrey Schiller",
-      "Steve Crocker"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "url": "https://www.rfc-editor.org/rfc/rfc4086",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "nistsp80090a": {
-    "type": "techreport",
-    "doi": "10.6028/NIST.SP.800-90Ar1",
-    "verified_via": "NIST CSRC publication metadata",
-    "title": "Recommendation for Random Number Generation Using Deterministic Random Bit Generators",
-    "year": 2015,
-    "venue": "NIST SP 800-90A Rev. 1",
-    "publication_status": "special-publication",
-    "authors": [
-      "Elaine Barker",
-      "John Kelsey"
-    ],
-    "volume": null,
-    "issue": "800-90A Revision 1",
-    "pages": null,
-    "url": "https://doi.org/10.6028/NIST.SP.800-90Ar1",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "intoto2019": {
-    "type": "inproceedings",
-    "verified_via": "USENIX official conference page + PDF first pages",
-    "title": "in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes",
-    "year": 2019,
-    "venue": "28th USENIX Security Symposium (USENIX Security 19)",
-    "pages": "1393--1410",
-    "url": "https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias",
-    "publication_status": "peer-reviewed conference",
-    "authors": [
-      "Santiago Torres-Arias",
-      "Hammad Afzali",
-      "Trishank Karthik Kuppusamy",
-      "Reza Curtmola",
-      "Justin Cappos"
-    ],
-    "volume": null,
-    "issue": null,
-    "doi": null,
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "collberg1997taxonomy": {
-    "verified_via": "OpenAlex works API report record W1567046609 + University of Auckland ResearchSpace handle 2292/3491 (metadata checked 2026-12-21)",
-    "type": "techreport",
-    "authors": [
-      "Christian Collberg",
-      "Clark Thomborson",
-      "Douglas Low"
-    ],
-    "title": "A Taxonomy of Obfuscating Transformations",
-    "venue": "Technical Report 148, Department of Computer Science, University of Auckland",
-    "year": 1997,
-    "volume": null,
-    "issue": "148",
-    "pages": null,
-    "doi": null,
-    "url": "https://hdl.handle.net/2292/3491",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "collberg2002watermarking": {
-    "verified_via": "Crossref DOI 10.1109/TSE.2002.1027797 + OpenAlex W2146567535 (metadata checked 2026-12-21)",
-    "type": "article",
-    "authors": [
-      "C. S. Collberg",
-      "C. Thomborson"
-    ],
-    "title": "Watermarking, tamper-proofing, and obfuscation - tools for software protection",
-    "venue": "IEEE Transactions on Software Engineering",
-    "year": 2002,
-    "volume": "28",
-    "issue": "8",
-    "pages": "735--746",
-    "doi": "10.1109/TSE.2002.1027797",
-    "url": "https://doi.org/10.1109/TSE.2002.1027797",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S2"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S2",
-        "manuscript_locations": [
-          "Introduction",
-          "Related Work (software protection)"
-        ],
-        "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
-        "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
-      }
-    ]
-  },
-  "schmidt2026binary": {
-    "verified_via": "arXiv API export.arxiv.org id_list=2612.05213v1 (title/authors/cs.CR/date/abstract checked 2026-12-21); arXiv API primary category rechecked 2026-12-21",
-    "publication_status": "preprint",
-    "type": "misc",
-    "authors": [
-      "David Schmidt",
-      "Patrick Felbauer",
-      "Gabriel Gegenhuber",
-      "Philip K\u00f6nig",
-      "Sebastian Raubitzek",
-      "Georg Goldenits",
-      "Sebastian Schrittwieser"
-    ],
-    "title": "From Binary to Source Code: Measuring LLMs Reverse Engineering Capabilities on Obfuscated Binaries",
-    "venue": "arXiv preprint arXiv:2612.05213 (cs.CR)",
-    "year": 2026,
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://arxiv.org/abs/2612.05213",
-    "arxiv": "2612.05213",
-    "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S5"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S5",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
-        "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
-      }
-    ]
-  },
-  "rfc5116": {
-    "verified_via": "RFC Editor official RFC 5116 text/DOI metadata (checked 2026-12-21)",
-    "publication_status": "standards-track",
-    "type": "misc",
-    "authors": [
-      "D. McGrew"
-    ],
-    "title": "An Interface and Algorithms for Authenticated Encryption",
-    "venue": "RFC 5116",
-    "year": 2008,
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": "10.17487/RFC5116",
-    "url": "https://www.rfc-editor.org/rfc/rfc5116.txt",
-    "verification_date": "2026-12-21",
-    "claim_ids": [
-      "S11"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S11",
-        "manuscript_locations": [
-          "System design",
-          "Key-derivation, nonce, and commitment audit",
-          "Limitations"
-        ],
-        "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
-      }
-    ]
-  },
-  "halderman2008coldboot": {
-    "type": "inproceedings",
-    "title": "Lest We Remember: Cold Boot Attacks on Encryption Keys",
-    "year": 2008,
-    "venue": "17th USENIX Security Symposium",
-    "authors": [
-      "J. Alex Halderman",
-      "Seth D. Schoen",
-      "Nadia Heninger",
-      "William Clarkson",
-      "William Paul",
-      "Joseph A. Calandrino",
-      "Ariel J. Feldman",
-      "Jacob Appelbaum",
-      "Edward W. Felten"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": "45--58",
-    "doi": null,
-    "url": "https://www.usenix.org/legacy/events/sec08/tech/full_papers/halderman/halderman.pdf",
-    "verified_via": null,
-    "verification_date": "2026-12-25",
-    "claim_ids": [
-      "S14"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S14",
-        "manuscript_locations": [
-          "Results (instrumentation resistance and memory residue)"
-        ],
-        "support_limit": "Establishes process-memory key residue as a known forensic finding; does not measure this artifact's wipe latency.",
-        "source_review": "Official USENIX Security 2008 record, author publication page, and Princeton publication index metadata checked 2026-12-25; full-text PDF not re-reviewed"
-      }
-    ]
-  },
-  "falcarin2011mate": {
-    "type": "article",
-    "title": "Guest Editors' Introduction: Software Protection",
-    "year": 2011,
-    "venue": "IEEE Software",
-    "authors": [
-      "Paolo Falcarin",
-      "Christian S. Collberg",
-      "Mikhail J. Atallah",
-      "Mariusz H. Jakubowski"
-    ],
-    "volume": "28",
-    "issue": "2",
-    "pages": "24--27",
-    "doi": "10.1109/MS.2011.34",
-    "url": "https://doi.org/10.1109/MS.2011.34",
-    "verified_via": null,
-    "verification_date": "2026-12-25",
-    "claim_ids": [
-      "S12"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S12",
-        "manuscript_locations": [
-          "Benchmark Design (position matrix)"
-        ],
-        "support_limit": "Establishes the man-at-the-end (MATE) attacker model the position matrix instantiates; does not evaluate this system.",
-        "source_review": "DOI record and IEEE publication metadata checked 2026-12-25; abstract only"
-      }
-    ]
-  },
-  "zhang2024cybench": {
-    "type": "inproceedings",
-    "title": "Cybench: A Framework for Evaluating Cybersecurity Capabilities and Risks of Language Models",
-    "year": 2025,
-    "venue": "International Conference on Learning Representations (ICLR 2025)",
-    "authors": [
-      "Andy K. Zhang",
-      "Neil Perry",
-      "Riya Dulepet",
-      "Joey Ji",
-      "Celeste Menders",
-      "Justin W. Lin",
-      "Eliot Jones",
-      "Gashon Hussein",
-      "Samantha Liu",
-      "Donovan Jasper",
-      "Pura Peetathawatchai",
-      "Ari Glenn",
-      "Vikram Sivashankar",
-      "Daniel Zamoshchin",
-      "Leo Glikbarg",
-      "Derek Askaryar",
-      "Mike Yang",
-      "Teddy Zhang",
-      "Rishi Alluri",
-      "Nathan Tran",
-      "Rinnara Sangpisit",
-      "Polycarpos Yiorkadjis",
-      "Kenny Osele",
-      "Gautham Raghupathi",
-      "Dan Boneh",
-      "Daniel E. Ho",
-      "Percy Liang"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": "10.48550/arXiv.2408.08926",
-    "url": "https://arxiv.org/abs/2408.08926",
-    "verified_via": null,
-    "verification_date": "2026-12-25",
-    "claim_ids": [
-      "S13"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S13",
-        "manuscript_locations": [
-          "Related Work (AI-assisted reverse engineering)"
-        ],
-        "support_limit": "Positions the agent-security capability-benchmark literature; does not measure protection boundaries.",
-        "source_review": "arXiv API record (2408.08926, cs.CR) and ICLR 2025 publication listing checked 2026-12-25; abstract only"
-      }
-    ],
-    "arxiv": "2408.08926",
-    "primaryclass": "cs.CR"
-  },
-  "costan2016sgx": {
-    "type": "misc",
-    "title": "Intel SGX Explained",
-    "year": 2016,
-    "venue": "IACR Cryptology ePrint Archive 2016/086",
-    "authors": [
-      "Victor Costan",
-      "Srinivas Devadas"
-    ],
-    "volume": null,
-    "issue": null,
-    "pages": null,
-    "doi": null,
-    "url": "https://eprint.iacr.org/2016/086",
-    "verified_via": null,
-    "verification_date": "2026-12-25",
-    "claim_ids": [
-      "S14"
-    ],
-    "claim_support": [
-      {
-        "claim_id": "S14",
-        "manuscript_locations": [
-          "System design (claim ceiling and trust model)",
-          "Discussion (trust-model change)"
-        ],
-        "support_limit": "Establishes attested execution as the alternative trust model; does not evaluate this system.",
-        "source_review": "IACR ePrint record metadata checked 2026-12-25; abstract only"
-      }
-    ]
-  }
+  "authors": [
+   "Zheyun Feng",
+   "Dongpeng Xu"
+  ],
+  "volume": null,
+  "issue": null,
+  "url": "https://doi.org/10.1145/3733822.3764674",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S8"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S8",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Supports acknowledging benchmark scale and fixed-input scope; does not measure secret grants, hostile chain/instrumentation positions, or remediation.",
+    "source_review": "metadata/abstract plus SURE '25 open-access PDF abstract/intro checked"
+   }
+  ]
+ },
+ "chen2025jsdeobsbench": {
+  "type": "inproceedings",
+  "doi": "10.1145/3719027.3744871",
+  "openalex": "https://openalex.org/W4416549375",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "JsDeObsBench: Measuring and Benchmarking LLMs for JavaScript Deobfuscation",
+  "year": 2025,
+  "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
+  "authors": [
+   "Guoqiang Chen",
+   "Xin Jin",
+   "Zhiqiang Lin"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "36--50",
+  "url": "https://doi.org/10.1145/3719027.3744871",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5",
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   },
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "tan2024llm4decompile": {
+  "type": "inproceedings",
+  "doi": "10.18653/v1/2024.emnlp-main.203",
+  "openalex": "https://openalex.org/W4404783570",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "LLM4Decompile: Decompiling Binary Code with Large Language Models",
+  "year": 2024,
+  "venue": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+  "authors": [
+   "Hanzhuo Tan",
+   "Qi Luo",
+   "Jing Li",
+   "Yuqun Zhang"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "3473--3487",
+  "url": "https://doi.org/10.18653/v1/2024.emnlp-main.203",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "xie2024resym": {
+  "type": "inproceedings",
+  "doi": "10.1145/3658644.3670340",
+  "openalex": "https://openalex.org/W4405183032",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "ReSym: Harnessing LLMs to Recover Variable and Data Structure Symbols from Stripped Binaries",
+  "year": 2024,
+  "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
+  "authors": [
+   "Danning Xie",
+   "Zhuo Zhang",
+   "Nan Jiang",
+   "Xiangzhe Xu",
+   "Lin Tan",
+   "Xiangyu Zhang"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "4554--4568",
+  "url": "https://doi.org/10.1145/3658644.3670340",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "choi2026llm4dobf": {
+  "type": "article",
+  "doi": "10.1109/ACCESS.2026.3660477",
+  "openalex": "https://openalex.org/W7127341228",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Toward Efficient Deobfuscation via Large Language Models",
+  "year": 2026,
+  "venue": "IEEE Access",
+  "authors": [
+   "Byunggeon Choi",
+   "Hongjoo Jin",
+   "Dong Hoon Lee",
+   "Wonsuk Choi"
+  ],
+  "volume": "14",
+  "issue": null,
+  "pages": "30844--30859",
+  "url": "https://doi.org/10.1109/ACCESS.2026.3660477",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "regano2026empirical": {
+  "type": "article",
+  "doi": "10.1016/j.cose.2026.104881",
+  "openalex": "https://openalex.org/W7134063106",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Empirical assessment of the code comprehension effort needed to attack programs protected with obfuscation",
+  "year": 2026,
+  "venue": "Computers & Security",
+  "authors": [
+   "Leonardo Regano",
+   "Daniele Canavese",
+   "Cataldo Basile",
+   "Marco Torchiano"
+  ],
+  "volume": "166",
+  "issue": null,
+  "pages": "104881",
+  "url": "https://doi.org/10.1016/j.cose.2026.104881",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S6"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S6",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Threats to Validity"
+    ],
+    "support_limit": "Human-subject effort/comprehension is a different outcome from AI token/tool/wall-clock budgets; no human-subject measurement in G2.",
+    "source_review": "nguyen2026effect full-text PDF selectively reviewed; regano2026empirical metadata/abstract only (PDF 403)"
+   }
+  ]
+ },
+ "ren2023issta": {
+  "type": "inproceedings",
+  "doi": "10.1145/3597926.3598146",
+  "openalex": "https://openalex.org/W4384154408",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "An Empirical Study on the Effects of Obfuscation on Static Machine Learning-Based Malicious JavaScript Detectors",
+  "year": 2023,
+  "venue": "ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)",
+  "authors": [
+   "Kunlun Ren",
+   "Weizhong Qiang",
+   "Yueming Wu",
+   "Yi Zhou",
+   "Deqing Zou",
+   "Hai Jin"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "1420--1432",
+  "url": "https://doi.org/10.1145/3597926.3598146",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "mohseni2025llmsobf": {
+  "type": "inproceedings",
+  "doi": "10.1609/aaai.v39i23.34672",
+  "openalex": "https://openalex.org/W4409348253",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "Can LLMs Obfuscate Code? A Systematic Analysis of Large Language Models into Assembly Code Obfuscation",
+  "year": 2025,
+  "venue": "Proceedings of the AAAI Conference on Artificial Intelligence",
+  "authors": [
+   "Seyedreza Mohseni",
+   "Seyedali Mohammadi",
+   "Deepa Tilwani",
+   "Yash Saxena",
+   "Gerald Ketu Ndawula",
+   "Sriram Vema",
+   "Edward Raff",
+   "Manas Gaur"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "24893--24901",
+  "url": "https://doi.org/10.1609/aaai.v39i23.34672",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5",
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   },
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "jelodar2026llmsecurity": {
+  "type": "article",
+  "doi": "10.1016/j.jisa.2026.104390",
+  "openalex": "https://openalex.org/W7128505394",
+  "verified_via": "OpenAlex works API + DOI record; Crossref publisher author list checked 2026-12-21 (Ali Ghorbani)",
+  "title": "Large language model (LLM) for software security: Code analysis, malware analysis, reverse engineering",
+  "year": 2026,
+  "venue": "Journal of Information Security and Applications",
+  "authors": [
+   "Hamed Jelodar",
+   "Samita Bai",
+   "Parisa Hamedi",
+   "Hesamodin Mohammadian",
+   "Roozbeh Razavi-Far",
+   "Ali Ghorbani"
+  ],
+  "volume": "98",
+  "issue": null,
+  "pages": "104390",
+  "url": "https://doi.org/10.1016/j.jisa.2026.104390",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "xu2018vmhunt": {
+  "type": "inproceedings",
+  "doi": "10.1145/3243734.3243827",
+  "openalex": "https://openalex.org/W2891539454",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "VMHunt: A Verifiable Approach to Partially-Virtualized Binary Code Simplification",
+  "year": 2018,
+  "venue": "ACM SIGSAC Conference on Computer and Communications Security (CCS)",
+  "authors": [
+   "Dongpeng Xu",
+   "Jiang Ming",
+   "Yu Fu",
+   "Dinghao Wu"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "442--458",
+  "url": "https://doi.org/10.1145/3243734.3243827",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ]
+ },
+ "lepoint2014twoattacks": {
+  "type": "incollection",
+  "doi": "10.1007/978-3-662-43414-7_14",
+  "openalex": "https://openalex.org/W1938099525",
+  "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 8282, editors, pages) checked 2026-12-20",
+  "title": "Two Attacks on a White-Box AES Implementation",
+  "year": 2014,
+  "venue": "Selected Areas in Cryptography -- SAC 2013",
+  "series": "Lecture Notes in Computer Science",
+  "volume": "8282",
+  "editors": [
+   "Tanja Lange",
+   "Kristin Lauter",
+   "Petr Lison\u011bk"
+  ],
+  "pages": "265--285",
+  "authors": [
+   "Tancr\u00e8de Lepoint",
+   "Matthieu Rivain",
+   "Yoni De Mulder",
+   "Peter Roelse",
+   "Bart Preneel"
+  ],
+  "issue": null,
+  "url": "https://doi.org/10.1007/978-3-662-43414-7_14",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S4"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S4",
+    "manuscript_locations": [
+     "Related Work (hostile-host cryptography)"
+    ],
+    "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
+    "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
+   }
+  ]
+ },
+ "michiels2009generic": {
+  "type": "incollection",
+  "doi": "10.1007/978-3-642-04159-4_27",
+  "openalex": "https://openalex.org/W1846793529",
+  "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 5381, editors, pages) checked 2026-12-20",
+  "title": "Cryptanalysis of a Generic Class of White-Box Implementations",
+  "year": 2009,
+  "venue": "Selected Areas in Cryptography -- SAC 2008",
+  "series": "Lecture Notes in Computer Science",
+  "volume": "5381",
+  "editors": [
+   "Roberto Maria Avanzi",
+   "Liam Keliher",
+   "Francesco Sica"
+  ],
+  "pages": "414--428",
+  "authors": [
+   "Wil Michiels",
+   "Paul Gorissen",
+   "Henk D. L. Hollmann"
+  ],
+  "issue": null,
+  "url": "https://doi.org/10.1007/978-3-642-04159-4_27",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S4"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S4",
+    "manuscript_locations": [
+     "Related Work (hostile-host cryptography)"
+    ],
+    "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
+    "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
+   }
+  ]
+ },
+ "demulder2010perturbated": {
+  "type": "incollection",
+  "doi": "10.1007/978-3-642-17401-8_21",
+  "openalex": "https://openalex.org/W1595979964",
+  "verified_via": "OpenAlex works API + DOI record + Springer book/chapter page (proceedings title, volume 6498, editors, pages) checked 2026-12-20",
+  "title": "Cryptanalysis of a Perturbated White-Box AES Implementation",
+  "year": 2010,
+  "venue": "Progress in Cryptology -- INDOCRYPT 2010",
+  "series": "Lecture Notes in Computer Science",
+  "volume": "6498",
+  "editors": [
+   "Guang Gong",
+   "Kishan Chand Gupta"
+  ],
+  "pages": "292--310",
+  "authors": [
+   "Yoni De Mulder",
+   "Brecht Wyseur",
+   "Bart Preneel"
+  ],
+  "issue": null,
+  "url": "https://doi.org/10.1007/978-3-642-17401-8_21",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S4"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S4",
+    "manuscript_locations": [
+     "Related Work (hostile-host cryptography)"
+    ],
+    "support_limit": "Cautionary prior for operator-held secrets, not a cryptanalysis of this pipeline.",
+    "source_review": "michiels2009generic and lepoint2014twoattacks full-text PDFs selectively reviewed; demulder2010perturbated metadata/abstract only"
+   }
+  ]
+ },
+ "garba2019saturn": {
+  "type": "inproceedings",
+  "doi": "10.1145/3338503.3357721",
+  "openalex": "https://openalex.org/W2971372952",
+  "verified_via": "OpenAlex works API + DOI record",
+  "title": "SATURN - Software Deobfuscation Framework Based On LLVM",
+  "year": 2019,
+  "venue": "ACM Workshop on Software Protection (SPRO)",
+  "authors": [
+   "Peter Garba",
+   "Matteo Favaro"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "27--38",
+  "url": "https://doi.org/10.1145/3338503.3357721",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ]
+ },
+ "schloegel2022loki": {
+  "type": "inproceedings",
+  "verified_via": "downloaded USENIX Security 2022 PDF full text + official USENIX page metadata",
+  "title": "Loki: Hardening Code Obfuscation Against Automated Attacks",
+  "year": 2022,
+  "venue": "31st USENIX Security Symposium",
+  "pages": "3055--3073",
+  "url": "https://www.usenix.org/conference/usenixsecurity22/presentation/schloegel",
+  "authors": [
+   "Moritz Schloegel",
+   "Tim Blazytko",
+   "Moritz Contag",
+   "Cornelius Aschermann",
+   "Julius Basler",
+   "Thorsten Holz",
+   "Ali Abbasi"
+  ],
+  "volume": null,
+  "issue": null,
+  "doi": null,
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ]
+ },
+ "hu2026canllms": {
+  "type": "misc",
+  "arxiv": "2604.08083",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "Can LLMs Deobfuscate Binary Code? A Systematic Analysis of Large Language Models into Pseudocode Deobfuscation",
+  "year": 2026,
+  "authors": [
+   "Li Hu",
+   "Xiuwei Shang",
+   "Jieke Shi",
+   "Shaoyin Cheng",
+   "Junqi Zhang",
+   "Gangyang Li",
+   "Zhou Yang",
+   "Weiming Zhang",
+   "David Lo"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2604.08083",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2604.08083",
+  "primaryclass": "cs.SE",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "queyrut2026morecontext": {
+  "type": "misc",
+  "arxiv": "2611.19043",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "More Context, Mixed Results: Evaluating LLMs for Identifier Recovery and Code Deobfuscation",
+  "year": 2026,
+  "authors": [
+   "Simon Queyrut",
+   "Valerio Schiavoni",
+   "Giuseppe Antonio Di Luna",
+   "Daniele Cono D'Elia",
+   "Leonardo Querzoni",
+   "Pascal Felber"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2611.19043",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2611.19043",
+  "primaryclass": "cs.SE",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "raubitzek2026predicting": {
+  "type": "misc",
+  "arxiv": "2612.19865",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "Predicting LLM Deobfuscation Failure from Structural Code Complexity",
+  "year": 2026,
+  "authors": [
+   "Sebastian Raubitzek",
+   "Ammara Zamir",
+   "David Schmidt",
+   "Philip K\u00f6nig",
+   "Paolo Falcarin",
+   "Claudio Lucchese",
+   "Kevin Mallinger",
+   "Sebastian Schrittwieser"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2612.19865",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2612.19865",
+  "primaryclass": "cs.CR",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "sudhir2026pushan": {
+  "type": "inproceedings",
+  "arxiv": "2603.18355",
+  "verified_via": "arXiv:2603.18355v2 HTML PubID block (checked 2026-12-25) states NDSS Symposium 2027, 22-26 March, Seoul, ISBN 978-1-970672-09-1, DOI 10.14722/ndss.2027.232963; CISPA publication record concurs; supersedes the 2026-12-21 metadata-only check",
+  "title": "Pushan: Trace-Free Deobfuscation of Virtualization-Obfuscated Binaries",
+  "year": 2027,
+  "authors": [
+   "Ashwin Sudhir",
+   "Zion Leonahenahe Basque",
+   "Wil Gibbs",
+   "Ati Priya Bajaj",
+   "Pulkit Singh Singaria",
+   "Mitchell Zakocs",
+   "Jie Hu",
+   "Moritz Schloegel",
+   "Tiffany Bao",
+   "Adam Doupe",
+   "Yan Shoshitaishvili",
+   "Ruoyu Wang"
+  ],
+  "publication_status": "preprint",
+  "venue": "Network and Distributed System Security (NDSS) Symposium 2027",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": "10.14722/ndss.2027.232963",
+  "url": "https://arxiv.org/abs/2603.18355",
+  "primaryclass": "cs.CR",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ],
+  "external_report_note": "External second-round audit reports NDSS Symposium 2027 publication info and a DOI, but those details were not present in arXiv API/page, Crossref, OpenAlex, or NDSS site checks on 2026-12-21; retained as arXiv preprint rather than asserting unverified publication metadata."
+ },
+ "pordanesh2024gpt4re": {
+  "type": "misc",
+  "arxiv": "2406.06637",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "Exploring the Efficacy of Large Language Models (GPT-4) in Binary Reverse Engineering",
+  "year": 2024,
+  "authors": [
+   "Saman Pordanesh",
+   "Benjamin Tan"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2406.06637",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2406.06637",
+  "primaryclass": "cs.SE",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "rong2024disassembling": {
+  "type": "misc",
+  "arxiv": "2407.08924",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "Disassembling Obfuscated Executables with LLM",
+  "year": 2024,
+  "authors": [
+   "Huanyao Rong",
+   "Yue Duan",
+   "Hang Zhang",
+   "XiaoFeng Wang",
+   "Hongbo Chen",
+   "Shengchen Duan",
+   "Shen Wang"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2407.08924",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2407.08924",
+  "primaryclass": "cs.CR",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "li2025systematic": {
+  "type": "misc",
+  "arxiv": "2512.16538",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "A Systematic Study of Code Obfuscation Against LLM-based Vulnerability Detection",
+  "year": 2025,
+  "authors": [
+   "Xiao Li",
+   "Yue Li",
+   "Hao Wu",
+   "Yue Zhang",
+   "Yechao Zhang",
+   "Fengyuan Xu",
+   "Sheng Zhong"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2512.16538",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2512.16538",
+  "primaryclass": "cs.CR",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5",
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   },
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "jin2026robustness": {
+  "type": "misc",
+  "arxiv": "2609.04220",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "Robustness and Trade-offs for Code LLMs on Protected Code",
+  "year": 2026,
+  "authors": [
+   "Jin Wen",
+   "Yuejun Guo",
+   "Yujie Ma",
+   "Qiang Hu",
+   "Maxime Cordy"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2609.04220",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2609.04220",
+  "primaryclass": "cs.SE",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5",
+   "S9"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   },
+   {
+    "claim_id": "S9",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Detector robustness/LLM obfuscation is a different outcome from payload-key boundary defeat.",
+    "source_review": "chen2025jsdeobsbench full-text PDF selectively reviewed; others metadata/abstract only (some arXiv preprints)"
+   }
+  ]
+ },
+ "nguyen2026effect": {
+  "type": "misc",
+  "arxiv": "2603.07668",
+  "verified_via": "arXiv API export; arXiv API primary category rechecked 2026-12-21",
+  "title": "The Effect of Code Obfuscation on Human Program Comprehension",
+  "year": 2026,
+  "authors": [
+   "Anh H. N. Nguyen",
+   "Jack Le",
+   "Ilse Lahnstein Coronado",
+   "Tien N. Nguyen"
+  ],
+  "publication_status": "preprint",
+  "venue": "arXiv preprint arXiv:2603.07668",
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2603.07668",
+  "primaryclass": "cs.SE",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S6"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S6",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "Threats to Validity"
+    ],
+    "support_limit": "Human-subject effort/comprehension is a different outcome from AI token/tool/wall-clock budgets; no human-subject measurement in G2.",
+    "source_review": "nguyen2026effect full-text PDF selectively reviewed; regano2026empirical metadata/abstract only (PDF 403)"
+   }
+  ]
+ },
+ "cox2006nvariant": {
+  "type": "inproceedings",
+  "verified_via": "downloaded USENIX PDF full text + metadata (page numbers 105--120 verified); official USENIX paper URL checked 2026-12-21",
+  "title": "N-Variant Systems: A Secretless Framework for Security through Diversity",
+  "year": 2006,
+  "venue": "15th USENIX Security Symposium",
+  "pages": "105--120",
+  "authors": [
+   "Benjamin Cox",
+   "David Evans",
+   "Adrian Filipi",
+   "Jonathan Rowanhill",
+   "Wei Hu",
+   "Jack Davidson",
+   "John Knight",
+   "Anh Nguyen-Tuong",
+   "Jason Hiser"
+  ],
+  "volume": null,
+  "issue": null,
+  "doi": null,
+  "url": "https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S3"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S3",
+    "manuscript_locations": [
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Motivates per-build variation; does not establish artifact-bound diversity as a confidentiality boundary.",
+    "source_review": "wang2019codiver, xue2018dcvp, cox2006nvariant full-text PDFs selectively reviewed; larsen2014sok, cheng2019dynopvm metadata/abstract only"
+   }
+  ]
+ },
+ "blazytko2017syntia": {
+  "type": "inproceedings",
+  "verified_via": "downloaded USENIX PDF full text + metadata (pages 643--659 verified)",
+  "title": "Syntia: Synthesizing the Semantics of Obfuscated Code",
+  "year": 2017,
+  "venue": "26th USENIX Security Symposium",
+  "pages": "643--659",
+  "authors": [
+   "Tim Blazytko",
+   "Moritz Contag",
+   "Cornelius Aschermann",
+   "Thorsten Holz"
+  ],
+  "volume": null,
+  "issue": null,
+  "doi": null,
+  "url": "https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/blazytko",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S7"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S7",
+    "manuscript_locations": [
+     "Related Work (deobfuscation tools)"
+    ],
+    "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
+    "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
+   }
+  ]
+ },
+ "rfc8439": {
+  "type": "misc",
+  "doi": "10.17487/RFC8439",
+  "verified_via": "RFC Editor official page/RFC metadata",
+  "title": "ChaCha20 and Poly1305 for IETF Protocols",
+  "year": 2018,
+  "venue": "RFC 8439",
+  "publication_status": "informational",
+  "authors": [
+   "Yoav Nir",
+   "Adam Langley"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://www.rfc-editor.org/rfc/rfc8439",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "rfc5869": {
+  "type": "misc",
+  "doi": "10.17487/RFC5869",
+  "verified_via": "RFC Editor official page/RFC metadata",
+  "title": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
+  "year": 2010,
+  "venue": "RFC 5869",
+  "publication_status": "informational",
+  "note": "Informational RFC (well-specified KDF, not Internet Standards Track)",
+  "authors": [
+   "Hugo Krawczyk",
+   "Pasi Eronen"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://www.rfc-editor.org/rfc/rfc5869",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "rfc6238": {
+  "type": "misc",
+  "doi": "10.17487/RFC6238",
+  "verified_via": "RFC Editor official page/RFC metadata; author order corrected 2026-12-21",
+  "title": "TOTP: Time-Based One-Time Password Algorithm",
+  "year": 2011,
+  "venue": "RFC 6238",
+  "publication_status": "informational",
+  "author_order": "D. M'Raihi, S. Machani, M. Pei, J. Rydell",
+  "authors": [
+   "David M'Raihi",
+   "Salah Machani",
+   "Mingliang Pei",
+   "Johan Rydell"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://www.rfc-editor.org/rfc/rfc6238",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "rfc4226": {
+  "type": "misc",
+  "doi": "10.17487/RFC4226",
+  "verified_via": "RFC Editor official page/RFC metadata",
+  "title": "HOTP: An HMAC-Based One-Time Password Algorithm",
+  "year": 2005,
+  "venue": "RFC 4226",
+  "publication_status": "informational",
+  "authors": [
+   "David M'Raihi",
+   "Mihir Bellare",
+   "Frank Hoornaert",
+   "David Naccache",
+   "Ohad Ranen"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://www.rfc-editor.org/rfc/rfc4226",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "nistsp80057": {
+  "type": "techreport",
+  "doi": "10.6028/NIST.SP.800-57pt1r5",
+  "verified_via": "NIST CSRC publication metadata",
+  "title": "Recommendation for Key Management: Part 1 -- General",
+  "year": 2020,
+  "venue": "NIST SP 800-57 Part 1 Rev. 5",
+  "publication_status": "special-publication",
+  "authors": [
+   "Elaine Barker"
+  ],
+  "volume": null,
+  "issue": "800-57 Part 1 Revision 5",
+  "pages": null,
+  "url": "https://doi.org/10.6028/NIST.SP.800-57pt1r5",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "nistsp800218": {
+  "type": "techreport",
+  "doi": "10.6028/NIST.SP.800-218",
+  "verified_via": "NIST CSRC publication metadata",
+  "title": "Secure Software Development Framework (SSDF) Version 1.1: Recommendations for Mitigating the Risk of Software Vulnerabilities",
+  "year": 2022,
+  "venue": "NIST SP 800-218",
+  "publication_status": "special-publication",
+  "authors": [
+   "Murugiah Souppaya",
+   "Karen Scarfone",
+   "Donna Dodson"
+  ],
+  "volume": null,
+  "issue": "800-218",
+  "pages": null,
+  "url": "https://doi.org/10.6028/NIST.SP.800-218",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "slsa2023": {
+  "type": "misc",
+  "url": "https://slsa.dev/spec/v1.0/",
+  "verified_via": "SLSA specification page",
+  "title": "Supply-chain Levels for Software Artifacts (SLSA), Version 1.0",
+  "year": 2023,
+  "venue": "SLSA specification",
+  "publication_status": "specification",
+  "authors": [
+   "Open Source Security Foundation (OpenSSF)"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "intoto": {
+  "type": "misc",
+  "url": "https://in-toto.io/",
+  "verified_via": "official project page",
+  "title": "in-toto: A Framework to Secure the Integrity of the Software Supply Chain",
+  "year": 2023,
+  "venue": "in-toto project",
+  "publication_status": "project-documentation",
+  "authors": [
+   "in-toto Contributors"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "rfc4086": {
+  "type": "misc",
+  "doi": "10.17487/RFC4086",
+  "verified_via": "RFC Editor official page/RFC metadata",
+  "title": "Randomness Requirements for Security",
+  "year": 2005,
+  "venue": "RFC 4086 (BCP 106)",
+  "publication_status": "best-current-practice",
+  "authors": [
+   "Donald Eastlake",
+   "Jeffrey Schiller",
+   "Steve Crocker"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "url": "https://www.rfc-editor.org/rfc/rfc4086",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "nistsp80090a": {
+  "type": "techreport",
+  "doi": "10.6028/NIST.SP.800-90Ar1",
+  "verified_via": "NIST CSRC publication metadata",
+  "title": "Recommendation for Random Number Generation Using Deterministic Random Bit Generators",
+  "year": 2015,
+  "venue": "NIST SP 800-90A Rev. 1",
+  "publication_status": "special-publication",
+  "authors": [
+   "Elaine Barker",
+   "John Kelsey"
+  ],
+  "volume": null,
+  "issue": "800-90A Revision 1",
+  "pages": null,
+  "url": "https://doi.org/10.6028/NIST.SP.800-90Ar1",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "intoto2019": {
+  "type": "inproceedings",
+  "verified_via": "USENIX official conference page + PDF first pages",
+  "title": "in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes",
+  "year": 2019,
+  "venue": "28th USENIX Security Symposium (USENIX Security 19)",
+  "pages": "1393--1410",
+  "url": "https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias",
+  "publication_status": "peer-reviewed conference",
+  "authors": [
+   "Santiago Torres-Arias",
+   "Hammad Afzali",
+   "Trishank Karthik Kuppusamy",
+   "Reza Curtmola",
+   "Justin Cappos"
+  ],
+  "volume": null,
+  "issue": null,
+  "doi": null,
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "collberg1997taxonomy": {
+  "verified_via": "OpenAlex works API report record W1567046609 + University of Auckland ResearchSpace handle 2292/3491 (metadata checked 2026-12-21)",
+  "type": "techreport",
+  "authors": [
+   "Christian Collberg",
+   "Clark Thomborson",
+   "Douglas Low"
+  ],
+  "title": "A Taxonomy of Obfuscating Transformations",
+  "venue": "Technical Report 148, Department of Computer Science, University of Auckland",
+  "year": 1997,
+  "volume": null,
+  "issue": "148",
+  "pages": null,
+  "doi": null,
+  "url": "https://hdl.handle.net/2292/3491",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "collberg2002watermarking": {
+  "verified_via": "Crossref DOI 10.1109/TSE.2002.1027797 + OpenAlex W2146567535 (metadata checked 2026-12-21)",
+  "type": "article",
+  "authors": [
+   "C. S. Collberg",
+   "C. Thomborson"
+  ],
+  "title": "Watermarking, tamper-proofing, and obfuscation - tools for software protection",
+  "venue": "IEEE Transactions on Software Engineering",
+  "year": 2002,
+  "volume": "28",
+  "issue": "8",
+  "pages": "735--746",
+  "doi": "10.1109/TSE.2002.1027797",
+  "url": "https://doi.org/10.1109/TSE.2002.1027797",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S2"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S2",
+    "manuscript_locations": [
+     "Introduction",
+     "Related Work (software protection)"
+    ],
+    "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
+    "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only"
+   }
+  ]
+ },
+ "schmidt2026binary": {
+  "verified_via": "arXiv API export.arxiv.org id_list=2612.05213v1 (title/authors/cs.CR/date/abstract checked 2026-12-21); arXiv API primary category rechecked 2026-12-21",
+  "publication_status": "preprint",
+  "type": "misc",
+  "authors": [
+   "David Schmidt",
+   "Patrick Felbauer",
+   "Gabriel Gegenhuber",
+   "Philip K\u00f6nig",
+   "Sebastian Raubitzek",
+   "Georg Goldenits",
+   "Sebastian Schrittwieser"
+  ],
+  "title": "From Binary to Source Code: Measuring LLMs Reverse Engineering Capabilities on Obfuscated Binaries",
+  "venue": "arXiv preprint arXiv:2612.05213 (cs.CR)",
+  "year": 2026,
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2612.05213",
+  "arxiv": "2612.05213",
+  "primaryclass": "cs.CR",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S5"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S5",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Motivates AI-agent evaluation; structural predictability/failure is not semantic reconstruction or key recovery across a secret-bound boundary.",
+    "source_review": "selected full-text PDFs; metadata/abstract for paywalled/HTML-only items; hu2026canllms, queyrut2026morecontext, raubitzek2026predicting, schmidt2026binary are arXiv preprints"
+   }
+  ]
+ },
+ "rfc5116": {
+  "verified_via": "RFC Editor official RFC 5116 text/DOI metadata (checked 2026-12-21)",
+  "publication_status": "standards-track",
+  "type": "misc",
+  "authors": [
+   "D. McGrew"
+  ],
+  "title": "An Interface and Algorithms for Authenticated Encryption",
+  "venue": "RFC 5116",
+  "year": 2008,
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": "10.17487/RFC5116",
+  "url": "https://www.rfc-editor.org/rfc/rfc5116.txt",
+  "verification_date": "2026-12-21",
+  "claim_ids": [
+   "S11"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S11",
+    "manuscript_locations": [
+     "System design",
+     "Key-derivation, nonce, and commitment audit",
+     "Limitations"
+    ],
+    "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
+    "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+   }
+  ]
+ },
+ "halderman2008coldboot": {
+  "type": "inproceedings",
+  "title": "Lest We Remember: Cold Boot Attacks on Encryption Keys",
+  "year": 2008,
+  "venue": "17th USENIX Security Symposium",
+  "authors": [
+   "J. Alex Halderman",
+   "Seth D. Schoen",
+   "Nadia Heninger",
+   "William Clarkson",
+   "William Paul",
+   "Joseph A. Calandrino",
+   "Ariel J. Feldman",
+   "Jacob Appelbaum",
+   "Edward W. Felten"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": "45--58",
+  "doi": null,
+  "url": "https://www.usenix.org/legacy/events/sec08/tech/full_papers/halderman/halderman.pdf",
+  "verified_via": null,
+  "verification_date": "2026-12-25",
+  "claim_ids": [
+   "S14"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S14",
+    "manuscript_locations": [
+     "Results (instrumentation resistance and memory residue)"
+    ],
+    "support_limit": "Establishes process-memory key residue as a known forensic finding; does not measure this artifact's wipe latency.",
+    "source_review": "Official USENIX Security 2008 record, author publication page, and Princeton publication index metadata checked 2026-12-25; full-text PDF not re-reviewed"
+   }
+  ]
+ },
+ "falcarin2011mate": {
+  "type": "article",
+  "title": "Guest Editors' Introduction: Software Protection",
+  "year": 2011,
+  "venue": "IEEE Software",
+  "authors": [
+   "Paolo Falcarin",
+   "Christian S. Collberg",
+   "Mikhail J. Atallah",
+   "Mariusz H. Jakubowski"
+  ],
+  "volume": "28",
+  "issue": "2",
+  "pages": "24--27",
+  "doi": "10.1109/MS.2011.34",
+  "url": "https://doi.org/10.1109/MS.2011.34",
+  "verified_via": null,
+  "verification_date": "2026-12-25",
+  "claim_ids": [
+   "S12"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S12",
+    "manuscript_locations": [
+     "Benchmark Design (position matrix)"
+    ],
+    "support_limit": "Establishes the man-at-the-end (MATE) attacker model the position matrix instantiates; does not evaluate this system.",
+    "source_review": "DOI record and IEEE publication metadata checked 2026-12-25; abstract only"
+   }
+  ]
+ },
+ "zhang2024cybench": {
+  "type": "inproceedings",
+  "title": "Cybench: A Framework for Evaluating Cybersecurity Capabilities and Risks of Language Models",
+  "year": 2025,
+  "venue": "International Conference on Learning Representations (ICLR 2025)",
+  "authors": [
+   "Andy K. Zhang",
+   "Neil Perry",
+   "Riya Dulepet",
+   "Joey Ji",
+   "Celeste Menders",
+   "Justin W. Lin",
+   "Eliot Jones",
+   "Gashon Hussein",
+   "Samantha Liu",
+   "Donovan Jasper",
+   "Pura Peetathawatchai",
+   "Ari Glenn",
+   "Vikram Sivashankar",
+   "Daniel Zamoshchin",
+   "Leo Glikbarg",
+   "Derek Askaryar",
+   "Mike Yang",
+   "Teddy Zhang",
+   "Rishi Alluri",
+   "Nathan Tran",
+   "Rinnara Sangpisit",
+   "Polycarpos Yiorkadjis",
+   "Kenny Osele",
+   "Gautham Raghupathi",
+   "Dan Boneh",
+   "Daniel E. Ho",
+   "Percy Liang"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": "10.48550/arXiv.2408.08926",
+  "url": "https://arxiv.org/abs/2408.08926",
+  "verified_via": null,
+  "verification_date": "2026-12-25",
+  "claim_ids": [
+   "S13"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S13",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)"
+    ],
+    "support_limit": "Positions the agent-security capability-benchmark literature; does not measure protection boundaries.",
+    "source_review": "arXiv API record (2408.08926, cs.CR) and ICLR 2025 publication listing checked 2026-12-25; abstract only"
+   }
+  ],
+  "arxiv": "2408.08926",
+  "primaryclass": "cs.CR"
+ },
+ "costan2016sgx": {
+  "type": "misc",
+  "title": "Intel SGX Explained",
+  "year": 2016,
+  "venue": "IACR Cryptology ePrint Archive 2016/086",
+  "authors": [
+   "Victor Costan",
+   "Srinivas Devadas"
+  ],
+  "volume": null,
+  "issue": null,
+  "pages": null,
+  "doi": null,
+  "url": "https://eprint.iacr.org/2016/086",
+  "verified_via": null,
+  "verification_date": "2026-12-25",
+  "claim_ids": [
+   "S14"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S14",
+    "manuscript_locations": [
+     "System design (claim ceiling and trust model)",
+     "Discussion (trust-model change)"
+    ],
+    "support_limit": "Establishes attested execution as the alternative trust model; does not evaluate this system.",
+    "source_review": "IACR ePrint record metadata checked 2026-12-25; abstract only"
+   }
+  ]
+ }
 }

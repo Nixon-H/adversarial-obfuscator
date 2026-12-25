@@ -1046,3 +1046,11 @@ Findings verified against source evidence and fixed:
 - Not actioned: 0.578 s vs 0.579 s adjacent medians — verified non-defect (distinctly attributed to different experiments in the text); hash-suffix truncation lengths in artifact columns are cosmetic.
 
 Verification: pdflatex×3 zero errors, zero undefined references, 63 pages; 47/47 consistency tests.
+
+## 2026-12-25 — related-work/bibliography audit pass (fourth subagent) + layout fix
+
+Findings verified against primary web sources and fixed:
+- sudhir2026pushan: arXiv v2 HTML (29 Nov 2026) carries the PubID block confirming NDSS Symposium 2027 (22–26 March, Seoul) with DOI 10.14722/ndss.2027.232963 — upgraded @misc preprint entry to @inproceedings NDSS 2027 with DOI; the dated-note hedging was overtaken by the stronger evidence.
+- halderman2008coldboot pages corrected 45--58 → 45--60 per USENIX's own proceedings listing ("Pp. 45–60 of the Proceedings").
+- Layout: three overfull hboxes in claim-row C16 (unbreakable \texttt lane names protruding up to 45.6pt beyond the column) fixed with the paper's established \texttt-split + \allowbreak pattern; zero overfull in rebuild.
+Verified-no-change-needed: pordanesh2024gpt4re and jin2026robustness exist as cited (titles/authors/venues correct); chen2025jsdeobsbench pages 36--50 confirmed via Crossref; schloegel2022loki pages 3055--3073 confirmed via USENIX's own BibTeX; all 57 bib keys cited with no dangling \cite; body-table arithmetic matches wave_resource_summary.json/depth_final.json/before_after.json exactly; DEBRA scale claim confirmed verbatim in the SURE '25 PDF.
