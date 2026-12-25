@@ -24,6 +24,8 @@ PARALLEL=6
 def load_results():
     rows=[]
     for p in sorted((OUT/'results').glob('*.json')):
+        if '.invalid-' in p.name or '.superseded-' in p.name:
+            continue  # preserved prior-attempt evidence is not active coverage
         try:
             rows.append(json.loads(p.read_text()))
         except Exception:

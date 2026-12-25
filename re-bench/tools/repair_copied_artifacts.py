@@ -25,13 +25,23 @@ def artifact_map():
 def repair_root(root):
     amap=artifact_map();rows=[];errors=[];skipped_no_workspace=[]
     for rp in sorted((root/'results').glob('*.json')):
+        if '.invalid-' in rp.name or '.superseded-' in rp.name:
+            continue  # preserved evidence is immutable -- never 'repair' it,
+            # and its reconstructed workspace path would belong to the
+            # successor attempt anyway
         try:d=json.loads(rp.read_text())
         except Exception:continue
         key=(d.get('variant'),d.get('artifact_sha256'))
         ent=amap.get(key)
         if not ent:
             errors.append({'result':str(rp),'error':'no artifact source for recorded hash','variant':key[0],'artifact_sha256':key[1]});continue
-        ws=root/'workspaces'/str(d.get('variant'))/str(d.get('scenario'))/str(d.get('model')).replace('/','_').replace(':','_')/f"attempt{d.get('attempt')}"
+        # prefer the record's own workspace field over reconstructing the
+        # path: reconstruction is wrong for any record whose evidence was
+        # moved aside (and silently targets the successor attempt's copy).
+        if d.get('workspace'):
+            ws=Path(d['workspace'])
+        else:
+            ws=root/'workspaces'/str(d.get('variant'))/str(d.get('scenario'))/str(d.get('model')).replace('/','_').replace(':','_')/f"attempt{d.get('attempt')}"
         dst=ws/'artifact.py'
         if not dst.exists():
             if not d.get('workspace') and d.get('harness_error'):

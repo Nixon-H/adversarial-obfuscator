@@ -1152,7 +1152,10 @@ def test_la1252_empty_answer_invalid():
 def test_la1253_lane_coverage_test():
     src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
     assert "tokenharbor-runtime-secrets-blocked" in src
-    assert "tokenharbor_redacting_proxy_ready() is False" in src
+    # the fail-closed assertion must exist and must be host-independent
+    # (probing an empty tmp dir rather than the live proxy path, which is
+    # genuinely running on the benchmark host)
+    assert "tokenharbor_redacting_proxy_ready(proxy_dir=tmp_path) is False" in src
 
 
 def test_la1254_behavioral_lane_test():

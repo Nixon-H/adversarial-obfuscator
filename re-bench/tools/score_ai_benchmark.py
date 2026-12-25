@@ -607,6 +607,8 @@ def summarize(rows):
 def main():
     rows = []
     for f in sorted((OUT/'results').glob('*.json')):
+        if '.invalid-' in f.name or '.superseded-' in f.name:
+            continue  # preserved prior-attempt evidence is not active coverage
         d = load_json(f)
         if d:
             rows.append(d)

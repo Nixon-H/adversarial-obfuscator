@@ -1930,7 +1930,7 @@ def result_is_valid(path):
     return True
 
 
-EVIDENCE_ORDINALS={1:'first',2:'second',3:'third',4:'fourth',5:'fifth',6:'sixth'}
+EVIDENCE_ORDINALS={1:'first',2:'second',3:'third',4:'fourth',5:'fifth',6:'sixth',7:'seventh',8:'eighth',9:'ninth',10:'tenth',11:'eleventh',12:'twelfth'}
 
 
 def preserve_prior_evidence(rf,out_root=None):
@@ -1975,10 +1975,23 @@ def preserve_prior_evidence(rf,out_root=None):
     under_out=prior_ws_path.resolve().is_relative_to(out_root.resolve())
    except AttributeError:
     under_out=str(prior_ws_path.resolve()).startswith(str(out_root.resolve())+'/')
-   if under_out and prior_ws_path.exists():
+   if under_out:
     ws_dst=prior_ws_path.with_name(prior_ws_path.name+'.'+tag)
-    if not ws_dst.exists():
+    if ws_dst.exists() and not prior_ws_path.exists():
+     # a previous preservation already moved the workspace here (e.g. a crash
+     # between the move and the record write): the preserved location is
+     # correct -- only the record's paths still need rewriting.
+     pass
+    elif ws_dst.exists():
+     # genuine collision: never overwrite whichever evidence already lives
+     # there -- move to a fresh suffixed directory instead.
+     k=2
+     while prior_ws_path.with_name(prior_ws_path.name+'.'+tag+'.'+str(k)).exists():
+      k+=1
+     ws_dst=prior_ws_path.with_name(prior_ws_path.name+'.'+tag+'.'+str(k))
+    if prior_ws_path.exists():
      shutil.move(str(prior_ws_path),str(ws_dst))
+    if ws_dst.exists():
      for key in ('workspace','events_log','stderr_log'):
       if isinstance(prior.get(key),str) and prior[key].startswith(prior_ws):
        prior[key]=ws_dst.as_posix()+prior[key][len(prior_ws):]
@@ -2021,6 +2034,12 @@ def find_valid_record_for_cell(variant,scenario,model,attempt,out_root=None):
   except Exception:
    continue
   if (r.get('requested_model') or r.get('model'))!=model:
+   continue
+  # content must agree with the cell being satisfied: a misnamed or
+  # hand-migrated file at a matching path is not coverage of this cell.
+  if r.get('variant')!=variant or r.get('scenario')!=scenario:
+   continue
+  if r.get('attempt') not in (None,attempt):
    continue
   return cand,r
  return None
@@ -2184,6 +2203,10 @@ def one(job):
    shutil.copy2(outlog,ws/'opencode.free_model.events.jsonl')
    shutil.copy2(errlog,ws/'opencode.free_model.stderr.txt')
    fallback_reason='tokenharbor-free-limit'
+   # NOTE: records/workspaces land under this SERVING model's name.  Never
+   # schedule a direct -1017 requested lane in the same matrix root as :free
+   # lanes -- the two share this namespace and would evict each other's
+   # records every pass (see AGENTS.md hard constraint).
    model='tokenharbor/deepseek-v4.1-flash-1017'
    cmd,rc,timeout,fallback_elapsed,ev=invoke(model)
    elapsed+=fallback_elapsed

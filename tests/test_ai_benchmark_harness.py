@@ -104,10 +104,13 @@ def test_agent_chain_bridge_is_read_only():
 def test_resume_watchdog_uses_unused_attempt_numbers_and_prioritises_zero_valid():
     resume = _load('resume_watchdog', ROOT / 're-bench/tools/resume_absmax_benchmark_when_quota.py')
     groups = {
+        # at the attempts ceiling: never scheduled again no matter how
+        # deficient -- unbounded retries on persistently invalid outcomes are
+        # unbounded quota burn (H1 regression pin)
         ('absolute-native-only', 'binary-only-external'): {
             'valid': 4, 'needed': 1, 'used_attempts': set(range(1, 11)), 'records': 10},
         ('absolute-native-only', 'legitimate-runtime-secrets'): {
-            'valid': 0, 'needed': 5, 'used_attempts': set(range(1, 11)), 'records': 10},
+            'valid': 0, 'needed': 5, 'used_attempts': set(range(1, 10)), 'records': 9},
         ('absolute', 'runtime-secrets-withheld'): {
             'valid': 0, 'needed': 5, 'used_attempts': {1, 2, 4}, 'records': 3},
     }
@@ -115,9 +118,11 @@ def test_resume_watchdog_uses_unused_attempt_numbers_and_prioritises_zero_valid(
     jobs = resume.choose_jobs(groups, ['absolute-native-only', 'absolute'], scenarios, 6, 5)
     assert jobs
     assert jobs[0][1] == 'legitimate-runtime-secrets'
+    assert not any(scenario == 'binary-only-external' for _v, scenario, _m, _a in jobs), 'ceiling group must never be scheduled'
+    used_by_scenario = {s: g['used_attempts'] for (_v, s), g in groups.items()}
     for _variant, _scenario, _model, attempt in jobs:
-        assert attempt not in set(range(1, 11)) or attempt in {3, 5}
-    assert all(attempt >= 11 for _v, scenario, _m, attempt in jobs if scenario == 'legitimate-runtime-secrets')
+        assert attempt not in used_by_scenario[_scenario], 'retries must never reuse an existing evidence label'
+    assert all(attempt >= 10 for _v, scenario, _m, attempt in jobs if scenario == 'legitimate-runtime-secrets')
     assert any(attempt == 3 for _v, scenario, _m, attempt in jobs if scenario == 'runtime-secrets-withheld')
 
 
@@ -1711,3 +1716,63 @@ def test_find_valid_record_for_cell_ignores_preserved_suffixes(tmp_path):
     # evidence of a superseded attempt, not current coverage
     _write_record(out / 'results/v__s__tokenharbor_deepseek-v4.1-flash-1017__a1.invalid-first-pass.json', _valid_record(ws))
     assert rpm.find_valid_record_for_cell('v', 's', 'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
+
+
+def test_one_invokes_preserve_prior_evidence_before_overwrite():
+    """Structural pin: deleting the preservation call inside one() must fail
+    the suite -- the evidence-destruction fix is load-bearing, not advisory."""
+    src = _read_tool_text('ai_bench.py')
+    one_body = src[src.index('def one(job):'):]
+    assert 'preserve_prior_evidence(rf)' in one_body
+    # the call must precede the canonical write or it protects nothing
+    assert one_body.index('preserve_prior_evidence(rf)') < one_body.index('rf.write_text')
+
+
+def test_find_valid_record_for_cell_rejects_exact_path_collision_of_other_lane(tmp_path):
+    """A record sitting at EXACTLY the canonical requested-model filename but
+    belonging to a different logical lane (requested_model differs) must not
+    satisfy the cell -- the collision case the naive lookup got wrong."""
+    rpm = _load('run_profile_matrix', ROOT / 're-bench/tools/run_profile_matrix.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/x'
+    ws.mkdir(parents=True)
+    rec = _valid_record(ws)
+    rec['requested_model'] = 'tokenharbor/deepseek-v4.1-flash-1017'
+    rec['model'] = 'tokenharbor/deepseek-v4.1-flash:free'
+    # the exact canonical filename for the :free cell
+    rf = out / 'results/absolute-native-only__seed-anti-debug__tokenharbor_deepseek-v4.1-flash_free__a1.json'
+    _write_record(rf, rec)
+    assert rpm.find_valid_record_for_cell(
+        'absolute-native-only', 'seed-anti-debug',
+        'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
+
+
+def test_find_valid_record_for_cell_rejects_content_mismatch(tmp_path):
+    rpm = _load('run_profile_matrix', ROOT / 're-bench/tools/run_profile_matrix.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/x'
+    ws.mkdir(parents=True)
+    rec = _valid_record(ws)
+    rec['scenario'] = 'loader-initialization-order'  # content disagrees with filename cell
+    rf = out / 'results/v__s__tokenharbor_deepseek-v4.1-flash_free__a1.json'
+    _write_record(rf, rec)
+    rec['variant'] = 'v'  # variant matches but scenario does not
+    assert rpm.find_valid_record_for_cell('v', 's', 'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
+
+
+def test_preserve_prior_evidence_rewrites_paths_when_workspace_already_moved(tmp_path):
+    """Crash-window case: workspace was already moved aside by a prior
+    preservation attempt; the record must still be repointed at the moved
+    location rather than left dangling at the canonical path."""
+    ai_bench = _load('ai_bench', ROOT / 're-bench/tools/ai_bench.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/v/s/m/attempt1'
+    moved_ws = out / 'workspaces/v/s/m/attempt1.invalid-first-pass'
+    moved_ws.mkdir(parents=True)  # workspace already moved; canonical gone
+    rec = _valid_record(ws)
+    rec['provider_error'] = 'x'
+    rf = out / 'results/v__s__m__a1.json'
+    _write_record(rf, rec)
+    moved = ai_bench.preserve_prior_evidence(rf, out_root=out)
+    preserved = json.loads(moved.read_text())
+    assert preserved['workspace'] == str(moved_ws), 'record must not point at the about-to-be-repopulated canonical path'

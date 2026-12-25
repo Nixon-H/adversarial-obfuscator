@@ -13,6 +13,11 @@ def category(d):
         return 'provider-%s-%s'%(p.get('type') or 'unknown',p.get('status') or 'nostatus')
     if d.get('timeout'):
         return 'timeout'
+    if d.get('harness_error'):
+        # harness-blocked-before-workspace records carry no answer keys at
+        # all; without their own category they escaped archival and the
+        # bounded retry never re-ran them.
+        return 'harness-%s' % str(d.get('harness_error'))[:60].replace('/', '_').replace(':', '_')
     if not (d.get('validation') or {}).get('answer_json_exists'):
         return 'missing-answer'
     if not (d.get('validation') or {}).get('answer_json_valid'):
@@ -27,6 +32,8 @@ def main():
     args=ap.parse_args()
     root=Path(args.results_dir);moved=[]
     for p in sorted(root.glob('*.json')):
+        if '.invalid-' in p.name or '.superseded-' in p.name:
+            continue  # already-preserved evidence must not be re-archived
         try:d=json.loads(p.read_text())
         except Exception:continue
         cat=category(d)
