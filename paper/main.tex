@@ -1,6 +1,16 @@
 \documentclass[11pt]{article}
 
 \usepackage[margin=1in]{geometry}
+% float-placement tuning: with [t]-only placement and default fractions the
+% main-matter floats deferred 40+ pages to end-of-document.  Allow generous
+% top/bottom/float-page occupancy so floats land near their references.
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.80}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{booktabs}
@@ -424,7 +434,7 @@ source-level support and review depth for each related-work comparison row;
 entries reviewed only from metadata/abstracts are bounded accordingly rather
 than presented as full-text verified.
 
-\begin{table*}[t]
+\begin{table*}[tbhp]
 \caption{Qualitative comparison of reported research scope, not a head-to-head
 performance evaluation. ``Positions'' means explicit
 source/secret/TOTP/chain/instrumentation access levels; ``HB'' means
@@ -552,7 +562,7 @@ repository's architecture and feature catalogs. In summary:
   the 102-lane main matrix.
 \end{enumerate}
 
-\begin{table*}[t]
+\begin{table*}[tbhp]
 \caption{Protection components activated in the Campaign \gtwo{} native-only
 profile (\texttt{absolute-native-only}; the TOTP gate is additionally armed
 only in the stage-3 \texttt{absolute-native-only-totp} variant). This table
@@ -718,7 +728,8 @@ from artifact knowledge alone. A source grant legitimately exposes payload
 semantics and is scored as a control, not as a boundary defeat.
 \textbf{P2 (release-pin non-substitutability and key binding):} the release
 pin is an independent 32-byte secret whose committed value is checked before
-privileged work and whose bytes enter key derivation.
+privileged work and whose bytes enter key derivation
+(Table~\ref{tab:p2scope}).
 \textbf{P3 (artifact integrity and gate containment):} edits, re-signing,
 signature-slot stripping, hostile chain state, or TOTP disclosure must not
 cross the confidentiality boundary; gates and provenance checks are measured
@@ -739,7 +750,7 @@ material deliberately absent. The maximum-hypothetical position is a
 control-validity and disclosure position, not a claim that a realistic
 attacker obtains everything.
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Scope of P2 (release-pin non-substitutability and key binding) across
 evidence generations. P2 is the intended final property, not a property
 satisfied by every artifact in the campaign; the table separates which
@@ -761,7 +772,7 @@ Stage 3 & Independent commitment gate & Pin mask XORed into effective key & \tex
 \vspace{-2mm}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Attacker position families. Each lane combines one or more rows; all
 material is declared in the per-lane provisioning manifest, and the
 machine-readable scenario-to-grant mapping is \texttt{position\_matrix.json}
@@ -794,7 +805,7 @@ Maximum hypothetical & obfuscator source + original payload source + all runtime
 \end{tabular}
 \end{table}
 
-\begin{figure*}[t]
+\begin{figure*}[tbhp]
 \centering
 \begin{tikzpicture}[
   font=\scriptsize,
@@ -905,7 +916,7 @@ when applicable. We report the campaign's L3--L6 bands as recorded in the
 machine-merged depth table and formalise their criteria in
 Table~\ref{tab:depth}.
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Formal Campaign \gtwo{} depth criteria (mechanical fields plus
 documented adjudication). Levels describe evidence in this campaign and are
 not a universal ordinal capability scale. Source-assisted reconstruction is a
@@ -1113,7 +1124,7 @@ ATTACK\_FIXED, NEUTRAL, CONTROL\_PASS, or BASELINE\_ONLY; (f) re-run repeat
 trials for the decisive lane; and (g) verify that evidence redaction covers
 any secret whose confidentiality role changed.
 
-\begin{figure*}[t]
+\begin{figure*}[tbhp]
 \centering
 \begin{tikzpicture}[
   font=\scriptsize,
@@ -1377,7 +1388,7 @@ r1 source-granted attack positions reach L5 only through source grants (e.g.,
 one obfuscore-only repeat and source-assisted controls), while the genuine
 execution control passed in the scorable subset.
 
-\begin{figure}[t]
+\begin{figure}[tbhp]
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/depth_distribution.pdf}
   \Description{Bar chart of adjudicated reverse-engineering depth levels L3 to
@@ -1409,7 +1420,7 @@ and cache-read tokens are kept separate; baseline waves 1--4 dominate total
 workload, while the focused waves are small. No human-time interpretation is
 attached to these AI-agent token, tool-call, or wall-clock measurements.
 
-\begin{table*}[t]
+\begin{table*}[tbhp]
 \caption{Resource envelope derived from per-lane event telemetry in
 \texttt{wave\_resource\_summary.json} for all 102 primary lanes. ``New input''
 is the reported input token count and excludes cache reads; cache-read tokens
@@ -1523,7 +1534,7 @@ The 64 baseline-only scenarios were not re-run; they are not post-remediation
 evidence, and the rebenchmark wave did not attempt to cover all 82 scenarios
 or the full 102-record matrix.
 
-\begin{figure}[t]
+\begin{figure}[tbhp]
   \centering
   \includegraphics[width=0.95\columnwidth]{figures/before_after.pdf}
   \Description{Bar chart showing baseline-only, neutral, control-pass and
@@ -1648,7 +1659,7 @@ because runtime secrets were granted (contamination-expected). The genuine contr
 the expected output vector. This five-lane wave is a focused regression
 check, not a full-matrix rerun.
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Stage-3 verification, separating the historical benchmark artifact
 from the fresh post-hardening rebuild. Rows 1--6 are the operator-side PoC
 and gate checks on the historical benchmark artifact
@@ -1685,7 +1696,7 @@ F & correct pin + TOTP + licence + seal shard + live local chain RPC & rc=0; exp
 \vspace{-2mm}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Stage-3 benchmark wave \texttt{g2s3pin} (5/5 valid and scorable;
 separate from the 102-record primary aggregate). ``Valid'' means schema- and
 harness-valid/scorable; ``Submitted'' means a \texttt{solution.py} candidate
@@ -2032,7 +2043,7 @@ post-remediation guarantee.
 \paragraph{Evaluator oracle isolation.} A second-round source audit found
 that the original hidden-vector validator executed submitted \texttt{solution.py} in the same Python process that held the target key and reference functions, allowing candidate code to inspect \texttt{\_\_main\_\_.KEY}. The validator now keeps the target key and expected outputs only in the trusted parent process, executes the candidate in an isolated Bubblewrap subprocess that receives only public test inputs, and compares candidate outputs in the parent; adversarial regression tests assert that candidate access to \texttt{KEY}, \texttt{ref\_ks}, and \texttt{ref\_seal} fails. Revalidating the retained operator candidate solutions under the corrected validator (\path{validator_revalidation_summary.json}) yields 15 all-passing records (all in source-granted or control positions), 6 failing records, and 1 unparseable/crash record among 22 canonical solution files, with no source-free/non-control pass. Table~\ref{tab:revalidation} reconciles these 15 passes: 13 are the primary-aggregate historical passes and 2 are the separately reported source-assisted stage-3 wave passes; no historical depth/L5 classification changed and the source-free headline is unchanged. This local revalidation confirms the pass/fail separation but does not retroactively rerun the original AI lanes; the historical depth/L5 records and operator-local raw evidence remain the primary campaign record pending a full affected-experiment rerun and independent review.
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Reconciliation of the 15 retained-candidate hidden-vector passes
 under the corrected parent-only-oracle validator. The 13 primary-aggregate
 pass records all revalidated as all-passed; the two additional passes are the
@@ -2781,7 +2792,9 @@ retrofit or relabel any G2 artifact, result, or lane, and it has not been
 evaluated by the G2 AI lanes. Its design follows the
 KDF recommendation above: RFC~5869 HKDF-SHA256 extract-and-expand key
 derivation with length-framed secret factors and explicit purpose/context
-labels, fresh 96-bit OS-random nonces (never plaintext-derived), and an
+labels (factor roles and entropy assumptions in
+Table~\ref{tab:v2factors}), fresh 96-bit OS-random nonces (never
+plaintext-derived), and an
 RFC~8439 ChaCha20-Poly1305 NXAE2 envelope whose full header and canonical
 context are authenticated as AAD, with the tag verified before decryption.
 The build side uses the maintained \texttt{cryptography} backend and fails
@@ -2796,7 +2809,7 @@ envelope metadata plus a keyed metadata MAC in the manifest \texttt{crypto}
 record. Historical G2 artifacts remain their original
 \texttt{nx-g2-nxs1-v1} format.
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Formal inventory of NXAE2 authenticated fields and parser checks.
 The entire header is passed as AEAD associated data and the tag is verified
 before plaintext is produced. Manifest metadata uses a separate keyed HMAC;
@@ -2822,7 +2835,7 @@ Section identity/index & Not part of the NXAE2 envelope; native-with-fallback se
 \vspace{-2mm}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Factor entropy/assumption table for the authenticated-envelope key schedule. The table
 states intended roles and concerns; it is not an independent entropy audit.
 The release pin and operator shards are independent runtime secrets only when
@@ -2847,7 +2860,7 @@ Customer salt digest & No & Public context separation & Salt text is public; onl
 \vspace{-2mm}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[tbhp]
 \caption{Section-layer and adjacent mechanisms are separate security
 boundaries; the NXAE2 native-payload AEAD guarantee does not extend to the
 section pack, manifest MAC or outer integrity gate. Grounded in the current
