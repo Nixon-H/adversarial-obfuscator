@@ -370,9 +370,15 @@ def test_la1137_target_validation():
 def test_la1138_validity_aware_completion():
     src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
     assert "def result_is_valid" in src
+    # Failover-aware completion (2026-12-25): the canonical any-serving-model
+    # cell lookup lives in ai_bench; the shard runners must delegate to it
+    # rather than keying existence/validity on the requested-model filename,
+    # which cannot see failover completions and re-runs completed lanes.
+    assert "def find_valid_record_for_cell" in src
+    assert "result_is_valid(cand)" in src
     for runner in ("run_ai_shard.py", "run_prefix_targeted_shard.py"):
         rsrc = open(ROOT + "/re-bench/tools/" + runner, encoding="utf-8").read()
-        assert "result_is_valid" in rsrc
+        assert "find_valid_record_for_cell" in rsrc
 
 
 def test_la1139_watcher_bounded():
@@ -394,7 +400,10 @@ def test_la1140_proxy_log_validated():
 
 def test_la1142_matrix_validity():
     src = open(ROOT + "/re-bench/tools/run_profile_matrix.py", encoding="utf-8").read()
-    assert "result_is_valid" in src
+    # validity-aware completion is delegated to ai_bench's canonical lookup
+    # (failover-serving-filename aware); the runner must not re-implement a
+    # requested-model-only existence check.
+    assert "find_valid_record_for_cell" in src
     assert "invalid_existing_retried" in src
 
 

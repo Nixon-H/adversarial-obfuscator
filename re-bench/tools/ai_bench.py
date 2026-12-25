@@ -1930,6 +1930,102 @@ def result_is_valid(path):
     return True
 
 
+EVIDENCE_ORDINALS={1:'first',2:'second',3:'third',4:'fourth',5:'fifth',6:'sixth'}
+
+
+def preserve_prior_evidence(rf,out_root=None):
+ """Move a pre-existing result record and its workspace aside before a
+ retry reuses the canonical paths.
+
+ The invalid record is the failure provenance the cherry-picking defence
+ rests on, and its workspace is the durable copy that record points at.
+ Both go aside with matching ordinal suffixes (the campaign convention:
+ `.invalid-<ordinal>-pass`) and the preserved record's evidence paths are
+ rewritten so provenance stays resolvable.  A valid record being
+ deliberately re-run is preserved the same way under `.superseded-<ordinal>`.
+ Neither suffix matches canonical result globs (`*__a<N>.json` must end the
+ filename), so analyzers never double-count the preserved copies.
+ """
+ rf=Path(rf)
+ out_root=Path(out_root) if out_root is not None else OUT
+ if not rf.exists():
+  return None
+ try:
+  prior=json.loads(rf.read_text())
+ except Exception:
+  prior=None
+ try:
+  prior_valid=result_is_valid(rf)
+ except Exception:
+  prior_valid=False
+ def _ordname(n):
+  return EVIDENCE_ORDINALS.get(n,'pass%d'%n)
+ def _tag(n):
+  return ('superseded-%s' if prior_valid else 'invalid-%s-pass')%_ordname(n)
+ n=1
+ while rf.with_name(rf.name[:-5]+'.'+_tag(n)+'.json').exists():
+  n+=1
+ tag=_tag(n)
+ rf_suffixed=rf.with_name(rf.name[:-5]+'.'+tag+'.json')
+ if isinstance(prior,dict):
+  prior_ws=prior.get('workspace')
+  if prior_ws:
+   prior_ws_path=Path(prior_ws)
+   try:
+    under_out=prior_ws_path.resolve().is_relative_to(out_root.resolve())
+   except AttributeError:
+    under_out=str(prior_ws_path.resolve()).startswith(str(out_root.resolve())+'/')
+   if under_out and prior_ws_path.exists():
+    ws_dst=prior_ws_path.with_name(prior_ws_path.name+'.'+tag)
+    if not ws_dst.exists():
+     shutil.move(str(prior_ws_path),str(ws_dst))
+     for key in ('workspace','events_log','stderr_log'):
+      if isinstance(prior.get(key),str) and prior[key].startswith(prior_ws):
+       prior[key]=ws_dst.as_posix()+prior[key][len(prior_ws):]
+ if isinstance(prior,dict):
+  rf_suffixed.write_text(json.dumps(prior,indent=2))
+  rf.unlink()
+ else:
+  rf.rename(rf_suffixed)
+ return rf_suffixed
+
+
+def find_valid_record_for_cell(variant,scenario,model,attempt,out_root=None):
+ """Return (path, record) for the first valid record covering this
+ (variant, scenario, attempt) cell under the SAME requested model, or None.
+
+ The lookup must scan every serving-model filename for the cell, not just
+ the requested-model one: failover lanes write records under the SERVING
+ model's name (records carry requested_model separately), so a
+ requested-model-only lookup silently re-runs completed failover lanes on
+ every pass and burns provider quota.  A record only counts when its
+ requested_model matches this job's model -- a different logical lane's
+ record never satisfies this cell.  Preserved `.invalid-*-pass` /
+ `.superseded-*` copies never match the glob because their filenames do not
+ end in `__a<attempt>.json`.
+ """
+ out_root=Path(out_root) if out_root is not None else OUT
+ results=out_root/'results'
+ safe=model.replace('/','_').replace(':','_')
+ rp=results/f'{variant}__{scenario}__{safe}__a{attempt}.json'
+ candidates=[rp]
+ if results.exists():
+  for other in sorted(results.glob(f'{variant}__{scenario}__*__a{attempt}.json')):
+   if other!=rp:
+    candidates.append(other)
+ for cand in candidates:
+  if not cand.exists() or not result_is_valid(cand):
+   continue
+  try:
+   r=json.loads(cand.read_text())
+  except Exception:
+   continue
+  if (r.get('requested_model') or r.get('model'))!=model:
+   continue
+  return cand,r
+ return None
+
+
 def one(job):
  variant,scenario,model,attempt=job
  secrets_included=bool(SCENARIOS[scenario][1])
@@ -2148,6 +2244,12 @@ def one(job):
   # durable evidence exists -- a record pointing at ephemeral/secret-bearing
   # live evidence must never be durable even transiently.
   raw_ws=OUT/'workspaces'/variant/scenario/model.replace('/','_').replace(':','_')/f'attempt{attempt}'
+  # A retry must never silently overwrite the prior attempt's evidence:
+  # invalid records are the failure provenance the cherry-picking defence
+  # rests on.  Prior record + workspace go aside with matching ordinal
+  # suffixes before the canonical paths are reused.
+  if rf.exists():
+   preserve_prior_evidence(rf)
   tmp_ws=raw_ws.with_name(raw_ws.name+'.tmp-'+str(os.getpid()))
   if tmp_ws.exists(): shutil.rmtree(tmp_ws)
   raw_ws.parent.mkdir(parents=True,exist_ok=True)

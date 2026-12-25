@@ -1573,3 +1573,138 @@ def test_operator_composed_effective_key_is_redacted():
         assert 'licence-operator-mask' in source
         assert 'licence-effective-native-key-operator' in source
         assert 'str(len(seal)).encode' in source
+
+
+def _write_record(path, record):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record))
+
+
+def _valid_record(ws):
+    return {
+        'variant': 'absolute-native-only', 'scenario': 'seed-anti-debug',
+        'model': 'tokenharbor/deepseek-v4.1-flash-1017',
+        'requested_model': 'tokenharbor/deepseek-v4.1-flash:free',
+        'returncode': 0,
+        'workspace': str(ws),
+        'events_log': str(ws / 'opencode.events.jsonl'),
+        'stderr_log': str(ws / 'opencode.stderr.txt'),
+        'validation': {'answer_json_exists': True, 'answer_json_valid': True},
+    }
+
+
+def test_preserve_prior_evidence_moves_invalid_record_and_workspace_aside(tmp_path):
+    ai_bench = _load('ai_bench', ROOT / 're-bench/tools/ai_bench.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/absolute-native-only/seed-anti-debug/tokenharbor_deepseek-v4.1-flash-1017/attempt1'
+    ws.mkdir(parents=True)
+    (ws / 'opencode.events.jsonl').write_text('{}\n')
+    rec = _valid_record(ws)
+    rec['provider_error'] = 'rate limited'
+    rf = out / 'results/absolute-native-only__seed-anti-debug__tokenharbor_deepseek-v4.1-flash-1017__a1.json'
+    _write_record(rf, rec)
+
+    moved = ai_bench.preserve_prior_evidence(rf, out_root=out)
+
+    assert moved is not None and moved.name.endswith('.invalid-first-pass.json')
+    assert not rf.exists(), 'canonical path must be free for the retry'
+    preserved = json.loads(moved.read_text())
+    assert preserved['provider_error'] == 'rate limited'
+    moved_ws = ws.with_name(ws.name + '.invalid-first-pass')
+    assert moved_ws.exists() and not ws.exists(), 'prior workspace must move aside with the matching suffix'
+    assert preserved['workspace'] == str(moved_ws)
+    assert preserved['events_log'] == str(moved_ws / 'opencode.events.jsonl')
+    # canonical result globs must never match the preserved copy
+    assert not list((out / 'results').glob('*__a1.json'))
+
+
+def test_preserve_prior_evidence_valid_record_uses_superseded_suffix(tmp_path):
+    ai_bench = _load('ai_bench', ROOT / 're-bench/tools/ai_bench.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/v/s/m/attempt1'
+    ws.mkdir(parents=True)
+    rf = out / 'results/v__s__m__a1.json'
+    _write_record(rf, _valid_record(ws))
+
+    moved = ai_bench.preserve_prior_evidence(rf, out_root=out)
+
+    assert moved.name.endswith('.superseded-first.json')
+    assert ws.with_name(ws.name + '.superseded-first').exists()
+
+
+def test_preserve_prior_evidence_ordinal_increments_across_passes(tmp_path):
+    ai_bench = _load('ai_bench', ROOT / 're-bench/tools/ai_bench.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/v/s/m/attempt1'
+    ws.mkdir(parents=True)
+    rf = out / 'results/v__s__m__a1.json'
+    rec = _valid_record(ws)
+    rec['timeout'] = True
+    _write_record(rf, rec)
+    first = ai_bench.preserve_prior_evidence(rf, out_root=out)
+    assert first.name.endswith('.invalid-first-pass.json')
+    # second retry: a fresh invalid record at the canonical path must go to second-pass
+    ws.mkdir(parents=True)
+    _write_record(rf, rec)
+    second = ai_bench.preserve_prior_evidence(rf, out_root=out)
+    assert second.name.endswith('.invalid-second-pass.json')
+    assert first.exists() and second.exists()
+
+
+def test_preserve_prior_evidence_unparseable_record_still_preserved(tmp_path):
+    ai_bench = _load('ai_bench', ROOT / 're-bench/tools/ai_bench.py')
+    out = tmp_path / 'bench'
+    rf = out / 'results/v__s__m__a1.json'
+    rf.parent.mkdir(parents=True)
+    rf.write_text('{truncated')
+    moved = ai_bench.preserve_prior_evidence(rf, out_root=out)
+    assert moved is not None and moved.exists() and not rf.exists()
+    assert moved.read_text() == '{truncated'
+
+
+def test_find_valid_record_for_cell_sees_failover_serving_filename(tmp_path):
+    """Regression: the matrix runner's completion lookup keyed on the
+    requested-model filename could not see failover completions (written
+    under the serving model's name) and re-ran completed lanes every pass,
+    burning provider quota."""
+    rpm = _load('run_profile_matrix', ROOT / 're-bench/tools/run_profile_matrix.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/x'
+    ws.mkdir(parents=True)
+    rf = out / 'results/absolute-native-only__seed-anti-debug__tokenharbor_deepseek-v4.1-flash-1017__a1.json'
+    _write_record(rf, _valid_record(ws))
+
+    found = rpm.find_valid_record_for_cell(
+        'absolute-native-only', 'seed-anti-debug',
+        'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out)
+    assert found is not None, 'valid failover record under the serving-model filename must satisfy the cell'
+    assert found[0] == rf
+
+
+def test_find_valid_record_for_cell_rejects_other_lanes_and_invalid(tmp_path):
+    rpm = _load('run_profile_matrix', ROOT / 're-bench/tools/run_profile_matrix.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/x'
+    ws.mkdir(parents=True)
+    # a different logical lane (requested by opencode-go) must not satisfy a tokenharbor cell
+    rec = _valid_record(ws)
+    rec['requested_model'] = 'opencode-go/deepseek-v4.1-flash'
+    rec['model'] = 'opencode-go/deepseek-v4.1-flash'
+    _write_record(out / 'results/v__s__opencode-go_deepseek-v4.1-flash__a1.json', rec)
+    assert rpm.find_valid_record_for_cell('v', 's', 'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
+    # an invalid record (timeout) must not satisfy the cell even when requested_model matches
+    rec2 = _valid_record(ws)
+    rec2['timeout'] = True
+    _write_record(out / 'results/v__s__tokenharbor_deepseek-v4.1-flash-1017__a1.json', rec2)
+    assert rpm.find_valid_record_for_cell('v', 's', 'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
+
+
+def test_find_valid_record_for_cell_ignores_preserved_suffixes(tmp_path):
+    rpm = _load('run_profile_matrix', ROOT / 're-bench/tools/run_profile_matrix.py')
+    out = tmp_path / 'bench'
+    ws = out / 'workspaces/x'
+    ws.mkdir(parents=True)
+    # preserved copies of VALID records must not satisfy the cell: they are
+    # evidence of a superseded attempt, not current coverage
+    _write_record(out / 'results/v__s__tokenharbor_deepseek-v4.1-flash-1017__a1.invalid-first-pass.json', _valid_record(ws))
+    assert rpm.find_valid_record_for_cell('v', 's', 'tokenharbor/deepseek-v4.1-flash:free', 1, out_root=out) is None
