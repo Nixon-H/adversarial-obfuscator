@@ -84,7 +84,7 @@ metadata/abstract-verified only.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 62 pages (after the 2026-12-25 positioning-reference additions; earlier counts were 58 after the 2026-12-23 memory-evidence revision, 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 55 `\bibitem` entries; all 55 BibTeX URLs
+- **Compiled PDF links:** 63 pages (after the 2026-12-25 review-remediation additions; earlier counts were 58 after the 2026-12-23 memory-evidence revision, 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 55 `\bibitem` entries; all 55 BibTeX URLs
   appear as external PDF link annotations (55 unique URIs, 70 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.

@@ -215,7 +215,7 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 | Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
 | P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
 
-Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 62 pages) with 55 references and a 200-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 63 pages) with 55 references and a 200-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
 ## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
 

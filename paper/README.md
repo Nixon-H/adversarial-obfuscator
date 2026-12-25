@@ -21,7 +21,7 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 62 pages (2026-12-25 positioning-reference additions; earlier counts were 58 pages after the 2026-12-23 memory-evidence revisions and 46 pages pre-v2), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 55 bibliography entries, no undefined references or overfull boxes |
+| `main.pdf` | Compiled output: 63 pages (2026-12-25 review-remediation additions; earlier counts were 58 pages after the 2026-12-23 memory-evidence revisions and 46 pages pre-v2), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 55 bibliography entries, no undefined references or overfull boxes |
 | `references.bib` | 55 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
