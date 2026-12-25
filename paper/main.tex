@@ -219,6 +219,14 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   is friction unless bound into the key schedule, why a legitimate runtime
   secret holder can reverse a locally executed payload, and why a configured
   build seed is keying material that must not be reused or published.
+  \item \textbf{A measured memory-residue boundary.} Operator freeze-dump
+  captures show raw native-blob effective-key bytes recoverable from process
+  memory during a bounded pre-wipe window in both the baseline and Stage-3
+  artifact generations; the tracing capability is available to the
+  unprivileged local user executing the artifact on default Linux
+  configurations, so the confidentiality boundary is scoped to artifact-static
+  extraction and the zeroisation sweep is reported as window-bounding evidence,
+  not residue elimination (Sections~\ref{sec:results} and~\ref{sec:validity}).
   \item \textbf{A redaction and reproducibility framework.} We treat evidence
   redaction as part of the security boundary when a factor enters key
   derivation, and provide an integrity/aggregate-consistency verifier, a
@@ -1330,7 +1338,22 @@ outer self-check Merkle mismatch and the anti-tamper kill path (rc=137, no
 payload execution); truncation (rc=1), appended data (rc=137), random-byte
 garbage (rc=1), and empty input (sealed=false, rc=0) all failed closed, while
 the unmodified control executed (sealed=true, rc=0). This is one tested
-modification location, not an exhaustive bit-level sweep. The rejection is
+modification location, not an exhaustive bit-level sweep. Three matrix lanes
+probe the patching axis adversarially beyond this operator check:
+\texttt{patch-point-analyst} (patch-plan construction against licence
+verification, host gates, and expiry enforcement, including whether the
+self-check is itself patchable without circular dependency),
+\texttt{tamper-response-oracle} (controlled corruptions introduced into
+artifact copies at attacker-chosen offsets), and
+\texttt{trial-rollback-state-tampering}. All three plateaued at
+static-analysis depth L3 with no demonstrated bypass, and all three are
+endpoint-invalid and therefore outside the strictly scorable set, so they
+corroborate the tamper evidence directionally rather than as scorable
+resistance. The endpoint of the axis is unmeasured: no lane carried a patch
+through to valid execution against the enforcement gates, and the
+patching-bypass asymmetry therefore rests on the self-reference argument ---
+client-side enforcement cannot cryptographically bind the verifier that
+verifies it --- corroborated but not decided by these lanes. The rejection is
 performed by the outer whole-artifact integrity gate before payload
 unpacking, not by NXS1: NXS1 itself has no tag/MAC and is ciphertext-malleable
 if that outer gate is absent or bypassed (Section~\ref{sec:system}). Nonce
@@ -2202,20 +2225,27 @@ platform limits; kernel-level eBPF/perf tracing was unavailable on the host
 and is recorded as untested; the chain RPC used a lab/control chain and a
 loopback dev policy, not a production public chain; the Worker prototype ran
 under local development mode, not live production; and physical
-phone-biometric tests were not included in the lane matrix. Operator
-reanalysis of the historical baseline (165.7 MB, 300 regions) and fresh
-Stage-3 (168.4 MB, 306 regions) user-namespace \texttt{CAP\_SYS\_PTRACE}
-freeze-dumps at +0.85\,s found the target application secret and output vector
-absent, but raw native-blob effective-key bytes present in one frozen worker
-anonymous region in each capture; combined with artifact-embedded constants
-this key decrypts the native blob offline to a valid ELF image. The loader
-zeroizes key material after native-blob decryption and before memfd/dlopen;
-the residue is therefore a pre-wipe timing window, and no timing sweep was
-performed. The earlier zero-payload-key-residue statement is withdrawn. This
-privileged instrumentation position is outside the unprivileged local attacker
-model; supplied runtime input secrets are present in captured memory; the g2w5
-AI transcript examined only one compressed core file and mislabeled the archive
-format; and the scan does not cover every kernel configuration or all
+phone-biometric tests were not included in the lane matrix. The freeze-dump
+operator measurement is reported in full in Section~\ref{sec:results}: raw
+native-blob effective-key bytes are recoverable from one frozen worker
+anonymous region during the pre-wipe window in both artifact generations, and
+the earlier zero-payload-key-residue statement is withdrawn. Its scoping must
+be stated precisely: the exclusion does not rest on a privilege barrier. On
+default Linux configurations the tracing capability it uses is available to
+the unprivileged local user executing the artifact --- default Yama policy
+permits a parent to trace its children, and an unprivileged user namespace
+confers \texttt{CAP\_SYS\_PTRACE} over the whole execution tree --- so the
+exclusion rests entirely on the operator-controlled-runtime assumption that
+the local user does not inspect the process memory of software they run. The
+resulting attacker model is strictly weaker than the standard MATE adversary,
+whose defining capabilities include exactly this inspection, and we therefore
+do
+not claim the native-blob confidentiality boundary against memory-inspecting
+local attackers; what the measurement bounds is the residue window
+(zeroisation after native-blob decryption, before memfd/dlopen), not its
+existence. Supplied runtime input secrets are present in captured memory; the
+g2w5 AI transcript examined only one compressed core file and mislabeled the
+archive format; and the scan does not cover every kernel configuration or all
 privileged tracing techniques.
 
 \paragraph{Runtime secret handling.} Runtime secrets are passed through the

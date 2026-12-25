@@ -799,7 +799,7 @@ def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
     assert "The historical pin-bound build was then" in tex
     assert "raw bytes of the 32-byte native-blob effective key" in tex
     assert "withdraw the earlier claim that the capture contained no payload-key" in tex
-    assert "fresh Stage-3 (168.4 MB, 306 regions)" in " ".join(tex.split())
+    assert "168.4 MB, 306 regions" in " ".join(tex.split())
     assert "stage3_capture_residue_summary.json" in tex
     bib = (ROOT / "paper" / "references.bib").read_text()
     cox = bib[bib.index("{cox2006nvariant,"):]
