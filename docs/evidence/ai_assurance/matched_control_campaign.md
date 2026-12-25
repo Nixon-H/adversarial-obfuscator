@@ -90,6 +90,9 @@ trial-rollback-state-tampering); median 215.0s / 9 tools.
 
 Contrast: exact recovery 60.0% [0.474, 0.714] vs 0% [0.0, 0.060] —
 non-overlapping Wilson intervals; hidden-vector pass 100% vs 0%.
+Fisher exact test on the 36/60 vs 0/60 exact-recovery contrast:
+p ~= 1.3e-14 (two-sided); the interval statement above is the weaker
+corroborating form of the same contrast.
 
 ## 8. Interpretation boundary (per frozen protocol §7)
 
