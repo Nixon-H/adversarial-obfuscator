@@ -4,7 +4,7 @@
 The original result bytes are preserved with a descriptive suffix. They are not
 counted as valid resistance evidence, but they remain available for audit.
 """
-import argparse,json,os,time
+import argparse,json,time
 from pathlib import Path
 
 def category(d):

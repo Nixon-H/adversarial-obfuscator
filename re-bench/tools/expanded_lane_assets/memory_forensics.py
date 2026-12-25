@@ -23,9 +23,6 @@ All output is truncating by design; use the offsets it reports to aim your own
 follow-up scripts at exact byte ranges.
 """
 import base64
-import gzip
-import io
-import json
 import math
 import struct
 import sys

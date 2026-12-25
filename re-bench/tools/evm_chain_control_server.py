@@ -8,7 +8,6 @@ the shared read-only benchmark chain is not mutated.
 """
 import argparse
 import json
-import os
 import socketserver
 import sys
 import threading

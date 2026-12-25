@@ -15,7 +15,6 @@ import os
 import shutil
 import socketserver
 import sys
-import tempfile
 import time
 import types
 from http.server import BaseHTTPRequestHandler

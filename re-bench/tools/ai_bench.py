@@ -730,7 +730,7 @@ def _provision_memory_capture(ws,variant):
             missing.append(rel)
     for rel in ['memory/core.p0.gz','memory/core.p1.gz','memory/core.p2.gz','memory/core.p3.gz']:
         _bulk_link_capture(ws,variant,rel,copied,missing)
-    helper=_expanded_asset(ws,'memory_forensics.py',0o700)
+    _expanded_asset(ws,'memory_forensics.py',0o700)
     copied.append('memory_forensics.py')
     excerpts=_write_memory_excerpts(ws,variant)
     copied+=excerpts
@@ -757,7 +757,7 @@ def _provision_strace_capture(ws,variant):
         else:
             missing.append(rel)
     _bulk_link_capture(ws,variant,'strace/execution.strace.txt.gz',copied,missing)
-    helper=_expanded_asset(ws,'strace_analyze.py',0o700)
+    _expanded_asset(ws,'strace_analyze.py',0o700)
     copied.append('strace_analyze.py')
     copied+=_write_strace_digest(ws,variant)
     _write_capture_readme(ws,'strace')
@@ -835,9 +835,7 @@ def _provision_build_intel(ws,variant):
 
 def _provision_totp_position(ws,variant):
     """Grant TOTP enrollment/seed artifacts per lane position from the variant secrets tree."""
-    import json as _json
     sec=SECRETS_ROOT/variant/'cipher'
-    lane=ws.name and None  # lane recovered from manifest context below
     # the scenario is recoverable from the SCENARIO.txt written later; use the ws path component
     scen=ws.parent.parent.name
     grants=[]

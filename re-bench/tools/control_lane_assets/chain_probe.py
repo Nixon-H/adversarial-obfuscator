@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Probe the per-attempt mutable licence chain for the chain-control lane."""
 import json
-import os
 import subprocess
 import sys
 import time

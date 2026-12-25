@@ -240,7 +240,6 @@ def capture_memory(base, out, summary):
                       'gz_size': dst.stat().st_size})
         idx += 1
     for meta in sorted(rd.glob('proc.pid*.*')):
-        target = None
         if meta.name.endswith('.maps'):
             maps_combined.append('==== %s ====\n%s' % (meta.name, meta.read_text(errors='replace')))
         elif meta.name.endswith('.fds'):
