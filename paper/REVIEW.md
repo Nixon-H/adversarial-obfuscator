@@ -1054,3 +1054,28 @@ Findings verified against primary web sources and fixed:
 - halderman2008coldboot pages corrected 45--58 → 45--60 per USENIX's own proceedings listing ("Pp. 45–60 of the Proceedings").
 - Layout: three overfull hboxes in claim-row C16 (unbreakable \texttt lane names protruding up to 45.6pt beyond the column) fixed with the paper's established \texttt-split + \allowbreak pattern; zero overfull in rebuild.
 Verified-no-change-needed: pordanesh2024gpt4re and jin2026robustness exist as cited (titles/authors/venues correct); chen2025jsdeobsbench pages 36--50 confirmed via Crossref; schloegel2022loki pages 3055--3073 confirmed via USENIX's own BibTeX; all 57 bib keys cited with no dangling \cite; body-table arithmetic matches wave_resource_summary.json/depth_final.json/before_after.json exactly; DEBRA scale claim confirmed verbatim in the SURE '25 PDF.
+
+## 2026-12-26 — reproduction-package mechanics audit (fifth subagent)
+
+Findings verified and fixed:
+- Reported HIGH (C15/C16 evidence paths unresolvable) was a sparse-checkout artifact of the audit worktree, not a package defect: HEAD ships re-bench/control-arm (76 files incl. 64 lane records) and re-bench/remediation-validation (94 files). The trees were materialized locally; the three previously environment-failing consistency tests now pass — 47/47 green with zero exclusions for the first time, and reproduce.py verifies PASS (54 files).
+- REFERENCE_NOTES.md stale all-55 headings/category counts updated; the seven 2026-12-26 additions received table rows (62 rows total) and the verification-method section now scopes the per-category bullets to the original 55-entry batch.
+- claim-source-matrix.json: S15 evidence_checked flattened array→string matching every other row.
+- reference-verification.json: pushan entry no longer internally contradictory (publication_status accepted, verification_date 2026-12-25, external_report_note closed out by the arXiv-v2 PubID primary-source confirmation).
+Verified clean: reproduce.py path/target integrity, all pinned numbers vs. manuscript (102/99/76/82/65/45/13, sensitivity A/B/C, build-seed 13/12/10+2, tamper offset/rc, revalidation 22/15/6/1), C1–C16 coverage, SHA256SUMS 54 files, no operator home paths.
+
+## 2026-12-26 — global polish audit (sixth subagent, whole-document consistency lens)
+
+Findings verified and fixed: fig:workflow caption Stage 4/5 renamed Step 4/5 (collision with remediation generations 1–3); spelling unified to the dominant -ise/-our convention (analyser, behaviour, unauthorised, authorisation, normalised, generalisation); Bubblewrap capitalised; "at runtime" unified; four unspaced em-dashes spaced; 600 s → 600\,s; e.g. comma style unified; B10 glossed inline (completed post-remediation rebenchmark campaign); r1 glossed at first use (remediation generation 1); "defined 82 distinct scenario definitions" tautology fixed; harness-strict-valid unified to harness-valid; "per pre capture" → per pre-remediation capture; "six excluded TOTP positions" reworded to scope-outside-frozen-set; duplicated F-1 description in the conclusion compressed to its novel content.
+Not actioned: out-of-order first table citation (tab:profile before tab:related) — legal LaTeX, cosmetic reorder not worth the churn.
+
+## 2026-12-26 — PC-style impact assessment (seventh subagent) + corrections
+
+Assessment: qualified/borderline at applied venues (ACSAC/workshops), reject at big-four as-is; scores novelty 5, rigor 6 (reporting 9 / evidence 4), significance 4, presentation 5. Text-actionable findings implemented:
+- Memory-residue finding reframed: the freeze-dump tracing capability does not require privilege on many default Linux configurations (default Yama parent-tracing; unprivileged user namespaces where not kernel/LSM-restricted — verified live on the benchmark host). sec7 now states the exclusion rests entirely on the operator-controlled-runtime assumption (strictly weaker than standard MATE) and the paper explicitly does not claim the native-blob confidentiality boundary against memory-inspecting local attackers; the near-verbatim duplicate measurement in sec7 compressed to a cross-reference; the measurement elevated to the contributions list.
+- Patching-axis evidence cited: three scenario families (four records counting the g2w2 repeat) attack the patching axis adversarially — all L3, no demonstrated bypass, endpoint-invalid (directional not scorable); tamper-response-oracle's claimed-execution transcript adjudicated to no-bypass disclosed; the unmeasured endpoint (no lane carried a patch through to valid execution) explicitly scoped, leaving the asymmetry on the self-reference argument — corroborated not decided.
+Not fixable by editing (operator decisions): source+seed lane, second model lane family, independent adjudication of the 17 policy-sensitive lanes, threats-section length reduction (positioning judgement), venue targeting.
+
+## 2026-12-26 — adversarial verification of the strategic edits (eighth subagent)
+
+All five new claims verified PASS against artifact data; five refinements applied: "default Linux configurations" hedged to "many default" with the kernel/LSM dependency named (Ubuntu ≥23.10 AppArmor restriction); sec5.4 residual "sufficiently privileged observer" corrected to ptrace-level access; lane count corrected three-families/four-records; claimed-execution adjudication disclosed; stage3_capture_residue_summary.json interpretation updated to match (SHA256SUMS regenerated; reproduce.py PASS).
