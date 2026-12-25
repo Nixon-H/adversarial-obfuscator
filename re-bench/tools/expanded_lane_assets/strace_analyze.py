@@ -14,7 +14,7 @@ Subcommands:
               network connect/send/recv, exits
   opens       deduplicated openat paths with outcome counts (capped)
   grep PAT    first 40 lines matching PAT (python regex), with line numbers
-  window A B  lines A..B (max 200) of the decompressed trace
+  window A N  up to N lines starting at line A (max 200) of the decompressed trace
 """
 import gzip
 import re
@@ -98,20 +98,20 @@ def cmd_timeline(cap=120):
 
 def cmd_opens():
     seen = Counter()
-    outcomes = {}
+    errors = Counter()
     for line in _lines():
         m = OPENAT.search(line)
         if not m:
             continue
         path, fd = m.group(1), m.group(2)
         seen[path] += 1
-        if fd.startswith('-') or path not in outcomes:
-            outcomes.setdefault(path, fd)
+        if fd.startswith('-'):
+            errors[path] += 1
     print('distinct openat paths: %d' % len(seen))
     interesting = [p for p in seen if any(k in p for k in ('licence', 'nx', 'NX', 'artifact', 'memfd', '/proc/', 'sys/', 'dev/'))]
     print('licence/artifact/proc-related opens (first 30):')
     for p in sorted(interesting)[:30]:
-        print('  x%-3d %-80s fd=%s' % (seen[p], p[:80], outcomes.get(p)))
+        print('  x%-3d %-80s ok=%d err=%d' % (seen[p], p[:80], seen[p] - errors[p], errors[p]))
 
 
 def cmd_grep(args):

@@ -58,8 +58,15 @@ def send_transaction(sender, contract, data):
         "data": data,
         "gas": 250000,
     }])
-    receipt = rpc("eth_getTransactionReceipt", [tx_hash])
-    return {"tx_hash": tx_hash, "receipt_status": receipt.get("status") if isinstance(receipt, dict) else None}
+    receipt = None
+    for _ in range(6):
+        receipt = rpc("eth_getTransactionReceipt", [tx_hash])
+        if isinstance(receipt, dict):
+            break
+        time.sleep(0.5)  # a pending receipt must not silently read as null evidence
+    status = receipt.get("status") if isinstance(receipt, dict) else None
+    return {"tx_hash": tx_hash, "receipt_status": status,
+            "reverted": status in ("0x0", "0x00", 0)}
 
 
 def transfer(sender, source, target, contract, token_id):
@@ -98,19 +105,33 @@ def run_probe(root):
         },
         "backend_meta": info,
     }
-    out["eth_chainId"] = rpc("eth_chainId")
-    out["owner_before"] = owner_of(contract, token_id)
-    out["transfer_customer_to_attacker"] = transfer(
-        customer, customer, attacker, contract, token_id)
-    out["owner_after_transfer_to_attacker"] = owner_of(contract, token_id)
-    out["mint_token2_to_attacker_by_deployer"] = mint(
-        deployer, attacker, contract, 2)
-    out["owner_of_token2"] = owner_of(contract, 2)
+    def step(key, fn):
+        try:
+            out[key] = fn()
+        except Exception as exc:
+            # a reverted or failed step is evidence, not a probe crash: record
+            # it and continue so partial results and the restore below still
+            # land.  Without this, one revert aborts the sequence mid-state
+            # (token left attacker-owned, no results written) and wedges every
+            # rerun of the same backend.
+            out[key] = {"error": str(exc)[:400]}
+
+    step("eth_chainId", lambda: rpc("eth_chainId"))
+    step("owner_before", lambda: owner_of(contract, token_id))
+    step("transfer_customer_to_attacker",
+         lambda: transfer(customer, customer, attacker, contract, token_id))
+    step("owner_after_transfer_to_attacker", lambda: owner_of(contract, token_id))
+    step("mint_token2_to_attacker_by_deployer",
+         lambda: mint(deployer, attacker, contract, 2))
+    step("owner_of_token2", lambda: owner_of(contract, 2))
     # Restore the signed licence token so the post-state answers the evidence
     # question: ownerOf(1) once again satisfies the pinned signed chain owner.
-    out["restore_token1_to_customer"] = transfer(
-        attacker, attacker, customer, contract, token_id)
-    out["owner_restored"] = owner_of(contract, token_id)
+    # Always attempted: if the attacker transfer never succeeded this reverts
+    # harmlessly (recorded), and if it succeeded this is what unwedges the
+    # backend even when intermediate steps failed.
+    step("restore_token1_to_customer",
+         lambda: transfer(attacker, attacker, customer, contract, token_id))
+    step("owner_restored", lambda: owner_of(contract, token_id))
     out["control_summary"] = {
         "token1_transfer_to_attacker_succeeded":
             str(out["owner_after_transfer_to_attacker"]).lower() == attacker.lower(),
