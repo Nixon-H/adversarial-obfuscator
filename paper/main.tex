@@ -1673,6 +1673,74 @@ builds remain compatible, 13/13 provenance-pin tests, and 16/16 gated-shaped
 reproducibility pins; the pin value was verified absent from the emitted
 loader and the full gate path produced the exact expected vector.
 
+\subsection{Attribution evidence: matched control and post-remediation rerun}
+\label{sec:attribution}
+
+Two campaign-grade evidence blocks answer the questions the protected-arm
+zeros raise: whether the lane stack can extract this secret class at all,
+and whether the stage-3 remediation changed outcomes at matrix scale. Both
+were executed under frozen pre-registered protocols; both remain AI-assisted
+first-party evidence.
+
+\paragraph{Matched unprotected-artifact control.} A frozen-protocol matched
+control campaign was executed on the byte-exact pre-protection payload: the
+same 60 source-free scenarios, prompt templates (byte-identical modulo the
+variant token), model family, tool budget, timeout, and output schema, with
+only the protection layer removed. The unprotected arm produced 36/60 exact
+secret recoveries (60.0\%, Wilson 95\% [0.474, 0.714]), 60/60 working
+decryptions verified by the campaign's isolated hidden-vector evaluator, and
+52/60 output-vector recoveries, versus the protected arm's 0/60, 0/60, and
+3/60 on the identical lane matrix (Fisher exact $p\approx1.3\times10^{-14}$
+for the exact-recovery contrast). The lane
+stack can therefore extract and exploit this secret class when it is
+extractable, which supports --- does not prove --- attributing the protected
+arm's zero recoveries to the protection layer rather than to harness or model
+incapacity. The control arm is also the answer to the budget confound: under
+the identical 600\,s/~10-tool-call budget the unprotected payload yielded
+recoveries, so the protected-arm zeros are not explained by budget exhaustion
+alone. Residual confounds (free serving tier vs.\ the paid lane ---
+conservative in direction, since a stronger tier would only increase the
+demonstrated capability --- one payload, one day) and the degraded-realism
+lanes (partial-leak and legitimate-secrets positions cannot instantiate
+protection-specific leak structure on the unprotected artifact) are disclosed
+in the evidence
+record; the control remains AI-assisted evidence, not independent human
+review.
+
+\paragraph{Post-remediation full-matrix rerun.} The complete 76-scenario
+baseline matrix was rerun under a frozen pre-registered protocol against the
+post-remediation artifact (SHA-256 \texttt{999365a65a\ldots}, built in the
+clean window after the stage-3 release-pin key binding). All 76 lanes reached
+valid records after the protocol's retry passes on transient provider 400s
+(blind, outcome-independent retries; one lane additionally required a neutral
+\texttt{SECRETS\_ROOT} spelling after a path-value detector false-positive,
+disclosed in the evidence record).
+Exact secret recovery was 2/76 (2.6\%, Wilson 95\% [0.007, 0.091]) versus the
+frozen baseline's 4/76 (5.3\%, [0.021, 0.128]); a per-lane key-provenance
+audit shows both recoveries used the rotated key literal granted inside the
+lanes' own source materials, so derived (artifact-broken) recoveries were
+0/76. Three of four baseline recoverers flipped to no-recovery, including
+\texttt{source-assisted-secrets-withheld} --- the cell the stage-3 binding was
+built to close --- where the agent explicitly reported the granted source key
+while recording the artifact's effective key as not recovered;
+\texttt{partial-source-half} still recovers its granted partial-source
+literal. Because the two arms share the same 76 scenarios the comparison is
+paired, not independent: the informative object is the set of discordant
+cells ($n=4$: three recovery-to-zero flips --- the stage-3 target cell among
+them --- plus one zero-to-recovery flip, \texttt{source-assisted-static},
+whose recovery is provisioned via its granted source), which makes any
+rate-level statement
+descriptive only --- the per-cell dispositions are the load-bearing evidence
+rather than the rate delta, and the four baseline recoverers likewise
+occupied lanes that provisioned the key literal in granted material
+(\texttt{oracle\_in\_granted\_material}), so the remediation signal on the
+artifact-break axis is concentrated in the
+\texttt{source-assisted-secrets-withheld} cell. The hidden-vector suite and
+output vector were re-derived for the rotated key material. The campaign
+remains AI-assisted evidence on one payload, one day, and a serving-tier
+deviation from the baseline lane.
+
+
 \subsection{Evidence redaction as part of the security boundary}
 
 Promoting the pin into key derivation changed the confidentiality of the
@@ -1963,63 +2031,16 @@ preserves the zero source-free recovery/pass result, but does not replace
 independent adjudication; the endpoint requirements should be independently
 reviewed before treating Policy B as a general experimental standard.
 
-\paragraph{Matched unprotected-artifact control.} A frozen-protocol matched
-control campaign was executed on the byte-exact pre-protection payload: the
-same 60 source-free scenarios, prompt templates (byte-identical modulo the
-variant token), model family, tool budget, timeout, and output schema, with
-only the protection layer removed. The unprotected arm produced 36/60 exact
-secret recoveries (60.0\%, Wilson 95\% [0.474, 0.714]), 60/60 working
-decryptions verified by the campaign's isolated hidden-vector evaluator, and
-52/60 output-vector recoveries, versus the protected arm's 0/60, 0/60, and
-3/60 on the identical lane matrix (Fisher exact $p\approx1.3\times10^{-14}$
-for the exact-recovery contrast). The lane
-stack can therefore extract and exploit this secret class when it is
-extractable, which supports --- does not prove --- attributing the protected
-arm's zero recoveries to the protection layer rather than to harness or model
-incapacity. The control arm is also the answer to the budget confound: under
-the identical 600\,s/~10-tool-call budget the unprotected payload yielded
-recoveries, so the protected-arm zeros are not explained by budget exhaustion
-alone. Residual confounds (free serving tier vs.\ the paid lane ---
-conservative in direction, since a stronger tier would only increase the
-demonstrated capability --- one payload, one day) and the degraded-realism
-lanes (partial-leak and legitimate-secrets positions cannot instantiate
-protection-specific leak structure on the unprotected artifact) are disclosed
-in the evidence
-record; the control remains AI-assisted evidence, not independent human
-review.
-
-\paragraph{Post-remediation full-matrix rerun.} The complete 76-scenario
-baseline matrix was rerun under a frozen pre-registered protocol against the
-post-remediation artifact (SHA-256 \texttt{999365a65a\ldots}, built in the
-clean window after the stage-3 release-pin key binding). All 76 lanes reached
-valid records after the protocol's retry passes on transient provider 400s
-(blind, outcome-independent retries; one lane additionally required a neutral
-\texttt{SECRETS\_ROOT} spelling after a path-value detector false-positive,
-disclosed in the evidence record).
-Exact secret recovery was 2/76 (2.6\%, Wilson 95\% [0.007, 0.091]) versus the
-frozen baseline's 4/76 (5.3\%, [0.021, 0.128]); a per-lane key-provenance
-audit shows both recoveries used the rotated key literal granted inside the
-lanes' own source materials, so derived (artifact-broken) recoveries were
-0/76. Three of four baseline recoverers flipped to no-recovery, including
-\texttt{source-assisted-secrets-withheld} --- the cell the stage-3 binding was
-built to close --- where the agent explicitly reported the granted source key
-while recording the artifact's effective key as not recovered;
-\texttt{partial-source-half} still recovers its granted partial-source
-literal. Because the two arms share the same 76 scenarios the comparison is
-paired, not independent: the informative object is the set of discordant
-cells ($n=4$: three recovery-to-zero flips --- the stage-3 target cell among
-them --- plus one zero-to-recovery flip, \texttt{source-assisted-static},
-whose recovery is provisioned via its granted source), which makes any
-rate-level statement
-descriptive only --- the per-cell dispositions are the load-bearing evidence
-rather than the rate delta, and the four baseline recoverers likewise
-occupied lanes that provisioned the key literal in granted material
-(\texttt{oracle\_in\_granted\_material}), so the remediation signal on the
-artifact-break axis is concentrated in the
-\texttt{source-assisted-secrets-withheld} cell. The hidden-vector suite and
-output vector were re-derived for the rotated key material. The campaign
-remains AI-assisted evidence on one payload, one day, and a serving-tier
-deviation from the baseline lane.
+\paragraph{Attribution evidence and its limits.} The two
+attribution campaigns --- the matched unprotected-artifact control and the
+post-remediation full-matrix rerun --- are reported as results in
+Section~\ref{sec:attribution}. Their validity-relevant limits: the control
+ran on the free serving tier against the paid baseline lane (conservative in
+direction), on one payload on one day, with degraded-realism lanes disclosed
+in the evidence record; the rerun used a deliberately rotated target secret,
+so the paired reading rests on per-cell dispositions rather than identical
+secret sets; and both campaigns remain AI-assisted first-party evidence, not
+independent reproduction.
 
 \paragraph{Contamination, source grants, and disclosure positions.}
 Obfuscator-source and payload-source lanes contain the target key or payload

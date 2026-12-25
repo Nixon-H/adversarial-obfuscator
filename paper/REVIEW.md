@@ -971,8 +971,13 @@ evidence before being changed.
   cutting or splitting Appendix E (nx-crypto-v2). Deferred: the v2 appendix
   is the pre-registered documentation vehicle for the in-flight B11 campaign;
   a scope/venue-driven restructure is a separate editorial project.
-- **Control-arm promotion to Results:** partially addressed by foregrounding
-  in the abstract; a full section restructure is deferred with the above.
+- **Control-arm promotion to Results:** actioned in a follow-up edit --- the
+  matched-control and post-remediation-rerun paragraphs moved from
+  Threats-to-Validity into a new Results II subsection
+  (Section~\ref{sec:attribution} in the manuscript), with a compressed
+  validity-limits pointer left in Section~\ref{sec:validity}; the abstract
+  foregrounding was already in place. The wider manuscript-length restructure
+  (halving) remains deferred with the above.
 - **Generality and independence gaps:** multi-model/multi-artifact matrices,
   third-party reproduction, and human review remain the dominant open items
   (unchanged verdict); the pre-registered B11 v2 campaign is the in-flight
