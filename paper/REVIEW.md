@@ -985,3 +985,29 @@ evidence before being changed.
 - **Reviewer scores (internal simulation):** venue fit assessed as workshop/
   ACSAC/RAID-class rather than flagship-tier; correctness discipline rated
   highest (~9/10), significance limited by single-artifact scope.
+
+
+## 2026-12-25 — fresh-eyes subagent audit follow-up
+
+An independent fresh-context audit subagent re-read the abstract, introduction,
+discussion, threats-to-validity, and conclusion for internal consistency. Three
+findings actioned:
+
+- HIGH: the strict-validity paragraph still claimed "64 of 76 baseline scenarios
+  were not re-run and are not post-remediation evidence" — stale pre-rerun text
+  contradicting the post-remediation full-matrix rerun reported in the attribution
+  subsection and C16. Corrected: those scenarios carry post-remediation evidence
+  only from the single full-matrix rerun, not from the decisive rebenchmark wave.
+- MEDIUM: abstract "Controls passed" scoped to "Control lanes passed" (the two
+  failed/crashed revalidation records are retained operator candidates, not
+  lanes); word budget held at exactly 200 by compressing the F-1 parenthetical.
+- MEDIUM: the conclusion now discloses that control validation rests on the
+  corrected-oracle revalidation of retained candidates rather than re-executed
+  lanes, closing the gap where the evaluator-oracle-isolation defect was absent
+  from the conclusion.
+
+Two further subagent findings were checked against source data and rejected:
+"30/30 correct-provisioning runs per host" is exactly accurate per
+`performance_multihost_production.json` / MULTIHOST_PRODUCTION_MEASUREMENT.md
+(30 runs on each of three hosts), and the abstract's F-1 "never recovered" is
+already bounded to lane recoveries by its parenthetical.

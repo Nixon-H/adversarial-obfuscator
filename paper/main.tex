@@ -56,12 +56,12 @@ exclusions; the source-free lanes show zero exact-payload-key recoveries and
 zero hidden-vector passes (95\% Wilson bound $\approx$7.6\%). Separately, the
 sole enforcement-boundary defeat was F-1, a self-satisfiable provenance pin
 adjudicated from the event log and operator-side reproduction (timeout-marked,
-endpoint-invalid, outside the scorable subset; the payload key was never
+endpoint-invalid, outside the scorable subset; payload key was never
 recovered). We report three-stage remediation ending in a
 release-pin commitment gate and pin-bound key derivation, a focused
 rebenchmark, a 60-lane matched unprotected-artifact control, and a
 76-scenario post-remediation rerun; an operator-side PoC (F-1b) confirmed an
-execution-only pin was insufficient. Controls passed; results are bounded
+execution-only pin was insufficient. Control lanes passed; results are bounded
 to one model lane, one artifact family, operator-side reproductions, and
 historical reuse of an 8-digit build seed (value withheld). Enforcement gates
 provide friction unless bound into the key schedule; artifact-bound material
@@ -1967,8 +1967,10 @@ sole all-record L6 (baseline F-1) is excluded from the scorable subset and is
 adjudicated from its event stream plus operator-side host reproduction, not
 from a clean lane completion. The stage-2 rebenchmark covers 12 lanes, the
 TOTP family 6 lanes, and the repeat wave 6 lane records; 64 of 76 baseline
-scenarios were not re-run and are not post-remediation evidence. The stage-3
-wave covers only five scenarios and is not a full-matrix rerun. Extraction
+scenarios carry post-remediation evidence only from the single full-matrix
+rerun of Section~\ref{sec:attribution}, not from the decisive rebenchmark
+wave. The stage-3 wave covers only five scenarios and is not a full-matrix
+measurement. Extraction
 position evidence is carried from baseline on the assumption that the payload
 generation is invariant under the provenance change; that assumption is not
 independently re-tested for every extraction lane. The before/after
@@ -2378,7 +2380,10 @@ not a proof of cryptographic security and does not
 establish that the custom constructions are secure. Source-granted and
 full-disclosure controls passed as expected, including one stage-3
 source-assisted lane without runtime secrets; those are control results, not
-boundary defeats. The only demonstrated boundary defeat was the baseline
+boundary defeats. Because the original hidden-vector validator shared a
+process with the oracle key, control validation further rests on the
+corrected-oracle revalidation of retained candidates rather than on
+re-executed lanes (Section~\ref{sec:validity}). The only demonstrated boundary defeat was the baseline
 self-satisfiable provenance pin (F-1), whose lane was timeout-marked and
 endpoint-invalid and whose verdict rests on the event record plus
 operator-side reproduction, not a clean independent run. F-1b showed why an
