@@ -129,3 +129,47 @@ recoveries anywhere) and whether any lane class improves or regresses
 relative to B10-v1 (in particular: extraction lanes facing authenticated
 envelopes, memory-forensic lanes facing the wiped-keystream build, and the
 source-assisted control cells that must remain explained by their grants).
+
+## Amendment 1 — execution advanced to 2026-12-24 (operator direction, committed before any lane outcome)
+
+Committed 2026-12-24, **before the first lane execution**. The operator
+directed immediate execution with subagent-assisted supervision rather than
+waiting for the pool reset. Everything above stands except as amended here.
+
+1. **Timing.** Lane execution begins 2026-12-24 instead of at the
+   2026-12-30 reset. The six-day pre-registration interval is unaffected:
+   this package, the artifact, and all provisioned inputs were frozen before
+   any outcome existed.
+2. **Model lane mechanics are unchanged.** The requested model remains
+   `tokenharbor/deepseek-v4.1-flash:free` and the operator-encoded failover
+   to `deepseek-v4.1-flash-1017` engages per-lane exactly as in B10 — it
+   simply engages immediately, because the free pool is already exhausted.
+   Record shape (`requested_model` / `model` / `fallback_reason`) is
+   identical to B10's failover lanes.
+3. **Execution order is prioritized, not alphabetical.** The first cells
+   executed are the scientifically load-bearing ones (the four baseline
+   recoverer scenarios, the B10 provisioned-provenance recoverer, the
+   extraction/static lanes that measure the v2 envelope directly, the
+   forensic/residue lanes, and the two controls), followed by all remaining
+   lanes. Ordering is execution logistics, not lane design: completion still
+   means 76/76 valid records and nothing less.
+4. **Budget reality, disclosed.** ~33% of the monthly plan allowance
+   remained at launch decision time versus ~66% consumed by B10's
+   same-shape matrix. Plan exhaustion mid-pass is EXPECTED. When the 1017
+   lane exhausts, execution pauses — lanes that cannot run simply do not
+   execute — and resumes at the 2026-12-30 reset under the re-armed watcher
+   (free pool first, plan failover as encoded). The earlier statement that
+   "partial-campaign evidence is invalid by design" governs ANALYSIS of an
+   incomplete matrix as if it were final; it does not prohibit staged
+   execution. No analysis, disposition, or claim will be produced from a
+   partial matrix.
+5. **Window straddles the reset.** Per-lane execution timestamps are part
+   of the evidence; the serving-tier mix (1017-paid pre-reset, free-first
+   post-reset) is the same class of mix B10 already disclosed. The reset is
+   a quota event, not a model change — provider, model family, and harness
+   are constant across the window.
+6. **Watcher arrangement superseded.** The autonomous launch watcher was
+   stopped before launch. A re-armed watcher guards the post-reset
+   resumption only (free-pool verification, disk guard, sweep-until-valid,
+   completion marker, mechanical staging). Evidence integration, the
+   redaction gate, and the consistency pins remain a separate reviewed step.
