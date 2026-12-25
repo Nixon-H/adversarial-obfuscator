@@ -53,7 +53,7 @@ equivalence. Validity filtering (schema, harness, timeout, dynamic-required
 endpoint) leaves 65 scorable: 20 source-granted/control and 45 source-free
 attack lanes. Grants and contamination flags classify controls, not
 exclusions; the source-free lanes show zero exact-payload-key recoveries and
-zero hidden-vector passes (95\% Wilson bound $\approx$7.6\%). Separately, the
+zero hidden-vector passes (95\% Wilson bound $\approx$7.9\%). Separately, the
 sole enforcement-boundary defeat was F-1, a self-satisfiable provenance pin
 adjudicated from the event log and operator-side reproduction (timeout-marked,
 endpoint-invalid, outside the scorable subset; payload key was never
@@ -1065,7 +1065,7 @@ control. The 45 source-free lanes are not exchangeable trials: 11 sit in
 dynamic-required positions that executed with the endpoint available (eight
 show an observed execution attempt), while the other 34 are static,
 source-only, or metadata-sufficient positions; a 0/45 result therefore
-carries a 95\% Wilson upper bound of $\approx$7.6\% on the pooled
+carries a 95\% Wilson upper bound of $\approx$7.9\% on the pooled
 lane-level rate, not a per-position frequency estimate. Because the earlier conservative rule equated dynamic execution
 permission with endpoint requirement, we report all three policies in
 \texttt{endpoint\_sensitivity.json}: conservative dynamic-allowed (A: 48
@@ -1368,8 +1368,8 @@ lane-minutes (mean per lane in parentheses where useful); tool events count agen
 invocations. The extra maximum-hypothetical lane is included in the total.
 Token totals are calculated from unrounded event sums before display rounding;
 displayed wave and total cells are independently rounded to 0.01M, so the
-displayed rows can differ from the displayed total by up to about 0.02M
-tokens (independent rounding, not an arithmetic error). The retained 75-lane \texttt{resource\_measurements.json} is a different
+displayed rows can differ from the displayed total by up to about 0.03M
+tokens (independent rounding of six wave cells, not an arithmetic error). The retained 75-lane \texttt{resource\_measurements.json} is a different
 earlier snapshot; the event-derived all-lane summary is authoritative for this
 table, and raw event logs remain operator-local.}
 \label{tab:resources}
@@ -1967,9 +1967,10 @@ sole all-record L6 (baseline F-1) is excluded from the scorable subset and is
 adjudicated from its event stream plus operator-side host reproduction, not
 from a clean lane completion. The stage-2 rebenchmark covers 12 lanes, the
 TOTP family 6 lanes, and the repeat wave 6 lane records; 64 of 76 baseline
-scenarios carry post-remediation evidence only from the single full-matrix
-rerun of Section~\ref{sec:attribution}, not from the decisive rebenchmark
-wave. The stage-3 wave covers only five scenarios and is not a full-matrix
+scenarios were not re-measured in the decisive rebenchmark; for those
+lanes the post-remediation measurement is the single full-matrix rerun of
+Section~\ref{sec:attribution} (plus the focused stage-3 wave where lanes
+overlap). The stage-3 wave covers only five scenarios and is not a full-matrix
 measurement. Extraction
 position evidence is carried from baseline on the assumption that the payload
 generation is invariant under the provenance change; that assumption is not

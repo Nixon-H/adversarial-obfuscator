@@ -1011,3 +1011,28 @@ Two further subagent findings were checked against source data and rejected:
 `performance_multihost_production.json` / MULTIHOST_PRODUCTION_MEASUREMENT.md
 (30 runs on each of three hosts), and the abstract's F-1 "never recovered" is
 already bounded to lane recoveries by its parenthetical.
+
+
+## 2026-12-25 (2) — second fresh-eyes pass: methodology/results sections
+
+A second independent audit subagent read sections 2–7 for internal numerical and
+logical consistency. Findings actioned:
+
+- DEFINITE NUMERIC ERROR: the headline 95% Wilson upper bound for the 0/45
+  source-free zero was quoted as ≈7.6% in the abstract and §5; the correct value
+  under the paper's own Wilson implementation (`analyze_b11.py::wilson`,
+  independently reproduced) is 0.0787 ≈ 7.9%. No standard interval method yields
+  7.6% for n=45 — it was a miscalculation (n≈47 would be needed). Both
+  occurrences corrected to ≈7.9%.
+- The rerun-coverage limitation sentence (itself a same-day fix) overstated
+  exclusivity: stage-3-wave lanes overlap the baseline 76, so some of the 64
+  non-rebenchmark scenarios carry post-remediation evidence from both the
+  full-matrix rerun and the focused stage-3 wave. Reworded without the fragile
+  "only".
+- Resource-table caption: rounding-residual bound corrected from ~0.02M to
+  ~0.03M (six independently rounded wave cells). The underlying table values had
+  already been verified exact against `wave_resource_summary.json`.
+
+Rejected after verification: table–text agreement, definition consistency, and
+reference integrity all checked clean by the subagent; the lane-count arithmetic
+(102/82/76/65/45/20 family) was confirmed airtight.
