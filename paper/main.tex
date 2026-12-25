@@ -125,7 +125,9 @@ executions across 82 distinct scenario definitions spanning baseline,
 TOTP-position, capture-forensics, and remediation rebenchmark waves; a
 separate five-lane stage-3 wave evaluates the final pin-binding fix. All 102
 primary records are schema-valid but 76 baseline records carry a missing
-chain-endpoint flag and three records are timeout-marked. Under our
+chain-endpoint flag and three records are timeout-marked (the two non-F-1
+timeout lanes showed no trajectory toward recovery: zero vectors passed,
+structural-depth only). Under our
 primary dynamic-required validity filter, 65 lanes are scorable, including 45 source-free
 attack lanes with zero exact payload-key recoveries and zero hidden-vector passes.
 No source-free lane lacking the complete runtime-secret set recovered the
