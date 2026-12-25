@@ -1036,3 +1036,13 @@ logical consistency. Findings actioned:
 Rejected after verification: table–text agreement, definition consistency, and
 reference integrity all checked clean by the subagent; the lane-count arithmetic
 (102/82/76/65/45/20 family) was confirmed airtight.
+
+## 2026-12-25 — appendix/claim-table audit pass (third subagent, appendices A–E + claim longtable)
+
+Findings verified against source evidence and fixed:
+- app:repro omitted the post-remediation full-matrix artifact identifier — added sha256 999365a65a… (6,055,718 bytes, verified against the canonical artifact file) and build commit 6094491b… with sec:attribution cross-reference. Also corrected the reproduction-scope sentence that read as if no full new AI matrix existed anywhere ("Executing a fresh AI matrix is not part of this reproduction package…").
+- Example-build identifier mapping gap: app:v2 cited build id ac4ffb6d9b79fdbd while C14 cited artifact sha prefix 59c36fcc…3e91f1 with no mapping — full artifact SHA-256 now given alongside the build id (verified against example_build.json) with the C14 cross-reference.
+- Poly1305 residue event absent from app:v2 narrative: the supplementary-scan finding (one one-time-key copy per pre capture, poly1305_otk_hits 2 → 0), its remediation, and the zero-hit verification scan are now narrated with evidence filenames (verified against memory_capture_keystream_state_scan{,_verify}.json: positive controls passed both scans; verify artifact sha differs = rebuilt artifact). C14 updated to include the three-cloud-host TOTP replication and the residue find/remediate/re-scan arc, closing the assurance-table/claim-row coverage asymmetry.
+- Not actioned: 0.578 s vs 0.579 s adjacent medians — verified non-defect (distinctly attributed to different experiments in the text); hash-suffix truncation lengths in artifact columns are cosmetic.
+
+Verification: pdflatex×3 zero errors, zero undefined references, 63 pages; 47/47 consistency tests.
