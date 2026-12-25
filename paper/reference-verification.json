@@ -115,11 +115,11 @@
   "authors": [
    "Shohreh Hosseinzadeh",
    "Sampsa Rauti",
-   "Samuel Laur\u00e9n",
-   "Jari-Matti M\u00e4kel\u00e4",
+   "Samuel Laurén",
+   "Jari-Matti Mäkelä",
    "Johannes Holvitie",
    "Sami Hyrynsalmi",
-   "Ville Lepp\u00e4nen"
+   "Ville Leppänen"
   ],
   "volume": "104",
   "issue": null,
@@ -299,8 +299,8 @@
   "volume": "11464",
   "editors": [
    "Robert H. Deng",
-   "Val\u00e9rie Gauthier-Uma\u00f1a",
-   "Mart\u00edn Ochoa",
+   "Valérie Gauthier-Umaña",
+   "Martín Ochoa",
    "Moti Yung"
   ],
   "pages": "155--174",
@@ -738,11 +738,11 @@
   "editors": [
    "Tanja Lange",
    "Kristin Lauter",
-   "Petr Lison\u011bk"
+   "Petr Lisoněk"
   ],
   "pages": "265--285",
   "authors": [
-   "Tancr\u00e8de Lepoint",
+   "Tancrède Lepoint",
    "Matthieu Rivain",
    "Yoni De Mulder",
    "Peter Roelse",
@@ -993,7 +993,7 @@
    "Sebastian Raubitzek",
    "Ammara Zamir",
    "David Schmidt",
-   "Philip K\u00f6nig",
+   "Philip König",
    "Paolo Falcarin",
    "Claudio Lucchese",
    "Kevin Mallinger",
@@ -1779,7 +1779,7 @@
    "David Schmidt",
    "Patrick Felbauer",
    "Gabriel Gegenhuber",
-   "Philip K\u00f6nig",
+   "Philip König",
    "Sebastian Raubitzek",
    "Georg Goldenits",
    "Sebastian Schrittwieser"
@@ -1997,5 +1997,228 @@
     "source_review": "IACR ePrint record metadata checked 2026-12-25; abstract only"
    }
   ]
+ },
+ "sharif2009rotalume": {
+  "type": "inproceedings",
+  "doi": "10.1109/SP.2009.27",
+  "title": "Automatic Reverse Engineering of Malware Emulators",
+  "year": 2009,
+  "venue": "30th IEEE Symposium on Security and Privacy (S&P)",
+  "authors": [
+   "Monirul Sharif",
+   "Andrea Lanzi",
+   "Jonathon Giffin",
+   "Wenke Lee"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "94--109",
+  "url": "https://doi.org/10.1109/SP.2009.27",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "IEEE Xplore + ACM DL + Crossref works/10.1109/sp.2009.27"
+ },
+ "yadegari2015symbolic": {
+  "type": "inproceedings",
+  "doi": "10.1145/2810103.2813663",
+  "title": "Symbolic Execution of Obfuscated Code",
+  "year": 2015,
+  "venue": "22nd ACM SIGSAC CCS",
+  "authors": [
+   "Babak Yadegari",
+   "Saumya K. Debray"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "732--744",
+  "url": "https://doi.org/10.1145/2810103.2813663",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "ACM DL + Crossref works/10.1145/2810103.2813663"
+ },
+ "banescu2016obfuscation": {
+  "type": "inproceedings",
+  "doi": "10.1145/2991079.2991114",
+  "title": "Code Obfuscation Against Symbolic Execution Attacks",
+  "year": 2016,
+  "venue": "32nd Annual Conference on Computer Security Applications (ACSAC)",
+  "authors": [
+   "Sebastian Banescu",
+   "Christian S. Collberg",
+   "Vijay Ganesh",
+   "Zack Newsham",
+   "Alexander Pretschner"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "189--200",
+  "url": "https://doi.org/10.1145/2991079.2991114",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "ACM DL + TUM/Arizona portals + Tigress project BibTeX"
+ },
+ "eyrolles2016defeating": {
+  "type": "inproceedings",
+  "doi": "10.1145/2995306.2995308",
+  "title": "Defeating MBA-based Obfuscation",
+  "year": 2016,
+  "venue": "2016 ACM Workshop on Software PROtection (SPRO@CCS)",
+  "authors": [
+   "Ninon Eyrolles",
+   "Louis Goubin",
+   "Marion Videau"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "27--38",
+  "url": "https://doi.org/10.1145/2995306.2995308",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "ACM DL + author page + SPRO'16 TOC"
+ },
+ "ugarte2015sok": {
+  "type": "inproceedings",
+  "doi": "10.1109/SP.2015.46",
+  "title": "SoK: Deep Packer Inspection: A Longitudinal Study of the Complexity of Run-Time Packers",
+  "year": 2015,
+  "venue": "2015 IEEE Symposium on Security and Privacy (S&P)",
+  "authors": [
+   "Xabier Ugarte-Pedrero",
+   "Davide Balzarotti",
+   "Igor Santos",
+   "Pablo G. Bringas"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "659--673",
+  "url": "https://doi.org/10.1109/SP.2015.46",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "IEEE S&P 2015 proceedings + University of Deusto record"
+ },
+ "vmprotect_product": {
+  "type": "misc",
+  "doi": "",
+  "title": "VMProtect (commercial code-virtualisation protector)",
+  "year": 2026,
+  "venue": "Vendor product page (VMProtect Software)",
+  "authors": [
+   "VMProtect Software"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "",
+  "url": "https://vmpsoft.com",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "Vendor product page accessed 2026-12-26"
+ },
+ "themida_product": {
+  "type": "misc",
+  "doi": "",
+  "title": "Themida / Code Virtualizer (commercial code-virtualisation protector)",
+  "year": 2026,
+  "venue": "Vendor product page (Oreans Technologies)",
+  "authors": [
+   "Oreans Technologies"
+  ],
+  "volume": "",
+  "issue": "",
+  "pages": "",
+  "url": "https://oreans.com",
+  "verification_date": "2026-12-26",
+  "claim_ids": [
+   "S15"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S15",
+    "manuscript_locations": [
+     "Related Work (software protection)",
+     "related-work comparison table"
+    ],
+    "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+    "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+   }
+  ],
+  "verified_via": "Vendor product page accessed 2026-12-26"
  }
 }

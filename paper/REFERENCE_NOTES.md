@@ -40,8 +40,9 @@
   selectively reviewed (abstract, introduction/approach, and conclusion; key
   claims extracted to `reading_notes.json`); these are described as **17
   full-text PDFs selectively reviewed**, not as complete line-by-line
-  readings. The other **27 metadata/abstract-only references**
-  (including the 1 technical report) were retained only with verified
+  readings. The other **34 metadata/abstract-only references**
+  (including the 1 technical report and the 7 positioning references added
+  2026-12-26) were retained only with verified
   metadata/abstracts (the DEBRA abstract/
   introduction was additionally checked from its open-access SURE '25 PDF;
   the December 2026 Schmidt et al. study was checked from the arXiv API
@@ -50,15 +51,20 @@
   entries** above were verified from official metadata/pages (not downloaded
   PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 55 entries in
-`paper/references.bib` (26 journal/conference DOI articles, 11 arXiv preprints,
-5 USENIX entries, 6 RFCs, 3 NIST Special Publications, 2 specification/project
+**Coverage check:** `paper/main.tex` cites all 62 entries in
+`paper/references.bib` (31 journal/conference DOI articles, 11 arXiv preprints,
+5 USENIX entries, 6 RFCs, 3 NIST Special Publications, 4 specification/project
 pages, 1 university technical report, 1 IACR ePrint preprint); `main.bbl`
-contains 55 bibliography
+contains 62 bibliography
 items; no uncited entries and no missing citation keys. The four 2026-12-25
 positioning additions (Falcarin et al. MATE model, Zhang et al. Cybench,
-Costan & Devadas SGX, Halderman et al. cold-boot key residue) are
-metadata/abstract-verified only.
+Costan & Devadas SGX, Halderman et al. cold-boot key residue) and the seven
+2026-12-26 additions (VMProtect and Themida/Code Virtualizer product pages;
+Sharif et al. Rotalume; Yadegari & Debray symbolic execution; Banescu et al.
+symbolic-execution resilience; Eyrolles et al. MBA simplification;
+Ugarte-Pedrero et al. packer SoK -- added after external simulated review
+flagged the missing commercial-protector and program-analysis-resistance
+literature) are metadata/abstract-verified only.
 
 ## Live link and metadata audit (2026-12-21)
 
@@ -84,8 +90,8 @@ metadata/abstract-verified only.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 63 pages (after the 2026-12-25 review-remediation additions; earlier counts were 58 after the 2026-12-23 memory-evidence revision, 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 55 `\bibitem` entries; all 55 BibTeX URLs
-  appear as external PDF link annotations (55 unique URIs, 70 external
+- **Compiled PDF links:** 65 pages (after the 2026-12-26 simulated-review additions; earlier counts were 63 after the 2026-12-25 review-remediation additions, 58 after the 2026-12-23 memory-evidence revision, 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 62 `\bibitem` entries; every BibTeX `url` field
+  appears as an external PDF link annotation (61 unique URIs, 77 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
 - **Proceedings metadata correction:** the four Springer entries now use the
@@ -95,7 +101,7 @@ metadata/abstract-verified only.
   (LNCS 5381, pp. 414--428); De Mulder et al. INDOCRYPT 2010 (LNCS 6498,
   pp. 292--310). DOIs and page ranges are preserved.
 - **Machine-readable verification metadata:** `reference-verification.json`
-  now records all 55 entries with standardized `authors`, `title`, `venue`,
+  now records all 62 entries with standardized `authors`, `title`, `venue`,
   `year`, `volume`, `issue`, `pages`, `doi`, `url`, `verified_via`,
   `verification_date`, plus `claim_ids`/`claim_support` linking each reference
   to its claim-source-matrix claim, manuscript locations, review depth and

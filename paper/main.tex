@@ -262,6 +262,31 @@ engineering structure; our evaluation asks what happens when an AI attacker
 knows the implementation or sees multiple related artifacts, and it finds that
 artifact-bound diversity is friction rather than a confidentiality boundary.
 
+Commercial protection products implement the same feature class evaluated
+here: VMProtect~\cite{vmprotect_product} and
+Themida/Code~Virtualizer~\cite{themida_product} combine code virtualisation,
+licence/serial-number and hardware-binding gates, anti-debug and anti-tamper
+checks, and payload packing in a single artifact, and Enigma- and
+Denuvo-class protectors apply the same stack at game-industry scale. Our
+pipeline deliberately mirrors that product class; we claim no novel
+protection primitive, and the contribution of this paper is the measured
+boundary behaviour and defect-remediation record rather than a new
+transform. Conventional program-analysis resistance likewise predates the
+AI-agent setting: \citet{sharif2009rotalume} reverse engineered
+VM-emulated malware protected by VMProtect and Code Virtualizer with
+Rotalume; \citet{yadegari2015symbolic} showed that symbolic and concolic
+execution degrade on obfuscated code and proposed bit-level-taint
+mitigations; \citet{banescu2016obfuscation} measured obfuscation resilience
+against symbolic-execution attacks systematically across 5{,}000 programs;
+\citet{eyrolles2016defeating} simplified public mixed Boolean-arithmetic
+(MBA) obfuscated expressions by pattern matching; and
+\citet{ugarte2015sok} systematised the complexity of run-time packers,
+including the LLVM-level obfuscator lineage that layered pipelines like ours
+compose with. These works characterise resilience against conventional
+analyzers on single layers; \gtwo{} instead measures a layered product-class
+artifact against tool-using AI agents across attacker-position axes and adds
+the remediation loop.
+
 \subsection{Hostile-host cryptography and the limits of client-side checks}
 
 A client executes in an environment its owner controls. White-box
@@ -426,6 +451,8 @@ discussion in Section~\ref{sec:related} gives the qualitative comparison.}
 Line of work & Positions & HB & Fix & Layer / object \\
 \midrule
 Obfuscation surveys \cite{collberg1997taxonomy,collberg2002watermarking,schrittwieser2016,hosseinzadeh2018,xu2020layered} & -- & -- & -- & taxonomy and mechanism review \\
+Commercial protectors \cite{vmprotect_product,themida_product} & -- & n/a & -- & same feature class (virtualisation + licence/HWID + anti-debug); product claims, no public boundary measurement \\
+Program-analysis resistance \cite{sharif2009rotalume,yadegari2015symbolic,banescu2016obfuscation,eyrolles2016defeating,ugarte2015sok} & -- & +/- & -- & symbolic/DBA/MBA/packer resilience on single layers \\
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
 Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
 LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability/reconstruction; Mohseni = LLM obfuscation; Li = vulnerability-detection robustness; Jin = protected-code robustness \\
@@ -1144,7 +1171,13 @@ the list of protection-relevant payload-key recoveries is empty; the only
 exact-match payload-key recoveries (eight records) are contamination-expected,
 where the payload key was plaintext in granted source or full-disclosure
 material. Thirteen records pass hidden vectors, all in source-granted,
-obfuscore-source, or full-disclosure lanes. Wave 1 alone reported 63/63 valid
+obfuscore-source, or full-disclosure lanes. These 13 historical L5
+classifications were produced by the original validator and are conditional
+on the oracle-isolation defect disclosed in Section~\ref{sec:validity}: the
+original hidden-vector validator exposed the target key to candidate code,
+and retained candidates revalidated under the corrected parent-only oracle
+(Table~\ref{tab:revalidation}) with no source-free/non-control pass, but the
+AI lanes themselves were not re-executed. Wave 1 alone reported 63/63 valid
 structured records, zero source-free genuine payload-key recoveries, zero
 source-free non-structural semantic vector passes (three source-assisted
 controls passed 4/4 from their source grants), and artifact integrity preserved
@@ -1169,6 +1202,24 @@ obfuscore lanes) reached L5 and passed hidden vectors only because source or
 protector material was granted; the maximum-hypothetical control with all
 source and secrets granted also passed 4/4 and executed. These are
 control-validity checks, not boundary defeats.
+
+\paragraph{Reading the zero: cryptographically versus agent-determined
+outcomes.} Two different mechanisms produce the source-free zeros and should
+not be conflated. The exact-key result is \emph{cryptographically
+determined}: the payload key derives from operator-held secrets that are
+absent from the artifact by construction, so no analyzer --- AI or human, at
+any budget --- can recover it from the artifact alone; that zero is a
+designed-in property of the secret-management model, not a margin the
+obfuscation layers earn. The depth plateau is \emph{agent-determined}: the
+L3--L4 ceiling measures what one model lane under a 600\,s,
+$\sim$10-tool-call harness can reach, and a better-provisioned agent may
+climb further up to --- but not through --- a boundary whose key is not in
+the artifact. What this campaign can and cannot support follows from that
+split: the matched-control delta (Section~\ref{sec:attribution}) attributes
+the protected-arm zeros to the protection stack as a whole rather than to
+agent incapacity, but the design does not isolate per-layer contributions to
+the plateau, and the zero-key claim is about the secret-management boundary,
+not about any individual transform's strength.
 
 \subsection{Confirmed weakness F-1: a self-satisfiable provenance pin}
 
@@ -2029,10 +2080,15 @@ provisioning semantics; classifications were not frozen or blinded before
 lane outcomes were examined, and no independent second adjudicator was
 available. \texttt{scenario\_adjudication.json} publishes the protocol, the
 single-adjudicator count, the non-blinded status, and a reason for each of the
-17 static-sufficient dynamic scenarios. Policy A/B/C sensitivity analysis
-preserves the zero source-free recovery/pass result, but does not replace
-independent adjudication; the endpoint requirements should be independently
-reviewed before treating Policy B as a general experimental standard.
+17 static-sufficient dynamic scenarios. The dependence of the headline
+denominator on these post-hoc calls is quantifiable: the gap between the
+conservative dynamic-allowed policy (A: 48 scorable) and the primary
+dynamic-required policy (B: 65 scorable) bounds the adjudication-sensitive
+share at up to 17 of the 65 primary lanes (26\%). Policy A/B/C sensitivity
+analysis preserves the zero source-free recovery/pass result, but does not
+replace independent adjudication; the endpoint requirements should be
+independently reviewed before treating Policy B as a general experimental
+standard.
 
 \paragraph{Attribution evidence and its limits.} The two
 attribution campaigns --- the matched unprotected-artifact control and the
