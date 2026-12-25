@@ -5,6 +5,13 @@
 
 ## Verification method
 
+Counts in the per-category bullets below describe the original 55-entry
+reference list as audited on 2026-12-21.  The seven additions of
+2026-12-25/26 (the commercial-protector and program-analysis-resistance
+positioning literature, itemised below) were verified at insertion time via
+DOI/Crossref/publisher/arXiv-v2 metadata, bringing the list to all 62
+entries.
+
 - **DOI journal/conference articles (25 entries):** 24 metadata records
   were retrieved programmatically from the OpenAlex works API
   (`openalex_dois.json` in the working reference cache) after resolving each
@@ -68,7 +75,7 @@ literature) are metadata/abstract-verified only.
 
 ## Live link and metadata audit (2026-12-21)
 
-- **All 55 entries rechecked/live metadata checked:** 34 DOI records -- 25
+- **All 55 then-existing entries rechecked/live metadata checked** (the seven 2026-12-25/26 additions postdate this audit and were verified at insertion): 34 DOI records -- 25
   journal/conference via the DOI handle API/OpenAlex/Crossref metadata, plus
   6 RFCs and 3 NIST Special Publications via DOI metadata and official RFC
   Editor/NIST CSRC pages; 10 arXiv records via the arXiv API and
@@ -135,7 +142,7 @@ literature) are metadata/abstract-verified only.
   metadata verification (it was previously, incorrectly, left in the
   excluded-candidates table).
 
-## References used (all 55)
+## References used (all 62)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -194,6 +201,13 @@ literature) are metadata/abstract-verified only.
 | `rfc4086` | Eastlake, Schiller & Crocker, Randomness Requirements for Security | RFC 4086 (BCP 106); DOI 10.17487/RFC4086 | official RFC metadata | randomness/CSPRNG requirement guidance for seed policy |
 | `rfc5116` | McGrew, An Interface and Algorithms for Authenticated Encryption | RFC 5116 (Standards Track); DOI 10.17487/RFC5116 | official RFC metadata | AEAD interface/associated-data terminology; NXS1 is not an AEAD under it |
 | `nistsp80090a` | Barker & Kelsey, Recommendation for Random Number Generation Using Deterministic Random Bit Generators | NIST SP 800-90A Rev. 1; DOI 10.6028/NIST.SP.800-90Ar1 | official NIST CSRC metadata | DRBG guidance for seed policy |
+| `vmprotect_product` | VMProtect Software, VMProtect product page | product page (accessed 2026-12) | vendor page only | commercial-protector feature-class positioning |
+| `themida_product` | Oreans Technologies, Themida product page | product page (accessed 2026-12) | vendor page only | commercial-protector feature-class positioning |
+| `sharif2009rotalume` | Sharif, Lanzi, Giffin & Lee, Automatic Reverse Engineering of Malware Emulators (Rotalume) | IEEE S&P 2009, pp. 94-109; DOI 10.1109/SP.2009.27 | DOI/Crossref/publisher metadata | program-analysis resistance: VM-emulated malware reversal |
+| `yadegari2015symbolic` | Yadegari & Debray, Symbolic Execution of Obfuscated Code | CCS 2015, pp. 732-744; DOI 10.1145/2810103.2813663 | DOI/Crossref/publisher metadata | program-analysis resistance: symbolic/concolic degradation + bit-level taint |
+| `banescu2016obfuscation` | Banescu et al., Code obfuscation against symbolic execution attacks | ACSAC 2016, pp. 189-200; DOI 10.1145/2991079.2991114 | DOI/Crossref/publisher metadata | program-analysis resistance: 5,000-program measurement |
+| `eyrolles2016defeating` | Eyrolles, Goubin & Videau, Defeating MBA-based Obfuscation | SPRO@CCS 2016, pp. 27-38; DOI 10.1145/2995306.2995308 | DOI/Crossref/publisher metadata | program-analysis resistance: MBA simplification |
+| `ugarte2015sok` | Ugarte-Pedrero et al., SoK: Deep Packer Inspection | IEEE S&P 2015, pp. 659-673; DOI 10.1109/SP.2015.46 | DOI/Crossref/publisher metadata | run-time packer complexity taxonomy / composition analogue |
 
 ## What the downloaded papers showed (reading notes)
 
