@@ -1079,3 +1079,10 @@ Not fixable by editing (operator decisions): source+seed lane, second model lane
 ## 2026-12-26 — adversarial verification of the strategic edits (eighth subagent)
 
 All five new claims verified PASS against artifact data; five refinements applied: "default Linux configurations" hedged to "many default" with the kernel/LSM dependency named (Ubuntu ≥23.10 AppArmor restriction); sec5.4 residual "sufficiently privileged observer" corrected to ptrace-level access; lane count corrected three-families/four-records; claimed-execution adjudication disclosed; stage3_capture_residue_summary.json interpretation updated to match (SHA256SUMS regenerated; reproduce.py PASS).
+
+## 2026-12-26 — full-document visual QA pass (all 63 rendered pages) + bibliography capitalization repair
+
+Method: every PDF page rendered to an image and inspected visually, cross-checked with programmatic extraction (pdftotext -bbox out-of-margin scan: zero candidates; pdffonts: all fonts embedded; build log: zero overfull).
+Findings verified and fixed:
+- Systematic bibliography capitalization defect class: the sentence-case bibliography style lowercases unprotected title tokens, so published names and acronyms rendered degraded (llms, javascript, aes, Sok, Vmprotect, chacha20/poly1305, gpt-4, Vm-based, llvm). All 22 affected tokens across 19 entries brace-protected (LLMs x9 entries, JavaScript x2, AES x2, SoK deep-packer, VMProtect, Themida/Code Virtualizer, ChaCha20+Poly1305 RFC 8439, GPT-4, VM-based DynOpVm, LLVM SATURN, Intel SGX); automated rescan confirms zero unprotected acronym/proper-noun tokens remain in any title; rebuilt PDF verified by extraction; 47/47 consistency tests green.
+Visual-scan result otherwise clean: no margin overflow, no clipped or overlapping tables/figures, no missing glyphs, no broken plots across all 63 pages; Table 11 longtable caption inherits the table's tiny size by construction — consistent within the table's own presentation, deliberately left as-is rather than risk perturbing every other caption via the caption package.
