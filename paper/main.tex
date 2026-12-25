@@ -290,9 +290,9 @@ mitigations; \citet{banescu2016obfuscation} measured obfuscation resilience
 against symbolic-execution attacks systematically across 5{,}000 programs;
 \citet{eyrolles2016defeating} simplified public mixed Boolean-arithmetic
 (MBA) obfuscated expressions by pattern matching; and
-\citet{ugarte2015sok} systematised the complexity of run-time packers,
-including the LLVM-level obfuscator lineage that layered pipelines like ours
-compose with. These works characterise resilience against conventional
+\citet{ugarte2015sok} systematised the complexity of run-time packers
+-- the layered protection product class whose nested composition is the
+closest classical analogue of the pipeline layering studied here. These works characterise resilience against conventional
 analyzers on single layers; \gtwo{} instead measures a layered product-class
 artifact against tool-using AI agents across attacker-position axes and adds
 the remediation loop.
@@ -461,7 +461,7 @@ discussion in Section~\ref{sec:related} gives the qualitative comparison.}
 Line of work & Positions & HB & Fix & Layer / object \\
 \midrule
 Obfuscation surveys \cite{collberg1997taxonomy,collberg2002watermarking,schrittwieser2016,hosseinzadeh2018,xu2020layered} & -- & -- & -- & taxonomy and mechanism review \\
-Commercial protectors \cite{vmprotect_product,themida_product} & -- & n/a & -- & same feature class (virtualisation + licence/HWID + anti-debug); product claims, no public boundary measurement \\
+Commercial protectors \cite{vmprotect_product,themida_product} & -- & -- & -- & same feature class (virtualisation + licence/HWID + anti-debug); product claims, no public boundary measurement \\
 Program-analysis resistance \cite{sharif2009rotalume,yadegari2015symbolic,banescu2016obfuscation,eyrolles2016defeating,ugarte2015sok} & -- & +/- & -- & symbolic/DBA/MBA/packer resilience on single layers \\
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
 Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
