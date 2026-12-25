@@ -949,6 +949,22 @@ evidence before being changed.
   "the boundary held" -> "was not crossed", "build seeds are keying
   material" -> "secrecy-critical inputs".
 
+### Follow-up corrections in the same pass (d194c94a)
+
+- **Paired discordant-cell framing corrected:** the first paired-reading
+  edit had conflated the four baseline recoverers with the discordant set;
+  verified against `b10_analysis.json` flips, the discordant cells are
+  exactly n=4 but composed of three recovery-to-zero flips plus one
+  zero-to-recovery flip (`source-assisted-static`, provisioned) ---
+  `partial-source-half` is concordant (recovers in both generations).
+  Both the main paragraph and the C16 row now state this composition.
+- **Statistical framing unified:** the C15 row and the adjudication
+  paragraph now lead with the Fisher exact contrast and subordinate the
+  non-overlapping-intervals form, matching the main control-arm paragraph.
+- **Execution status corrected:** the v2 appendix and C14 row no longer
+  state the B11 benchmark as pending/not-run; execution began 2026-12-24
+  under amendment 1 and is in progress with no outcome reported.
+
 ### Findings acknowledged but not actioned in this revision
 
 - **Length/scope:** reviewers recommend roughly halving the manuscript and
