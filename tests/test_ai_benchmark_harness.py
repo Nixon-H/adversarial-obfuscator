@@ -1497,7 +1497,7 @@ def test_two_turn_finalisation_reuses_explicit_session():
     assert 'if [ ! -s answer.json ]; then' in cmd
 
 
-def test_secret_bearing_scenarios_fail_closed_for_each_external_lane():
+def test_secret_bearing_scenarios_fail_closed_for_each_external_lane(tmp_path):
     source = _read_tool_text('ai_bench.py')
     assert 'secrets_included=bool(SCENARIOS[scenario][1])' in source
     assert "model.startswith('opencode-go/') and secrets_included" in source
@@ -1512,8 +1512,11 @@ def test_secret_bearing_scenarios_fail_closed_for_each_external_lane():
     assert "model.startswith('kern/') and secrets_included" in source
     bench = _load('ai_bench_lane_gates', ROOT / 're-bench/tools/ai_bench.py')
     assert callable(getattr(bench, 'tokenharbor_redacting_proxy_ready', None))
-    # with no proxy running in the test environment the gate must fail closed
-    assert bench.tokenharbor_redacting_proxy_ready() is False
+    # the gate must fail closed when the proxy is absent: probe against an
+    # empty directory rather than the live default path so the assertion is
+    # host-independent (the benchmark host genuinely runs the proxy, and the
+    # behavioral lane-level axis is monkeypatch-covered below)
+    assert bench.tokenharbor_redacting_proxy_ready(proxy_dir=tmp_path) is False
 
 
 def test_tokenharbor_secret_job_invokes_fail_closed_gate_behaviorally(tmp_path, monkeypatch):
