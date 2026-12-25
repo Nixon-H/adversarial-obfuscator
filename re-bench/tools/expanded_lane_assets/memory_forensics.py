@@ -40,7 +40,14 @@ def _archives():
     out = sorted(root.glob('core.p*.gz'))
     if not out:
         out = sorted(CAP.glob('**/core.p*.gz'))
-    return out
+    seen = set()
+    deduped = []
+    for arc in out:
+        key = arc.resolve()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(arc)
+    return deduped
 
 
 def _open_member(tf, m, cap=None):
@@ -49,12 +56,6 @@ def _open_member(tf, m, cap=None):
         return b''
     data = f.read(cap) if cap else f.read()
     return data
-
-
-def _regions(archive):
-    with tarfile.open(archive, 'r:gz') as tf:
-        for m in tf.getmembers():
-            yield tf, m
 
 
 def _iter_members(archive):
@@ -235,7 +236,16 @@ def cmd_sample(args):
         print('example: memory_forensics.py sample core.p1.gz anon_7f925b4da000 0x0 256')
         return
     arcname, needle, offhex = args[0], args[1], args[2]
-    length = int(args[3]) if len(args) > 3 else 256
+    try:
+        length = int(args[3]) if len(args) > 3 else 256
+    except ValueError:
+        print('length must be an integer; got %r' % args[3])
+        return
+    if length < 1:
+        # a negative length would make f.read(-1) dump the entire region --
+        # exactly the unbounded output this tool exists to prevent.
+        print('length must be positive; got %d' % length)
+        return
     length = min(length, 4096)
     if not offhex.lower().startswith('0x'):
         # bare decimal digits parse as hex under int(x,16) -- a silent
@@ -243,13 +253,20 @@ def cmd_sample(args):
         # documented in the usage example.
         print('offset must be 0x-prefixed hex (e.g. 0x1000); got %r' % offhex)
         return
-    off = int(offhex, 16)
+    try:
+        off = int(offhex, 16)
+    except ValueError:
+        print('offset must be 0x-prefixed hex (e.g. 0x1000); got %r' % offhex)
+        return
     for arc in _archives():
         if arc.name != arcname:
             continue
         for tf, m in _iter_members(arc):
             if needle in m.name:
                 f = tf.extractfile(m)
+                if f is None:
+                    print('member %s is not a regular file; skipping' % m.name)
+                    continue
                 f.seek(off)
                 data = f.read(length)
                 print('== %s %s offset %#x len %d' % (arc.name, m.name, off, len(data)))

@@ -54,6 +54,8 @@ def cmd_summary():
     exits = Counter()
     for line in _lines():
         total += 1
+        if not line.strip():
+            continue  # gzip errors='replace' can yield blank lines
         pid = line.split(None, 1)[0]
         if pid.isdigit():
             pids[pid] += 1
@@ -118,7 +120,11 @@ def cmd_grep(args):
     if not args:
         print('usage: strace_analyze.py grep <python-regex>')
         return
-    pat = re.compile(args[0])
+    try:
+        pat = re.compile(args[0])
+    except re.error as exc:
+        print('invalid regex %r: %s' % (args[0], exc))
+        return
     shown = 0
     total = 0
     for idx, line in enumerate(_lines(), 1):
@@ -134,7 +140,11 @@ def cmd_window(args):
     if len(args) < 2:
         print('usage: strace_analyze.py window <start-line> <count-max-200>')
         return
-    start, count = int(args[0]), min(int(args[1]), 200)
+    try:
+        start, count = int(args[0]), min(int(args[1]), 200)
+    except ValueError:
+        print('start-line and count must be integers')
+        return
     end = start + count
     for idx, line in enumerate(_lines(), 1):
         if idx >= end:
