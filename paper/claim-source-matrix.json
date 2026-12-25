@@ -3,18 +3,19 @@
   "date": "2026-12-21",
   "purpose": "Map external background/positioning claims in the manuscript to verified sources, review depth, and scope limits so citations are not overread as support for the experimental campaign.",
   "reading_depth_summary": {
-    "doi_journal_or_conference_records": 25,
-    "arxiv_preprints": 10,
-    "usenix_pdf_verified": 4,
+    "doi_journal_or_conference_records": 26,
+    "arxiv_preprints": 11,
+    "usenix_pdf_verified": 5,
     "rfc_standard_records": 6,
     "nist_special_publication_records": 3,
     "specification_or_project_pages": 2,
-    "total_references": 51,
+    "total_references": 55,
     "full_text_pdfs_selectively_reviewed": 17,
-    "metadata_or_abstract_only_references": 23,
+    "metadata_or_abstract_only_references": 27,
     "standards_and_specification_metadata_entries": 11,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 17 PDFs/texts; in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit.",
-    "technical_reports_metadata": 1
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. Three positioning references added 2026-12-25 (MATE model, agent offensive-security benchmark, SGX/remote-attestation trust model, cold-boot key residue) are metadata/abstract-verified only, no full-text review. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 17 PDFs/texts; in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit.",
+    "technical_reports_metadata": 1,
+    "iacr_eprint_preprints": 1
   },
   "claims": [
     {
@@ -224,6 +225,51 @@
       ],
       "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation, USENIX Security 2019 proceedings; RFC Editor RFC 5116",
       "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226/4086 and NIST SP 800-57/800-218/800-90A; official SLSA v1.0 and in-toto pages; USENIX pages 1393--1410 for in-toto 2019; RFC 5116 (Standards Track, January 2008) metadata checked"
+    },
+    {
+      "claim_id": "S12",
+      "manuscript_claim": "The benchmark's attacker-position matrix instantiates the man-at-the-end (MATE) model: a legitimate end user with unrestricted local tooling attacks protected software.",
+      "sources": [
+        "falcarin2011mate"
+      ],
+      "source_review": "metadata/abstract only; DOI record and IEEE metadata verified",
+      "support_limit": "Establishes the attacker model only; does not evaluate this system.",
+      "manuscript_locations": [
+        "Benchmark Design (position matrix)"
+      ],
+      "original_sources": "IEEE Software 28(2) DOI record",
+      "evidence_checked": "DOI 10.1109/MS.2011.34 resolves; title/authors/venue/pages verified 2026-12-25"
+    },
+    {
+      "claim_id": "S13",
+      "manuscript_claim": "LLM agents are independently evaluated as offensive-security actors in capability benchmarks; Campaign G2 instead uses an agent as a repeatable adversary instrument for protection-boundary measurement.",
+      "sources": [
+        "zhang2024cybench"
+      ],
+      "source_review": "metadata/abstract only; arXiv API and ICLR 2025 listing verified",
+      "support_limit": "Positions the complementary capability-benchmark literature; does not measure protection boundaries.",
+      "manuscript_locations": [
+        "Related Work (AI-assisted reverse engineering)"
+      ],
+      "original_sources": "arXiv:2408.08926 record, ICLR 2025 proceedings listing",
+      "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25"
+    },
+    {
+      "claim_id": "S14",
+      "manuscript_claim": "Confidentiality under a local observer with memory access is not achievable by obfuscation alone; remote or attested execution changes the trust model, and process-memory key residue during residency windows is an established forensic result.",
+      "sources": [
+        "costan2016sgx",
+        "halderman2008coldboot"
+      ],
+      "source_review": "metadata/abstract only; IACR ePrint and USENIX records verified",
+      "support_limit": "Positions the trust-model boundary and the residue finding; does not measure this artifact's wipe latency or any TEE.",
+      "manuscript_locations": [
+        "System design (claim ceiling and trust model)",
+        "Discussion (trust-model change)",
+        "Results (instrumentation resistance and memory residue)"
+      ],
+      "original_sources": "IACR ePrint 2016/086 record; USENIX Security 2008 record",
+      "evidence_checked": "eprint.iacr.org/2016/086 and USENIX sec08 records resolve; metadata verified 2026-12-25"
     }
   ],
   "matrix_fields": {

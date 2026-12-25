@@ -269,11 +269,11 @@ def test_claim_source_matrix_and_reference_metadata():
     # Normalize markdown emphasis and line wrapping before matching prose.
     notes_flat = " ".join(notes.replace("**", "").split())
     assert "17 full-text PDFs selectively reviewed" in notes_flat
-    assert "23 metadata/abstract-only references" in notes_flat
-    assert "all 51 entries" in notes_flat.lower()
-    assert matrix["reading_depth_summary"]["total_references"] == 51
+    assert "27 metadata/abstract-only references" in notes_flat
+    assert "all 55 entries" in notes_flat.lower()
+    assert matrix["reading_depth_summary"]["total_references"] == 55
     rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
-    assert len(rv) == 51
+    assert len(rv) == 55
     for key, rec in rv.items():
         for field in ("authors", "title", "venue", "year", "volume", "issue",
                       "pages", "doi", "url", "verified_via", "verification_date",

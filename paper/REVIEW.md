@@ -33,7 +33,7 @@ the limitation is stated rather than papered over.
 | Post-remediation coverage overstated (stage-2 12 lanes, stage-3 5 lanes, 64 baseline-only). | §5.2–5.3, §8, §7 and Appendix C now state the exact coverage: 12 rebenchmark lanes, 6 TOTP, 6 repeat records, 5 stage-3 scenarios; 64/76 baseline scenarios not re-run; extraction positions carried by assumption; stage-3 is a focused regression check, not a full-matrix rerun. r1 F-1 main-wave timeout and the two clean repeats (378 s, 249 s) are both disclosed. |
 | Threat model/Figure 1 omitted runtime observer and build-observer positions; build seed not in trust picture. | Figure 1 now includes build seed in the operator/build domain, seed-driven entropy authority, build-metadata observer in attacker grants, and runtime instrumentation probes; §3.2/§3.3 and §8 discuss runtime observer limits (eBPF/perf untested) and build-observer seed exposure. `\Description` text updated. |
 | Key derivation/nonce rationale was missing; construction could be overread as proven crypto. | §5.3 and Appendix B explain the SHA-256-derived XOR mask composition with explicit prefixes on customer/shard/pin inputs (legacy build-id input unprefixed), 256-bit payload-key/cyc limitation, heuristic PRF-style—not formal OTP/key-indistinguishability—argument, HKDF recommendation, nonce handling for unseeded vs configured-seed builds, seed reuse/nonce-reuse risk, and explicitly state this is not a formal proof or standardized KDF and independent cryptographic review has not been performed. |
-| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected (then 24 DOI / 9 arXiv / 3 USENIX; later 44 after adding 4 RFCs, 2 NIST reports, and 2 specification/project pages; now 47 after adding in-toto USENIX 2019, RFC 4086, and NIST SP 800-90A) and 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references / 10 standards metadata entries (REVIEW previously said 17 metadata-only; historical counts; current totals in §1i: 51 references, 17 full-text PDFs selectively reviewed, 23 metadata/abstract-only references, 11 standards/specification metadata entries, 1 technical report). |
+| References: Loki cited as 2021 arXiv report; Cox/Syntia page numbers missing; DEBRA venue blank; reading count mismatch. | Bib/verification updated: Loki = USENIX Security 2022 pp. 3055–3073; Cox pp. 105–120; Syntia pp. 643–659; DEBRA = SURE '25 pp. 76–88; counts corrected (then 24 DOI / 9 arXiv / 3 USENIX; later 44 after adding 4 RFCs, 2 NIST reports, and 2 specification/project pages; now 47 after adding in-toto USENIX 2019, RFC 4086, and NIST SP 800-90A) and 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references / 10 standards metadata entries (REVIEW previously said 17 metadata-only; historical counts; current totals in §1i: 55 references, 17 full-text PDFs selectively reviewed, 27 metadata/abstract-only references, 11 standards/specification metadata entries, 1 technical report). |
 | Related-work/DEBRA novelty claim was vague. | §2.4 and positioning paragraph now credit DEBRA as a real-world deobfuscation benchmark on fixed inputs and position G2 narrowly as a secret-position/validity/remediation security evaluation, not a new deobfuscation method or universal benchmark. |
 | No claim-to-evidence matrix. | Added Appendix C mapping ten core claims to artifact files and scope/limitations. |
 | Artifact lacked scenarios/prompts/redacted transcripts/scoring/reproduce/checksums. | Added `scenarios.json`, `prompt_manifest.json`, `transcript_index.json`, `redacted_transcripts/` (10 decisive/stage-3 transcripts with secret/seed/path redaction), `scoring_rules.md`, `wave_resource_summary.json`, `reproduce.py`, `update_sha256sums.py`, and `SHA256SUMS`. `reproduce.py` verifies checksums and all count cross-checks. |
@@ -54,7 +54,7 @@ the limitation is stated rather than papered over.
 | M-01/M-02/M-04/M-05: unit of analysis, single-model scope, F-1 evidence class, deterministic final checks. | Added controlled terminology/experimental-unit subsection, stronger single-model/one-artifact-family limitation paragraph with provider-snapshot caveat, explicit F-1 evidence-class sentence (clean/event-log/operator-reproduced/independent), bounded title/abstract/conclusion, and deterministic check descriptions. `model_runtime_provenance.json` records non-immutable remote-model limits; full new AI matrix remains unrun. |
 | M-03: Validity matrix duplicated manually maintained endpoint/source sets. | Added canonical `scenario_metadata()`/`SOURCE_GRANTED_SCENARIOS` to `re-bench/tools/ai_bench.py`, exported `scenario_metadata.json`, and made `make_validity_matrix.py` derive classifications per lane from canonical metadata. `scenario_adjudication.json` records human review and zero exceptions; new cross-validation tests check all 107 primary/stage-3 rows. |
 | Figures/tables: Fig 1 distinctions; Fig 2 validity-gate prominence; Fig 3 denominator caption; Fig 4 historical baseline note; Table 2 missing rows; Table 3 token decomposition; Table 4 historical/fresh ambiguity; Table 5 split source/runtime-secret columns; Table 6 traceability. | Updated all figures/captions/scripts and tables; added formal depth criteria table; added build-seed/source+seed/runtime-observation/privileged-admin rows; separated new input from cache-read and added output/reasoning/tools/wall/lanes; split historical vs fresh stage-3 rows; split source/runtime-secret columns; expanded claim table (paths, lane IDs, hashes, transcripts, rules, independence) plus `claim_evidence_matrix.json`. |
-| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability (historical counts; current totals in §1i: 51 references / 23 metadata-only / 11 standards / 1 technical report). |
+| R-01..R-05: Springer proceedings metadata, reading terminology, DEBRA scale/claim-source matrix, Regano human effort, 2026 arXiv preprints/failure-vs-structural distinction. | Corrected four Springer entries to verified proceedings titles/LNCS volumes/editors/pages and updated `reference-verification.json`; renamed counts to 18 full-text PDFs selectively reviewed / 19 metadata/abstract-only references; created `paper/claim-source-matrix.json`; verified DEBRA 1,917 samples/224 targets/15 programs from SURE '25 PDF and acknowledged; strengthened human-effort distinction; marked arXiv entries as preprints and discussed LLM/context/structural predictability (historical counts; current totals in §1i: 55 references / 27 metadata-only / 11 standards / 1 technical report). |
 | W-01..W-06: heading wording, abstract length, controlled vocabulary, depth criteria, repetition, focused contributions. | Changed "fateful gates" to "enforcement gates"; reduced abstract to within the 150–200 JCS range (then 185 words; later 187; now 199); defined controlled terms and separated key recovery/secret recovery/execution/semantic reconstruction; formalized L3–L6 table and source-grant vs source-free distinction; trimmed repeated counts in Results/Appendix A; sharpened five contributions. |
 | Reproducibility Level 2 and publication readiness. | Renamed/described `reproduce.py` as integrity/aggregate-consistency verifier; added `scoring_verifier.py` (independent recomputation + negative control), `hidden_vector_evaluator.py` + `synthetic_payload.py`/`synthetic_vectors.json` demo, `model_runtime_provenance.json`, paper-critical CI job, canonical metadata/exception tests, root README Campaign G2 section, and `paper/JOURNAL_SUBMISSION.md` (JCS 150–200 word abstract, frozen preprint, anonymity/title page, fee-check checklist). Publisher fee pages returned HTTP 403 here; fee/overlength verification remains an explicit pre-submission owner check. |
 
@@ -109,7 +109,7 @@ current tree and resolved or explicitly classified as external blockers:
 | P1 public F-1 PoC missing. | Added `paper/artifact/f1_public_poc.py` (synthetic constants only, no target secret/historical artifact): demonstrates legacy embedded-key equality acceptance, current independent commitment rejection, and stage-3 pin-mask divergence; tested against repository `apply_pin_key_mask`; included in artifact bundle/checksums and evidence matrix. |
 | N-01 raw historical workspace residue exposed by CI full checkout. | The new public-source scan failed on CI because sparse-checkout-unseen tracked raw workspace files under `re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/ai_benchmark_postfix_v2` and `ai_benchmark_posthardening` still contained the retired target-secret literal and its hex form. Redacted those 115 tracked shards to `<retired-target-secret>` / `<retired-target-secret-hex>` (no authoritative `builds/` artifact touched), updated the scan test to search all git index blobs via `git grep --cached` (raw/hex/base64/base64url/reversed), and re-ran locally: zero representations remain. |
 | Manuscript/figure corrections (conservative wording, Figure 1 AEAD, L3–L4 contradiction, Figure 3 48-lane description). | Fixed to “primary dynamic-required”, NXS1 (not AEAD) in Figure 1, “Source-free scorable results reached L3–L4” with L3=43/L4=2, and 65-lane Figure 3 Description; figure generator adds distinct hatching/edge patterns for grayscale distinguishability; figures/PDF regenerated. |
-| References: RFC 6238 author order, RFC 5869 status, original in-toto paper, randomness references. | Corrected RFC 6238 order to M'Raihi, Machani, Pei, Rydell; RFC 5869 marked Informational and described as well-specified KDF (not standardized); added in-toto USENIX Security 2019 (pp. 1393–1410), RFC 4086 (BCP 106), NIST SP 800-90A Rev. 1; total 47 entries then (32 DOI: 24 journal/conference + 5 RFC + 3 NIST; 9 arXiv; 4 USENIX; 2 spec/project; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only, 10 standards metadata; historical counts; current totals in §1i: 51 references, 23 metadata-only, 11 standards, 1 technical report). |
+| References: RFC 6238 author order, RFC 5869 status, original in-toto paper, randomness references. | Corrected RFC 6238 order to M'Raihi, Machani, Pei, Rydell; RFC 5869 marked Informational and described as well-specified KDF (not standardized); added in-toto USENIX Security 2019 (pp. 1393–1410), RFC 4086 (BCP 106), NIST SP 800-90A Rev. 1; total 47 entries then (32 DOI: 24 journal/conference + 5 RFC + 3 NIST; 9 arXiv; 4 USENIX; 2 spec/project; 18 full-text PDFs selectively reviewed, 19 metadata/abstract-only, 10 standards metadata; historical counts; current totals in §1i: 55 references, 27 metadata-only, 11 standards, 1 technical report). |
 | Methodology: endpoint adjudication independence and missing unprotected control. | Added `adjudication_protocol` and per-scenario reasons for all 17 static-sufficient dynamic scenarios to `scenario_adjudication.json`: single operator, not blinded/frozen before outcomes, no independent second reviewer, A/B/C sensitivity mitigation. Added manuscript limitation explicitly stating the matched unprotected-artifact control was not run and source-assisted controls do not establish baseline target difficulty without protection. |
 
 ## 1f. Four internal review tracks and adjudication (2026-12-21)
@@ -164,7 +164,7 @@ historical benchmark artifacts/results:
 | Audit item | Resolution in current tree |
 |---|---|
 | P0 stale AEAD/sectioned/counter-REA wording in Introduction Study paragraph. | Rewritten to distinguish the full product catalogue from the evaluated `absolute-native-only` profile; Table 2 activation rows and Figure 1 node/Description explicitly label fallback, section split/moving decryption, Unicode ids and native counter-REA bait as inactive, and state active NXS1 has no AEAD. |
-| P0 abstract denominator wording implied source-grant/contamination filtering removed all controls. | Abstract now says validity filtering (schema, harness, timeout, dynamic-required endpoint) leaves 65/102 scorable: 20 source-granted/control lanes and 45 source-free attack lanes; grants/contamination flags classify controls, not exclusions. Current abstract 199 words. |
+| P0 abstract denominator wording implied source-grant/contamination filtering removed all controls. | Abstract now says validity filtering (schema, harness, timeout, dynamic-required endpoint) leaves 65/102 scorable: 20 source-granted/control lanes and 45 source-free attack lanes; grants/contamination flags classify controls, not exclusions. Current abstract 200 words (2026-12-25 positioning additions). |
 | P1 comparison Table 1 risked implying prior studies lacked unmeasured capability. | Caption/text now explicitly label Table 1 a qualitative comparison of reported research scope, not a head-to-head performance evaluation; `--` means unreported/out of scope. Added December 2026 Schmidt et al. study to LLM table row and cited it in Related Work with complementary-objective qualification. |
 | P1 build-seed/nonce-reuse wording conflicted with actual NXS1 nonce derivation and 12 distinct effective keys. | Reconciled manuscript §3.2/§5.3/§7.4/§8/Appendix B and `docs/SEED_ARCHITECTURE.md`: same key/context/plaintext repeats ciphertext (deterministic equality leakage); different plaintext under same key gets distinct digest-derived nonce; distinct effective keys change nonce input; 12-build audit had 12 distinct effective-key fingerprints and no detected same-key NXS1 nonce reuse or final-key reuse. Seed reuse remains prohibited due to replay/deterministic equality, not a demonstrated two-time-pad break. |
 | P1 context binding missing in NXS1 decryption. | Added explicit cross-context substitution and deterministic-equality/distinct-key tests (`tests/test_stream_xor_nxs1.py`); manuscript §3.1 equations + text, Appendix B, C12 claim row/matrix, `docs/CRYPTO_REVIEW.md` §2.11 and review package now state context changes encryption nonce but is not checked as associated data on open and an envelope can be transplanted between slots sharing the effective key; future profile should use AEAD with context AAD. Added RFC 5116 citation for AEAD interface terminology. |
@@ -189,7 +189,7 @@ A second-round audit confirmed the Figure 3 arithmetic/control interpretation an
 | P2 standalone `encrypt/` “crypto-reviewed” wording. | `docs/ARCHITECTURE.md` now says internal first-party review notes only, not independently reviewed; `THREAT_MODEL.md` adds a terminology clarification that no independent cryptographic review has been performed. |
 | P2 inconsistent strict-scorable / strict scorable / strictly scorable wording. | Standardized to “strictly scorable” across manuscript, figure script/labels, README and updated docs; regenerated figure/PDF. |
 | P2 internal hidden-vector validation vs independent third-party validation. | Distinguished in manuscript, root/paper/artifact READMEs, `scoring_rules.md`, `answer_schema.json`/`make_evidence_metadata.py`, and `claim_evidence_matrix.json`: hidden-vector validation is internal campaign validation using operator-held vectors in fresh subprocesses, not independent third-party validation. Historical machine-readable field names `independent_vectors_*`/`independent_solution_validation` are retained and explicitly documented as hidden-vector execution separate from the submitted answer. |
-| P2 51-reference count consistency. | Current README/audit/submission records agree on 51 references (25 journal/conference DOI, 10 arXiv, 4 USENIX, 6 RFC, 3 NIST SP, 2 specification/project, 1 technical report; 17 full-text PDFs selectively reviewed, 23 metadata/abstract-only references, 11 standards/specification metadata entries). Older historical review rows annotated with current totals; no citation-key/uncited-entry changes. |
+| P2 51-reference count consistency. | Current README/audit/submission records agree on 55 references (26 journal/conference DOI, 11 arXiv, 5 USENIX, 6 RFC, 3 NIST SP, 2 specification/project, 1 technical report, 1 IACR ePrint; 17 full-text PDFs selectively reviewed, 27 metadata/abstract-only references, 11 standards/specification metadata entries). Older historical review rows annotated with current totals; no citation-key/uncited-entry changes. |
 
 Verification of this second-round local remediation is recorded in §4 and in the final commit trail; independent cryptographic review, matched unprotected control, full post-remediation benchmark and third-party reproduction remain unperformed.
 
@@ -215,7 +215,7 @@ A fresh source-level audit rechecked the latest branch and found several impleme
 | Reference update: Pushan. | External audit reports NDSS 2027 publication/DOI, but arXiv v2/page, Crossref, OpenAlex and NDSS checks on 2026-12-21 expose no journal reference/DOI; retained and documented as arXiv preprint pending publisher confirmation rather than asserting unverified metadata. |
 | P2 architecture branch identity. | `docs/ARCHITECTURE.md` now identifies itself as a `remediation-pin-anchor` snapshot at audit commit `37a066a0`, not a description of `master`. |
 
-Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 58 pages) with 51 references and a 199-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
+Verification: the full focused suite for affected areas passed (see §4), artifact verifier passed the then-current bundle (historical count; current bundle is 54 files), and the rebuilt PDF was 45 pages at that revision (current revision is 62 pages) with 55 references and a 200-word abstract. External independent cryptographic review, third-party reproduction, matched unprotected control, full post-remediation matrix, independent adjudication, additional models/repeats, expanded hidden-vector testing and final full-text citation review remain unperformed.
 
 ## 1k. CI failure remediation (2026-12-21, post-`87ad0486`)
 
@@ -888,3 +888,79 @@ captures only.
   control campaign, second model/provider, full post-remediation campaign,
   independent human scholarly claim verification and venue-specific formatting
   remain open. The paper remains NOT publication-ready.
+
+## Multi-perspective internal review pass — 2026-12-25
+
+A six-way internal review simulation (methodology, domain, venue assessment,
+devil's-advocate, internal-consistency, evidence-consistency audits) ran
+against the manuscript at `d08e4e93`. These are author-side AI review
+perspectives, not external or independent human review; they are logged here
+because every checkable defect they found was verified against the committed
+evidence before being changed.
+
+### Defects fixed in this revision
+
+- **Performance numbers (error):** the §8 v2 microbenchmark sentence quoted
+  stale figures (77/3.4 ms, 1.27 s/55 ms); corrected to the committed
+  `docs/CRYPTO_V2_PERF_REPORT.md` values (median 77.5/3.2 ms at 64 KiB,
+  1.23 s/54 ms at 1 MiB, ~23--25x).
+- **Baseline flag off-by-one:** the text now names the single unflagged
+  baseline record (`replay-execution-trace`, produced from a recorded trace).
+- **Abstract scope:** now names the 60-lane matched control and the
+  76-scenario post-remediation rerun, states the 95% Wilson upper bound
+  (~7.6%) on the headline zero, reframes F-1 as the sole
+  enforcement-boundary defeat (confidentiality boundary not crossed), and
+  stays within the 200-word bound.
+- **Matched-control paragraph:** now reports all three endpoints
+  (36/60 exact, 60/60 hidden-vector, 52/60 output-vector vs 0/60, 0/60,
+  3/60), adds the Fisher exact contrast (p ~ 1.3e-14), names the
+  degraded-realism lanes, gives the serving-tier confound a direction-of-bias
+  argument, and credits the control arm as the budget-confound answer.
+- **B10 rerun paragraph:** adds the paired-design note (shared 76 scenarios;
+  n=4 discordant cells; rate statements descriptive only), states the four
+  baseline recoverers occupied `oracle_in_granted_material` lanes, discloses
+  the SECRETS_ROOT path-detector false-positive, and notes the hidden-vector
+  suite/output vector were re-derived for the rotated key material.
+- **Source-free denominator decomposition:** the validity section now splits
+  the 45 lanes (11 dynamic-required with endpoint available, 8 observed
+  execution attempts, 34 static/metadata-sufficient) and repeats the Wilson
+  upper bound.
+- **Adjudication overstatement:** the B10 adjudication sentence now credits
+  the adjudicator with consistency (not recomputation) of the provisioned
+  key-provenance classification, and scopes the zero-match scan to record
+  files.
+- **Claim-table completeness:** C16 carries the 6094491b build commit and the
+  SECRETS_ROOT disclosure.
+- **Missing literature positioning:** four verified references added ---
+  Falcarin et al. (MATE model) at the position matrix, Zhang et al.
+  (Cybench) for the agent-as-instrument contrast, Costan & Devadas (SGX) at
+  both trust-model passages, and Halderman et al. (cold-boot key residue) at
+  the memory-residue finding. Bibliography is now 55 entries;
+  `reference-verification.json`, `claim-source-matrix.json` (new claims
+  S12--S14), `REFERENCE_NOTES.md`, `README.md`, and the consistency tests
+  were updated in lockstep. All four are metadata/abstract-verified only.
+- **Nits:** ``Inactive'' quote markup, `absolute`/`maximum-packed` backticks,
+  `artefacts` spelling, `Time (s)` column units, hardcoded "Section 2.4",
+  tense mix, conclusion parenthetical (pre/post-remediation secret sets),
+  six-case enforcement enumeration, "SHA-256 counter-mode" phrasing (now
+  "hash-based CTR-style digest keystream"), RFC 8439 padded Poly1305
+  encoding, section-layer non-AEAD flagged as unification future work,
+  kill-ladder and VM-threshold glosses, "replayed" -> "decrypted",
+  "the boundary held" -> "was not crossed", "build seeds are keying
+  material" -> "secrecy-critical inputs".
+
+### Findings acknowledged but not actioned in this revision
+
+- **Length/scope:** reviewers recommend roughly halving the manuscript and
+  cutting or splitting Appendix E (nx-crypto-v2). Deferred: the v2 appendix
+  is the pre-registered documentation vehicle for the in-flight B11 campaign;
+  a scope/venue-driven restructure is a separate editorial project.
+- **Control-arm promotion to Results:** partially addressed by foregrounding
+  in the abstract; a full section restructure is deferred with the above.
+- **Generality and independence gaps:** multi-model/multi-artifact matrices,
+  third-party reproduction, and human review remain the dominant open items
+  (unchanged verdict); the pre-registered B11 v2 campaign is the in-flight
+  step on the crypto-profile axis.
+- **Reviewer scores (internal simulation):** venue fit assessed as workshop/
+  ACSAC/RAID-class rather than flagship-tier; correctness discipline rated
+  highest (~9/10), significance limited by single-artifact scope.

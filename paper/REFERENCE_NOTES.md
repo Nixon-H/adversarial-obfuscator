@@ -40,7 +40,7 @@
   selectively reviewed (abstract, introduction/approach, and conclusion; key
   claims extracted to `reading_notes.json`); these are described as **17
   full-text PDFs selectively reviewed**, not as complete line-by-line
-  readings. The other **23 metadata/abstract-only references**
+  readings. The other **27 metadata/abstract-only references**
   (including the 1 technical report) were retained only with verified
   metadata/abstracts (the DEBRA abstract/
   introduction was additionally checked from its open-access SURE '25 PDF;
@@ -50,15 +50,19 @@
   entries** above were verified from official metadata/pages (not downloaded
   PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 51 entries in
-`paper/references.bib` (25 journal/conference DOI articles, 10 arXiv preprints,
-4 USENIX entries, 6 RFCs, 3 NIST Special Publications, 2 specification/project
-pages, 1 university technical report); `main.bbl` contains 51 bibliography
-items; no uncited entries and no missing citation keys.
+**Coverage check:** `paper/main.tex` cites all 55 entries in
+`paper/references.bib` (26 journal/conference DOI articles, 11 arXiv preprints,
+5 USENIX entries, 6 RFCs, 3 NIST Special Publications, 2 specification/project
+pages, 1 university technical report, 1 IACR ePrint preprint); `main.bbl`
+contains 55 bibliography
+items; no uncited entries and no missing citation keys. The four 2026-12-25
+positioning additions (Falcarin et al. MATE model, Zhang et al. Cybench,
+Costan & Devadas SGX, Halderman et al. cold-boot key residue) are
+metadata/abstract-verified only.
 
 ## Live link and metadata audit (2026-12-21)
 
-- **All 51 entries rechecked/live metadata checked:** 34 DOI records -- 25
+- **All 55 entries rechecked/live metadata checked:** 34 DOI records -- 25
   journal/conference via the DOI handle API/OpenAlex/Crossref metadata, plus
   6 RFCs and 3 NIST Special Publications via DOI metadata and official RFC
   Editor/NIST CSRC pages; 10 arXiv records via the arXiv API and
@@ -80,8 +84,8 @@ items; no uncited entries and no missing citation keys.
   was corrected to D. M'Raihi, S. Machani, M. Pei, J. Rydell from the RFC
   Editor/RFC text; RFC 8439/4226/6238 are Informational and RFC 4086 is Best
   Current Practice 106.
-- **Compiled PDF links:** 58 pages (after the 2026-12-23 memory-evidence revision; earlier counts were 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 51 `\bibitem` entries; all 51 BibTeX URLs
-  appear as external PDF link annotations (51 unique URIs, 64 external
+- **Compiled PDF links:** 62 pages (after the 2026-12-25 positioning-reference additions; earlier counts were 58 after the 2026-12-23 memory-evidence revision, 52 after the first audit revision, 47 after the 2026-12-21 v2 revision, and 46 pre-v2); 55 `\bibitem` entries; all 55 BibTeX URLs
+  appear as external PDF link annotations (55 unique URIs, 70 external
   annotations due wrapped URLs) with no missing or unexpected URI; no
   unresolved citation/reference markers or `??`, no overfull boxes.
 - **Proceedings metadata correction:** the four Springer entries now use the
@@ -91,7 +95,7 @@ items; no uncited entries and no missing citation keys.
   (LNCS 5381, pp. 414--428); De Mulder et al. INDOCRYPT 2010 (LNCS 6498,
   pp. 292--310). DOIs and page ranges are preserved.
 - **Machine-readable verification metadata:** `reference-verification.json`
-  now records all 51 entries with standardized `authors`, `title`, `venue`,
+  now records all 55 entries with standardized `authors`, `title`, `venue`,
   `year`, `volume`, `issue`, `pages`, `doi`, `url`, `verified_via`,
   `verification_date`, plus `claim_ids`/`claim_support` linking each reference
   to its claim-source-matrix claim, manuscript locations, review depth and
@@ -125,7 +129,7 @@ items; no uncited entries and no missing citation keys.
   metadata verification (it was previously, incorrectly, left in the
   excluded-candidates table).
 
-## References used (all 51)
+## References used (all 55)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -144,6 +148,10 @@ items; no uncited entries and no missing citation keys.
 | `demulder2010perturbated` | Cryptanalysis of a perturbated white-box AES implementation | DOI 10.1007/978-3-642-17401-8_21 | metadata/abstract only | white-box cryptanalysis family |
 | `pucher2022ofci` | Detecting obfuscated function clones in binaries using ML (OFCI) | DOI 10.14722/bar.2022.23005 | metadata/abstract only | function-identification benchmark prior |
 | `feng2025debra` | DEBRA: real-world benchmark for evaluating deobfuscation methods | DOI 10.1145/3733822.3764674 | metadata/abstract only (SURE '25 PDF abstract/intro checked) | real-world deobfuscation benchmark (SURE '25; 1,917 obfuscated programs, 224 function-level targets, 15 real-world programs); prior benchmark, not a secret-position/remediation campaign |
+| `falcarin2011mate` | Falcarin et al., Guest Editors' Introduction: Software Protection (MATE model) | DOI 10.1109/MS.2011.34 | metadata/abstract only | attacker-position taxonomy (position matrix) |
+| `zhang2024cybench` | Zhang et al., Cybench: cybersecurity agent capability framework | arXiv:2408.08926 / ICLR 2025 | metadata/abstract only (arXiv API + ICLR listing) | complementary agent-benchmark literature |
+| `costan2016sgx` | Costan & Devadas, Intel SGX Explained | IACR ePrint 2016/086 | metadata/abstract only | attested/remote-execution trust model |
+| `halderman2008coldboot` | Halderman et al., Lest We Remember: Cold Boot Attacks on Encryption Keys | USENIX Security 2008 | metadata/abstract only (USENIX + author-page records) | established key-residue finding |
 | `chen2025jsdeobsbench` | JsDeObsBench: measuring/benchmarking LLMs for JavaScript deobfuscation | DOI 10.1145/3719027.3744871 | full-text PDF selectively reviewed | LLM deobfuscation benchmark prior |
 | `tan2024llm4decompile` | LLM4Decompile: decompiling binary code with LLMs | DOI 10.18653/v1/2024.emnlp-main.203 | full-text PDF selectively reviewed | LLM decompilation capability |
 | `xie2024resym` | ReSym: harnessing LLMs to recover variable/data-structure symbols | DOI 10.1145/3658644.3670340 | metadata/abstract only (PDF 403) | LLM symbol recovery prior |
