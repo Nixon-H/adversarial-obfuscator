@@ -3373,7 +3373,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             build_audit_context as _sa_ctx,
             emit_audit_snippet as _sa_emit,
         )
-        _sa_build = _sa_ctx()
+        _sa_build = _sa_ctx(strict=True)
         _sa_runtime = dict(_sa_build.get("runtime", {}))
         _sa_tag = str(_sa_build.get("tag", ""))
         _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
@@ -8623,16 +8623,36 @@ def _VERIFY_INTEGRITY():
             # yields a wrong key and therefore wrong plaintext, instead of
             # merely failing a comparison the attacker can NOP out.
             _key_raw_hex = _key_raw.hex()
-            if _core_so and os.path.exists(_core_so) and not ast_options.get('portable'):
+            if _core_so and not ast_options.get('portable'):
+                # The XOR mix is self-inverse, so skipping it on a
+                # transient read failure still produced a RUNNABLE
+                # artifact -- just one whose emitted key literal differs
+                # from a build that mixed (the seeded-build nondeterminism
+                # family; second observed instance: py3.10 CI flake of
+                # 2026-12-26).  FileNotFoundError means the core was never
+                # produced on this build and skips deterministically; any
+                # other read fault retries once then fails closed like
+                # the sibling below.  The old exists() gate could not
+                # distinguish either case from a transient stat fault.
                 try:
                     import hashlib as _hashlib_mix
-                    with open(_core_so, "rb") as _mix_fh:
-                        _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                    try:
+                        with open(_core_so, "rb") as _mix_fh:
+                            _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                    except FileNotFoundError:
+                        _mix = None
+                    except Exception:
+                        with open(_core_so, "rb") as _mix_fh:
+                            _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                except Exception as _mix_exc:
+                    raise SystemExit(
+                        "core key binding: mix read failed: %s -- "
+                        "refusing to emit bytes that depend on a "
+                        "transient" % (_mix_exc,))
+                if _mix is not None:
                     _key_raw_hex = bytes(
                         _b ^ _mix[_i % len(_mix)]
                         for _i, _b in enumerate(_key_raw)).hex()
-                except Exception as _mix_exc:
-                    print("  [!] Core key binding skipped: %s" % (_mix_exc,))
             # Pack the native blob against the key the LOADER will hold.
             # Mirror the loader's own three steps rather than re-deriving
             # them, so the two cannot drift:
@@ -9083,13 +9103,29 @@ def _VERIFY_INTEGRITY():
             # C-core integrity: the packed .so is verified against the hash
             # of the exact bytes we packed, before anything loads it.  The
             # core was the one packed component with no check at all.
-            if _core_so and os.path.exists(_core_so) and not ast_options.get('portable'):
-                try:
-                    _core_sha = getattr(args, "_core_sha", None)
-                    if not _core_sha:
-                        import hashlib as _hashlib_core
+            if _core_so and not ast_options.get('portable'):
+                # Absence (FileNotFoundError) is the deterministic skip:
+                # the core was never produced on this build.  Any other
+                # read fault is transient (EMFILE/EINTR on a loaded
+                # runner) -- retry once, then fail closed.  The previous
+                # exists() gate + print-and-skip let a transient drop the
+                # whole emission: emitted bytes then depended on whether
+                # the transient fired (seeded-build nondeterminism family;
+                # py3.10 CI flake of 2026-12-26).
+                _core_sha = getattr(args, "_core_sha", None)
+                if not _core_sha:
+                    import hashlib as _hashlib_core
+                    try:
                         with open(_core_so, "rb") as _core_fh:
-                            _core_sha = _hashlib_core.sha256(_core_fh.read()).hexdigest()
+                            _core_sha = _hashlib_core.sha256(
+                                _core_fh.read()).hexdigest()
+                    except FileNotFoundError:
+                        _core_sha = None
+                    except Exception:
+                        with open(_core_so, "rb") as _core_fh:
+                            _core_sha = _hashlib_core.sha256(
+                                _core_fh.read()).hexdigest()
+                if _core_sha is not None:
                     _core_check = (
                         "\n"
                         "def _nx_core_verified():\n"
@@ -9120,17 +9156,19 @@ def _VERIFY_INTEGRITY():
                         "BLOB_KEY = _nx_core_mix(BLOB_KEY)\n"
                     ) % (_core_sha,)
                     _at = raw_script.find('BLOB_KEY = bytes.fromhex("')
-                    if _at >= 0:
-                        _eol = raw_script.find("\n", _at)
-                        if _eol > 0:
-                            raw_script = (raw_script[:_eol + 1] + _core_check
-                                          + raw_script[_eol + 1:])
-                        else:
-                            print("  [!] C core integrity: no anchor line end")
-                    else:
-                        print("  [!] C core integrity: no BLOB_KEY anchor")
-                except Exception as _core_bind_exc:
-                    print("  [!] C core integrity bind skipped: %s" % (_core_bind_exc,))
+                    if _at < 0:
+                        raise SystemExit(
+                            "C core integrity: no BLOB_KEY anchor in the "
+                            "emitted loader -- refusing to ship an "
+                            "unbound core")
+                    _eol = raw_script.find("\n", _at)
+                    if _eol <= 0:
+                        raise SystemExit(
+                            "C core integrity: no anchor line end in the "
+                            "emitted loader -- refusing to ship an "
+                            "unbound core")
+                    raw_script = (raw_script[:_eol + 1] + _core_check
+                                  + raw_script[_eol + 1:])
 
             # Key binding (--customer-salt / --licence-token) on THIS path.
             # The artefact carries the raw key; the mask is re-applied here
@@ -10567,7 +10605,14 @@ def main():
                     from obfuscator.core.c_core_build import build_c_core as _build_c_core
                     _core_so = _build_c_core(_dist_dir)
                 except Exception as _core_exc:
-                    print("  [!] C core build failed: %s" % (_core_exc,))
+                    # A core build fault (toolchain timeout on a loaded
+                    # runner) previously degraded the build to coreless
+                    # silently -- weaker protection AND bytes that depend
+                    # on whether the transient fired.  Fail closed; the
+                    # retry arm reruns byte-transparently.
+                    raise SystemExit(
+                        "C core build failed: %s -- refusing to ship "
+                        "without the native core" % (_core_exc,))
             if getattr(args, "portable", False):
                 _core_so = None
             _pack_extras = [("nixon_core.so", _core_so)] if _core_so else []

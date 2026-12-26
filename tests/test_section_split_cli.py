@@ -116,7 +116,12 @@ import re as _dre
 
 _XZ_B64_RE = _dre.compile(rb'"(/Td6WFoAAA[A-Za-z0-9+/=]+)"')
 _BIG_LIT_RE = _dre.compile(rb'="((?:[^"\\]|\\.){10000,})"')
-_SELF_DIGEST_RE = _dre.compile(rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"')
+# Stamped literals are pure functions of the file's other bytes -- they
+# differ as a CONSEQUENCE of any real change and would shadow it in the
+# first-diff report.  Mask the full stamped set (self-checksums and the
+# CFI sequence stamp), not just the digest.
+_STAMPED_RE = _dre.compile(
+    rb'_NX_(SELF_DIGEST|SELF_CK|SELF_HM|SELF_HK|CFI_SEQ) = "[0-9a-f]+"')
 
 
 def _deep_diff_layers(first, second, max_layers=4):
@@ -149,8 +154,8 @@ def _deep_diff_layers(first, second, max_layers=4):
         return None
 
     def _first_diff(a, b):
-        la = _SELF_DIGEST_RE.sub(b'Z' * 80, a).splitlines()
-        lb = _SELF_DIGEST_RE.sub(b'Z' * 80, b).splitlines()
+        la = _STAMPED_RE.sub(b'STAMPED', a).splitlines()
+        lb = _STAMPED_RE.sub(b'STAMPED', b).splitlines()
         for i in range(min(len(la), len(lb))):
             if la[i] != lb[i]:
                 return i, la, lb

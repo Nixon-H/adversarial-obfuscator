@@ -135,9 +135,11 @@ executions across 82 distinct scenario definitions spanning baseline,
 TOTP-position, capture-forensics, and remediation rebenchmark waves; a
 separate five-lane stage-3 wave evaluates the final pin-binding fix. All 102
 primary records are schema-valid but 76 baseline records carry a missing
-chain-endpoint flag and three records are timeout-marked (the two non-F-1
-timeout lanes showed no trajectory toward recovery: zero vectors passed,
-structural-depth only). Under our
+chain-endpoint flag and three records are timeout-marked (of the two
+non-F-1-position records --- the F-1 rebenchmark repeat and the TOTP
+full-hypothetical control --- neither showed trajectory toward recovery:
+zero vectors passed under mechanical scoring, adjudicated structural-depth
+only). Under our
 primary dynamic-required validity filter, 65 lanes are scorable, including 45 source-free
 attack lanes with zero exact payload-key recoveries and zero hidden-vector passes.
 No source-free lane lacking the complete runtime-secret set recovered the
@@ -621,7 +623,13 @@ example builds, not by the G2 AI lanes.
 
 The benchmark builds in this study came from an operator build pipeline that
 accepts a configured reproducibility seed (\texttt{NX\_BUILD\_SEED}) for
-byte-reproducible builds. Per the repository's seed architecture
+byte-reproducible builds by design.\footnote{Byte-reproducibility is a
+designed property, not an exhaustively verified invariant: two rare
+same-seed divergence instances have been observed in CI on saturated
+runners (tens-of-bytes inside sealed key material, the
+exception-path-dependent nondeterminism family), and each observed site
+was subsequently hardened to fail closed rather than emit
+transient-dependent bytes.} Per the repository's seed architecture
 documentation, a configured seed is keying material: it drives build-time key,
 nonce and packaging draws when the build-entropy authority is active, so a
 known seed can reproduce build-time material and must not be published or
