@@ -340,3 +340,91 @@ def test_pipeline_passes_identity_table_to_emission():
     assert "identity_table" in body, (
         "pipeline emission does not forward runtime_identity -- shipped "
         "artifacts skip builtin enforcement")
+
+
+def test_strict_getsource_retries_once_then_succeeds(monkeypatch):
+    import inspect
+    import obfuscator.stdlib_verify as sv
+    real = inspect.getsource
+    state = {"failed": False}
+
+    def flaky(obj):
+        if not state["failed"]:
+            state["failed"] = True
+            raise OSError(24, "too many open files")
+        return real(obj)
+
+    monkeypatch.setattr(inspect, "getsource", flaky)
+    fp = sv.fingerprint_of("json.loads", "func", strict=True)
+    assert state["failed"], "injection never fired"
+    assert fp["sha256"], "transient source-read fault degraded the entry"
+
+
+def test_strict_getsource_propagates_persistent_failure(monkeypatch):
+    import inspect
+    import obfuscator.stdlib_verify as sv
+
+    def always_fail(obj):
+        raise OSError(24, "too many open files")
+
+    monkeypatch.setattr(inspect, "getsource", always_fail)
+    try:
+        sv.fingerprint_of("json.loads", "func", strict=True)
+    except OSError:
+        pass
+    else:
+        raise AssertionError(
+            "persistent source-read failure must propagate in strict mode")
+    # non-strict keeps the documented degrade behavior
+    fp = sv.fingerprint_of("json.loads", "func", strict=False)
+    assert fp["sha256"] == ""
+
+
+def test_strict_resolve_fault_propagates(monkeypatch):
+    import importlib
+    import obfuscator.stdlib_verify as sv
+    real = importlib.import_module
+
+    def broken(name, package=None):
+        if name == "json":
+            raise MemoryError("simulated transient import fault")
+        return real(name, package)
+
+    monkeypatch.setattr(importlib, "import_module", broken)
+    try:
+        sv.fingerprint_of("json.loads", "func", strict=True)
+    except MemoryError:
+        pass
+    else:
+        raise AssertionError(
+            "import machinery fault must propagate in strict mode")
+    fp = sv.fingerprint_of("json.loads", "func", strict=False)
+    assert fp["kind"] == "unavailable"
+
+
+def test_builtin_no_source_is_legitimate_not_transient():
+    # TypeError from getsource (C/builtin) is the legitimately empty arm:
+    # strict mode must not raise for it.
+    import obfuscator.stdlib_verify as sv
+    fp = sv.fingerprint_of("os.urandom", "func", strict=True)
+    assert fp["kind"] in ("identity", "bytecode", "unavailable")
+
+
+def test_strict_audit_context_propagates(monkeypatch):
+    import importlib
+    import obfuscator.stdlib_verify as sv
+    real = importlib.import_module
+
+    def broken(name, package=None):
+        if name == "json":
+            raise MemoryError("simulated transient import fault")
+        return real(name, package)
+
+    monkeypatch.setattr(importlib, "import_module", broken)
+    try:
+        sv.build_audit_context(strict=True)
+    except MemoryError:
+        pass
+    else:
+        raise AssertionError(
+            "build_audit_context(strict=True) must propagate transient faults")

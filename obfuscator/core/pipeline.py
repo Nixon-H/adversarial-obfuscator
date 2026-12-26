@@ -1429,8 +1429,16 @@ def find_native_blobs(source_path):
                 print("    [+] Native blob from verified CI cache "
                       "(payload sha256 %s..., import-verified on runner)"
                       % _nx_digest[:16])
-    except Exception:
-        pass
+    except Exception as _nx_cache_exc:
+        from obfuscator.cibuild.selection import (
+            NativeUnavailable as _NxUnavailable)
+        if isinstance(_nx_cache_exc, _NxUnavailable):
+            pass  # legitimate cache miss: deterministic local compile below
+        else:
+            # Transient consult faults must not flip the emitted bytes
+            # between cache-hit and local-compile (seeded-build
+            # nondeterminism family) -- propagate.
+            raise
     return blobs
 def get_native_blob_for_build(source_path, force_compile=False):
     fat = find_native_blobs(source_path)
@@ -1778,11 +1786,20 @@ def compile_solidity(source_code, contract_name="NixonLicense"):
             'compiler_version': 'v0.8.20+commit.a1b79de6'
         }
     except ImportError:
-        print("    [!] py-solc-x not installed. Run: pip install py-solc-x")
-        return None
+        raise SystemExit(
+            "py-solc-x not installed (pip install py-solc-x) -- the "
+            "licence-chain deploy was requested; refusing to continue "
+            "unprotected rather than silently skipping the contract")
+    except SystemExit:
+        raise
     except Exception as e:
-        print(f"    [!] Solidity compilation failed: {e}")
-        return None
+        # A solc download/compile fault (network transient) previously
+        # returned None and the deploy silently dropped the contract --
+        # emitted licence content then depended on whether the transient
+        # fired.  Fail closed; the operator can retry.
+        raise SystemExit(
+            "Solidity compilation failed: %s -- refusing to ship a "
+            "licence build without the contract" % (e,))
 def _pinned_web3_provider(rpc_url):
     """Web3 HTTP provider that uses the SSRF-guarded, DNS-pinned transport."""
     from web3.providers.rpc import HTTPProvider
@@ -5477,8 +5494,17 @@ if __name__ in ("__main__", "__mp_main__"):
             # A decoy that cannot be built is not a build failure: it is an
             # optional layer, and shipping a broken one would be worse.
             pass
-    except Exception:
-        pass
+    except SystemExit:
+        raise
+    except Exception as _pack_emit_exc:
+        # The outer block emits _NX_SECTION_PACK/_NX_HAD_PAYLOAD -- the
+        # sectioned artefact itself.  A silent pass here dropped the
+        # entire pack from the suffix with no diagnostic (weaker-than-
+        # configured artefact, and bytes that depend on whether the
+        # transient fired).  Fail closed like the split gate above.
+        raise SystemExit(
+            "section pack emission failed: %s -- refusing to ship "
+            "without the payload container" % (_pack_emit_exc,))
     # Interpreter-integrity gate.  The standard packed loader gets
     # INTEGRITY_CHECK_SOURCE through its own template; the hybrid template
     # never carried it, so a sectioned artefact shipped with NO interpreter
@@ -6246,6 +6272,19 @@ def polymorph_cpp_stub():
     if not os.path.exists(target): return
     try:
         with open(target, "r", encoding="utf-8") as f: lines = f.readlines()
+        # Idempotency: the mutation is in-place, so a same-directory
+        # rebuild used to inject a SECOND layer of junk into the already
+        # mutated file -- emitted blob bytes then depended on how many
+        # builds had run in the workspace, breaking same-seed byte
+        # reproducibility.  Strip prior injections first; the junk shape
+        # is fixed and machine-generated, so the strip pattern is exact.
+        import re as _re_poly
+        _junk_decl = _re_poly.compile(
+            r"^\s*volatile int _jnk_\d+ = \d+;\s*$")
+        _junk_gate = _re_poly.compile(
+            r"^\s*if \(_jnk_\d+ == 0xDEADBEEF\) \{ return( 0)?; \}\s*$")
+        lines = [ln for ln in lines
+                 if not _junk_decl.match(ln) and not _junk_gate.match(ln)]
         # Seeded per build from a CSPRNG, not the global `random` stream.
         # Two reasons, and the second is the one that matters for §5:
         #   * the module-level `random` is shared with every other caller, so
@@ -6272,8 +6311,15 @@ def polymorph_cpp_stub():
                     mutated.append(f"    volatile int _jnk_{r1} = {r2};\n    if (_jnk_{r1} == 0xDEADBEEF) {{ return{ret_val}; }}\n")
         with open(target, "w", encoding="utf-8") as f: f.writelines(mutated)
         UI.item("Polymorphism", f"{target} mutated", "INJECTED")
+    except SystemExit:
+        raise
     except Exception as e:
-        UI.warn(f"Failed to polymorph C++ stub: {e}")
+        # A read/write fault here used to ship the unmutated stub
+        # silently: emitted blob bytes then depended on whether the
+        # transient fired.  Fail closed.
+        raise SystemExit(
+            "polymorph_cpp_stub: %s -- refusing to ship an unmutated "
+            "stub on a transient" % (e,))
 
 def load_tls_ca_bundle(path):
     """Return the embedded CA-bundle literal for the emitted TLS context.
@@ -7089,8 +7135,21 @@ def build_project(args):
                         print("    [+] native-only blob from verified CI cache "
                               "(payload sha256 %s..., import-verified on runner)"
                               % _nx_dgst[:16])
-            except Exception:
-                blob_data = None
+            except Exception as _nx_cache_exc:
+                from obfuscator.cibuild.selection import (
+                    NativeUnavailable as _NxUnavailable)
+                if isinstance(_nx_cache_exc, _NxUnavailable):
+                    # The legitimate miss: the cache genuinely lacks this
+                    # payload -- deterministic per cache state, so the
+                    # local-compile fallback is reproducible.
+                    blob_data = None
+                else:
+                    # Anything else is a transient IO/corruption fault in
+                    # the consult itself: silently falling back to a local
+                    # compile emits different bytes depending on whether
+                    # the transient fired (seeded-build nondeterminism
+                    # family).  Fail closed.
+                    raise
             if not blob_data:
                 blob_data, blob_name = build_local_cython(
                     open(source, 'r', encoding='utf-8').read(), target_python=target_py,
