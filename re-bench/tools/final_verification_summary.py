@@ -184,6 +184,8 @@ def main():
  rdir=AI/'results'
  if rdir.exists():
   for rp in sorted(rdir.glob('*.json')):
+   if '.invalid-' in rp.name or '.superseded-' in rp.name:
+    continue  # preserved prior-attempt evidence is not active coverage
    d=load_json(rp)
    if d: result_rows.append(d)
  artifact_identity=result_identity_check(result_rows,artifacts)

@@ -96,6 +96,7 @@ def test_two_seeded_releases_replay_build_material_but_operator_secret_still_req
     seed_a = mod.normalize_benchmark_build_seed("0123456789abcdef" * 4)
     seed_b = mod.normalize_benchmark_build_seed("fedcba9876543210" * 4)
     import hashlib
+    import hmac
     pin_a = hashlib.sha256(b"c05-pin-a").hexdigest()
     pin_b = hashlib.sha256(b"c05-pin-b").hexdigest()
     seal_shard = hashlib.sha256(b"c05-seal-shard").hexdigest()
@@ -107,8 +108,12 @@ def test_two_seeded_releases_replay_build_material_but_operator_secret_still_req
         # build-time key/nonce material a source+seed attacker could derive.
         configure_seed(seed)
         raw = build_bytes("pipeline.pack.core-key", 32)
-        nonce = build_bytes("pipeline.pack.core-nonce", 12)
         key = apply_operator_key_mask(apply_pin_key_mask(raw, pin), shard, "")
+        # F-9: nonce is a keyed PRF of the sealed plaintext, not an
+        # independently seeded build draw.
+        nonce = hmac.new(
+            key, b"nixon-artifact-core-nonce-v1|" + plaintext,
+            hashlib.sha256).digest()[:12]
         envelope = seal_core_payload_pure(key, nonce, plaintext)
         return raw, nonce, key, envelope
 

@@ -23,6 +23,14 @@ paths = [
   '''tests/test_crypto_test_vectors\.py''',
   '''^build/temporal_key_config\.json$''',  # LA-1068: per-build ephemeral keys only
   '''^build/encrypted\.o\.key$''',  # LA-1068: encrypt-stage key sidecar only
+  # matched_control_pilot.md quotes the control payload's synthetic marker
+  # literal SECRET = "CTRL-SECRET-7f3a9c" -- a deliberately published canary
+  # that the benchmark is designed to extract, not a real credential.
+  '''docs/evidence/ai_assurance/matched_control_pilot\.md''',
+  # CRYPTO_REVIEW_BUNDLE_STANDALONE.md prints a worked example over the public
+  # test key K = bytes(range(32)) with plaintext "ABCDEFGH"/"ABCD" and
+  # nonce_seed "vector" -- review intermediates, not live key material.
+  '''docs/security/CRYPTO_REVIEW_BUNDLE_STANDALONE\.md''',
   # LA-1068 root fix: the pre-fix '^build/.*' suppressed ALL secret findings
   # under build/ -- a real credential accidentally written anywhere in the
   # tree would be invisible.  Suppression is narrowed to the two known

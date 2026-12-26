@@ -30,6 +30,13 @@ def result_path(variant,scenario,model,attempt):
     return ai_bench.OUT/'results'/f'{variant}__{scenario}__{safe}__a{attempt}.json'
 
 
+def find_valid_record_for_cell(variant,scenario,model,attempt,out_root=None):
+    """Delegate to ai_bench.find_valid_record_for_cell (canonical since the
+    failover-serving-filename fix); kept as a thin wrapper for callers and
+    tests referencing the runner module."""
+    return ai_bench.find_valid_record_for_cell(variant,scenario,model,attempt,out_root=out_root)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--model',default='opencode-go/deepseek-v4.1-flash')
@@ -64,16 +71,14 @@ def main():
     def execute_job(job):
         variant,scenario,model,attempt=job
         rp=result_path(variant,scenario,model,attempt)
+        # LA-1142: verified fixed -- existence is not completion; an
+        # invalid record (provider error, timeout, harness failure) must
+        # be retried, not counted as coverage of the matrix cell.
+        existing=find_valid_record_for_cell(variant,scenario,model,attempt)
+        if existing is not None:
+            cand,r=existing
+            return {'job':job,'skipped_existing':True,'returncode':r.get('returncode'),'answer_json_exists':(r.get('validation') or {}).get('answer_json_exists'),'evidence_path':cand.name}
         if rp.exists():
-            # LA-1142: verified fixed -- existence is not completion; an
-            # invalid record (provider error, timeout, harness failure) must
-            # be retried, not counted as coverage of the matrix cell.
-            if ai_bench.result_is_valid(rp):
-                try:
-                    r=json.loads(rp.read_text())
-                    return {'job':job,'skipped_existing':True,'returncode':r.get('returncode'),'answer_json_exists':(r.get('validation') or {}).get('answer_json_exists')}
-                except Exception:
-                    return {'job':job,'skipped_existing':True}
             return {'job':job,'invalid_existing_retried':True,
                     'returncode':ai_bench.one(job).get('returncode')}
         try:

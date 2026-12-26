@@ -100,6 +100,8 @@ def result_rows(outroot):
     rdir=outroot/'results'
     if not rdir.exists():return rows
     for p in sorted(rdir.glob('*.json')):
+        if '.invalid-' in p.name or '.superseded-' in p.name:
+            continue  # preserved prior-attempt evidence is not active coverage
         d=load_json(p)
         if not d or d.get('scenario') not in SCENARIOS:continue
         ws=copied_ws(outroot,d)

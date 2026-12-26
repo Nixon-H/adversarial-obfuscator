@@ -226,8 +226,16 @@ def split_sealed(payload: bytes, *, sections: int = DEFAULT_SECTIONS,
     if nonce_seed is None:
         pack_nonce = os.urandom(PACK_ID_BYTES)
     else:
+        # Bind the deterministic nonce material to BOTH the session key and
+        # the payload digest: same key+seed+payload remains reproducible,
+        # while a changed payload (or different key) can no longer reuse the
+        # same nonces/pack identity (MIMOSA-INTAKE-002).
+        _nonce_base = (
+            b"nx-section-nonce-base-v2:" + bytes(nonce_seed)
+            + b"|key=" + bytes(key)
+            + b"|payload=" + hashlib.sha256(data).digest())
         pack_nonce = hashlib.sha256(
-            b"nx-pack-nonce:" + bytes(nonce_seed)).digest()[:PACK_ID_BYTES]
+            b"nx-pack-nonce:" + _nonce_base).digest()[:PACK_ID_BYTES]
     pack_id = _pack_id(key, pack_nonce)
     out_sections = []
     for i in range(n):
@@ -241,7 +249,7 @@ def split_sealed(payload: bytes, *, sections: int = DEFAULT_SECTIONS,
         if nonce_seed is None:
             nonce = os.urandom(16)
         else:
-            nonce = hashlib.sha256(b"nx-nonce:" + bytes(nonce_seed) +
+            nonce = hashlib.sha256(b"nx-nonce:" + _nonce_base +
                                    i.to_bytes(4, "big")).digest()[:16]
         # Each section is sealed under its OWN role-separated keys, derived
         # from the master key, the section index and the section nonce.
@@ -357,12 +365,14 @@ def stream_join(pack: dict, key: bytes, allow_legacy_v2: bool = False) -> bytear
     pack_version = pack.get("v")
     v3 = pack_version == SECTION_PACK_VERSION and per_section
     v2 = pack_version == SECTION_PACK_VERSION_V2 and per_section
-    if v2 and not allow_legacy_v2:
+    if not v3 and not allow_legacy_v2:
         raise ValueError(
-            "v2 section pack refused: the format carries no pack-identity "
-            "binding and is spliceable across packs (LA-1388). Rebuild the "
-            "artifact as v3, or pass allow_legacy_v2=True to accept the "
-            "documented splice exposure for a genuine legacy artifact")
+            "legacy section pack refused: pre-v3 formats carry no "
+            "pack-identity binding (v2/v1 spliceable across packs, LA-1388). "
+            "Rebuild the artifact as v3, or pass allow_legacy_v2=True to "
+            "accept the documented exposure for a genuine legacy artifact")
+    if not v3 and pack_version not in (None, 0, 1, SECTION_PACK_VERSION_V2):
+        raise ValueError("unsupported section pack version")
     total_declared = int(pack["total"])
     if v3:
         # v3 binds the per-pack identity. A pack that omits or mangles
@@ -819,9 +829,13 @@ LOADER_JOIN_SOURCE = '''def {FUNC}(pack_b85, key):
         # version bumped, so a release build with this flag on could not
         # load a pack its own builder had just produced. Measured: a
         # valid v3 pack failed under require_v2=True.
-        if _NX_PACK_V2_REQUIRED and int(pack.get("v") or 0) < 2:
-            raise ValueError("section pack uses a retired scheme; the "
-                             "release policy refuses pre-v2 packs")
+        if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
+            raise ValueError("legacy section pack refused: pre-v3 formats "
+                             "are spliceable and are refused by default")
+        # 0 covers a missing version field, matching stream_join's legacy
+        # opt-in path (explicit v1/v2 compatibility).
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
+            raise ValueError("unsupported section pack version")
         sections = pack["sections"]
         # §1 runtime state validation: the declared structure must match the
         # content it describes. Fails closed on a pack without `state`.
@@ -905,7 +919,7 @@ LOADER_JOIN_SOURCE = '''def {FUNC}(pack_b85, key):
 
 
 def emit_loader_snippet(func_name: str = None,
-                        require_v2: bool = False) -> str:
+                        require_v2: bool = False, allow_legacy_v2: bool = False) -> str:
     """Return the loader-side join source, ready to embed.
 
     The emitted function is self-contained (stdlib imports only) and
@@ -916,7 +930,9 @@ def emit_loader_snippet(func_name: str = None,
     """
     name = func_name or JOIN_FUNC
     from obfuscator.pack_state import emit_state_check_snippet as _esc
-    banner = "_NX_PACK_V2_REQUIRED = %r" % (bool(require_v2),)
+    banner = ("_NX_PACK_V2_REQUIRED = %r\n"
+              "_NX_ALLOW_LEGACY_V2 = %r") % (
+                  bool(require_v2), bool(allow_legacy_v2) and not bool(require_v2))
     return (banner + "\n" + _esc() + "\n"
             + LOADER_JOIN_SOURCE.replace("{FUNC}", name))
 
@@ -950,7 +966,9 @@ LOADER_MOVING_SOURCE = '''def {FUNC}(pack_b85, key, sink):
         # version bumped, so a release build with this flag on could not
         # load a pack its own builder had just produced. Measured: a
         # valid v3 pack failed under require_v2=True.
-        if _NX_PACK_V2_REQUIRED and int(pack.get("v") or 0) < 2:
+        if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
+            return False
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
             return False
         sections = pack["sections"]
         # §1 runtime state validation (shared check; see pack_state.py).
@@ -1041,10 +1059,12 @@ LOADER_MOVING_SOURCE = '''def {FUNC}(pack_b85, key, sink):
 
 
 def emit_moving_snippet(func_name: str = "_nx_section_walk",
-                        require_v2: bool = False) -> str:
+                        require_v2: bool = False, allow_legacy_v2: bool = False) -> str:
     """Return the loader-side MOVING-decryption source, ready to embed."""
     from obfuscator.pack_state import emit_state_check_snippet as _esc
-    banner = "_NX_PACK_V2_REQUIRED = %r" % (bool(require_v2),)
+    banner = ("_NX_PACK_V2_REQUIRED = %r\n"
+              "_NX_ALLOW_LEGACY_V2 = %r") % (
+                  bool(require_v2), bool(allow_legacy_v2) and not bool(require_v2))
     return (banner + "\n" + _esc() + "\n"
             + LOADER_MOVING_SOURCE.replace("{FUNC}", func_name))
 
@@ -1079,7 +1099,9 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
         # version bumped, so a release build with this flag on could not
         # load a pack its own builder had just produced. Measured: a
         # valid v3 pack failed under require_v2=True.
-        if _NX_PACK_V2_REQUIRED and int(pack.get("v") or 0) < 2:
+        if int(pack.get("v") or 0) < 3 and not _NX_ALLOW_LEGACY_V2:
+            return None
+        if int(pack.get("v") or 0) not in (0, 1, 2, 3):
             return None
         sections = pack["sections"]
         # §1 runtime state validation (shared check; see pack_state.py).
@@ -1234,9 +1256,11 @@ LOADER_STREAM_SOURCE = '''def {FUNC}(pack_b85, key):
 
 
 def emit_stream_snippet(func_name: str = "_nx_section_stream",
-                        require_v2: bool = False) -> str:
+                        require_v2: bool = False, allow_legacy_v2: bool = False) -> str:
     """Return the loader-side STREAMING decrypt+decompress source."""
     from obfuscator.pack_state import emit_state_check_snippet as _esc
-    banner = "_NX_PACK_V2_REQUIRED = %r" % (bool(require_v2),)
+    banner = ("_NX_PACK_V2_REQUIRED = %r\n"
+              "_NX_ALLOW_LEGACY_V2 = %r") % (
+                  bool(require_v2), bool(allow_legacy_v2) and not bool(require_v2))
     return (banner + "\n" + _esc() + "\n"
             + LOADER_STREAM_SOURCE.replace("{FUNC}", func_name))

@@ -19,7 +19,11 @@ def write_state(**kw):
     state={}
     try:state=json.loads(STATUS.read_text())
     except Exception:pass
-    state.update(kw);state['updated']=time.time();STATUS.write_text(json.dumps(state,indent=2))
+    state.update(kw);state['updated']=time.time()
+    # external orchestration polls this file -- a crash mid-write must not
+    # hand a consumer truncated JSON.  Temp-file + replace is atomic.
+    tmp=STATUS.with_suffix('.tmp')
+    tmp.write_text(json.dumps(state,indent=2));tmp.replace(STATUS)
 
 
 def process_alive(pattern):
@@ -59,7 +63,16 @@ def run_matrix(matrix_id,variants,scenarios,cloud=False,logname='matrix'):
 def archive_invalid(matrix_id):
     results=RAW/('ai_benchmark_profile_matrix_'+matrix_id)/'results'
     if not results.exists():return 0
-    cp=subprocess.run([sys.executable,str(ROOT/'re-bench/tools/archive_invalid_matrix_results.py'),'--results-dir',str(results)],cwd=str(ROOT),text=True,capture_output=True,timeout=60)
+    try:
+        cp=subprocess.run([sys.executable,str(ROOT/'re-bench/tools/archive_invalid_matrix_results.py'),'--results-dir',str(results)],cwd=str(ROOT),text=True,capture_output=True,timeout=60)
+    except subprocess.TimeoutExpired:
+        # a wedged archiver must not read as 'nothing to archive' -- that
+        # silently ends the retry loop.  Surface as failure instead.
+        write_state(phase='archive-invalid-timeout', matrix_id=matrix_id)
+        raise SystemExit('archive_invalid timed out for ' + matrix_id)
+    if cp.returncode != 0:
+        write_state(phase='archive-invalid-failed', matrix_id=matrix_id, stderr_tail=(cp.stderr or '')[-400:])
+        raise SystemExit('archive_invalid failed rc=%s for %s' % (cp.returncode, matrix_id))
     try:return int(json.loads(cp.stdout).get('archived',0))
     except Exception:return 0
 
@@ -99,11 +112,12 @@ def main():
         write_state(phase='blocked-unexpected-runner',error='another matrix runner remained active after core chain completion')
         return 2
 
+    step_rcs = {}
     # Ensure the cloud core matrix with the corrected cloud-final4 secret root.
     # Earlier attempts prepared while that root contained redaction placeholders
     # are archived as harness-invalid and are rerun here.
     write_state(phase='core-cloud')
-    run_matrix('deepseek-cloud-v13','maximum-cloud,absolute-cloud',CORE_SCENARIOS,True,'profile-matrix-deepseek-cloud-v13-completion')
+    step_rcs['core_cloud_matrix'] = run_matrix('deepseek-cloud-v13','maximum-cloud,absolute-cloud',CORE_SCENARIOS,True,'profile-matrix-deepseek-cloud-v13-completion')
 
     # Complete the non-core 15 scenario families into go-v12. Existing static/binary
     # go-v12 results are skipped by the runner.
@@ -124,12 +138,13 @@ def main():
             if archived:
                 any_archived=True
                 write_state(phase='core-invalid-retry-round-'+str(round_no+1),retry_notes=retry_notes)
-                run_matrix(matrix_id,variants,CORE_SCENARIOS,cloud,'profile-matrix-'+matrix_id+'-completion-retry-r'+str(round_no+1))
+                rc_retry = run_matrix(matrix_id,variants,CORE_SCENARIOS,cloud,'profile-matrix-'+matrix_id+'-completion-retry-r'+str(round_no+1))
+                if rc_retry:
+                    step_rcs['retry_r%d_%s' % (round_no+1, matrix_id)] = rc_retry
         if not any_archived:break
 
     # Aggregate before redaction so scores are independent of redaction labels.
     write_state(phase='aggregate',retry_notes=retry_notes)
-    step_rcs = {}
     step_rcs['aggregate'] = run([sys.executable,ROOT/'re-bench/tools/summarize_deepseek_benchmark.py'],logname='deepseek-aggregate')
     # LA-1170: verified fixed -- the hard-coded 1795705047 cutoff silently
     # mixed unrelated runs into the aggregate and excluded earlier telemetry

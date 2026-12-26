@@ -370,9 +370,15 @@ def test_la1137_target_validation():
 def test_la1138_validity_aware_completion():
     src = open(ROOT + "/re-bench/tools/ai_bench.py", encoding="utf-8").read()
     assert "def result_is_valid" in src
+    # Failover-aware completion (2026-12-25): the canonical any-serving-model
+    # cell lookup lives in ai_bench; the shard runners must delegate to it
+    # rather than keying existence/validity on the requested-model filename,
+    # which cannot see failover completions and re-runs completed lanes.
+    assert "def find_valid_record_for_cell" in src
+    assert "result_is_valid(cand)" in src
     for runner in ("run_ai_shard.py", "run_prefix_targeted_shard.py"):
         rsrc = open(ROOT + "/re-bench/tools/" + runner, encoding="utf-8").read()
-        assert "result_is_valid" in rsrc
+        assert "find_valid_record_for_cell" in rsrc
 
 
 def test_la1139_watcher_bounded():
@@ -394,7 +400,10 @@ def test_la1140_proxy_log_validated():
 
 def test_la1142_matrix_validity():
     src = open(ROOT + "/re-bench/tools/run_profile_matrix.py", encoding="utf-8").read()
-    assert "result_is_valid" in src
+    # validity-aware completion is delegated to ai_bench's canonical lookup
+    # (failover-serving-filename aware); the runner must not re-implement a
+    # requested-model-only existence check.
+    assert "find_valid_record_for_cell" in src
     assert "invalid_existing_retried" in src
 
 
@@ -637,9 +646,11 @@ def test_la1178_historical_inventory():
 
 
 def test_la1179_root_discovery():
-    src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
-    assert "discover_evidence_roots" in src
-    assert "absmax-ai-workspaces*" in src
+    scan_src = open(ROOT + "/re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    redactor_src = open(ROOT + "/re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    assert "discover_evidence_roots" in scan_src
+    assert "return rbc.discover_evidence_roots" in scan_src
+    assert "absmax-ai-workspaces*" in redactor_src
 
 
 def test_la1180_honest_wrapper_semantics():
@@ -1141,7 +1152,10 @@ def test_la1252_empty_answer_invalid():
 def test_la1253_lane_coverage_test():
     src = open(ROOT + "/tests/test_ai_benchmark_harness.py", encoding="utf-8").read()
     assert "tokenharbor-runtime-secrets-blocked" in src
-    assert "tokenharbor_redacting_proxy_ready() is False" in src
+    # the fail-closed assertion must exist and must be host-independent
+    # (probing an empty tmp dir rather than the live proxy path, which is
+    # genuinely running on the benchmark host)
+    assert "tokenharbor_redacting_proxy_ready(proxy_dir=tmp_path) is False" in src
 
 
 def test_la1254_behavioral_lane_test():

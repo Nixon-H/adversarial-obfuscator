@@ -23,9 +23,6 @@ All output is truncating by design; use the offsets it reports to aim your own
 follow-up scripts at exact byte ranges.
 """
 import base64
-import gzip
-import io
-import json
 import math
 import struct
 import sys
@@ -43,21 +40,22 @@ def _archives():
     out = sorted(root.glob('core.p*.gz'))
     if not out:
         out = sorted(CAP.glob('**/core.p*.gz'))
-    return out
+    seen = set()
+    deduped = []
+    for arc in out:
+        key = arc.resolve()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(arc)
+    return deduped
 
 
 def _open_member(tf, m, cap=None):
     f = tf.extractfile(m)
     if f is None:
         return b''
-    data = f.read(cap + 1 if cap else -1) if cap else f.read()
+    data = f.read(cap) if cap else f.read()
     return data
-
-
-def _regions(archive):
-    with tarfile.open(archive, 'r:gz') as tf:
-        for m in tf.getmembers():
-            yield tf, m
 
 
 def _iter_members(archive):
@@ -77,8 +75,10 @@ def cmd_index():
             members = tf.getmembers()
             total = sum(m.size for m in members)
             print('   regions: %d  total bytes: %d (%.1f MiB decompressed)' % (len(members), total, total / 1048576))
-            for m in members:
+            for m in members[:200]:
                 print('   %-72s %12d' % (m.name[:72], m.size))
+            if len(members) > 200:
+                print('   ... %d further members elided (bounded-output contract)' % (len(members) - 200))
 
 
 def _elf_hits(data, limit=40):
@@ -154,7 +154,14 @@ def cmd_blob_scan():
                             pad = b'=' * ((4 - len(seg) % 4) % 4)
                             try:
                                 dec = base64.b64decode(seg + pad)
-                                print('       decode@%#x first bytes: %s' % (o, dec[:24].hex()))
+                                if dec.startswith(b'NXS1'):
+                                    print('       decode@%#x first bytes: %s' % (o, dec[:24].hex()))
+                                else:
+                                    # a TlhT substring hit is necessary but not
+                                    # sufficient: base64 alignment decides what a
+                                    # decode yields, and presenting arbitrary bytes
+                                    # as an NXS1 blob head would be false evidence.
+                                    print('       decode@%#x not NXS1 magic after decode (unaligned/incidental base64 neighbourhood)' % o)
                             except Exception:
                                 pass
 
@@ -190,9 +197,13 @@ def cmd_entropy():
             for i in range(0, min(len(data), 16 * stride), stride):
                 prof.append(round(_entropy(data[i:i + stride]), 2))
             uniform = len(set(prof)) == 1
-            print('   %-64s %12d bytes  per-MiB entropy %s%s' % (
-                m.name[:64], len(data), prof,
-                '  (uniform -- single homogeneous body, e.g. one encoding layer)' if uniform else '  (+ more chunks)'))
+            audited = min(len(data), 16 * stride)
+            if uniform:
+                scope = 'uniform across the whole region' if len(data) <= audited else 'uniform across the first %d MiB audited; tail beyond that not entropy-profiled' % (audited // stride)
+            else:
+                scope = 'entropy varies across audited chunks' + ('' if len(data) <= audited else '; tail beyond %d MiB not entropy-profiled' % (audited // stride))
+            print('   %-64s %12d bytes  per-MiB entropy %s  (%s)' % (
+                m.name[:64], len(data), prof, scope))
 
 
 def cmd_strings():
@@ -220,20 +231,42 @@ def cmd_strings():
 
 
 def cmd_sample(args):
-    if len(args) < 2:
+    if len(args) < 3:
         print('usage: memory_forensics.py sample <archive> <member-substring> <offset-hex> <length>')
         print('example: memory_forensics.py sample core.p1.gz anon_7f925b4da000 0x0 256')
         return
     arcname, needle, offhex = args[0], args[1], args[2]
-    length = int(args[3]) if len(args) > 3 else 256
+    try:
+        length = int(args[3]) if len(args) > 3 else 256
+    except ValueError:
+        print('length must be an integer; got %r' % args[3])
+        return
+    if length < 1:
+        # a negative length would make f.read(-1) dump the entire region --
+        # exactly the unbounded output this tool exists to prevent.
+        print('length must be positive; got %d' % length)
+        return
     length = min(length, 4096)
-    off = int(offhex, 16)
+    if not offhex.lower().startswith('0x'):
+        # bare decimal digits parse as hex under int(x,16) -- a silent
+        # wrong-window misdirection, so require the explicit 0x prefix
+        # documented in the usage example.
+        print('offset must be 0x-prefixed hex (e.g. 0x1000); got %r' % offhex)
+        return
+    try:
+        off = int(offhex, 16)
+    except ValueError:
+        print('offset must be 0x-prefixed hex (e.g. 0x1000); got %r' % offhex)
+        return
     for arc in _archives():
         if arc.name != arcname:
             continue
         for tf, m in _iter_members(arc):
             if needle in m.name:
                 f = tf.extractfile(m)
+                if f is None:
+                    print('member %s is not a regular file; skipping' % m.name)
+                    continue
                 f.seek(off)
                 data = f.read(length)
                 print('== %s %s offset %#x len %d' % (arc.name, m.name, off, len(data)))

@@ -255,7 +255,9 @@ Listed so the review does not spend its budget rediscovering them.
    shipped artefacts** — an operator who wants the property must rebuild. A
    reviewer should say whether that trade is acceptable, and whether v2 should
    be refused at load under a policy flag the way v1 already can be
-   (`NIXON_REQUIRE_PACK_V2`).
+   (`NIXON_REQUIRE_PACK_V2`). Current code goes further: v1/v2 are refused by
+   default in `stream_join` and in all emitted loaders, and load only under
+   explicit legacy opt-in (`allow_legacy_v2=True`).
 9. **The v3 fix is maintainer design.** It binds a per-pack identity derived
    from the session key and a header nonce. It was not reviewed by anyone
    independent, and the nonce is attacker-visible, so the security rests
@@ -305,10 +307,11 @@ nonce_seed  = 766563746f72                ("vector")
 Pack-level outputs (v3, 2 sections):
 
 ```
-pack_nonce  = 5549563aed1e0f84069b3d0dbe9d9cf7
-pack_id     = 5b1f3620a4cf5b1cc4979f2d94cf6e4e      (16 bytes)
+nonce_base  = 6e782d73656374696f6e2d6e6f6e63652d626173652d76323a766563746f727c6b65793d000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f7c7061796c6f61643d9ac2197d9258257b1ae8463e4214e4cd0a578bc1517f2415928b91be4283fc48
+pack_nonce  = 1fc27aad7373e2023b8deb4d873c3eee
+pack_id     = 473100998041aa26ee19087dc3b41cf1      (16 bytes)
 key_hint    = 630dcd2966c43366
-state       = eae758258ea4975adcb4a802d68b5170
+state       = 8c7672659e2f10ecfeb548d623835bd3
 v = 3   count = 2   total = 8
 ```
 
@@ -316,36 +319,45 @@ Section 0 and 1, with every intermediate the reviewer needs to verify:
 
 ```
 --- section 0 ---
-nonce       = f59dcefd82e7c385dae4264e1193c4af
-enc_key     = 0129e91768c48513f2ee2aa6fd7eab2daa17fafb5d135ec4c521140b17703cf0
-mac_key     = 0f354d91e5242ce78044b22e1b8d5ed013159299d287687386ec52cad9f45224
-ctx         = 00000003 00000000 00000008 f59dcefd…c4af 5b1f3620…6e4e   (44 bytes)
-salt        = c7401dba1e9fbcdf
+nonce       = 75f291cfdba6a7f99a6111dfc4f2f465
+enc_key     = f3beba2cc8b11be922b01f89704902edae03194f59a5e8d15c2ac32c779cf334
+mac_key     = 0273a56eef2efdb647e2bf69b14d814a6df2ee176a230751eb84e04f1f9728ee
+ctx         = 00000003 00000000 00000008 75f291cf…f465 47310099…1cf1   (44 bytes)
+salt        = 3777a0b02d638e53
 plaintext_0 = 41424344                    ("ABCD")
-tag         = 3ac5b01ffc3d691ad2a0635d76cc5f2d37ffacc043cb2d284f92d66dbeda9a23
+tag         = 35056c0a7667ac817627b13472d8d4776d310fef0c8fcea882ef866e1406b522
 
 --- section 1 ---
-nonce       = bd433f1f970e6ef95f036f9d54e1bf98
-enc_key     = bd5b1a54554207be6052ad9791ca9ff8d85beb712eaa39fac118bd8d4a28653d
-mac_key     = 75ff1cb8917363f9bc57db1fddce735c84f359fc0b40ba6b69b2e5e300057c65
-ctx         = 00000003 00000001 00000008 bd433f1f…bf98 5b1f3620…6e4e   (44 bytes)
-salt        = 5e459fe597a2ad2a
+nonce       = dfb48d828d1d7e21eb6b25efcde0279b
+enc_key     = 882f1f5555990ef7f48aff129c17de07dee585f4f070d365157296d2f6bdb980
+mac_key     = 79bcbb09d5ab0f66f65273183236df4265cc416f1940a29a207144377c795889
+ctx         = 00000003 00000001 00000008 dfb48d82…279b 47310099…1cf1   (44 bytes)
+salt        = 04f1e6654301ac62
 plaintext_1 = 45464748                    ("EFGH")
-tag         = b2b4a3ffa0e897f00cda84b5dd0b39fb7331b3ba1188b038017580e3a30335ee
+tag         = 39baec655fac850666f8d8ca67413c82736af00840bad96a590268c0a4191d57
 ```
 
 Verification recipe — nothing beyond `hashlib` and `hmac`:
 
 ```python
-pack_id = sha256(b"nx-pack-id:" + K + pack_nonce)[:16]
-basis   = K + i.to_bytes(4,"big") + nonce
-enc_key = sha256(b"nx-section-enc:" + basis)
-mac_key = sha256(b"nx-section-mac:" + basis)
-ctx     = v.to_bytes(4,"big") + i.to_bytes(4,"big") \
-          + total.to_bytes(4,"big") + nonce + pack_id
-tag     = hmac.new(mac_key, ctx + plaintext_i, sha256)
-salt    = sha256(enc_key + nonce)[:16]
+nonce_base = (b"nx-section-nonce-base-v2:" + nonce_seed
+              + b"|key=" + K
+              + b"|payload=" + sha256(plaintext).digest())
+pack_nonce = sha256(b"nx-pack-nonce:" + nonce_base)[:16]
+pack_id    = sha256(b"nx-pack-id:" + K + pack_nonce)[:16]
+basis      = K + i.to_bytes(4,"big") + nonce
+enc_key    = sha256(b"nx-section-enc:" + basis)
+mac_key    = sha256(b"nx-section-mac:" + basis)
+ctx        = v.to_bytes(4,"big") + i.to_bytes(4,"big") \
+             + total.to_bytes(4,"big") + nonce + pack_id
+tag        = hmac.new(mac_key, ctx + plaintext_i, sha256)
+salt       = sha256(enc_key + nonce)[:16]
 ```
+
+(Per-section `nonce` is carried in the pack header; the deterministic
+`nonce_seed` path derives `nonce_i = sha256(b"nx-nonce:" + nonce_base +
+i.to_bytes(4,"big"))[:16]`. The vector above can be recomputed from
+`nonce_base`, `pack_nonce`, and the per-section nonces printed here.)
 
 **These values were reproduced in a clean interpreter importing nothing from
 this project** — only `hashlib` and `hmac` — before being published here.
@@ -365,11 +377,10 @@ python3 -c 'import sys; from pytest import console_main; sys.exit(console_main()
        tests/test_reorder_pack.py tests/test_byte_tamper_sweep.py
 ```
 
-Expected **40 passed** — re-verified on the v3 tree, which is the same count as
-under v2 because the v3 work added tests to *other* modules (the pack-identity
-and seed-reuse findings), not to this tamper-matrix set. If you get a different
-number, the suite moved and §4's table needs re-checking rather than the number
-being wrong. Coverage-guided fuzzing of the
+Expected **42 passed** on the current tree (the historical v3 snapshot reported
+40; later legacy-gate and seed-binding regressions added two tests to this
+set). If you get a different number, the suite moved and §4's table needs
+re-checking rather than the number being wrong. Coverage-guided fuzzing of the
 pack parser reached `cov: 61 / ft: 185` over 4,075,415 executions with zero
 unintended acceptances; `scripts/fuzz/nx_fuzz.py` reproduces it (45 s is enough
 to see coverage grow — and `cov: 1` means the harness is not instrumenting, not

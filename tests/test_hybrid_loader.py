@@ -56,6 +56,17 @@ def _load_fragment():
     tpl = tpl.replace(
         "__NX_SB_COMBINE_HOOK__",
         "    pass  # split-bootstrap not armed: XOR shares alone carry the key")
+    # Crypto placeholders: the fragment exercises the non-v2 loader, where
+    # the generator substitutes empty helpers and an empty reconstruct
+    # branch. Leaving the branch marker in place puts a column-0 token
+    # between indented lines of _nx_key_reconstruct (syntax error).
+    tpl = tpl.replace("__NX_CRYPTO_V2_RUNTIME__", "")
+    tpl = tpl.replace("__NX_CRYPTO_PROFILE_ID__", "nx-g2-nxs1-v1")
+    tpl = tpl.replace("__NX_CRYPTO_ENVELOPE_VERSION__", "1")
+    tpl = tpl.replace("__NX_CRYPTO_CONTEXTS__", "{}")
+    tpl = tpl.replace("__NX_CRYPTO_FALLBACK_CONTEXT__", '""')
+    tpl = tpl.replace("__NX_CRYPTO_V2_KEY_HELPERS__", "")
+    tpl = tpl.replace("__NX_CRYPTO_V2_KEY_RECONSTRUCT_BRANCH__", "")
     assert "__NX_IDENTITY_GATE__" not in tpl
     assert "__NX_SELF_CHECK_DEFS__" not in tpl
     assert "__NX_SELF_CHECK_CALL__" not in tpl

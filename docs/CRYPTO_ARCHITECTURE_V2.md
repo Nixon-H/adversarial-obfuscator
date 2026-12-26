@@ -2,7 +2,7 @@
 
 **Status:** implemented built-in profile for new native builds (no new CLI
 flag); local internal verification and engineering review performed;
-**independent cryptographic review NOT performed**. **Not used in the
+**independent human cryptographic review NOT performed** (AI-assisted source review only). **Not used in the
 historical Campaign G2 experiments.** Historical artifacts retain their
 original `nx-g2-nxs1-v1` NXS1 semantics and hashes, and the internal legacy
 path remains for compatibility tests/non-native packaging.
@@ -26,8 +26,11 @@ Objectives:
 3. Bind immutable context (profile, format, KDF/AEAD identifiers, purpose,
    platform, build id, artifact class, public customer-salt digest, binding
    presence flags) into both the key derivation and AEAD associated data.
-4. Use fresh random 96-bit nonces for every production envelope; never derive
-   nonces from plaintext.
+4. Use fresh random 96-bit nonces for every production NXAE2 envelope; never
+   derive NXAE2 nonces from plaintext. (The separate artifact-core
+   ChaCha20-Poly1305 path uses a keyed PRF of the sealed plaintext as its
+   nonce so a seeded key cannot be paired with one nonce across changed
+   payloads; see §7.)
 5. Keep existing historical G2 artifacts and their NXS1/SHA-256-mask semantics
    untouched; the new profile must be selectable and identifiable in artifact
    metadata and the build manifest.
@@ -81,7 +84,7 @@ AEAD/HKDF work lived on other layers.
 | Vectors | `tests/fixtures/crypto_profile_v2_vectors.json` | RFC 5869 cases 1–3, RFC 8439 vector, deterministic v2 envelope and key-schedule vectors (public test-only keys/nonces) |
 | Tests | `tests/test_crypto_profile_v2.py` | KAT/interoperability, negative/tamper matrix, nonce policy, loader integration, factors, split-bootstrap, manifest, legacy compatibility |
 | Example build | `examples/crypto_v2_demo.py`, `scripts/build_crypto_v2_example.py` | Reproducible build/verify procedure and recorded evidence |
-| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py` | Freeze capture and bounded key-residue analysis |
+| Forensics tools | `scripts/crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_capture.py`, `scripts/analyze_crypto_v2_memory_context.py` | Freeze capture, bounded key-residue analysis, and positive-controlled overlapping-fragment/transformed-copy/provisioning-input/allocation-context scanning |
 
 ## 4. Data flow
 
@@ -210,8 +213,13 @@ the first-party table above states intent, not an independent conclusion.
   `secrets.token_bytes(12)` per envelope. The production path has no nonce
   parameter on `seal_with_root_random`; explicit nonces exist only on the
   low-level `seal_envelope(..., nonce=...)` test-vector API.
-- Nonces are not derived from plaintext or context. Concurrency tests check
-  128/128 unique nonces; same-key rebuild gets a new random nonce.
+- NXAE2 nonces are not derived from plaintext or context. Concurrency tests
+  check 128/128 unique nonces; same-key rebuild gets a new random nonce. The
+  artifact-core seal (a separate layer) derives its nonce as
+  `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+  compressed_plaintext)[:12]`: same-input rebuilds stay reproducible, while
+  distinct plaintexts under one seeded key get distinct nonces instead of a
+  repeated key+nonce pair (AI-review finding F-9).
 - The per-build key is itself fresh for unseeded builds; seeded builds
   derive deterministic key material through the build entropy authority,
   while v2 still draws a fresh random nonce per envelope. Therefore seeded v2
@@ -228,11 +236,27 @@ the first-party table above states intent, not an independent conclusion.
   bound q or rotate keys/seeds; no persistent cross-host nonce ledger or
   stateful counter allocator is provided. Nonce generation uses
   `secrets.token_bytes(12)`; CSPRNG failure aborts sealing. Fork/restart
-  behavior relies on OS CSPRNG state, and snapshot/restore of duplicated RNG
-  state is outside the tested model. Independent-process (8 processes x 4
-  seals) and forked-child (8 children) nonce-uniqueness tests are in
-  `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness only over
-  the tested process/fork workload, not a global cross-host guarantee.
+  behavior relies on OS CSPRNG state. Snapshot/clone is a measured operational
+  boundary, not merely an untested assumption: in AI-assisted same-host
+  QEMU/TCG memory-state migration-file trials without VM generation ID
+  support, source and restored VMs repeated the first three to four
+  post-restore `getrandom` outputs in five of five trials, while four
+  vmgenid-enabled control trials showed no repetition (three with
+  QMP-confirmed fresh restore GUIDs). A follow-up same-host loopback
+  live-network migration study used a concurrent `-incoming` destination.
+  Normal completed migration showed no overlapping output in nine of nine
+  trials while the source remained paused (expected exact-state behavior,
+  not clone-safety evidence). In deliberate post-migration execution forks,
+  random outputs repeated in three of three trials without vmgenid and three
+  of three fixed-same-GUID trials, but zero of three trials with fresh
+  auto-generated destination GUIDs. See
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` and
+  `docs/evidence/ai_assurance/vm_live_migration_nonce.md`; these are bounded
+  same-host results, not a cross-host guarantee. Independent-process
+  (8 processes x 4 seals) and forked-child (8 children) nonce-uniqueness
+  tests are in `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness
+  only over the tested process/fork workload, not a global cross-host
+  guarantee.
 - **Production seed/identity enforcement:** the benchmark/release seed-use
   ledger now serializes concurrent builders with a file lock, rejects
   cross-artifact seed reuse, and rejects same-artifact/same-seed rebuilds
@@ -273,9 +297,11 @@ the first-party table above states intent, not an independent conclusion.
 ## 9. Internal adversarial design review summary
 
 Phase C review (full record in `docs/CRYPTO_V2_DESIGN_REVIEW.md`) questioned:
-plaintext-derived nonces (rejected; random policy), context omitted from AAD
-(fixed; header/AAD + KDF), cross-profile downgrade (fixed; no legacy decoder,
-strict fatal path), deterministic seed nonce reuse (documented; random nonce),
+plaintext-derived nonces (rejected for NXAE2; random policy; artifact-core uses
+a keyed PRF nonce), context omitted from AAD (fixed; header/AAD + KDF),
+cross-profile downgrade (fixed; no legacy decoder, strict fatal path),
+deterministic seed nonce reuse (NXAE2 envelope stays random; artifact-core
+fixed with a keyed-PRF nonce),
 key reuse across purposes (separate HKDF info labels), Python key copies
 (reduced mutable copies/wipe points; immutable copies acknowledged),
 licence/shard/pin factor ambiguity (length-framed factors + presence context),
@@ -297,9 +323,14 @@ reserved flags reject), and the client-side key ceiling (documented, not
   test results and exact commands.
 - `docs/CRYPTO_V2_PERF_REPORT.md` and
   `docs/evidence/crypto_profile_v2/performance.json` — measured performance.
-- `docs/CRYPTO_V2_MEMORY_FORENSICS.md` and
-  `docs/evidence/crypto_profile_v2/memory_capture_summary.json` — memory
-  capture results and limitations.
+- `docs/CRYPTO_V2_MEMORY_FORENSICS.md`,
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/full_production_spot_check.json`, and
+  `docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json` — memory
+  capture results, overlapping-fragment/transformed-copy/provisioning-input
+  scan results and limitations.
 - `docs/CRYPTO_V2_MIGRATION_GUIDE.md` — operator migration/compatibility.
 - `docs/CRYPTO_V2_AUDIT_REPORT.md` — final path audit and unresolved issues.
 - `docs/evidence/crypto_profile_v2/example_build.json` — example build record.

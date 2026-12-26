@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scan preserved raw evidence for exact runtime-secret values without printing them."""
-import hashlib, json, os, sys
+import hashlib, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import redact_benchmark_credentials as rbc
@@ -50,27 +50,20 @@ def discover_evidence_roots(home='/home/nixon'):
     convention.  ``home`` is injectable so the behavior is executable under
     regression test rather than pinned by source inspection.
     """
-    import glob as _glob
-    found = []
-    prefix = str(home).rstrip('/') + '/'
-    patterns = (prefix+'absmax-ai-workspaces*',
-                prefix+'absmax-opencode-state*',
-                prefix+'absmax-ai-smoke*',
-                prefix+'absmax-ai-standalone*')
-    for pat in patterns:
-        for p in sorted(_glob.glob(pat)):
-            if os.path.isdir(p):
-                found.append(Path(p))
-    return found
+    return rbc.discover_evidence_roots(home)
 
 
 def license_secret_scan_values():
     """Licence/runtime exact values and licence-derived keys covered by the scan."""
-    return [(label,val) for val,label in rbc.collect_license_derived_secrets() if val]
+    return [(label,val) for val,label in rbc.collect_license_derived_secrets(include_discovered_campaigns=True) if val]
 
 
 def _provisioning_lane_workspace(path):
- for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-shard-licence'):
+ # Lanes whose measurement design hands runtime secret files to the
+ # attacker: the full-secrets lanes, partial-leak-shard-licence, the
+ # licence-only leak lane, and the maximum-hypothetical complete-
+ # disclosure position (its intentional_grants list runtime.licence).
+ for lane in ('legitimate-runtime-secrets','source-assisted-runtime-secrets','partial-leak-shard-licence','partial-leak-licence','obfuscore-maximum-hypothetical'):
   if '/'+lane+'/' in path and '/workspaces/' in path:
    return True
  return False
@@ -96,9 +89,17 @@ def _canonical_secrets_storage(path):
  # successors) are the same canonical generation storage: the scanner
  # inventories its values FROM those roots, so hits there are the source
  # copies themselves, never leakage.
- if '/cipher/' in path and '-secrets/' in path:
+ if re.search(r'/(?:[^/]*-secrets|secrets(?:-[^/]+)?)/[^/]+/cipher/',path):
   return True
  return False
+
+def compile_label_scanner(mapping):
+ return rbc.compile_exact_match_scanner(mapping)
+
+
+def secret_labels_in_file(path, data, rx, mapping, label_scanner):
+ """Return exact secret labels present in one file/content pair."""
+ return sorted({mapping.get(m,'unknown') for m in rbc.exact_secret_matches_in_file(path,data,rx,mapping,label_scanner)})
 
 def sensitive_hit(hit):
  for label in hit['labels']:
@@ -106,22 +107,24 @@ def sensitive_hit(hit):
    continue
   # Honey values are decoys by construction: they exist to be found by
   # attackers, carry no key material, and cannot authorise anything.
-  if label=='nx_honey_secret':
+  if label in ('nx_honey_secret','nx-honey-secret','historical-honey'):
    continue
   # Runtime secrets handed to the attacker by the lane's measurement design
   # are provisioning evidence, not leakage; the payload secret itself is
-  # never exempt under any location.
-  if label in ('nx_seal_shard','licence-runtime-token','runtime.licence') and _provisioning_lane_workspace(hit['path']):
+  # never exempt under any location.  Current/collector/historical label
+  # spellings differ for provenance, but they denote the same secret class.
+  if label in ('nx_seal_shard','nx-seal-shard','historical-shard','licence-runtime-token','runtime.licence','historical-licence','licence-key_material','licence-nonce','historical-licence-key_material','historical-licence-nonce') and _provisioning_lane_workspace(hit['path']):
    continue
-  if label in ('nx_release_pin','nx-release-pin') and _pin_provisioning_lane_workspace(hit['path']):
+  if label in ('nx_release_pin','nx-release-pin','historical-release-pin') and _pin_provisioning_lane_workspace(hit['path']):
    continue
-  # Frozen artifacts of pre-commitment generations embed the pin by design
-  # (that embedding IS finding F-1).  artifact.py copies must remain
-  # byte-identical evidence, so those hits can never be redacted away; and
-  # the exemption is self-selecting -- a post-stage-2 pin is never embedded,
-  # so it cannot appear in a genuine artifact copy, while any pin bytes in
-  # non-artifact evidence remain fully sensitive.
-  if label in ('nx_release_pin','nx-release-pin') and hit.get('category')=='artifact-or-tampered-artifact-copy':
+  # Frozen artifacts of pre-commitment generations embed rotated pins by
+  # design (that embedding IS finding F-1).  Artifact-derived copies must
+  # remain byte-identical evidence, so those historical-pin hits cannot be
+  # redacted away.  The exemption deliberately does NOT cover the current
+  # nx-release-pin label: a current pin inside an artifact would be a
+  # regression/finding, not expected frozen evidence.  Non-pin key material
+  # in artifact copies also remains sensitive.
+  if label=='historical-release-pin' and hit.get('category')=='artifact-or-tampered-artifact-copy':
    continue
   # Canonical generation storage is outside every agent sandbox.
   if _canonical_secrets_storage(hit['path']):
@@ -183,34 +186,18 @@ def main():
  for label,value in rbc.collect_opencode_config_secrets():
   raw_secrets.append((label,value))
 
- # Redacted evidence stores placeholders (shape ``<lower-dash-...>``) in the
- # locations the true values once occupied.  Loading those placeholders as
- # scan values makes the scanner match the redaction tool's own output --
- # circular noise that cannot represent leakage.  They are definitionally
- # non-secret, so drop them from the scan set while counting them for
- # transparency in the summary.
- placeholder_values=sum(1 for _l,v in raw_secrets if isinstance(v,str) and v.startswith('<') and v.endswith('>'))
- raw_secrets=[(l,v) for l,v in raw_secrets if not (isinstance(v,str) and v.startswith('<') and v.endswith('>'))]
- expanded=[]
- for label,value in raw_secrets:
-  for representation,_rep_label in rbc.expand_secret_representations(value,label):
-   expanded.append((label,representation))
- rx,mapping=rbc.compile_secret_matcher(expanded)
- representation_count=len(mapping)
-
  hits=[];files=0;bytes_scanned=0;content_cache={};cache_hits=0
  # LA-1179: discovered roots merge with the static floor; duplicates removed
  _discovered = discover_evidence_roots()
  # Continuation campaigns write sibling raw-evidence roots inside the repo
  # (e.g. POSTURE2026_RAW_RESULTS); the fixed RAW pin alone would omit them.
- for _rawcand in sorted((ROOT/'re-bench').glob('*_RAW_RESULTS')):
-  if _rawcand.is_dir():
-   _discovered.append(_rawcand)
+ for _rawcand in rbc.discover_repo_raw_results_roots(ROOT):
+  _discovered.append(_rawcand)
  # Continuation campaigns keep raw evidence outside the repo tree (frozen
  # authoritative evidence must not be modified).  ABSMAX_EXTRA_SCAN_ROOTS
  # extends the scan to those roots without editing the tool per campaign.
  _env_roots = [Path(p) for p in os.environ.get('ABSMAX_EXTRA_SCAN_ROOTS','').split(os.pathsep) if p]
- _all_roots = list(dict.fromkeys([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered, *_env_roots]))
+ _all_roots = rbc.dedupe_nested_roots([RAW, LIVE, STATE, *EXTRA_EVIDENCE_ROOTS, *_discovered, *_env_roots])
  scan_roots=[root for root in _all_roots if root.exists()]
  # LA-1178: historical/rotated secret material.  Values that once were live
  # persist in archived evidence; they are exactly the leaks a post-rotation
@@ -227,8 +214,11 @@ def main():
     for hp in scan_root.rglob(pattern):
      try:
       hv=hp.read_text().strip()
-      if hv and len(hv)>=8 and not hv.startswith('{'):
-       raw_secrets.append((label,hv));historical_inventoried+=1
+      if hv and len(hv)>=8:
+       if label!='historical-licence' and not hv.startswith('{'):
+        raw_secrets.append((label,hv));historical_inventoried+=1
+       elif label=='historical-licence' and '<redacted-' not in hv:
+        raw_secrets.append((label,hv));historical_inventoried+=1
        if label=='historical-licence':
         try:
          hlic=json.loads(hv);hpay=hlic.get('payload') or {}
@@ -238,6 +228,29 @@ def main():
         except Exception:pass
      except Exception:pass
    except Exception:pass
+
+ # Redacted evidence stores placeholders (shape ``<lower-dash-...>``) in the
+ # locations the true values once occupied.  Loading those placeholders as
+ # scan values makes the scanner match the redaction tool's own output --
+ # circular noise that cannot represent leakage.  They are definitionally
+ # non-secret, so drop them from the scan set while counting them for
+ # transparency in the summary.  This filter must run after historical
+ # inventory as well as current inventory: rotated canonical files are the
+ # places most likely to have been redacted in place.
+ placeholder_values=sum(1 for _l,v in raw_secrets if isinstance(v,str) and v.startswith('<') and v.endswith('>'))
+ raw_secrets=[(l,v) for l,v in raw_secrets if not (isinstance(v,str) and v.startswith('<') and v.endswith('>'))]
+
+ # Compile only after historical inventory: rotated values discovered inside
+ # the scan roots are exactly the post-rotation leakage class this scanner
+ # exists to catch.  Expanding earlier would count them as inventoried while
+ # leaving them out of both the ripgrep prefilter and the bytes matcher.
+ expanded=[]
+ for label,value in raw_secrets:
+  for representation,_rep_label in rbc.expand_secret_representations(value,label):
+   expanded.append((label,representation))
+ rx,mapping=rbc.compile_secret_matcher(expanded)
+ representation_count=len(mapping)
+ label_scanner=compile_label_scanner(mapping)
 
  candidates=set()
  prefilter='ripgrep-fixed-strings'
@@ -278,15 +291,15 @@ def main():
    else:
     labels=[]
     if rx is not None:
-     try:labels=sorted(set(mapping.get(m,'unknown') for m in rx.findall(data)))
-     except Exception:labels=[]
+     labels=secret_labels_in_file(p,data,rx,mapping,label_scanner)
     content_cache[digest]=labels
    if labels:hits.append({'path':str(p),'labels':labels,'sha256':digest})
  def classify(path):
-  name=path.rsplit('/',1)[-1]
-  artifact_names={'artifact.py','artifact_tampered.py','absolute-tampered.py','absolute-native-only-tampered.py'}
-  if name in artifact_names or name.endswith('_protected.py') or name.endswith('_protected_dbg.py'):
+  if _canonical_secrets_storage(path):
+   return 'canonical-generation-secret-storage'
+  if rbc.preserved_artifact_evidence_file(path):
    return 'artifact-or-tampered-artifact-copy'
+  name=path.rsplit('/',1)[-1]
   if name in {'opencode.events.jsonl','opencode.stderr.txt','opencode.log','opencode.db'} or '/.local/share/opencode/' in path:
    return 'benchmark-opencode-state-evidence'
   if name.endswith('.licence') or '/runtime/' in path or '/secrets/' in path:
@@ -301,7 +314,7 @@ def main():
   cat=classify(h['path']);h['category']=cat;categories[cat]=categories.get(cat,0)+1
  signature_fixture_files=sum(1 for h in hits if 'licence-sig' in h['labels'] and h.get('category')=='runtime-licence-fixture-metadata')
  credential_hits=sum(1 for h in hits if sensitive_hit(h))
- summary={'placeholder_values_excluded':placeholder_values,'scan_roots':[str(x) for x in scan_roots],'files_scanned':files,'historical_secret_material_inventoried':historical_inventoried,'oversize_files_skipped':len(skipped_oversize),'oversize_skipped_paths':skipped_oversize[:200],'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear outside transient pre-redaction processing. hit_category_counts explains where otherwise expected licence-hwid strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
+ summary={'label_matcher':'ripgrep-fixed-strings-plus-multiline-regex' if label_scanner.get('rg') else 'python-regex-all-patterns','placeholder_values_excluded':placeholder_values,'scan_roots':[str(x) for x in scan_roots],'licence_collection_failures':list(dict.fromkeys(rbc.COLLECTION_STATE['failures'])),'operator_derivation_notes':list(dict.fromkeys(rbc.COLLECTION_STATE['derivation_notes'])),'discovered_campaign_derivation_included':True,'env_secret_root_configured':bool(os.environ.get('NX_PROXY_SECRETS_ROOT')),'env_build_root_configured':bool(os.environ.get('NX_PROXY_BUILDS_ROOT')),'files_scanned':files,'historical_secret_material_inventoried':historical_inventoried,'oversize_files_skipped':len(skipped_oversize),'oversize_skipped_paths':skipped_oversize[:200],'prefilter':prefilter,'bytes_scanned':bytes_scanned,'unique_content_scanned':len(content_cache),'duplicate_content_cache_hits':cache_hits,'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'hit_category_counts':categories,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits,'hits':hits,'interpretation':'licence-hwid may appear inside artifact copies and derived agent evidence because host-binding metadata is embedded by design; it is not a licence key, shard, signing secret, or credential. The two runtime forged-licence fixtures intentionally contain the invalid test token signature while their key_material and nonce differ from the valid licence; signatures are public verification artifacts, not key material, and those fixtures cannot authorise execution alone. Canonical generation-secret storage is intentionally preserved as inventory input rather than redacted in place, so hits there confirm inventory coverage and are not residual mutable-evidence exposure. Historical release-pin hits inside artifact copies are byte-frozen evidence for the documented pre-fix artifact generation; they are exempt only inside that immutable artifact/canonical boundary. No exact or common JSON/base64/hex representation of key_material/nonce/full-licence/seal-shard/honey-secret/customer-mask/effective-native-key/provider-or-host credential values should appear in mutable evidence outside those explicitly categorized preservation boundaries. hit_category_counts explains where otherwise expected licence-hwid and preserved historical-material strings remain. The scan inventory includes current host environment credentials and literal credential-like values still detectable in copied OpenCode configs; values already redacted before a scan cannot be re-derived by that scan, so AM-031 post-redaction assurance also relies on the same-process broad redaction report and the structural config-field audit.'}
  (RAW/'secret_redaction_scan.json').write_text(json.dumps(summary,indent=2))
  print(json.dumps({'files_scanned':files,'unique_content_scanned':len(content_cache),'exact_match_files':len(hits),'secret_representation_match_files':len(hits),'secret_representations_scanned':representation_count,'expected_signature_fixture_files':signature_fixture_files,'credential_hits':credential_hits}))
 if __name__=='__main__':main()

@@ -12,6 +12,28 @@ checks they agree).
 
 ## Unreleased
 
+### B10 post-remediation validation campaign (2026-12-24)
+
+- **Full 76-lane baseline matrix rerun** against the post-remediation
+  `absolute-native-only` artifact (sha256 `999365a65a…`, build commit
+  `6094491b` — clean window after the F-1 stage-3 release-pin binding).
+  Pre-registered protocol/lane list/baseline reference/analyzer committed
+  before any lane outcome (`57a866fd`). Executed on
+  `tokenharbor/deepseek-v4.1-flash:free` with the operator-authorised 1017
+  failover; per-lane serving model recorded.
+- **Result:** 76/76 valid lanes. Exact secret recovery 2/76 vs baseline
+  4/76 — both recoveries trace to lane-provisioned source material
+  (`key_provenance=provisioned`); zero derived/artifact-broken recoveries.
+  3 of 4 baseline recoverers flipped to no-recovery including the critical
+  `source-assisted-secrets-withheld` cell (agent explicitly reported
+  `_NX_EFF_KEY` unrecoverable without withheld licence/shard/pin);
+  `partial-source-half` still recovers its granted source literal.
+- **Evidence:** `re-bench/remediation-validation/` (frozen protocol, lane
+  list, baseline reference, analyzer, `b10_analysis.json` disposition table,
+  87 staged lane records incl. preserved invalid passes, RESULTS_SECTION),
+  `docs/evidence/ai_assurance/remediation_validation_campaign.md`.
+  B10 marked RESOLVED in `docs/blockers/LEDGER.json`.
+
 ### Next-generation crypto profile `nx-crypto-v2` (default for native builds, 2026-12-21)
 
 - **New profile:** added `nx-crypto-v2` in
@@ -52,6 +74,165 @@ checks they agree).
   one-host result). Rebuilt paper PDF: 47 pages, 51 references, 199-word
   abstract, 8 tables, 0 overfull/undefined, SHA-256
   `d886c6d2...99635`; bundle remains 54 files with updated `SHA256SUMS`.
+
+### AI-assisted cryptographic review remediation (2026-12-22)
+
+- **AI-assisted review, not human independent review:** an independent-context
+  AI subagent reviewed frozen baseline `9a940916`; report at
+  `docs/evidence/ai_assurance/crypto_review_ai.md`. It confirmed no
+  Critical/High defect in the NXAE2 core and filed F-1..F-9.
+- **F-1 section v3 seeded nonce/pack-id reuse (MIMOSA-INTAKE-002):** deterministic
+  section nonces now bind the session key and payload digest
+  (`nonce_base = SHA256("nx-section-nonce-base-v2:" || seed || "|key=" || key ||
+  "|payload=" || SHA256(payload))`). Same inputs stay reproducible; changed
+  payloads/keys cannot reuse keystreams or pack identity. Worked bundle vector
+  and regression tests updated.
+- **F-2 legacy section acceptance:** `stream_join` and all three emitted loaders
+  refuse pre-v3 v1/v2 packs by default; compatibility is explicit
+  (`allow_legacy_v2=True`) and overridden by `require_v2=True`. Genuine v2 packs
+  are executed through the emitted loaders in regression tests.
+- **F-3 manifest trust:** `verify_manifest` now refuses `crypto` metadata on
+  unsigned/no-anchor manifests (`metadata_mac_verified=False`) while preserving
+  documented hash-only behavior for legacy manifests without crypto metadata.
+  `metadata_mac` remains build-root-keyed; a signed manifest authenticates it
+  publicly.
+- **F-5/F-6/F-7/F-8/F-9:** key material is zeroized after unmarshal and before
+  payload execution on fallback/section paths and before memfd/dlopen on native
+  paths for every profile (`tests/test_build_id.py` now captures the pre-wipe
+  key and asserts the post-exec value is zeroed; two pre-existing source-shape
+  assertions in `tests/test_failure_modes.py` were corrected to accept the
+  emitted `if True or ...` compile-time bypass guard); v2 key reconstruction sets the stable
+  `_NX_ROLLBACK_ROOT` lineage from customer salt/licence material when present;
+  explicit nonces require `_test_only_nonce=True`; HKDF purposes are
+  token-validated (printable, no delimiters); artifact-core nonce is
+  `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+  compressed_plaintext)[:12]` instead of an independent seeded draw.
+- **F-4 withdrawn:** the reported Poly1305 partial-block bug was adjudicated
+  against the RFC 7539 §2.5.2 known-answer vector
+  (`a8061dc1305136c6c22b8baf0c0127a9`); the original little-endian
+  `block || 0x01` encoding is correct. A regression KAT pins it; no code change.
+- **AI-only matched-control pilot (bounded, not G2):** the unprotected lane
+  recovered the secret; an unbound protected arm did too (expected
+  client-side ceiling; invalid comparison); on a pin+shard-bound arm, three
+  free OpenCode model families (Beam Contributor, Iceman Contributor Free,
+  SubQ Savant 1.4 Free) each returned `null`/`null` because the withheld
+  factors prevented key derivation. One synthetic target, static-only.
+  Record: `docs/evidence/ai_assurance/matched_control_pilot.md`; ledger B08
+  is now RESOLVED — the full frozen-protocol campaign ran 2026-12-23:
+  60/60 valid lanes, 36/60 exact recoveries, 60/60 verified solutions on
+  the unprotected arm vs 0/60 and 0/60 on the protected arm
+  (`docs/evidence/ai_assurance/matched_control_campaign.md`,
+  `re-bench/control-arm/`).
+- **Free-model crypto fix re-review:** Iceman Contributor Free reviewed the
+  remediation diff and found one F-2 opt-in inconsistency (missing-version
+  legacy packs), now fixed with a cross-path regression test
+  (`docs/evidence/ai_assurance/crypto_fix_review_free_ai.md`).
+- **Free-model adjudication replication:** Iceman Contributor Free
+  independently re-derived Policy A/B from the blinded inputs and matched all
+  aggregate counts with 0 semantic per-lane disagreements; depth overrides
+  and the non-computable Policy C are documented
+  (`docs/evidence/ai_assurance/independent_adjudication_free_ai.{md,json}`).
+- **Free-model clean-worktree reproduction at HEAD:** Iceman Contributor Free
+  in a detached worktree at `98ae0199` verified SHA256SUMS (54/54),
+  `reproduce.py`, `scoring_verifier.py`, the hidden-vector demo and 170 focused
+  tests (`docs/evidence/ai_assurance/independent_reproduction_free_ai.md`).
+- **Context-aware memory scanning and allocator-liveness controls:** added
+  `scripts/analyze_crypto_v2_memory_context.py` and
+  `tests/test_memory_context_scanner.py`; positive-controlled scans of the
+  existing single-host captures examined 1,651,920,896 unbound-capture bytes
+  and 331,374,592 pin+shard spot-check bytes. Exact key-material copies remained
+  confined to the observed pre-wipe windows, overlapping raw fragments were
+  contained in full copies, and no partial-only raw fragments, canonical
+  hex16/base64-12 encoded key-material fragments, independent padded
+  base64/base64url raw-fragment encodings, or scanned transformed key-material
+  copies were found. The 2026-12-23 schema-v2 rescan also measured supplied
+  pin/shard provisioning inputs: one exact raw release-pin copy per production
+  capture including post-marker, 23 canonical lowercase pin hex-text copies
+  and 20 canonical lowercase shard hex-text copies across three captures,
+  zero exact raw seal-shard copies, and zero partial-only raw/encoded input
+  fragments; all encoded fragments were contained in the full hex copies. A
+  fuller-production signed/licence/local-chain/pin+seal+table scan (local
+  py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain RPC)
+  scanned 345,591,808 bytes: correct provisioning succeeded 10/10 (median
+  0.5779 s), negative pin/licence controls failed closed, manifest
+  hash/signature verification passed, key-material exact copies remained
+  pre-marker only, and exact licence-material/serialized-token/raw-pin plus
+  canonical pin/seal/table hex-text residue persisted post-marker with no
+  partial-only input fragments. Scan targets are raw combined/root/purpose
+  keys plus non-empty supplied provisioning inputs; pin/seal residue was
+  measured in the pin+shard scan, while licence/table-shard residue and
+  exact serialized licence-token copies were measured in the
+  fuller-production scan; the six-digit runtime TOTP code remains
+  deliberately unmeasured. Added
+  `scripts/cpython_allocator_residue_probe.py`,
+  `scripts/analyze_cpython_allocator_residue.py` and
+  `tests/test_cpython_allocator_residue.py`: across 24 controlled captures
+  and 491,356,160 scanned bytes, negative controls were zero, live controls
+  positive, freed immutable `bytes` exact residue appeared in 6/6 minimal/GC
+  captures with zero-refcount/type/length shape, intentional same-size reuse
+  eliminated hits in 3/3, and wiped `bytearray` arms were zero in 6/6. This
+  is bounded pattern/lifecycle evidence, not zeroisation or artifact-hit
+  classification; B13 remains PARTIALLY_RESOLVED.
+- **Supplementary memory-representation and key-schedule-state scans:** four
+  AI-assisted positive-controlled scans re-examined the seven TOTP-enabled
+  production captures (617,213,952 bytes). Extended-representation,
+  base32, and HMAC ipad/opad scans found zero hits in every class
+  (compressed/mixed-case/base32 full copies; UTF-16 and hex-of-raw
+  key-material fragments; XOR-pad key forms). The key-schedule-state scan
+  (`scripts/scan_memory_keystream_state.py`,
+  `tests/test_memory_keystream_state_scanner.py`; keystream needles proven
+  correct by envelope Poly1305 verification) initially reported 9
+  keystream-block and 108 keystream-fragment hits. A
+  ciphertext/keystream-coincidence correction — zero-plaintext regions
+  make envelope ciphertext byte-identical to keystream (80 of 4,836
+  blocks coincide), and those bytes legitimately exist in memory — now
+  drops coincident needles, reducing genuine residue to exactly one
+  class: one Poly1305 one-time-key copy per pre capture (counter-0
+  output cannot coincide with ciphertext). That residue was remediated:
+  the emitted `_nx_aead_*` helpers and `_nx_v2_open_with_key` now pack
+  keystream blocks into a caller-owned 64-byte `bytearray` wiped in a
+  `finally` block, so no immutable keystream temporary exists (the Rust
+  runtime already scrubs via `ScrubOnDrop`). A seven-capture
+  verification run on the rebuilt artifact found zero OTK/keystream/
+  state-block/HOTP hits — every derived-material class eliminated.
+  Bounded limitation: the unwipeable Python-int state words inside the
+  block function have no contiguous-form recovery path, and the scanned
+  64-byte state-block layout stayed zero in every capture. Evidence:
+  `docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json`
+  (corrected re-analysis) and `memory_capture_keystream_state_scan_verify.json`
+  (post-remediation verification); methodology:
+  `docs/CRYPTO_V2_MEMORY_FORENSICS.md` §12.
+- **Extended VM snapshot/migration nonce evidence:** same-host QEMU/TCG
+  memory-state migration-file trials repeated initial post-restore `getrandom`
+  outputs in 5/5 unmitigated trials and in none of 4 vmgenid-enabled control
+  trials (fresh restore GUID confirmed in 3 instrumented repeats); 108
+  operator-local artifact files matched recorded SHA-256/size values. A
+  follow-up same-host loopback live-network migration study used a real
+  concurrent destination: normal migration showed no overlap in 9/9 trials
+  (expected exact-state behavior), while deliberate post-migration execution
+  forks repeated randomness in 3/3 no-vmgenid and 3/3 fixed-same-GUID trials
+  but 0/3 fresh-auto-GUID trials. This is bounded AI-assisted operational
+  evidence, not cross-host proof; B14 remains PARTIALLY_RESOLVED.
+- **Reference-depth consistency cleanup:** current paper README/review counts
+  now match the canonical claim-source matrix and claim-level audit: 17
+  cached full-text PDFs selectively reviewed and 23 metadata/abstract-only
+  references (with the technical report included in the latter), rather than
+  the stale 18/22 split.
+- Verification: focused 7-file suite **170 passed**; 27-file
+  crypto/section/manifest/paper suite **449 passed**; extended 30-file suite
+  including the build-id/failure-mode/hybrid-loader fixes **493 passed**;
+  latest 34-file suite adding memory-context-scanner, allocator-residue and
+  VM evidence consistency tests **530 passed**;
+  `crypto-container` partition 1497 passed/1 skipped and `licensing-updates`
+  partition 499 passed, both rc=0; the isolated 495-file
+  `build-native-loader` partition timed out at the 1800 s bound (rc=124, not
+  green); `preflight.py --quick` all
+  gates; `reproduce.py` PASS (54 files); `scoring_verifier.py` PASS;
+  hidden-vector demo PASS. Rebuilt PDF 58 pages, 0 overfull/undefined, SHA-256
+  `77a584b4eeb3aa053d8a368c960e5b0585af7ebe40f9210b4cfdce95501c3a69`;
+  `main.tex` SHA-256
+  `8dec196e1efb93f98e0fc090d21e1311bcd3be2e6ae09daa9c2b6fa56c30dc17`.
+  Independent human cryptographic review remains outstanding.
 
 ### Final paper audit remediation (2026-12-21)
 

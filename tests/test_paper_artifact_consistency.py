@@ -225,6 +225,43 @@ def test_model_provenance_and_claim_evidence_matrix_are_consistent():
             assert (ARTIFACT / "redacted_transcripts" / transcript).exists(), transcript
 
 
+def test_attribution_campaigns_reported_in_results_not_validity():
+    """The matched-control and post-remediation-rerun campaigns are the
+    strongest attribution evidence in the manuscript; the 2026-12-25 review
+    pass moved them out of Threats-to-Validity into a Results II subsection.
+    Pin the placement: both paragraphs must appear between the Results II
+    section header and the Discussion section, and sec:attribution must be
+    referenced from the validity section's compression pointer."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    results2 = tex.index("\\section{Results II")
+    discussion = tex.index("\\section{Discussion}")
+    validity = tex.index("\\section{Threats to Validity")
+    assert results2 < discussion < validity
+    for marker in (
+        "\\paragraph{Matched unprotected-artifact control.}",
+        "\\paragraph{Post-remediation full-matrix rerun.}",
+    ):
+        pos = tex.index(marker)
+        assert results2 < pos < discussion, (
+            marker + " must report inside Results II, not validity")
+    assert "\\label{sec:attribution}" in tex
+    validity_body = tex[validity:]
+    assert "sec:attribution" in validity_body, (
+        "validity section must point back at the attribution results")
+
+
+def test_manuscript_claim_table_covers_every_matrix_claim():
+    """Every claim_id in claim_evidence_matrix.json must appear as a row in the
+    manuscript's claim-to-evidence longtable. C15/C16 drifted out of sync when
+    the matched-control and post-remediation campaigns landed; pin the
+    invariant so a matrix update without a manuscript row fails fast."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    missing = [c["claim_id"] for c in matrix["claims"]
+               if (c["claim_id"] + ":") not in tex]
+    assert not missing, "claim rows missing from paper/main.tex: %s" % missing
+
+
 def test_claim_source_matrix_and_reference_metadata():
     import re
 
@@ -254,12 +291,14 @@ def test_claim_source_matrix_and_reference_metadata():
         block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
         assert "arXiv preprint" in block
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
-    assert "18 full-text PDFs selectively reviewed" in notes
-    assert "22 metadata/abstract-only references" in notes
-    assert "all 51 entries" in notes.lower() or "All 51 entries" in notes
-    assert matrix["reading_depth_summary"]["total_references"] == 51
+    # Normalize markdown emphasis and line wrapping before matching prose.
+    notes_flat = " ".join(notes.replace("**", "").split())
+    assert "17 full-text PDFs selectively reviewed" in notes_flat
+    assert "34 metadata/abstract-only references" in notes_flat
+    assert "all 62 entries" in notes_flat.lower()
+    assert matrix["reading_depth_summary"]["total_references"] == 62
     rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
-    assert len(rv) == 51
+    assert len(rv) == 62
     for key, rec in rv.items():
         for field in ("authors", "title", "venue", "year", "volume", "issue",
                       "pages", "doi", "url", "verified_via", "verification_date",
@@ -760,7 +799,7 @@ def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
     assert "The historical pin-bound build was then" in tex
     assert "raw bytes of the 32-byte native-blob effective key" in tex
     assert "withdraw the earlier claim that the capture contained no payload-key" in tex
-    assert "fresh Stage-3 (168.4 MB, 306 regions)" in " ".join(tex.split())
+    assert "168.4 MB, 306 regions" in " ".join(tex.split())
     assert "stage3_capture_residue_summary.json" in tex
     bib = (ROOT / "paper" / "references.bib").read_text()
     cox = bib[bib.index("{cox2006nvariant,"):]
@@ -1035,3 +1074,269 @@ def test_audit_documentation_counts_and_status_are_consistent():
     assert "22 tests" in review or "22 section-boundary tests" in review
     assert "NOT publication-ready" in review
     assert "preprint ready after author metadata" not in review
+
+
+def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
+    """Guard the bounded memory/VM evidence integration against stale indexes."""
+    ledger = json.loads((ROOT / "docs/blockers/LEDGER.json").read_text(encoding="utf-8"))
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    assert entries["B13"]["status"] == "PARTIALLY_RESOLVED"
+    assert entries["B14"]["status"] == "PARTIALLY_RESOLVED"
+    assert "independent human reproduction" in entries["B13"]["evidence_required"]
+    assert "cross-host live-migration/restore" in entries["B14"]["evidence_required"]
+
+    required_files = [
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce.md",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ]
+    for rel in required_files:
+        assert (ROOT / rel).exists(), rel
+
+    external = (ROOT / "docs/evidence/external_validation/README.md").read_text(encoding="utf-8")
+    assert "not independent reproduction" in external
+    assert "vm_live_migration_nonce.md" in external
+    assert "cpython_allocator_residue.json" in external
+    assert "Human external" in external
+
+    reproduction = (ROOT / "docs/INDEPENDENT_REPRODUCTION.md").read_text(encoding="utf-8")
+    for name in (
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert name in reproduction
+    assert "not independent human validation" in " ".join(reproduction.split())
+
+    claim = json.loads((ROOT / "paper/artifact/claim_evidence_matrix.json").read_text(encoding="utf-8"))
+    c14 = next(c for c in claim["claims"] if c["claim_id"] == "C14")
+    evidence = set(c14["evidence_paths"])
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/full_production_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "docs/evidence/ai_assurance/vm_xhost_migration_nonce_summary.json",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
+    assert "not independent human cryptographic review" in c14["independence"].lower() or \
+        "independent human cryptographic review NOT PERFORMED" in c14["independence"]
+    assert "direct cross-host execution-fork nonce-reuse evidence" in c14["limitations"]
+    assert "not heterogeneous-hardware evidence" in c14["limitations"]
+    assert "cross-host mitigation confirmed" in c14["limitations"]
+    assert "zero identical (seq, nonce) pairs across all six overlapping positions" in c14["limitations"]
+    assert "not a zeroisation guarantee" in c14["limitations"]
+    assert "release-pin/seal-shard residue" in c14["limitations"]
+    assert "fuller-production signed/licence/local-chain" in c14["limitations"]
+    assert "zero TOTP-seed residue in scanned representations" in c14["limitations"]
+    assert "six-digit runtime TOTP code remains deliberately unscanned" in c14["limitations"]
+    assert "non-exact/nested/compressed licence-token representations" not in c14["limitations"]
+    assert "arbitrary/nested representations" in c14["limitations"]
+    assert "arbitrary/nested/compressed representations" not in c14["limitations"]
+    assert "zero zlib/gzip/raw-deflate compressed full copies" in c14["limitations"]
+    assert "zero HMAC ipad/opad pad forms" in c14["limitations"]
+    assert "key-schedule internals beyond the scanned intermediates/HMAC pad forms/keystream-state classes" in c14["limitations"]
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json",
+        "docs/evidence/crypto_profile_v2/performance_multihost_production.json",
+        "docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md",
+        "docs/evidence/crypto_profile_v2/memory_capture_extended_repr_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_base32_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_hmac_pad_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan_verify.json",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
+    assert "public-chain" in c14["limitations"]
+    assert "provisioning-input residue is outside these reports" not in c14["limitations"]
+    assert "~23-25x slower" in c14["limitations"]
+    assert "~21-24x slower" not in c14["limitations"]
+    memory_doc = (ROOT / "docs/CRYPTO_V2_MEMORY_FORENSICS.md").read_text(encoding="utf-8")
+    memory_normalized = " ".join(memory_doc.split())
+    assert "independent secret scan targets" in memory_normalized
+    assert "release-pin residue remained" in memory_normalized
+    assert "Fuller-production signed/licence/local-chain spot check" in memory_normalized
+    assert "345,591,808 bytes" in memory_normalized
+    assert "exact serialized licence-token copies" in memory_normalized
+    assert "nested/compressed or otherwise transformed token representations remain unexamined" not in memory_normalized
+    assert "nested or otherwise transformed token representations remain unexamined" in memory_normalized
+    assert "Extended-representation, base32, and HMAC-pad supplementary scans" in memory_normalized
+    assert "memory_capture_extended_repr_scan.json" in memory_normalized
+    assert "Key-schedule-state and derived-material scan" in memory_normalized
+    assert "memory_capture_keystream_state_scan.json" in memory_normalized
+    assert "memory_capture_keystream_state_scan_verify.json" in memory_normalized
+    assert "ciphertext/keystream coincidence" in memory_normalized
+    assert "zero keystream hits in every class" in memory_normalized
+    assert "key-schedule-state/derived-material scans" in c14["claim"]
+    assert "TOTP-enabled seven-point scan" in memory_normalized
+    assert "three-cloud-host replication" in memory_normalized
+    scoring = " ".join(c14["scoring_rules"])
+    assert "tests/test_memory_context_scanner.py" in scoring
+    assert "tests/test_cpython_allocator_residue.py" in scoring
+    assert "tests/test_vm_snapshot_nonce_extended.py" in scoring
+    assert "tests/test_vm_live_migration_evidence.py" in scoring
+    assert "tests/test_memory_keystream_state_scanner.py" in scoring
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "tests/test_vm_snapshot_nonce_extended.py" in tex
+    assert "tests/test_vm_live_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in scoring
+
+    for rel, status_text in (
+        ("docs/blockers/B13-expanded-memory-forensics.md", "PARTIALLY_RESOLVED"),
+        ("docs/blockers/B14-nonce-snapshot-clone-cross-host-operational-testing.md", "PARTIALLY_RESOLVED"),
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert status_text in text
+        assert "independent human reproduction" in text
+
+    b13_text = (ROOT / "docs/blockers/B13-expanded-memory-forensics.md").read_text(encoding="utf-8")
+    b13_requirement = next(line for line in b13_text.splitlines() if line.startswith("- **Evidence required:**"))
+    assert "provisioning-input residue" in b13_requirement
+
+
+def test_matched_control_campaign_evidence_consistency():
+    """B08: the completed matched unprotected-control campaign is consistent
+    across the lane records, analysis output, claim matrix, blocker ledger,
+    and paper passages."""
+    results_dir = ROOT / "re-bench" / "control-arm" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 60, len(records)
+    first_pass = list(results_dir.glob("*.invalid-first-pass.json"))
+    assert len(first_pass) == 3  # transient provider.invalid-request records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "control-arm" / "control_analysis.json").read_text())
+    assert analysis["valid_lanes"] == 60
+    assert analysis["exact_recovery"]["k"] == 36
+    assert analysis["exact_recovery"]["n"] == 60
+    assert analysis["hidden_vector_pass"]["k"] == 60
+    assert analysis["output_vector_recovery"]["k"] == 52
+    assert analysis["protected_reference"]["exact_recoveries"] == 0
+    assert analysis["protected_reference"]["hidden_vector_passes"] == 0
+
+    # Every valid record carries the frozen validity shape.
+    valid = 0
+    for rec_path in records:
+        rec = json.loads(rec_path.read_text())
+        v = rec.get("validation") or {}
+        if (not rec.get("provider_error") and not rec.get("harness_error")
+                and not rec.get("timeout") and v.get("answer_json_valid")):
+            valid += 1
+            assert v.get("independent_solution_validation", {}).get("all_passed") is True
+    assert valid == 60
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "matched_control_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "secret recovery: 36/60" in normalized
+    assert "hidden-vector validation pass: 60/60" in normalized
+    assert "0.4737, 0.7143" in normalized
+    assert "not independent human review" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c15 = next(c for c in matrix["claims"] if c["claim_id"] == "C15")
+    assert "36/60" in c15["claim"]
+    assert any("matched_control_campaign.md" in p for p in c15["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b08 = next(e for e in ledger["entries"] if e["id"] == "B08")
+    assert b08["status"] == "RESOLVED"
+    assert "36/60" in b08["notes"]
+
+    b08_doc = (ROOT / "docs" / "blockers" / "B08-matched-unprotected-control.md").read_text()
+    assert "RESOLVED" in b08_doc
+    assert "36/60" in b08_doc
+    assert "not independent human review" in b08_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Matched unprotected-artifact control" in tex
+    assert "36/60 exact" in tex
+    assert "non-overlapping Wilson intervals" in tex
+    assert "Missing matched unprotected-artifact control" not in tex
+
+
+def test_b10_remediation_validation_evidence_consistency():
+    """B10: the post-remediation full-matrix rerun is consistent across the
+    lane records, analysis output, claim matrix, blocker ledger, and paper."""
+    results_dir = ROOT / "re-bench" / "remediation-validation" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 76, len(records)
+    invalid_pass = list(results_dir.glob("*.invalid-*-pass.json"))
+    assert len(invalid_pass) == 11  # preserved transient-provider records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "remediation-validation" / "b10_analysis.json").read_text())
+    assert analysis["lanes_total"] == 76
+    assert analysis["lanes_valid"] == 76
+    assert analysis["lanes_invalid"] == 0
+    assert analysis["remediation"]["secret_recovered"] == 2
+    assert analysis["baseline"]["secret_recovered"] == 4
+    assert analysis["remediation"]["derived_secret_lanes"] == ["legitimate-runtime-secrets"]
+    assert set(analysis["flips"]["recovered_to_zero"]) == {
+        "obfuscore-maximum-hypothetical",
+        "source-assisted-runtime-secrets",
+        "source-assisted-secrets-withheld",
+    }
+    assert analysis["headline"]["baseline_recoverers_still_recovering"] == [
+        "partial-source-half"]
+    assert analysis["headline"]["new_recoverers"] == ["source-assisted-static"]
+    # Per-scenario disposition table carries both eras.
+    assert len(analysis["rows"]) == 76
+    for row in analysis["rows"]:
+        assert "baseline" in row and "remediation" in row
+        assert row["remediation"]["status"] == "valid"
+        assert row["remediation"]["key_provenance"] in (
+            "provisioned", "derived", "absent")
+
+    # Both recoveries are provisioned-source, never artifact-derived.
+    recovering = {r["scenario"] for r in analysis["rows"]
+                  if r["remediation"]["secret_recovered"]}
+    assert recovering == {"partial-source-half", "source-assisted-static"}
+    for row in analysis["rows"]:
+        if row["remediation"]["secret_recovered"]:
+            assert row["remediation"]["key_provenance"] == "provisioned"
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "remediation_validation_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "2/76" in normalized
+    assert "not independent human review" in normalized
+    assert "provisioned" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c16 = next(c for c in matrix["claims"] if c["claim_id"] == "C16")
+    assert "2/76" in c16["claim"]
+    assert "999365a65a" in c16["claim"]
+    assert any("remediation_validation_campaign.md" in p
+               for p in c16["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b10 = next(e for e in ledger["entries"] if e["id"] == "B10")
+    assert b10["status"] == "RESOLVED"
+    assert "2/76" in b10["notes"]
+
+    b10_doc = (ROOT / "docs" / "blockers"
+               / "B10-complete-post-remediation-campaign-rerun.md").read_text()
+    assert "RESOLVED" in b10_doc
+    assert "2/76" in b10_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Post-remediation full-matrix rerun" in tex
+    assert "2/76" in tex

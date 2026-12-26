@@ -35,10 +35,18 @@ source/behaviour parity (`tests/test_section_split.py`,
   relabelling, changing the declared total, or splicing a section from another
   pack fails the per-section tag.
 - A v3 pack missing `pack_nonce` is refused rather than silently treated as a
-  v2 pack. v2 remains loadable only as explicit legacy compatibility and, by
-  its documented format, does not carry the v3 pack-identity binding (so it
-  remains spliceable if an operator opts into v2; default v3 builds refuse
-  that path).
+  v2 pack. Pre-v3 packs (v2 and v1) are refused by default in both
+  `stream_join` and all three emitted loaders; they remain loadable only as
+  explicit legacy compatibility (`allow_legacy_v2=True`, overridden by
+  `require_v2=True`), and by their documented format do not carry the v3
+  pack-identity binding (so they remain spliceable if an operator opts in).
+- Deterministic section nonces (decoy/reproducible packs) bind the key and
+  payload digest: `nonce_base = SHA256("nx-section-nonce-base-v2:" ||
+  nonce_seed || "|key=" || key || "|payload=" || SHA256(payload))`, with
+  `pack_nonce = SHA256("nx-pack-nonce:" || nonce_base)[:16]` and section
+  `nonce_i = SHA256("nx-nonce:" || nonce_base || i)[:16]`. Same
+  key+seed+payload is reproducible; a changed payload or key cannot reuse
+  section keystreams or the v3 pack identity (MIMOSA-INTAKE-002).
 - The section payload uses the existing keyed stream/XOR construction with
   the role-separated encryption key and a MAC over the authenticated context
   plus plaintext; it is **not** ChaCha20-Poly1305 and not the NXAE2 envelope.
@@ -69,7 +77,11 @@ source/behaviour parity (`tests/test_section_split.py`,
 5. **Cross-build transplantation:** splicing a section from a pack built
    under a different key fails closed.
 6. **No silent v2 downgrade:** a v3 pack missing `pack_nonce` is refused, and
-   a v3 pack relabelled as v2 without explicit legacy opt-in is refused.
+   a v3 pack relabelled as v2 is refused by default (only explicit legacy
+   opt-in reaches the v2 integrity layer, where it fails the v3-built tags).
+7. **Legacy default refusal:** genuine v1/v2 packs are refused by
+   `stream_join` and by all emitted loaders unless legacy compatibility was
+   explicitly requested at build time.
 
 The same test file also includes sixteen integration-level tests that emit a
 complete packaged v2 loader, mutate the section pack, and execute the actual

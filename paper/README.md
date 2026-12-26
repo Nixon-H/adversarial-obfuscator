@@ -21,12 +21,12 @@ referencing/template for JCS) only when submitting to that journal.
 | File | Purpose |
 |---|---|
 | `main.tex` | Generic `article`-class manuscript (single column, 11pt) with TikZ trust-boundary/workflow diagrams, two data figures, expanded validity/limitations discussion, and transparency/claim-evidence appendices |
-| `main.pdf` | Compiled output: 55 pages (2026-12-22 audit revisions; earlier pre-v2 revision was 46 pages), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 51 bibliography entries, no undefined references or overfull boxes |
-| `references.bib` | 51 verified BibTeX entries (all cited) |
+| `main.pdf` | Compiled output: 63 pages (2026-12-25 review-remediation additions; earlier counts were 58 pages after the 2026-12-23 memory-evidence revisions and 46 pages pre-v2), 4 figures, 14 numbered tables (9 body tables plus Appendix C evidence-assurance, Appendix D claim-to-evidence, and Appendix E authenticated-envelope tables), 55 bibliography entries, no undefined references or overfull boxes |
+| `references.bib` | 55 verified BibTeX entries (all cited) |
 | `reference-verification.json` | Machine-readable verification provenance for each entry (including Springer proceedings metadata and preprint status) |
 | `claim-source-matrix.json` | Related-work/background claim-to-source matrix with review depth and support limits |
 | `JOURNAL_SUBMISSION.md` | Target-venue constraints (JCS abstract length, frozen preprint, anonymity/title page, fee checks) and remaining owner actions |
-| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 18 full-text PDFs selectively reviewed, 22 metadata/abstract-only references, plus 11 standards/specification metadata entries (51 total) |
+| `REFERENCE_NOTES.md` | Reference usage/reading table, live audit, excluded candidates; 17 full-text PDFs selectively reviewed, 27 metadata/abstract-only references, plus 11 standards/specification metadata entries (55 total) |
 | `figures/make_figures.py` | Regenerates data figures from the committed artifact bundle by default; `G2_EVIDENCE_ROOT` must point to one directory containing depth_final.json, before_after.json and validity_matrix.json from the same generation (missing/mixed roots are refused) |
 | `figures/depth_distribution.pdf/.png` | Depth distribution for all 102 primary records, attack positions, and the strictly scorable subset (65 lanes; primary dynamic-required endpoint policy) |
 | `figures/before_after.pdf/.png` | Rebenchmark dispositions after remediation |
@@ -129,7 +129,21 @@ it to the directory containing all three files.
   15-capture single-host lifecycle sweep is a separate limited run: raw
   root/purpose key bytes were observed at 0.10--0.50 s and absent at
   0.55/0.60 s and post-marker in that sweep, which is not a zeroisation
-  guarantee).
+  guarantee). Context scans cover overlapping raw/canonical encoded fragments,
+  independent padded base64/base64url raw-fragment encodings, and additional
+  transformed copies. Scan targets are raw combined/root/purpose keys plus
+  non-empty supplied provisioning inputs; the pin+shard v2 spot scan measured
+  release-pin/seal-shard residue and found canonical hex text plus one raw pin
+  copy persisting post-marker. A fuller-production signed/licence/local-chain/
+  pin+seal+table scan additionally found exact licence-material input copies,
+  one exact serialized licence-token copy per capture, and canonical
+  table-shard hex text persisting post-marker under the same bounded
+  single-host conditions, while
+  TOTP seed/code and non-exact/parsed licence-token representations remain
+  unmeasured. A controlled CPython
+  probe separately
+  demonstrated freed-immutable-`bytes` residue and the limits of liveness
+  interpretation.
 - Configured build-seed reuse (`NX_BUILD_SEED`, 8-digit value withheld) and
   the build-observer lane grant are disclosed; new tooling treats an explicit
   `ABSMAX_BUILD_SEED` as optional and enforces a minimum 128-bit
@@ -141,16 +155,18 @@ it to the directory containing all three files.
   fingerprints (no final-key reuse). The source-plus-seed position remains
   unmeasured; full new AI matrix runs require credentials/operator
   authorization and were not performed.
-- All 51 references are cited and metadata verified (34 DOI records: 25
-  journal/conference, 6 RFCs, 3 NIST Special Publications; 10 arXiv preprints;
-  4 USENIX entries including the original in-toto Security 2019 paper; 2
-  specification/project pages for SLSA and in-toto; 1 University of Auckland
-  technical report; 18 full-text PDFs selectively reviewed, 22
-  metadata/abstract-only references, plus 11 standards/specification metadata
-  entries and 1 technical report). Springer proceedings volumes/editors and
-  DEBRA details are verified; 2026 arXiv works are marked preprints, and all
-  10 arXiv primary categories were rechecked via the arXiv API. See `REFERENCE_NOTES.md`
-  and `claim-source-matrix.json`.
+- All 55 references are cited and metadata verified: 26 journal/conference
+  DOI records, 11 arXiv preprints, 5 USENIX entries (including the original
+  in-toto Security 2019 paper), 6 RFCs, 3 NIST Special Publications, 2
+  specification/project pages (SLSA and in-toto), 1 University of
+  Auckland technical report, and 1 IACR ePrint preprint. Review depth: 17
+  full-text PDFs selectively
+  reviewed, 27 metadata/abstract-only references (including the technical
+  report), and 11 standards/specification metadata entries. Springer
+  proceedings volumes/editors and DEBRA details are verified; 2026 arXiv
+  works are marked preprints, and all 10 arXiv primary categories were
+  rechecked via the arXiv API. See `REFERENCE_NOTES.md` and
+  `claim-source-matrix.json`.
 - Cryptographic scope: the measured native-only artifact uses the custom NXS1
   stream envelope (`obfuscator/core/utils.py`), a keyed packing/confidentiality
   transform with no authentication tag/MAC (ciphertext is malleable). The

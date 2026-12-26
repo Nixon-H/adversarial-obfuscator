@@ -130,7 +130,7 @@ def test_a_v2_pack_is_refused_by_default():
     v2["v"] = 2
     v2.pop("pack_nonce", None)
     # default posture: refused outright -- silent acceptance was the finding
-    with pytest.raises(ValueError, match="v2 section pack refused"):
+    with pytest.raises(ValueError, match="legacy section pack refused"):
         ss.stream_join(v2, KEY)
     # explicit opt-in reaches the v2 integrity layer (which then fails on
     # these v3-built tags): the capability exists for genuine legacy
@@ -184,7 +184,7 @@ def test_the_v2_path_still_has_the_splice_weakness():
     spliced = _splice(a, b, [0])
     # LA-1388: the splice is refused by default -- the documented weakness
     # is now reachable only through explicit operator opt-in.
-    with pytest.raises(ValueError, match="v2 section pack refused"):
+    with pytest.raises(ValueError, match="legacy section pack refused"):
         ss.stream_join(spliced, KEY)
     # The format weakness itself is intrinsic and stays visible: an
     # operator who explicitly accepts legacy v2 remains splice-exposed.

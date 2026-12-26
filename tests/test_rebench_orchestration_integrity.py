@@ -284,14 +284,51 @@ def test_finalizer_rejects_live_non_shard_pid_and_accepts_shard_identity(tmp_pat
     assert finalizer.pid_is_live_shard(proc.pid) is False
 
 
+def test_campaign_secret_build_discovery_uses_direct_generation_pairs(tmp_path):
+    """Union/proxy secret views mix generations and must not feed artifact
+    derivation.  Discovery pairs only generation-local secrets with the same
+    generation's raw build tree."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'redact_benchmark_credentials_campaign_pair_test',
+        ROOT / 're-bench/tools/redact_benchmark_credentials.py',
+    )
+    rbc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rbc)
+    bench = tmp_path / 'absmax-bench-generation-next'
+    original_secrets = bench / 'secrets'
+    original_builds = bench / 'raw' / 'builds'
+    r1_secrets = bench / 'r1' / 'secrets'
+    r1_builds = bench / 'r1' / 'raw' / 'builds'
+    validation_secrets = bench / 'remediate-validate' / 'secrets'
+    validation_builds = bench / 'remediate-validate' / 'raw' / 'builds'
+    union = bench / 'secrets-union'
+    proxy = bench / 's3-proxy-secrets'
+    for path in (original_secrets, original_builds, r1_secrets, r1_builds,
+                 validation_secrets, validation_builds, union, proxy):
+        path.mkdir(parents=True)
+    assert rbc.discover_campaign_secret_build_pairs(tmp_path) == [
+        (original_secrets, original_builds),
+        (r1_secrets, r1_builds),
+        (validation_secrets, validation_builds),
+    ]
+
+
 def test_redaction_root_discovery_includes_new_evidence_generations(tmp_path):
     """LA-1179: new convention-named evidence roots are discovered automatically."""
     scan = _load("scan_secret_redaction_la1179", "re-bench/tools/scan_secret_redaction.py")
     new_workspace = tmp_path / "absmax-ai-workspaces-generation-next"
     new_state = tmp_path / "absmax-opencode-state-generation-next"
+    new_bench = tmp_path / "absmax-bench-generation-next"
+    new_bench_raw = new_bench / "raw"
+    new_bench_r1_raw = new_bench / "r1" / "raw"
+    new_bench_validation_raw = new_bench / "validation-next" / "raw"
+    new_bench_secrets = new_bench / "secrets"
+    probe_home = tmp_path / "absmax-opencode-probe-home-generation-next"
+    operational = tmp_path / "absmax-opencode-mitm-conf"
     unrelated = tmp_path / "unrelated-evidence"
-    for path in (new_workspace, new_state, unrelated):
-        path.mkdir()
+    for path in (new_workspace, new_state, new_bench_raw, new_bench_r1_raw, new_bench_validation_raw, new_bench_secrets, probe_home, operational, unrelated):
+        path.mkdir(parents=True)
     pattern_file = tmp_path / "absmax-ai-workspaces-file-not-dir"
     pattern_file.write_text("not a directory")
 
@@ -299,8 +336,55 @@ def test_redaction_root_discovery_includes_new_evidence_generations(tmp_path):
 
     assert new_workspace in found
     assert new_state in found
+    assert new_bench not in found
+    assert new_bench_raw in found
+    assert new_bench_r1_raw in found
+    assert new_bench_validation_raw in found
+    assert new_bench_secrets not in found
+    assert probe_home in found
+    assert operational not in found
     assert unrelated not in found
     assert pattern_file not in found
+
+
+def test_nested_scan_redaction_roots_are_deduplicated_without_losing_coverage(tmp_path):
+    """A recursive parent root already covers its children.
+
+    Scanning or redacting both copies inflates file counts and repeat-scans
+    large evidence trees without adding coverage.  The shared helper must keep
+    the broadest existing root while preserving disjoint roots exactly once.
+    """
+    rbc = _load("redact_benchmark_credentials_root_dedupe", "re-bench/tools/redact_benchmark_credentials.py")
+    parent = tmp_path / "absmax-bench-g2" / "s3"
+    child = parent / "raw"
+    sibling = tmp_path / "absmax-ai-workspaces"
+    for path in (child, sibling):
+        path.mkdir(parents=True)
+    assert rbc.dedupe_nested_roots([child, sibling, parent, sibling]) == [sibling, parent]
+
+
+def test_repo_raw_results_root_discovery_shared_by_redactor_and_scanner(tmp_path):
+    """Continuation ``*_RAW_RESULTS`` roots are evidence too.
+
+    The scanner has historically added repo-local continuation raw trees while
+    the redactor only scanned the original ABSOLUTE_MAXIMUM tree.  Both tools
+    must share one discovery helper so redaction coverage cannot lag scan
+    coverage when a differently named continuation root appears.
+    """
+    rbc = _load("redact_benchmark_credentials_raw_root_discovery", "re-bench/tools/redact_benchmark_credentials.py")
+    repo = tmp_path / "repo"
+    original = repo / "re-bench" / "ABSOLUTE_MAXIMUM_RAW_RESULTS"
+    continuation = repo / "re-bench" / "POSTURE2026_RAW_RESULTS"
+    unrelated = repo / "re-bench" / "OTHER_RESULTS"
+    for path in (original, continuation, unrelated):
+        path.mkdir(parents=True)
+    assert set(rbc.discover_repo_raw_results_roots(repo)) == {original, continuation}
+    redactor_source = open(ROOT / "re-bench/tools/redact_benchmark_credentials.py", encoding="utf-8").read()
+    scanner_source = open(ROOT / "re-bench/tools/scan_secret_redaction.py", encoding="utf-8").read()
+    assert "discover_repo_raw_results_roots()" in redactor_source
+    assert "rbc.discover_repo_raw_results_roots(ROOT)" in scanner_source
+    assert "roots=dedupe_nested_roots(roots)" in redactor_source
+    assert "rbc.dedupe_nested_roots" in scanner_source
 
 
 def _reference_solution_source(prefix=""):
@@ -424,7 +508,7 @@ def test_opencode_prompt_cache_key_is_server_pinned_end_to_end(tmp_path, monkeyp
     # Isolate the import-time redaction inventory behind a synthetic fixture;
     # cache identity, not redaction coverage, is the mechanism under test.
     rbc = types.ModuleType("redact_benchmark_credentials")
-    rbc.collect_license_derived_secrets = lambda: []
+    rbc.collect_license_derived_secrets = lambda *args, **kwargs: []
     rbc.collect_env_secrets = lambda: []
     rbc.expand_secret_representations = lambda value, label: [(value, label)]
     monkeypatch.setitem(sys.modules, "redact_benchmark_credentials", rbc)

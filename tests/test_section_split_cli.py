@@ -112,6 +112,106 @@ def _run(path):
     return subprocess.CompletedProcess([sys.executable, path], proc.returncode, out, err)
 
 
+import re as _dre
+
+_XZ_B64_RE = _dre.compile(rb'"(/Td6WFoAAA[A-Za-z0-9+/=]+)"')
+_BIG_LIT_RE = _dre.compile(rb'="((?:[^"\\]|\\.){10000,})"')
+_SELF_DIGEST_RE = _dre.compile(rb'_NX_SELF_DIGEST = "[0-9a-f]{64}"')
+
+
+def _deep_diff_layers(first, second, max_layers=4):
+    """Descend the nested packaging and name the differing emitted element.
+
+    The byte-level divergence map above can say "the sealed blob differs"
+    but not WHICH plaintext element leaked: the artifact is nested (outer
+    source -> xz+b64 inner source -> encoded zip -> __main__.py loader
+    source), so a small plaintext difference surfaces only as compressed
+    avalanche offsets.  The 2026-12-26 CI flake (py3.10 shard, run
+    51867897361) needed exactly this: the offsets said "key-material
+    avalanche" but could not name the literal.  Walk inward and report the
+    first differing line of each layer's source plus the zip member that
+    carries it.
+    """
+    import base64 as _b64, io as _io, lzma as _lz, zipfile as _zf
+
+    def _unescape(s):
+        return s.replace(b'\\\\', b'\x00').replace(b'\\"', b'"').replace(b'\x00', b'\\')
+
+    def _decode_blob(raw):
+        for cand in (raw, raw[::-1]):
+            for dec in (_b64.b64decode, _b64.b85decode, _b64.a85decode):
+                try:
+                    data = dec(cand)
+                    if data[:4] in (b'PK\x03\x04', b'\xfd7zX'):
+                        return data
+                except Exception:
+                    pass
+        return None
+
+    def _first_diff(a, b):
+        la = _SELF_DIGEST_RE.sub(b'Z' * 80, a).splitlines()
+        lb = _SELF_DIGEST_RE.sub(b'Z' * 80, b).splitlines()
+        for i in range(min(len(la), len(lb))):
+            if la[i] != lb[i]:
+                return i, la, lb
+        if len(la) != len(lb):
+            return min(len(la), len(lb)), la, lb
+        return None, la, lb
+
+    out = []
+    a, b = first, second
+    for depth in range(max_layers):
+        i, la, lb = _first_diff(a, b)
+        if i is None:
+            out.append("  layer %d: identical plaintext" % depth)
+            return out
+        out.append("  layer %d: sources %d vs %d lines, first diff at line %d:"
+                   % (depth, len(la), len(lb), i))
+        out.append("    first : %r" % la[i][:200])
+        out.append("    second: %r" % lb[i][:200])
+        mx, mz = _XZ_B64_RE.search(la[i]), _XZ_B64_RE.search(lb[i])
+        if mx and mz:
+            try:
+                a = _lz.decompress(_b64.b64decode(mx.group(1)))
+                b = _lz.decompress(_b64.b64decode(mz.group(1)))
+                continue
+            except Exception as e:
+                out.append("  xz descent failed: %s" % e)
+                return out
+        ga, gb = _BIG_LIT_RE.search(la[i]), _BIG_LIT_RE.search(lb[i])
+        if ga and gb:
+            da = _decode_blob(_unescape(ga.group(1)))
+            db = _decode_blob(_unescape(gb.group(1)))
+            if da is not None and db is not None \
+                    and da[:4] == b'PK\x03\x04' and db[:4] == b'PK\x03\x04':
+                try:
+                    za = _zf.ZipFile(_io.BytesIO(da))
+                    zb = _zf.ZipFile(_io.BytesIO(db))
+                    out.append("  zip members: %s vs %s"
+                               % (za.namelist(), zb.namelist()))
+                    for n in za.namelist():
+                        av = za.read(n)
+                        bv = zb.read(n) if n in zb.namelist() else b''
+                        if av != bv:
+                            out.append("  member %r differs (%d vs %d bytes)"
+                                       % (n, len(av), len(bv)))
+                            if n.endswith('.py'):
+                                a, b = av, bv
+                                break
+                            return out
+                    else:
+                        return out
+                    continue
+                except Exception as e:
+                    out.append("  zip descent failed: %s" % e)
+                    return out
+            if da is not None and db is not None:
+                a, b = da, db
+                continue
+        return out
+    return out
+
+
 @pytest.mark.nixon_timeout(600)
 def test_section_split_produces_a_working_artifact(tmp_path):
     src_dir, run_dir, source = _prepare(tmp_path, "split")
@@ -225,6 +325,14 @@ def test_seeded_builds_are_byte_reproducible(tmp_path):
                         "dense (key-material avalanche: a key/seed input differs)"))
         except Exception as _diag_exc:
             lines.append("divergence-shape diagnosis unavailable: %s" % (_diag_exc,))
+        # Layer descent: offsets inside a sealed blob name nothing; the
+        # first differing LINE of each nested source names the emitted
+        # element that leaked (a literal, a snippet, a stale value).
+        try:
+            lines.append("layer-descending diff (outer -> inner -> payload):")
+            lines.extend(_deep_diff_layers(first, second))
+        except Exception as _dd_exc:
+            lines.append("layer-descending diff unavailable: %s" % (_dd_exc,))
         raise AssertionError("\n".join(lines))
     artifact = _packed_artifact(src_dir)
     for _ in range(2):

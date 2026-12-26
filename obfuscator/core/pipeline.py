@@ -4365,6 +4365,9 @@ def _exec_fallback():
             _nx_wipe(encrypted)
             _nx_wipe(compressed)
             _nx_wipe(raw)
+            # Key material is no longer needed after unmarshal; zeroize before
+            # payload execution for fallback/section-only/native-package paths.
+            _nx_zeroize_key_material()
             # §4: unlock after wiping. Unlocking a zeroed page is safe and
             # keeps VmLck from accumulating across re-entrant runs.
             try:
@@ -4607,10 +4610,10 @@ def _load_native():
             _nx_mlock(blob_data)
         except Exception:
             pass
-        if __NX_NATIVE_ONLY_GUARD__:
-            # The native-only artifact has no Python fallback to decrypt later;
-            # the key's operational use ends before PyInit/payload execution.
-            _nx_zeroize_key_material()
+        # The key's operational use ends once the native module plaintext is
+        # decrypted and unlocked/ready; zeroize before memfd/dlopen for every
+        # profile (not only native-only). Rollback gate ran earlier at load.
+        _nx_zeroize_key_material()
         if "linux" in system:
             # Linux native blobs must never occupy a filesystem directory
             # entry.  The pre-memfd form wrote the plaintext module as
@@ -5312,7 +5315,7 @@ if __name__ in ("__main__", "__mp_main__"):
             # all three decrypt paths; the default keeps v1 acceptance so
             # old artefacts stay loadable -- the policy decision is the
             # operator's, and the tests cover both sides.
-            _require_pack_v2 = (os.environ.get("NIXON_REQUIRE_PACK_V2") == "1")
+            _require_pack_v2 = (_v2_profile or os.environ.get("NIXON_REQUIRE_PACK_V2") == "1")
             _section_snippet = _ss_emit(require_v2=_require_pack_v2)
             # Moving decryption, ON BY DEFAULT: the per-section walker is
             # always emitted alongside the whole-payload join.  It decrypts
@@ -6006,6 +6009,19 @@ def _nx_v2_reconstruct_root(_raw_key):
             _seal_buf if _seal_buf is not None else b"",
             _table_buf if _table_buf is not None else b"",
             _pin_buf if _pin_buf is not None else b"")
+        # Stable lineage root for anti-rollback marks (same domain-separated
+        # salt/lineage as legacy _nx_customer_mask); v2 reconstruct returns
+        # before _nx_customer_mask, so set it here explicitly.
+        try:
+            import hashlib as _v2_rb_hash
+            _rb_salt = str(globals().get("_NX_CUSTOMER_SALT", "") or "")
+            if not _rb_salt and _NX_LICENCE_BOUND:
+                _rb_salt = str(_nx_licence_key() or "")
+            if _rb_salt:
+                globals()["_NX_ROLLBACK_ROOT"] = _v2_rb_hash.sha256(
+                    b"nx-rollback-root:" + _rb_salt.encode()).digest()
+        except Exception:
+            pass
         return bytearray(_prk)
     finally:
         for _buf in (_lic_buf, _seal_buf, _table_buf, _pin_buf, _root_buf):
@@ -8437,7 +8453,7 @@ def _VERIFY_INTEGRITY():
             raw = VARS["MAGIC"] + zip_bytes
             entropy_marker = _build_bytes("pipeline.pack.entropy-marker", 16)
             padded_raw = inject_entropy_tlv(raw, entropy_marker)
-            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32); nonce = _build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)
+            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32)
             # The artefact carries the RAW key; the loader re-applies this
             # mask at run time from the customer salt or the licence token's
             # key_material.  Encryption below uses the masked key, so an
@@ -8487,6 +8503,16 @@ def _VERIFY_INTEGRITY():
             # existed -- no binding-envelope or dispersal path consumed
             # them.)
             compressed_core_plaintext = lzma.compress(padded_raw)
+            # F-9 (AI review, 2026-12-22): do not draw the artifact-core nonce
+            # independently from the build seed. Under a seeded build that
+            # would repeat the same key+nonce pair across changed payloads.
+            # Derive the nonce as a keyed PRF of the sealed plaintext instead:
+            # distinct plaintexts under the same seeded key get distinct
+            # nonces, while same-input seeded rebuilds remain byte-identical.
+            nonce = hmac.new(
+                encryption_key,
+                b"nixon-artifact-core-nonce-v1|" + compressed_core_plaintext,
+                hashlib.sha256).digest()[:CORE_NONCE_SIZE]
             try:
                 core_blob = seal_core_payload(
                     encryption_key, nonce, compressed_core_plaintext)

@@ -48,8 +48,12 @@ earlier ACM `sigconf` output.
   scope, F-1/F-1b defect and remediation, 102/82 and 65/45 primary denominators (plus 48/33 and 77/58 endpoint-policy sensitivity), the
   artifact reproducibility bundle, and all limitations (operator-side
   reproductions, no independent third-party validation, no independent
-  cryptographic review, historical 8-digit build-seed reuse withheld, full new
-  AI matrix not rerun).
+  cryptographic review, historical 8-digit build-seed reuse withheld). The
+  post-remediation 76-scenario full-matrix rerun has been executed (2/76
+  exact recoveries, all provisioned-provenance) and should be stated as
+  remediation evidence, not as an open limitation; the open item is the
+  in-progress v2-crypto campaign (pre-registered, execution in progress, no
+  outcome reported).
 
 ## Page/overlength and fee checks (must be completed before submission)
 
@@ -71,7 +75,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 55 pages in generic
+open-access APC of $2,800. Because the manuscript is 63 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.
@@ -89,8 +93,8 @@ charges.
       when submitting to that venue: IEEE format for TDSC; Sage Vancouver
       referencing/template for JCS; keep the generic `article` preprint for
       arXiv.
-- [ ] Verify abstract is 150–200 words (currently 199).
-- [ ] Verify references/URLs (51 entries) and apply the venue bibliography style.
+- [ ] Verify abstract is 150–200 words (currently 200).
+- [ ] Verify references/URLs (55 entries) and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.
 - [ ] Include AI-use/ethics/competing-interest statements as required by the

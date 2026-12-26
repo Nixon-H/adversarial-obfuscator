@@ -1,0 +1,321 @@
+{
+  "artifact": "capture_payload_protected.py",
+  "artifact_profile": "nx-crypto-v2",
+  "artifact_sha256": "16a2e5ba9bb556cd92f2ecf38460f5f9f5028f406b6478486525d030582b9f97",
+  "artifact_split_bootstrap": true,
+  "captures": [
+    {
+      "capture_dir": "capture-035",
+      "delay_arg": 0.35,
+      "dumped_bytes_total": 110260224,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.3506,
+      "post_marker_delay": null,
+      "regions_total": 292,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-045",
+      "delay_arg": 0.45,
+      "dumped_bytes_total": 110260224,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.4505,
+      "post_marker_delay": null,
+      "regions_total": 295,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 6,
+            "member_hits": 6,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 1,
+            "hex_or_base64_hits": 0,
+            "member_hits": 1,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 1
+          }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
+        }
+      },
+      "wait_marker": null
+    },
+    {
+      "capture_dir": "capture-marker",
+      "delay_arg": null,
+      "dumped_bytes_total": 110854144,
+      "frozen_processes": 3,
+      "launch_to_capture_s": 0.5909,
+      "post_marker_delay": 0.05,
+      "regions_total": 299,
+      "scan": {
+        "files": [
+          "core.p0.gz",
+          "core.p1.gz",
+          "core.p2.gz"
+        ],
+        "needles": {
+          "application_marker_component": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 2,
+            "member_hits": 2,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "build_id_text": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 5,
+            "member_hits": 5,
+            "processes_with_hits": [
+              "core.p0.gz",
+              "core.p1.gz",
+              "core.p2.gz"
+            ],
+            "raw_bytes_hits": 0
+          },
+          "purpose_keys": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "raw_key": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          },
+          "root_prk": {
+            "anonymous_rw_members": 0,
+            "hex_or_base64_hits": 0,
+            "member_hits": 0,
+            "processes_with_hits": [],
+            "raw_bytes_hits": 0
+          }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
+        }
+      },
+      "wait_marker": "<operator-local>/marker-prod"
+    }
+  ],
+  "method": "bounded exact-byte memcmp scan over gzipped region dumps; counts/booleans only, raw keys/capture bytes not published",
+  "production_provisioning_note": "Operator-local single-host production-provisioned capture: fresh random release pin and operator seal shard supplied; licence/chain and manifest signing not provisioned; raw captures operator-local; only derived counts published.",
+  "purpose_key_count": 1,
+  "schema": "nx-crypto-v2-memory-forensics/v1"
+}

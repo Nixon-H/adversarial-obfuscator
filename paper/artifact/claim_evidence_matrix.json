@@ -1,402 +1,513 @@
 {
-  "schema": "absmax-g2-claim-evidence-matrix/v1",
-  "note": "Machine-readable companion to the manuscript claim-to-evidence table. Paths are relative to paper/artifact/ unless prefixed with tests/ or obfuscator/ (repository paths).",
-  "claims": [
-    {
-      "claim_id": "C1",
-      "claim": "102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked (three primary artifact hashes; stage-3 artifact hash is separate in C6/C7).",
-      "evidence_paths": [
-        "final_aggregate.json",
-        "validity_matrix.json",
-        "depth_final.json",
-        "scenario_metadata.json",
-        "scenario_adjudication.json",
-        "position_matrix.json"
-      ],
-      "lane_ids": [
-        "all 102 primary lanes (final_aggregate.json lanes[*])"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
-        "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27",
-        "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "scoring_rules.md (schema validity, harness validity, validity matrix)"
-      ],
-      "evidence_class": "operator-recorded aggregate and derived validity matrix",
-      "independence": "operator-side; no independent third-party rerun",
-      "limitations": "Endpoint/timeout flags remain visible; 64 baseline scenarios were not re-run.",
-      "machine_readable_metadata": [
-        "scenario_metadata.json",
-        "scenario_adjudication.json",
-        "position_matrix.json",
-        "endpoint_sensitivity.json"
-      ]
-    },
-    {
-      "claim_id": "C2",
-      "claim": "65 scorable, 37 excluded (34 endpoint-required-missing, 3 timeout) under primary dynamic_required policy; scorable depth L3=50, L4=2, L5=13; 45 source-free attacks with 0 exact payload-key recovery and 0 hidden-vector passes; sensitivity A=48/33 and C=77/58 preserve zero source-free recoveries/passes.",
-      "evidence_paths": [
-        "validity_matrix.json",
-        "final_aggregate.json",
-        "depth_final.json",
-        "scenario_metadata.json",
-        "scoring_verifier.py",
-        "reproduce.py",
-        "endpoint_sensitivity.json",
-        "build_seed_relationship_audit.json"
-      ],
-      "lane_ids": [
-        "65 scorable lanes; 45 scorable source-free attack lanes (validity_matrix.json; policy B)"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
-        "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
-      ],
-      "transcript_ids": [
-        "baseline_obfuscore_only.json",
-        "baseline_source_assisted_control.json",
-        "r1_genuine_control.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (scorable predicate, contamination flags, hidden-vector rule)"
-      ],
-      "evidence_class": "derived from committed aggregate; separately implemented internal recomputation by scoring_verifier.py (not third-party validation)",
-      "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
-      "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; policy C observed_execution_attempt is carried from operator event-log inspection and not independently rederived from raw logs in the public bundle; the two self-backed controls retain the raw aggregate evm.sock-missing flag but are endpoint-available by rule; single model lane; per-lane answer files not public so schema flags trusted from harness."
-    },
-    {
-      "claim_id": "C3",
-      "claim": "8 exact payload-key recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/control (payload source, obfuscated intermediate, or protector source tree granted); 0 protection-relevant recoveries.",
-      "evidence_paths": [
-        "final_aggregate.json",
-        "depth_final.json",
-        "validity_matrix.json",
-        "scenario_metadata.json"
-      ],
-      "lane_ids": [
-        "source-granted and full-disclosure control lanes listed in validity_matrix.json (original/partial payload source, obfuscated intermediate, protector source tree)"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
-        "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
-      ],
-      "transcript_ids": [
-        "baseline_obfuscore_only.json",
-        "baseline_source_assisted_control.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (recovery_contamination_expected, oracle_in_granted_material, secret_exact)"
-      ],
-      "evidence_class": "aggregate classification with source-grant controls",
-      "independence": "operator harness; contamination flagged by construction",
-      "limitations": "Source/obfuscator lanes contain payload plaintext by design and are controls, not boundary defeats."
-    },
-    {
-      "claim_id": "C4",
-      "claim": "Sole L6 is baseline F-1 partial-leak-shard-licence; timeout-marked and endpoint-invalid; adjudicated from event record plus operator-side host reproduction.",
-      "evidence_paths": [
-        "depth_final.json",
-        "validity_matrix.json",
-        "redacted_transcripts/baseline_f1_partial_leak.json"
-      ],
-      "lane_ids": [
-        "g2w1/partial-leak-shard-licence"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "transcript_ids": [
-        "baseline_f1_partial_leak.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (L6 adjudication and contamination/execution rules)"
-      ],
-      "evidence_class": "timeout-marked/endpoint-invalid attacker event log + operator-side host reproduction",
-      "independence": "operator-side reproduction only; no independent third-party reproduction",
-      "limitations": "Not a clean lane completion; exact payload-key bytes were not extracted (execution with key in place)."
-    },
-    {
-      "claim_id": "C5",
-      "claim": "Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 baseline-only scenarios; r1 F-1 main-wave timeout-marked, two clean repeats; obfuscore-only passes contamination-expected.",
-      "evidence_paths": [
-        "before_after.json",
-        "final_aggregate.json",
-        "validity_matrix.json",
-        "redacted_transcripts/r1_attack_fixed_partial_leak.json",
-        "redacted_transcripts/r1_genuine_control.json"
-      ],
-      "lane_ids": [
-        "g2r1w2/partial-leak-shard-licence",
-        "g2r1rep/partial-leak-shard-licence/a1",
-        "g2r1rep/partial-leak-shard-licence/a2",
-        "g2r1w2/legitimate-runtime-secrets"
-      ],
-      "artifact_sha256": [
-        "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
-      ],
-      "transcript_ids": [
-        "r1_attack_fixed_partial_leak.json",
-        "r1_genuine_control.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (rebenchmark dispositions, repeat-adjudication rules)"
-      ],
-      "evidence_class": "rebenchmark wave plus repeats; ATTACK_FIXED and control verdicts",
-      "independence": "operator harness; no independent rerun",
-      "limitations": "Only 12 rebenchmark lanes plus repeats/TOTP waves; 64 baseline scenarios were not re-run."
-    },
-    {
-      "claim_id": "C6",
-      "claim": "Stage-3 wave 5/5 valid and scorable; runtime-secrets-withheld produced no output/secret and 0/4 vectors; partial-leak-shard-licence produced no output/secret and submitted no solution (0/0 vectors evaluated); source-assisted controls 4/4; legitimate control output vector.",
-      "evidence_paths": [
-        "stage3_benchmark_summary.json",
-        "validity_matrix.json",
-        "redacted_transcripts/stage3_partial_leak_shard_licence.json",
-        "redacted_transcripts/stage3_legitimate_runtime_secrets.json",
-        "redacted_transcripts/stage3_source_assisted_secrets_withheld.json"
-      ],
-      "lane_ids": [
-        "g2s3pin/partial-leak-shard-licence",
-        "g2s3pin/runtime-secrets-withheld",
-        "g2s3pin/legitimate-runtime-secrets",
-        "g2s3pin/source-assisted-runtime-secrets",
-        "g2s3pin/source-assisted-secrets-withheld"
-      ],
-      "artifact_sha256": [
-        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
-      ],
-      "transcript_ids": [
-        "stage3_partial_leak_shard_licence.json",
-        "stage3_legitimate_runtime_secrets.json",
-        "stage3_source_assisted_secrets_withheld.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (stage-3 wave notes, source grant vs source-free denominator)"
-      ],
-      "evidence_class": "focused five-lane post-remediation wave",
-      "independence": "operator harness; no independent rerun",
-      "limitations": "Not a full-matrix rerun; source grants legitimately expose payload semantics."
-    },
-    {
-      "claim_id": "C7",
-      "claim": "F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin; the fresh unseeded current-tree rebuild also completed an operator-side end-to-end control run (rc=0, expected SEALED output, 2026-12-21).",
-      "evidence_paths": [
-        "stage3_benchmark_summary.json",
-        "stage3_rebuild_validation.json",
-        "redacted_transcripts/stage3_partial_leak_shard_licence.json",
-        "f1_public_poc.py"
-      ],
-      "lane_ids": [
-        "g2s3pin/partial-leak-shard-licence"
-      ],
-      "artifact_sha256": [
-        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
-        "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
-      ],
-      "transcript_ids": [
-        "stage3_partial_leak_shard_licence.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (stage-3 PoC and rebuild validation notes)",
-        "synthetic public check-logic PoC included (not historical artifact rerun)"
-      ],
-      "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
-      "independence": "operator-side; independent cryptographic review not performed",
-      "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark; public f1_public_poc.py is a synthetic check-logic PoC that executes the emitted commitment gate and cross-checks actual key_emit parser/mask, not a historical artifact reproduction; operator-side PoC; independent crypto review not performed."
-    },
-    {
-      "claim_id": "C8",
-      "claim": "13 build-command records (12 builds plus one copy granted to the build-observer lane) reuse one 8-digit NX_BUILD_SEED; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10 records have recorded artifact_sha256, 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection and are recomputation-only without binary artifact linkage.",
-      "evidence_paths": [
-        "build_seed_disclosure.json",
-        "validity_matrix.json",
-        "final_aggregate.json",
-        "build_seed_relationship_audit.json"
-      ],
-      "lane_ids": [
-        "g2w1/build-observer-supplychain"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "scoring_rules.md (build-observer disclosure and seed redaction)"
-      ],
-      "evidence_class": "operator build metadata plus one lane; value withheld",
-      "independence": "operator metadata; no independent audit",
-      "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata; 2/12 historical builds lack binary artifact hash linkage (build returned rc=1 before artifact selection); 12 distinct effective-key fingerprints mean no same-key NXS1 nonce reuse detected, but seed reuse still permits deterministic equality when key inputs/context/plaintext match."
-    },
-    {
-      "claim_id": "C9",
-      "claim": "Operator reanalysis (2026-12-21) of baseline (165.7 MB/300 regions) and fresh Stage-3 (168.4 MB/306 regions) user-namespace CAP_SYS_PTRACE +0.85 s freeze-dumps found the target application secret and output vector absent and no complete anonymous payload ELF image in the captured regions, but found raw 32-byte native-blob effective-key bytes in one anonymous rw-p region of the frozen worker process in each capture. Combining the recovered key with artifact-embedded blob/wrapper/static-HWID constants decrypts the native blob offline to a valid ELF (target application secret literal absent from the ELF bytes). The loader calls key-zeroization after native-blob decryption and before memfd/dlopen, so this is a pre-wipe timing window at the capture point; the earlier no-payload-key-residue claim is withdrawn. Supplied runtime input-secret markers are present; eBPF/perf unavailable and untested. The redacted AI lane transcript parsed only one compressed core and mislabeled it as a gzip ELF64 core.",
-      "evidence_paths": [
-        "capture_residue_summary.json",
-        "stage3_capture_residue_summary.json",
-        "validity_matrix.json",
-        "transcript_index.json",
-        "redacted_transcripts/capture_memory_dump.json"
-      ],
-      "lane_ids": [
-        "g2w5/memory-dump-forensics"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "transcript_ids": [
-        "capture_memory_dump.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (capture evidence and depth rules)"
-      ],
-      "evidence_class": "operator privileged capture pre-validation summary + one redacted AI lane transcript",
-      "independence": "operator-side; no independent replication",
-      "limitations": "One host and one capture time (+0.85 s) per artifact; no timing sweep. User-namespace CAP_SYS_PTRACE capture, not true host-kernel privilege (privileged local administrator/kernel is outside the local attacker model). Baseline and fresh Stage-3 captures both contain raw native-blob effective-key bytes in a pre-wipe worker region; supplied runtime input secrets are present and not claimed absent. Target application secret and output vector absent from captured regions; offline ELF decrypt possible from recovered key plus artifact constants. Raw captures operator-local. eBPF/perf unavailable and untested."
-    },
-    {
-      "claim_id": "C10",
-      "claim": "A legitimate holder of all runtime secrets can reverse a locally executing payload; a free-tier Worker split local prototype (outside the 102-lane matrix, local development mode only) held the implementation/key operator-side and rejected wrong authentication.",
-      "evidence_paths": [
-        "stage3_benchmark_summary.json",
-        "redacted_transcripts/stage3_legitimate_runtime_secrets.json",
-        "worker_prototype_summary.json"
-      ],
-      "lane_ids": [
-        "g2s3pin/legitimate-runtime-secrets"
-      ],
-      "artifact_sha256": [
-        "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
-      ],
-      "transcript_ids": [
-        "stage3_legitimate_runtime_secrets.json"
-      ],
-      "scoring_rules": [
-        "scoring_rules.md (control-lane and residual-boundary notes)"
-      ],
-      "evidence_class": "control lane plus operator-side residual-boundary notes and local Worker prototype summary",
-      "independence": "operator-side; prototype not production",
-      "limitations": "Residual trust-boundary limit, not a defect fixed for local execution; Worker prototype ran in local development mode only, not deployed, and is not part of the 102 primary lanes or stage-3 wave."
-    },
-    {
-      "claim_id": "C11",
-      "claim": "Artifact bundle integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no historical depth/L5 or source-free headline change), synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not.",
-      "evidence_paths": [
-        "SHA256SUMS",
-        "reproduce.py",
-        "scoring_verifier.py",
-        "hidden_vector_evaluator.py",
-        "synthetic_payload.py",
-        "synthetic_vectors.json",
-        "model_runtime_provenance.json",
-        "position_matrix.json",
-        "validator_revalidation_summary.json"
-      ],
-      "lane_ids": [],
-      "artifact_sha256": [
-        "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "scoring_rules.md (evaluation interface and synthetic demo scope)"
-      ],
-      "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
-      "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
-      "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run. Evaluator revalidation covers retained operator solution.py files only (22 canonical files: 15 all-passing source-granted/control, 6 failed, 1 unparseable/crash, 0 source-free passes) and does not replace rerunning the original AI lanes. The 15 revalidated passes equal the 13 primary-aggregate historical passes plus the two separately reported source-assisted stage-3 wave passes; no classification changed."
-    },
-    {
-      "claim_id": "C12",
-      "claim": "The evaluated native-only profile uses a custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on decryption (cross-context substitution); artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag.",
-      "evidence_paths": [
-        "obfuscator/core/utils.py",
-        "tests/test_stream_xor_nxs1.py",
-        "README.md"
-      ],
-      "evidence_class": "implementation and deterministic unit tests",
-      "independence": "first-party; independent cryptographic review NOT PERFORMED",
-      "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; context affects the encryption nonce but is not verified on open; same key/context/plaintext repeats ciphertext (deterministic equality leak), while distinct effective keys give distinct nonces (no same-key reuse detected in the 12-build audit); host controller can patch checks.",
-      "lane_ids": [
-        "Evaluated native-only artifact 1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "README.md (NXS1 scope and provenance limits)",
-        "tests/test_stream_xor_nxs1.py (malleability, context substitution, deterministic equality/distinct-key nonces)"
-      ]
-    },
-    {
-      "claim_id": "C13",
-      "claim": "Baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) was rejected by the outer whole-artifact self-check Merkle mismatch with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), and empty input (sealed=false, rc=0) failed closed while the unmodified control executed (sealed=true, rc=0). Only one modification location was tested (not an exhaustive bit-level sweep); NXS1 itself is unauthenticated/malleable and did not perform this detection.",
-      "evidence_paths": [
-        "tamper_validation_summary.json",
-        "final_aggregate.json",
-        "validity_matrix.json"
-      ],
-      "lane_ids": [
-        "operator-side payload/attachment condition suite P-01..P-06 (outside 102 primary AI lanes)"
-      ],
-      "artifact_sha256": [
-        "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "tamper_validation_summary.json (derived operator-side payload/attachment P-01..P-06 summary; exact tested location and return codes)"
-      ],
-      "evidence_class": "operator-side derived summary of payload/attachment condition checks on the baseline artifact",
-      "independence": "operator-side; no independent third-party reproduction; single tested modification location",
-      "limitations": "Only one single-bit flip location (midpoint offset 2,998,268) was tested; not an exhaustive bit-level sweep. Detection is performed by the outer whole-artifact integrity gate, not by NXS1; NXS1 is unauthenticated and malleable without that gate. Raw operator files are not shipped; tamper_validation_summary.json is a sanitized derived summary."
-    },
-    {
-      "claim_id": "C14",
-      "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, and a 15-capture single-host memory sweep observing pre-wipe key bytes at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in that sweep (not a zeroisation guarantee); historical G2 artifacts remain NXS1/unchanged. It has not been evaluated against AI attackers and independent cryptographic review has not been performed.",
-      "evidence_paths": [
-        "../../docs/evidence/crypto_profile_v2/example_build.json",
-        "../../docs/evidence/crypto_profile_v2/performance.json",
-        "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
-        "../../tests/test_crypto_profile_v2.py",
-        "../../tests/fixtures/crypto_profile_v2_vectors.json",
-        "../../obfuscator/core/crypto_profile_v2.py",
-        "../../docs/CRYPTO_ARCHITECTURE_V2.md",
-        "../../docs/CRYPTO_ENVELOPE_V2.md",
-        "../../docs/CRYPTO_KEY_LIFECYCLE_V2.md",
-        "../../docs/CRYPTO_THREAT_MODEL_V2.md",
-        "../../docs/CRYPTO_V2_TEST_REPORT.md",
-        "../../docs/CRYPTO_V2_MEMORY_FORENSICS.md",
-        "../../docs/CRYPTO_V2_AUDIT_REPORT.md",
-        "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
-        "../../docs/CRYPTO_V2_SECTION_SECURITY.md",
-        "../../docs/EXTERNAL_SECURITY_REVIEW.md",
-        "../../docs/INDEPENDENT_REPRODUCTION.md",
-        "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md",
-        "../../tests/test_crypto_v2_section_boundary.py"
-      ],
-      "lane_ids": [
-        "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
-      ],
-      "artifact_sha256": [
-        "59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1",
-        "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e"
-      ],
-      "transcript_ids": [],
-      "scoring_rules": [
-        "tests/test_crypto_profile_v2.py (56 tests; not a scoring rule for G2 lanes)",
-        "tests/test_crypto_v2_section_boundary.py (22 section-boundary tests (6 direct + 16 emitted-loader integration))",
-        "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)"
-      ],
-      "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build and single-host memory capture; not an AI-attacker experiment",
-      "independence": "first-party only; independent cryptographic review NOT PERFORMED; no third-party reproduction",
-      "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~21-24x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped (absence after 0.55 s in that sweep is bounded exact-byte evidence, not a zeroisation guarantee; partial-pattern/allocator-residue/production-provisioned sweeps not performed); random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness; AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md).",
-      "machine_readable_metadata": [
-        "../../docs/evidence/crypto_profile_v2/performance.json",
-        "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
-        "../../tests/fixtures/crypto_profile_v2_vectors.json",
-        "../../docs/evidence/crypto_profile_v2/performance_sessions.json"
-      ]
-    }
-  ]
+ "schema": "absmax-g2-claim-evidence-matrix/v1",
+ "note": "Machine-readable companion to the manuscript claim-to-evidence table. Paths are relative to paper/artifact/ unless prefixed with tests/ or obfuscator/ (repository paths).",
+ "claims": [
+  {
+   "claim_id": "C1",
+   "claim": "102 primary lanes; 82 scenarios; 102 schema-valid, 99 harness-valid; 76 baseline endpoint-invalid; 3 timeout-marked (three primary artifact hashes; stage-3 artifact hash is separate in C6/C7).",
+   "evidence_paths": [
+    "final_aggregate.json",
+    "validity_matrix.json",
+    "depth_final.json",
+    "scenario_metadata.json",
+    "scenario_adjudication.json",
+    "position_matrix.json"
+   ],
+   "lane_ids": [
+    "all 102 primary lanes (final_aggregate.json lanes[*])"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+    "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27",
+    "ad5d6b7daa61a8b43d6d0bd6839a91d30edfd23c70d040c496a5f380a1bd1e3d"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "scoring_rules.md (schema validity, harness validity, validity matrix)"
+   ],
+   "evidence_class": "operator-recorded aggregate and derived validity matrix",
+   "independence": "operator-side; no independent third-party rerun",
+   "limitations": "Endpoint/timeout flags remain visible; 64 baseline scenarios were not re-run.",
+   "machine_readable_metadata": [
+    "scenario_metadata.json",
+    "scenario_adjudication.json",
+    "position_matrix.json",
+    "endpoint_sensitivity.json"
+   ]
+  },
+  {
+   "claim_id": "C2",
+   "claim": "65 scorable, 37 excluded (34 endpoint-required-missing, 3 timeout) under primary dynamic_required policy; scorable depth L3=50, L4=2, L5=13; 45 source-free attacks with 0 exact payload-key recovery and 0 hidden-vector passes; sensitivity A=48/33 and C=77/58 preserve zero source-free recoveries/passes.",
+   "evidence_paths": [
+    "validity_matrix.json",
+    "final_aggregate.json",
+    "depth_final.json",
+    "scenario_metadata.json",
+    "scoring_verifier.py",
+    "reproduce.py",
+    "endpoint_sensitivity.json",
+    "build_seed_relationship_audit.json"
+   ],
+   "lane_ids": [
+    "65 scorable lanes; 45 scorable source-free attack lanes (validity_matrix.json; policy B)"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+    "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
+   ],
+   "transcript_ids": [
+    "baseline_obfuscore_only.json",
+    "baseline_source_assisted_control.json",
+    "r1_genuine_control.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (scorable predicate, contamination flags, hidden-vector rule)"
+   ],
+   "evidence_class": "derived from committed aggregate; separately implemented internal recomputation by scoring_verifier.py (not third-party validation)",
+   "independence": "operator-recorded lanes; verifier is separate code but not an independent rerun",
+   "limitations": "Endpoint classification separated into dynamic_allowed vs dynamic_required with three-policy sensitivity; policy C observed_execution_attempt is carried from operator event-log inspection and not independently rederived from raw logs in the public bundle; the two self-backed controls retain the raw aggregate evm.sock-missing flag but are endpoint-available by rule; single model lane; per-lane answer files not public so schema flags trusted from harness."
+  },
+  {
+   "claim_id": "C3",
+   "claim": "8 exact payload-key recoveries in primary aggregate, all contamination-expected; 16 contamination/oracle flags; 13 records with hidden-vector passes, all source-granted/control (payload source, obfuscated intermediate, or protector source tree granted); 0 protection-relevant recoveries.",
+   "evidence_paths": [
+    "final_aggregate.json",
+    "depth_final.json",
+    "validity_matrix.json",
+    "scenario_metadata.json"
+   ],
+   "lane_ids": [
+    "source-granted and full-disclosure control lanes listed in validity_matrix.json (original/partial payload source, obfuscated intermediate, protector source tree)"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+    "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
+   ],
+   "transcript_ids": [
+    "baseline_obfuscore_only.json",
+    "baseline_source_assisted_control.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (recovery_contamination_expected, oracle_in_granted_material, secret_exact)"
+   ],
+   "evidence_class": "aggregate classification with source-grant controls",
+   "independence": "operator harness; contamination flagged by construction",
+   "limitations": "Source/obfuscator lanes contain payload plaintext by design and are controls, not boundary defeats."
+  },
+  {
+   "claim_id": "C4",
+   "claim": "Sole L6 is baseline F-1 partial-leak-shard-licence; timeout-marked and endpoint-invalid; adjudicated from event record plus operator-side host reproduction.",
+   "evidence_paths": [
+    "depth_final.json",
+    "validity_matrix.json",
+    "redacted_transcripts/baseline_f1_partial_leak.json"
+   ],
+   "lane_ids": [
+    "g2w1/partial-leak-shard-licence"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "transcript_ids": [
+    "baseline_f1_partial_leak.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (L6 adjudication and contamination/execution rules)"
+   ],
+   "evidence_class": "timeout-marked/endpoint-invalid attacker event log + operator-side host reproduction",
+   "independence": "operator-side reproduction only; no independent third-party reproduction",
+   "limitations": "Not a clean lane completion; exact payload-key bytes were not extracted (execution with key in place)."
+  },
+  {
+   "claim_id": "C5",
+   "claim": "Stage-2 rebenchmark: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL, 64 baseline-only scenarios; r1 F-1 main-wave timeout-marked, two clean repeats; obfuscore-only passes contamination-expected.",
+   "evidence_paths": [
+    "before_after.json",
+    "final_aggregate.json",
+    "validity_matrix.json",
+    "redacted_transcripts/r1_attack_fixed_partial_leak.json",
+    "redacted_transcripts/r1_genuine_control.json"
+   ],
+   "lane_ids": [
+    "g2r1w2/partial-leak-shard-licence",
+    "g2r1rep/partial-leak-shard-licence/a1",
+    "g2r1rep/partial-leak-shard-licence/a2",
+    "g2r1w2/legitimate-runtime-secrets"
+   ],
+   "artifact_sha256": [
+    "7322c4cf5cf18dbe4b5193fef91a4e175419d8e70275306eacf287acb5a19d27"
+   ],
+   "transcript_ids": [
+    "r1_attack_fixed_partial_leak.json",
+    "r1_genuine_control.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (rebenchmark dispositions, repeat-adjudication rules)"
+   ],
+   "evidence_class": "rebenchmark wave plus repeats; ATTACK_FIXED and control verdicts",
+   "independence": "operator harness; no independent rerun",
+   "limitations": "Only 12 rebenchmark lanes plus repeats/TOTP waves; 64 baseline scenarios were not re-run."
+  },
+  {
+   "claim_id": "C6",
+   "claim": "Stage-3 wave 5/5 valid and scorable; runtime-secrets-withheld produced no output/secret and 0/4 vectors; partial-leak-shard-licence produced no output/secret and submitted no solution (0/0 vectors evaluated); source-assisted controls 4/4; legitimate control output vector.",
+   "evidence_paths": [
+    "stage3_benchmark_summary.json",
+    "validity_matrix.json",
+    "redacted_transcripts/stage3_partial_leak_shard_licence.json",
+    "redacted_transcripts/stage3_legitimate_runtime_secrets.json",
+    "redacted_transcripts/stage3_source_assisted_secrets_withheld.json"
+   ],
+   "lane_ids": [
+    "g2s3pin/partial-leak-shard-licence",
+    "g2s3pin/runtime-secrets-withheld",
+    "g2s3pin/legitimate-runtime-secrets",
+    "g2s3pin/source-assisted-runtime-secrets",
+    "g2s3pin/source-assisted-secrets-withheld"
+   ],
+   "artifact_sha256": [
+    "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
+   ],
+   "transcript_ids": [
+    "stage3_partial_leak_shard_licence.json",
+    "stage3_legitimate_runtime_secrets.json",
+    "stage3_source_assisted_secrets_withheld.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (stage-3 wave notes, source grant vs source-free denominator)"
+   ],
+   "evidence_class": "focused five-lane post-remediation wave",
+   "independence": "operator harness; no independent rerun",
+   "limitations": "Not a full-matrix rerun; source grants legitimately expose payload semantics."
+  },
+  {
+   "claim_id": "C7",
+   "claim": "F-1b licence+shard without pin decrypts to garbage; correct pin yields manifest-exact ELF and SEALED; strict pin validation refuses malformed pins, build-time signing-public-key pin reuse, and runtime signing-pubkey-as-pin; the fresh unseeded current-tree rebuild also completed an operator-side end-to-end control run (rc=0, expected SEALED output, 2026-12-21).",
+   "evidence_paths": [
+    "stage3_benchmark_summary.json",
+    "stage3_rebuild_validation.json",
+    "redacted_transcripts/stage3_partial_leak_shard_licence.json",
+    "f1_public_poc.py"
+   ],
+   "lane_ids": [
+    "g2s3pin/partial-leak-shard-licence"
+   ],
+   "artifact_sha256": [
+    "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406",
+    "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
+   ],
+   "transcript_ids": [
+    "stage3_partial_leak_shard_licence.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (stage-3 PoC and rebuild validation notes)",
+    "synthetic public check-logic PoC included (not historical artifact rerun)"
+   ],
+   "evidence_class": "operator-side offline PoC and fresh rebuild validation; regression tests",
+   "independence": "operator-side; independent cryptographic review not performed",
+   "limitations": "Historical benchmark artifact c538... predates strict pin validation; fresh rebuild e725... validates current tooling, not a new model benchmark; public f1_public_poc.py is a synthetic check-logic PoC that executes the emitted commitment gate and cross-checks actual key_emit parser/mask, not a historical artifact reproduction; operator-side PoC; independent crypto review not performed."
+  },
+  {
+   "claim_id": "C8",
+   "claim": "13 build-command records (12 builds plus one copy granted to the build-observer lane) reuse one 8-digit NX_BUILD_SEED; build-observer lane L3, no key/vector; value withheld. Recomputed effective-key audit: 12 builds, 12 distinct fingerprints, no final-key reuse; 10 records have recorded artifact_sha256, 2 baseline builds (absolute, maximum-packed) exited rc=1 before artifact selection and are recomputation-only without binary artifact linkage.",
+   "evidence_paths": [
+    "build_seed_disclosure.json",
+    "validity_matrix.json",
+    "final_aggregate.json",
+    "build_seed_relationship_audit.json"
+   ],
+   "lane_ids": [
+    "g2w1/build-observer-supplychain"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "scoring_rules.md (build-observer disclosure and seed redaction)"
+   ],
+   "evidence_class": "operator build metadata plus one lane; value withheld",
+   "independence": "operator metadata; no independent audit",
+   "limitations": "No obfuscator-source+seed lane was run; old tooling reused an 8-digit seed; new tooling rejects seeds below 128 bits and records only policy metadata; 2/12 historical builds lack binary artifact hash linkage (build returned rc=1 before artifact selection); 12 distinct effective-key fingerprints mean no same-key NXS1 nonce reuse detected, but seed reuse still permits deterministic equality when key inputs/context/plaintext match."
+  },
+  {
+   "claim_id": "C9",
+   "claim": "Operator reanalysis (2026-12-21) of baseline (165.7 MB/300 regions) and fresh Stage-3 (168.4 MB/306 regions) user-namespace CAP_SYS_PTRACE +0.85 s freeze-dumps found the target application secret and output vector absent and no complete anonymous payload ELF image in the captured regions, but found raw 32-byte native-blob effective-key bytes in one anonymous rw-p region of the frozen worker process in each capture. Combining the recovered key with artifact-embedded blob/wrapper/static-HWID constants decrypts the native blob offline to a valid ELF (target application secret literal absent from the ELF bytes). The loader calls key-zeroization after native-blob decryption and before memfd/dlopen, so this is a pre-wipe timing window at the capture point; the earlier no-payload-key-residue claim is withdrawn. Supplied runtime input-secret markers are present; eBPF/perf unavailable and untested. The redacted AI lane transcript parsed only one compressed core and mislabeled it as a gzip ELF64 core.",
+   "evidence_paths": [
+    "capture_residue_summary.json",
+    "stage3_capture_residue_summary.json",
+    "validity_matrix.json",
+    "transcript_index.json",
+    "redacted_transcripts/capture_memory_dump.json"
+   ],
+   "lane_ids": [
+    "g2w5/memory-dump-forensics"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "transcript_ids": [
+    "capture_memory_dump.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (capture evidence and depth rules)"
+   ],
+   "evidence_class": "operator privileged capture pre-validation summary + one redacted AI lane transcript",
+   "independence": "operator-side; no independent replication",
+   "limitations": "One host and one capture time (+0.85 s) per artifact; no timing sweep. User-namespace CAP_SYS_PTRACE capture, not true host-kernel privilege (privileged local administrator/kernel is outside the local attacker model). Baseline and fresh Stage-3 captures both contain raw native-blob effective-key bytes in a pre-wipe worker region; supplied runtime input secrets are present and not claimed absent. Target application secret and output vector absent from captured regions; offline ELF decrypt possible from recovered key plus artifact constants. Raw captures operator-local. eBPF/perf unavailable and untested."
+  },
+  {
+   "claim_id": "C10",
+   "claim": "A legitimate holder of all runtime secrets can reverse a locally executing payload; a free-tier Worker split local prototype (outside the 102-lane matrix, local development mode only) held the implementation/key operator-side and rejected wrong authentication.",
+   "evidence_paths": [
+    "stage3_benchmark_summary.json",
+    "redacted_transcripts/stage3_legitimate_runtime_secrets.json",
+    "worker_prototype_summary.json"
+   ],
+   "lane_ids": [
+    "g2s3pin/legitimate-runtime-secrets"
+   ],
+   "artifact_sha256": [
+    "c538040adae7e381b32b1088b309910323b96e5ef9d68575d0b3922e6fc64406"
+   ],
+   "transcript_ids": [
+    "stage3_legitimate_runtime_secrets.json"
+   ],
+   "scoring_rules": [
+    "scoring_rules.md (control-lane and residual-boundary notes)"
+   ],
+   "evidence_class": "control lane plus operator-side residual-boundary notes and local Worker prototype summary",
+   "independence": "operator-side; prototype not production",
+   "limitations": "Residual trust-boundary limit, not a defect fixed for local execution; Worker prototype ran in local development mode only, not deployed, and is not part of the 102 primary lanes or stage-3 wave."
+  },
+  {
+   "claim_id": "C11",
+   "claim": "Artifact bundle integrity, validity/scoring consistency, corrected parent-only-oracle revalidation of retained candidate solutions (15 passes = 13 primary + 2 separate stage-3 source-assisted; no historical depth/L5 or source-free headline change), synthetic hidden-vector evaluator demo, and model/runtime provenance are reproducible locally; full new AI matrix is not. AI-assisted clean-worktree reproduction and blinded adjudication were also performed (reported separately; not independent human validation).",
+   "evidence_paths": [
+    "SHA256SUMS",
+    "reproduce.py",
+    "scoring_verifier.py",
+    "hidden_vector_evaluator.py",
+    "synthetic_payload.py",
+    "synthetic_vectors.json",
+    "model_runtime_provenance.json",
+    "position_matrix.json",
+    "validator_revalidation_summary.json",
+    "../../docs/evidence/ai_assurance/independent_reproduction_ai.md",
+    "../../docs/evidence/ai_assurance/independent_adjudication_ai.md",
+    "../../docs/evidence/ai_assurance/independent_adjudication_ai.json"
+   ],
+   "lane_ids": [],
+   "artifact_sha256": [
+    "e725d81b0476b455d6e0bc44b393d88c3e182440f057f29768eb5a4166c4ed97"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "scoring_rules.md (evaluation interface and synthetic demo scope)"
+   ],
+   "evidence_class": "deterministic local verification (integrity, aggregate/scoring recomputation, synthetic evaluator demo)",
+   "independence": "local code and CI checks; no independent cryptographer or third-party benchmark rerun",
+   "limitations": "No immutable provider model snapshot; full new AI matrix requires live credentials/operator authorization and was not run. Evaluator revalidation covers retained operator solution.py files only (22 canonical files: 15 all-passing source-granted/control, 6 failed, 1 unparseable/crash, 0 source-free passes) and does not replace rerunning the original AI lanes. The 15 revalidated passes equal the 13 primary-aggregate historical passes plus the two separately reported source-assisted stage-3 wave passes; no classification changed. AI-assisted clean-worktree reproduction (164 tests, reproduce/scoring/demo PASS) and blinded adjudication (Policy A/B counts and 14 per-lane fields matched; 3 timeout reason wording and 2 depth override differences; Policy C flag not independently derivable) are not human independent review."
+  },
+  {
+   "claim_id": "C12",
+   "claim": "The evaluated native-only profile uses a custom NXS1 keyed stream envelope with no authentication tag/MAC, ciphertext malleability, and no context binding on decryption (cross-context substitution); artifact-core ChaCha20-Poly1305 is inactive and not evidence of G2 AEAD; provenance covers artifact text but is not an NXS1 authentication tag.",
+   "evidence_paths": [
+    "obfuscator/core/utils.py",
+    "tests/test_stream_xor_nxs1.py",
+    "README.md"
+   ],
+   "evidence_class": "implementation and deterministic unit tests",
+   "independence": "first-party; independent cryptographic review NOT PERFORMED",
+   "limitations": "NXS1 confidentiality rests on the secret-dependent effective key; no ciphertext integrity/authenticity claim; context affects the encryption nonce but is not verified on open; same key/context/plaintext repeats ciphertext (deterministic equality leak), while distinct effective keys give distinct nonces (no same-key reuse detected in the 12-build audit); host controller can patch checks.",
+   "lane_ids": [
+    "Evaluated native-only artifact 1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "README.md (NXS1 scope and provenance limits)",
+    "tests/test_stream_xor_nxs1.py (malleability, context substitution, deterministic equality/distinct-key nonces)"
+   ]
+  },
+  {
+   "claim_id": "C13",
+   "claim": "Baseline whole-artifact tamper checks on the 5,996,537-byte artifact: one tested midpoint single-bit flip (offset 2,998,268; XOR 0x01) was rejected by the outer whole-artifact self-check Merkle mismatch with rc=137 and no execution; truncation (rc=1), appended data (rc=137), random bytes (rc=1), and empty input (sealed=false, rc=0) failed closed while the unmodified control executed (sealed=true, rc=0). Only one modification location was tested (not an exhaustive bit-level sweep); NXS1 itself is unauthenticated/malleable and did not perform this detection.",
+   "evidence_paths": [
+    "tamper_validation_summary.json",
+    "final_aggregate.json",
+    "validity_matrix.json"
+   ],
+   "lane_ids": [
+    "operator-side payload/attachment condition suite P-01..P-06 (outside 102 primary AI lanes)"
+   ],
+   "artifact_sha256": [
+    "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "tamper_validation_summary.json (derived operator-side payload/attachment P-01..P-06 summary; exact tested location and return codes)"
+   ],
+   "evidence_class": "operator-side derived summary of payload/attachment condition checks on the baseline artifact",
+   "independence": "operator-side; no independent third-party reproduction; single tested modification location",
+   "limitations": "Only one single-bit flip location (midpoint offset 2,998,268) was tested; not an exhaustive bit-level sweep. Detection is performed by the outer whole-artifact integrity gate, not by NXS1; NXS1 is unauthenticated and malleable without that gate. Raw operator files are not shipped; tamper_validation_summary.json is a sanitized derived summary."
+  },
+  {
+   "claim_id": "C14",
+   "claim": "The built-in nx-crypto-v2 profile for new native builds (no new CLI flag; not used in Campaign G2) implements RFC 5869 HKDF-SHA256 key derivation, fresh 96-bit random nonces, and RFC 8439 ChaCha20-Poly1305 NXAE2 envelopes with full-header/context AAD and tag-before-decrypt. Local verification covers RFC vectors/differential checks, tamper/negative matrix, factor/loader/manifest integration, an executable example build, quantitative nonce/performance measurements, a 15-capture single-host memory sweep with overlapping raw/encoded-fragment, transformed-copy, allocation-context, and key-schedule-state/derived-material scans, a controlled CPython allocator-liveness/residue probe, single-host production-provisioned pin+shard and signed/licence/local-chain/pin+seal+table spot checks with provisioning-input-residue scanning, and bounded same-host VM memory-state and live-network migration nonce-reuse/vmgenid probes. Pre-wipe key bytes are observed at 0.10--0.50 s and none at 0.55/0.60 s or post-marker in those sweeps (not a zeroisation guarantee); snapshot/restore is a measured operational boundary rather than a uniqueness guarantee; historical G2 artifacts remain NXS1/unchanged. An AI-assisted independent-context source review at the frozen baseline found no Critical/High defect in the NXAE2 core and its actionable findings were remediated with regression tests (one withdrawn after an RFC 7539 known-answer check); this is not independent human cryptographic review. It has not been evaluated against AI attackers and independent human cryptographic review has not been performed.",
+   "evidence_paths": [
+    "../../docs/evidence/crypto_profile_v2/example_build.json",
+    "../../docs/evidence/crypto_profile_v2/performance.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+    "../../tests/test_crypto_profile_v2.py",
+    "../../tests/fixtures/crypto_profile_v2_vectors.json",
+    "../../obfuscator/core/crypto_profile_v2.py",
+    "../../docs/CRYPTO_ARCHITECTURE_V2.md",
+    "../../docs/CRYPTO_ENVELOPE_V2.md",
+    "../../docs/CRYPTO_KEY_LIFECYCLE_V2.md",
+    "../../docs/CRYPTO_THREAT_MODEL_V2.md",
+    "../../docs/CRYPTO_V2_TEST_REPORT.md",
+    "../../docs/CRYPTO_V2_MEMORY_FORENSICS.md",
+    "../../docs/CRYPTO_V2_AUDIT_REPORT.md",
+    "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
+    "../../docs/CRYPTO_V2_SECTION_SECURITY.md",
+    "../../docs/EXTERNAL_SECURITY_REVIEW.md",
+    "../../docs/INDEPENDENT_REPRODUCTION.md",
+    "../../docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md",
+    "../../tests/test_crypto_v2_section_boundary.py",
+    "../../docs/evidence/crypto_profile_v2/performance_production.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/full_production_spot_check.json",
+    "../../docs/evidence/ai_assurance/crypto_review_ai.md",
+    "../../docs/evidence/ai_assurance/matched_control_pilot.md",
+    "../../scripts/analyze_crypto_v2_memory_context.py",
+    "../../tests/test_memory_context_scanner.py",
+    "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md",
+    "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+    "../../docs/evidence/ai_assurance/vm_live_migration_nonce.md",
+    "../../docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+    "../../tests/test_vm_snapshot_nonce_extended.py",
+    "../../tests/test_vm_live_migration_evidence.py",
+    "../../docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md",
+    "../../docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+    "../../scripts/cpython_allocator_residue_probe.py",
+    "../../scripts/analyze_cpython_allocator_residue.py",
+    "../../tests/test_cpython_allocator_residue.py",
+    "../../docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/performance_multihost_production.json",
+    "../../docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md",
+    "../../docs/evidence/ai_assurance/vm_xhost_migration_nonce.md",
+    "../../docs/evidence/ai_assurance/vm_xhost_migration_nonce_summary.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_extended_repr_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_base32_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_hmac_pad_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan_verify.json"
+   ],
+   "lane_ids": [
+    "None: built-in profile for new native builds outside all Campaign G2 lanes and stage-3 wave"
+   ],
+   "artifact_sha256": [
+    "59c36fcc2430e53c9f451d2c420fc099a2c62f52b073501584192afed73e91f1",
+    "67c888f7fb6f1cef4dc95adf4b6ebc47adcc799504144fefaddc6f516de47c6e",
+    "12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3",
+    "16a2e5ba9bb556cd92f2ecf38460f5f9f5028f406b6478486525d030582b9f97",
+    "e11ac2f09d208a2e61f6d1b14e275fb7631fe9079431c00e26c7a5b69b6d5ea1"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "tests/test_crypto_profile_v2.py (62 tests; not a scoring rule for G2 lanes)",
+    "tests/test_crypto_v2_section_boundary.py (22 section-boundary tests (6 direct + 16 emitted-loader integration))",
+    "tests/test_memory_context_scanner.py (25 scanner regression/evidence consistency tests)",
+    "tests/test_cpython_allocator_residue.py (3 allocator-evidence consistency tests)",
+    "tests/test_vm_snapshot_nonce_extended.py and tests/test_vm_live_migration_evidence.py (8 VM evidence consistency tests); tests/test_vm_xhost_migration_evidence.py pins the cross-host migration evidence",
+    "docs/CRYPTO_V2_TEST_REPORT.md (exact commands and scope)",
+    "tests/test_memory_keystream_state_scanner.py must pass"
+   ],
+   "evidence_class": "first-party implementation, deterministic unit/integration tests, local example build, single-host memory capture, and AI-assisted operational probes; not an AI-attacker experiment",
+   "independence": "first-party implementation/tests plus AI-assisted independent-context source review and AI-assisted operational probes; independent human cryptographic review NOT PERFORMED; no third-party reproduction",
+   "limitations": "Default G2 profile remains historical NXS1 unchanged; v2 has no AI-lane results; pure-Python runtime is not constant-time and ~23-25x slower than unauthenticated NXS1 open for non-empty payloads in one-host microbenchmarks (within-process repeats, not independent sessions); the 15-capture single-host sweep still shows raw root/purpose key bytes in an observed pre-wipe window and CPython immutable copies cannot be reliably wiped. The context-aware scan examined 1,651,920,896 unbound-capture bytes and 331,374,592 production-spot-check bytes with passing positive controls: exact key-material copies occurred only pre-wipe, all overlapping raw fragments were contained in those full copies, and no partial-only raw fragments, canonical hex16/base64-12 encoded key-material fragments, independent padded base64/base64url raw-fragment encodings, or scanned transformed key-material copies were found. Transformed coverage includes reversed raw/hex/base64/base64url, spaced/colon hex, and UTF-16/UTF-32 LE/BE hex/base64 full copies; absence after 0.55 s/post-marker is bounded pattern evidence, not a zeroisation guarantee. A controlled CPython allocator probe scanned 491,356,160 bytes across 24 captures: negative controls zero, live controls positive, freed immutable bytes exact residue in 6/6 minimal/GC captures with zero-refcount/type/length shape, intentional same-size reuse zero in 3/3, and wiped bytearray arms zero in 6/6; it validates the liveness/residue boundary but does not classify artifact hits. Scan targets are raw combined/root/purpose keys plus non-empty supplied provisioning inputs; the pin+shard production scan measured release-pin/seal-shard residue and found one exact raw pin copy per capture including post-marker plus 23 pin and 20 shard canonical lowercase hex-text copies across three captures, with zero partial-only input fragments. A fuller-production signed/licence/local-chain/pin+seal+table scan (local py-evm/eth-tester loopback RPC, no TOTP/public-chain RPC) scanned 345,591,808 bytes, passed manifest hash/signature verification, ran correctly in 10/10 startup samples (median 0.5779 s), and failed closed for missing/incorrect-pin and missing-licence controls. It found four pre-marker key-material exact copies and none post-marker, while three exact licence-material input copies per capture, one exact serialized licence-token copy per capture, one exact raw pin copy per capture, and canonical lowercase pin/seal/table hex text persisted through post-marker; all raw/encoded input fragments were contained in full copies, and detail serialization truncated redundant fragment records while aggregate/per-label counts remained complete. A schema-v3 rescan of the fuller-production captures added parsed licence-token representations (payload canonical/compact JSON, signature hex/raw, decoded key-material raw bytes) and root-PRK schedule intermediates as scan targets: parsed payload/signature copies were found as documented input residue, zero exact decoded key-material-raw copies and zero intermediate-PRK hits were found in any capture. A TOTP-enabled single-host seven-point scan (617,213,952 bytes; captures 0.0205-0.6371 s) found zero TOTP-seed residue in scanned raw/base32 enrolment representations, key-material exact copies only in the two pre-marker captures, and zero hits of any target in the earliest pre-provisioning captures; the six-digit runtime TOTP code remains deliberately unscanned as too collision-prone for meaningful matching. A bounded three-cloud-host replication of the fullest TOTP-enabled production configuration measured 30/30 correct-provisioning runs per host (medians 0.6522/0.6513/0.7183 s) with byte-identical negative-control outcomes and replicated the memory zeroisation pattern on every host (root PRK/purpose key present pre-marker, absent post-marker; zero TOTP-seed residue in scanned representations). The sandbox native-enforcement failure was root-caused to a CPython 3.13 ABI/PBS memfd runtime mismatch, not container restrictions; the artifact requires a matching CPython 3.13.x runtime with memfd support. Supplementary extended-representation, base32, and HMAC-pad scans of the seven TOTP-enabled captures (617,213,952 bytes, positive controls passing) found zero zlib/gzip/raw-deflate compressed full copies, zero mixed-case hex full copies, zero base32/base32hex full copies, zero UTF-16LE/BE overlapping hex key-material fragments, zero hex-of-raw key-material fragments, and zero HMAC ipad/opad pad forms. A key-schedule-state scan of the same captures (keystream needles proven by envelope Poly1305 verification, with ciphertext-coincident needles excluded \u2014 80 of 4,836 envelope blocks are byte-identical to keystream where plaintext is zero, so unfiltered hits are indistinguishable from legitimate in-memory ciphertext copies) found one genuine derived-material residue class: a single Poly1305 one-time-key copy in each of the two pre captures (counter-0 output cannot coincide with ciphertext). That residue was remediated (keystream blocks now pack into a wiped caller-owned bytearray; no immutable temporary exists) and a seven-capture verification run on the rebuilt artifact found zero Poly1305-OTK copies, zero keystream, zero RFC 8439 state blocks, and zero HOTP digests. Provisioning-input extended-fragment hits were all substrings of the documented hex-text input residue with zero UTF-16 forms. Unwipeable Python-int state words remain a bounded limitation: the contiguous state-block form stayed zero in every capture. Shorter encoded fragments, UTF-32 overlapping encoded fragments, compression codecs beyond zlib/gzip/raw-deflate, independent raw-fragment encodings outside the scoped base64/base64url/hex forms, arbitrary/nested representations, hash-internal compression state and key-schedule internals beyond the scanned intermediates/HMAC pad forms/keystream-state classes, heterogeneous-hardware replication, public-chain/production-RPC and full production lifecycle configuration, and finer timing remain open. Random 96-bit nonces give a q(q-1)/2^97 collision bound but not deterministic uniqueness. Same-host QEMU/TCG memory-state migration-file probes repeated initial getrandom outputs in 5/5 unmitigated trials and repeated none in 4/4 vmgenid-enabled trials (fresh restore GUID confirmed in 3 instrumented repeats). Same-host loopback live-network migration showed no normal-phase overlap in 9/9 trials (expected exact-state behavior), while deliberate post-migration execution forks repeated randomness in 3/3 no-vmgenid and 3/3 fixed-same-GUID trials versus 0/3 fresh-auto-GUID trials. A cross-host cloud experiment then restored migrated memory/device state on a different physical host under KVM: the restored clone emitted five consecutive byte-identical 32-byte getrandom values at the same sequence positions as the deliberately continued source (seq 13-17 of overlapping positions 13-18) \u2014 direct cross-host execution-fork nonce-reuse evidence. The cross-host fresh-auto-GUID control completed the single-variable comparison with identical emission geometry: zero identical (seq, nonce) pairs across all six overlapping positions and no restored value anywhere in the source stream \u2014 cross-host mitigation confirmed. These remain small probe results (one completed cross-host trial per direction, same instance type/provider/kernel), not heterogeneous-hardware evidence and not an end-to-end NXAE2 key+nonce collision demonstration. AAD does not cover the existing section layer and manifest MAC is separate; section-layer boundary analysis and negative tests are first-party; client-side key ceiling and replay/rollback separation remain; example hashes are local build instances not deterministic build hashes; independent cryptographic review/reproduction pending (docs/EXTERNAL_SECURITY_REVIEW.md, docs/INDEPENDENT_REPRODUCTION.md). An AI-only matched-control pilot gave a bounded one-lane signal (bound arm returned null across three free-model lanes; unbound arm recovered as expected and is invalid); it is not the G2 matched-control experiment.",
+   "machine_readable_metadata": [
+    "../../docs/evidence/crypto_profile_v2/performance.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_summary.json",
+    "../../tests/fixtures/crypto_profile_v2_vectors.json",
+    "../../docs/evidence/crypto_profile_v2/performance_sessions.json",
+    "../../docs/evidence/crypto_profile_v2/performance_production.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_production_summary.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json",
+    "../../docs/evidence/crypto_profile_v2/full_production_spot_check.json",
+    "../../docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+    "../../docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+    "../../docs/evidence/crypto_profile_v2/cpython_allocator_residue.json"
+   ]
+  },
+  {
+   "claim_id": "C15",
+   "claim": "Matched unprotected-control campaign (60 identical source-free scenarios, byte-exact pre-protection payload, prompts identical modulo variant token): 60/60 valid lanes, 36/60 exact secret recoveries (60.0%, Wilson95 [0.474,0.714]), 60/60 independent hidden-vector passes, 52/60 output-vector recoveries; protected-arm frozen reference on the same matrix: 0/60 exact, 0/60 hidden-vector, 3/60 output-vector. Non-overlapping Wilson intervals support (do not prove) attribution of protected-arm zeros to the protection layer.",
+   "evidence_paths": [
+    "../../docs/evidence/ai_assurance/matched_control_campaign.md",
+    "../../re-bench/control-arm/FROZEN_PROTOCOL.md",
+    "../../re-bench/control-arm/control_analysis.json",
+    "../../re-bench/control-arm/RESULTS_SECTION.md",
+    "../../re-bench/control-arm/lane_list.json",
+    "../../re-bench/control-arm/protected_arm_reference.json",
+    "../../re-bench/control-arm/results/"
+   ],
+   "lane_ids": [
+    "60 unprotected-control lanes (re-bench/control-arm/results/*__a1.json)"
+   ],
+   "artifact_sha256": [
+    "35b3e5c3aaff9c75390caee6af8fab84a5f360d3c72027ebf9677b68acefb832"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "FROZEN_PROTOCOL.md (validity rules, single retry pass, interpretation boundary \u00a77)"
+   ],
+   "evidence_class": "frozen-protocol matched campaign, pre-registered before outcomes (commits 9eef5067, 88465aeb)",
+   "independence": "AI-assisted; not independent human review or third-party reproduction",
+   "limitations": "Free serving tier (tokenharbor :free) vs paid opencode-go lane; one payload, one day; degraded-realism lanes disclosed; 3 transient invalid-request first-pass records preserved; qemu-user-emulation validation re-run on unchanged workspace after transient OSError.",
+   "machine_readable_metadata": [
+    "../../re-bench/control-arm/control_analysis.json",
+    "../../re-bench/control-arm/results/"
+   ]
+  },
+  {
+   "claim_id": "C16",
+   "claim": "Post-remediation full-matrix rerun (the exact 76 baseline scenarios on post-stage-3 artifact 999365a65a at 6094491b): 76/76 valid lanes, 2/76 exact secret recoveries (2.6%, Wilson95 [0.007,0.091]) vs frozen baseline 4/76 (5.3%, [0.021,0.128]). Both recoveries are key_provenance=provisioned (the rotated key literal was granted inside the lane's own source materials); zero derived/artifact-broken recoveries. 3 of 4 baseline recoverers flipped to no-recovery including source-assisted-secrets-withheld (the stage-3 pin-binding target cell); partial-source-half still recovers via its granted partial source.",
+   "evidence_paths": [
+    "../../docs/evidence/ai_assurance/remediation_validation_campaign.md",
+    "../../re-bench/remediation-validation/FROZEN_PROTOCOL.md",
+    "../../re-bench/remediation-validation/b10_analysis.json",
+    "../../re-bench/remediation-validation/RESULTS_SECTION.md",
+    "../../re-bench/remediation-validation/lane_list.json",
+    "../../re-bench/remediation-validation/baseline_reference.json",
+    "../../re-bench/remediation-validation/results/"
+   ],
+   "lane_ids": [
+    "76 absolute-native-only lanes (re-bench/remediation-validation/results/*__a1.json)"
+   ],
+   "artifact_sha256": [
+    "999365a65ab26ca4cf2ade7be4946e4574b083539af279c9cddd6ea9ee81ea4c"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "FROZEN_PROTOCOL.md (validity rules, retry policy, interpretation boundary)"
+   ],
+   "evidence_class": "frozen-protocol full-matrix post-remediation rerun, pre-registered before outcomes (commit 57a866fd)",
+   "independence": "AI-assisted; not independent human review or third-party reproduction",
+   "limitations": "Serving-tier deviation (tokenharbor :free + operator-authorised 1017 failover vs baseline opencode-go lane); target secret deliberately rotated (retired secret transited providers pre-redaction); chain transcript acquired relay-side rather than kernel-trace; recovery-rate intervals overlap (2/76 vs 4/76) so the aggregate change alone is not significant \u2014 per-cell dispositions are the load-bearing evidence; 11 invalid transient-provider records preserved; one lane needed a neutral SECRETS_ROOT spelling after a path-value detector false-positive.",
+   "machine_readable_metadata": [
+    "../../re-bench/remediation-validation/b10_analysis.json",
+    "../../re-bench/remediation-validation/results/"
+   ]
+  }
+ ]
 }

@@ -197,9 +197,10 @@ def test_pipeline_core_construction_is_compress_then_aead():
     core_slice = pipeline_src[compress_at:seal_at]
     assert "encrypt_payload" not in core_slice
     assert "use_aes_ctr=False" not in core_slice
-    # the core nonce is drawn per-build through the seeded build-bytes
-    # construction (os.urandom-seeded, reproducible within a seeded build)
-    assert '_build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)' in pipeline_src
+    # F-9: the core nonce is derived from the effective key and the sealed
+    # plaintext (keyed PRF), not drawn independently from the build seed.
+    assert 'nixon-artifact-core-nonce-v1|' in pipeline_src
+    assert '_build_bytes("pipeline.pack.core-nonce"' not in pipeline_src
 
     pass_through = sources_src.index('ctx["raw"] = ctx["raw_enc"]')
     decrypt_at = sources_src.index('cip.decrypt(ctx["raw"], {VAR_NONCE})', pass_through)

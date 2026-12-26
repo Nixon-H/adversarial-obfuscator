@@ -115,11 +115,11 @@
     "authors": [
       "Shohreh Hosseinzadeh",
       "Sampsa Rauti",
-      "Samuel Laurén",
-      "Jari-Matti Mäkelä",
+      "Samuel Laur\u00e9n",
+      "Jari-Matti M\u00e4kel\u00e4",
       "Johannes Holvitie",
       "Sami Hyrynsalmi",
-      "Ville Leppänen"
+      "Ville Lepp\u00e4nen"
     ],
     "volume": "104",
     "issue": null,
@@ -299,8 +299,8 @@
     "volume": "11464",
     "editors": [
       "Robert H. Deng",
-      "Valérie Gauthier-Umaña",
-      "Martín Ochoa",
+      "Val\u00e9rie Gauthier-Uma\u00f1a",
+      "Mart\u00edn Ochoa",
       "Moti Yung"
     ],
     "pages": "155--174",
@@ -738,11 +738,11 @@
     "editors": [
       "Tanja Lange",
       "Kristin Lauter",
-      "Petr Lisoněk"
+      "Petr Lison\u011bk"
     ],
     "pages": "265--285",
     "authors": [
-      "Tancrède Lepoint",
+      "Tancr\u00e8de Lepoint",
       "Matthieu Rivain",
       "Yoni De Mulder",
       "Peter Roelse",
@@ -993,7 +993,7 @@
       "Sebastian Raubitzek",
       "Ammara Zamir",
       "David Schmidt",
-      "Philip König",
+      "Philip K\u00f6nig",
       "Paolo Falcarin",
       "Claudio Lucchese",
       "Kevin Mallinger",
@@ -1023,11 +1023,11 @@
     ]
   },
   "sudhir2026pushan": {
-    "type": "misc",
+    "type": "inproceedings",
     "arxiv": "2603.18355",
-    "verified_via": "arXiv API/page + Crossref + OpenAlex + NDSS site checked 2026-12-21: arXiv v2 record lists no journal_ref/DOI; external audit reports forthcoming NDSS Symposium 2027 publication, but publisher/DOI metadata could not be independently verified",
+    "verified_via": "arXiv:2603.18355v2 HTML PubID block (checked 2026-12-25) states NDSS Symposium 2027, 22-26 March, Seoul, ISBN 978-1-970672-09-1, DOI 10.14722/ndss.2027.232963; CISPA publication record concurs; supersedes the 2026-12-21 metadata-only check",
     "title": "Pushan: Trace-Free Deobfuscation of Virtualization-Obfuscated Binaries",
-    "year": 2026,
+    "year": 2027,
     "authors": [
       "Ashwin Sudhir",
       "Zion Leonahenahe Basque",
@@ -1042,15 +1042,15 @@
       "Yan Shoshitaishvili",
       "Ruoyu Wang"
     ],
-    "publication_status": "preprint",
-    "venue": "arXiv preprint arXiv:2603.18355 (cs.CR)",
+    "publication_status": "accepted",
+    "venue": "Network and Distributed System Security (NDSS) Symposium 2027",
     "volume": null,
     "issue": null,
     "pages": null,
-    "doi": null,
+    "doi": "10.14722/ndss.2027.232963",
     "url": "https://arxiv.org/abs/2603.18355",
     "primaryclass": "cs.CR",
-    "verification_date": "2026-12-21",
+    "verification_date": "2026-12-25",
     "claim_ids": [
       "S7"
     ],
@@ -1064,7 +1064,7 @@
         "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only"
       }
     ],
-    "external_report_note": "External second-round audit reports NDSS Symposium 2027 publication info and a DOI, but those details were not present in arXiv API/page, Crossref, OpenAlex, or NDSS site checks on 2026-12-21; retained as arXiv preprint rather than asserting unverified publication metadata."
+    "external_report_note": "External second-round audit reports NDSS Symposium 2027 publication info and a DOI, but those details were not present in arXiv API/page, Crossref, OpenAlex, or NDSS site checks on 2026-12-21; retained as arXiv preprint rather than asserting unverified publication metadata. SUPERSEDED 2026-12-25: the arXiv v2 HTML PubID block itself carries the NDSS 2027 venue, ISBN and DOI 10.14722/ndss.2027.232963 (see verified_via), so the venue/DOI are now confirmed from the primary source rather than only the external report."
   },
   "pordanesh2024gpt4re": {
     "type": "misc",
@@ -1704,7 +1704,7 @@
           "Limitations"
         ],
         "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
-        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
+        "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
       }
     ]
   },
@@ -1779,7 +1779,7 @@
       "David Schmidt",
       "Patrick Felbauer",
       "Gabriel Gegenhuber",
-      "Philip König",
+      "Philip K\u00f6nig",
       "Sebastian Raubitzek",
       "Georg Goldenits",
       "Sebastian Schrittwieser"
@@ -1840,5 +1840,385 @@
         "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata"
       }
     ]
+  },
+  "halderman2008coldboot": {
+    "type": "inproceedings",
+    "title": "Lest We Remember: Cold Boot Attacks on Encryption Keys",
+    "year": 2008,
+    "venue": "17th USENIX Security Symposium",
+    "authors": [
+      "J. Alex Halderman",
+      "Seth D. Schoen",
+      "Nadia Heninger",
+      "William Clarkson",
+      "William Paul",
+      "Joseph A. Calandrino",
+      "Ariel J. Feldman",
+      "Jacob Appelbaum",
+      "Edward W. Felten"
+    ],
+    "volume": null,
+    "issue": null,
+    "pages": "45--58",
+    "doi": null,
+    "url": "https://www.usenix.org/legacy/events/sec08/tech/full_papers/halderman/halderman.pdf",
+    "verified_via": null,
+    "verification_date": "2026-12-25",
+    "claim_ids": [
+      "S14"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S14",
+        "manuscript_locations": [
+          "Results (instrumentation resistance and memory residue)"
+        ],
+        "support_limit": "Establishes process-memory key residue as a known forensic finding; does not measure this artifact's wipe latency.",
+        "source_review": "Official USENIX Security 2008 record, author publication page, and Princeton publication index metadata checked 2026-12-25; full-text PDF not re-reviewed"
+      }
+    ]
+  },
+  "falcarin2011mate": {
+    "type": "article",
+    "title": "Guest Editors' Introduction: Software Protection",
+    "year": 2011,
+    "venue": "IEEE Software",
+    "authors": [
+      "Paolo Falcarin",
+      "Christian S. Collberg",
+      "Mikhail J. Atallah",
+      "Mariusz H. Jakubowski"
+    ],
+    "volume": "28",
+    "issue": "2",
+    "pages": "24--27",
+    "doi": "10.1109/MS.2011.34",
+    "url": "https://doi.org/10.1109/MS.2011.34",
+    "verified_via": null,
+    "verification_date": "2026-12-25",
+    "claim_ids": [
+      "S12"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S12",
+        "manuscript_locations": [
+          "Benchmark Design (position matrix)"
+        ],
+        "support_limit": "Establishes the man-at-the-end (MATE) attacker model the position matrix instantiates; does not evaluate this system.",
+        "source_review": "DOI record and IEEE publication metadata checked 2026-12-25; abstract only"
+      }
+    ]
+  },
+  "zhang2024cybench": {
+    "type": "inproceedings",
+    "title": "Cybench: A Framework for Evaluating Cybersecurity Capabilities and Risks of Language Models",
+    "year": 2025,
+    "venue": "International Conference on Learning Representations (ICLR 2025)",
+    "authors": [
+      "Andy K. Zhang",
+      "Neil Perry",
+      "Riya Dulepet",
+      "Joey Ji",
+      "Celeste Menders",
+      "Justin W. Lin",
+      "Eliot Jones",
+      "Gashon Hussein",
+      "Samantha Liu",
+      "Donovan Jasper",
+      "Pura Peetathawatchai",
+      "Ari Glenn",
+      "Vikram Sivashankar",
+      "Daniel Zamoshchin",
+      "Leo Glikbarg",
+      "Derek Askaryar",
+      "Mike Yang",
+      "Teddy Zhang",
+      "Rishi Alluri",
+      "Nathan Tran",
+      "Rinnara Sangpisit",
+      "Polycarpos Yiorkadjis",
+      "Kenny Osele",
+      "Gautham Raghupathi",
+      "Dan Boneh",
+      "Daniel E. Ho",
+      "Percy Liang"
+    ],
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "doi": "10.48550/arXiv.2408.08926",
+    "url": "https://arxiv.org/abs/2408.08926",
+    "verified_via": null,
+    "verification_date": "2026-12-25",
+    "claim_ids": [
+      "S13"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S13",
+        "manuscript_locations": [
+          "Related Work (AI-assisted reverse engineering)"
+        ],
+        "support_limit": "Positions the agent-security capability-benchmark literature; does not measure protection boundaries.",
+        "source_review": "arXiv API record (2408.08926, cs.CR) and ICLR 2025 publication listing checked 2026-12-25; abstract only"
+      }
+    ],
+    "arxiv": "2408.08926",
+    "primaryclass": "cs.CR"
+  },
+  "costan2016sgx": {
+    "type": "misc",
+    "title": "Intel SGX Explained",
+    "year": 2016,
+    "venue": "IACR Cryptology ePrint Archive 2016/086",
+    "authors": [
+      "Victor Costan",
+      "Srinivas Devadas"
+    ],
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://eprint.iacr.org/2016/086",
+    "verified_via": null,
+    "verification_date": "2026-12-25",
+    "claim_ids": [
+      "S14"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S14",
+        "manuscript_locations": [
+          "System design (claim ceiling and trust model)",
+          "Discussion (trust-model change)"
+        ],
+        "support_limit": "Establishes attested execution as the alternative trust model; does not evaluate this system.",
+        "source_review": "IACR ePrint record metadata checked 2026-12-25; abstract only"
+      }
+    ]
+  },
+  "sharif2009rotalume": {
+    "type": "inproceedings",
+    "doi": "10.1109/SP.2009.27",
+    "title": "Automatic Reverse Engineering of Malware Emulators",
+    "year": 2009,
+    "venue": "30th IEEE Symposium on Security and Privacy (S&P)",
+    "authors": [
+      "Monirul Sharif",
+      "Andrea Lanzi",
+      "Jonathon Giffin",
+      "Wenke Lee"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "94--109",
+    "url": "https://doi.org/10.1109/SP.2009.27",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "IEEE Xplore + ACM DL + Crossref works/10.1109/sp.2009.27"
+  },
+  "yadegari2015symbolic": {
+    "type": "inproceedings",
+    "doi": "10.1145/2810103.2813663",
+    "title": "Symbolic Execution of Obfuscated Code",
+    "year": 2015,
+    "venue": "22nd ACM SIGSAC CCS",
+    "authors": [
+      "Babak Yadegari",
+      "Saumya K. Debray"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "732--744",
+    "url": "https://doi.org/10.1145/2810103.2813663",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "ACM DL + Crossref works/10.1145/2810103.2813663"
+  },
+  "banescu2016obfuscation": {
+    "type": "inproceedings",
+    "doi": "10.1145/2991079.2991114",
+    "title": "Code Obfuscation Against Symbolic Execution Attacks",
+    "year": 2016,
+    "venue": "32nd Annual Conference on Computer Security Applications (ACSAC)",
+    "authors": [
+      "Sebastian Banescu",
+      "Christian S. Collberg",
+      "Vijay Ganesh",
+      "Zack Newsham",
+      "Alexander Pretschner"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "189--200",
+    "url": "https://doi.org/10.1145/2991079.2991114",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "ACM DL + TUM/Arizona portals + Tigress project BibTeX"
+  },
+  "eyrolles2016defeating": {
+    "type": "inproceedings",
+    "doi": "10.1145/2995306.2995308",
+    "title": "Defeating MBA-based Obfuscation",
+    "year": 2016,
+    "venue": "2016 ACM Workshop on Software PROtection (SPRO@CCS)",
+    "authors": [
+      "Ninon Eyrolles",
+      "Louis Goubin",
+      "Marion Videau"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "27--38",
+    "url": "https://doi.org/10.1145/2995306.2995308",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "ACM DL + author page + SPRO'16 TOC"
+  },
+  "ugarte2015sok": {
+    "type": "inproceedings",
+    "doi": "10.1109/SP.2015.46",
+    "title": "SoK: Deep Packer Inspection: A Longitudinal Study of the Complexity of Run-Time Packers",
+    "year": 2015,
+    "venue": "2015 IEEE Symposium on Security and Privacy (S&P)",
+    "authors": [
+      "Xabier Ugarte-Pedrero",
+      "Davide Balzarotti",
+      "Igor Santos",
+      "Pablo G. Bringas"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "659--673",
+    "url": "https://doi.org/10.1109/SP.2015.46",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "IEEE S&P 2015 proceedings + University of Deusto record"
+  },
+  "vmprotect_product": {
+    "type": "misc",
+    "doi": "",
+    "title": "VMProtect (commercial code-virtualisation protector)",
+    "year": 2026,
+    "venue": "Vendor product page (VMProtect Software)",
+    "authors": [
+      "VMProtect Software"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "",
+    "url": "https://vmpsoft.com",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "Vendor product page accessed 2026-12-26"
+  },
+  "themida_product": {
+    "type": "misc",
+    "doi": "",
+    "title": "Themida / Code Virtualizer (commercial code-virtualisation protector)",
+    "year": 2026,
+    "venue": "Vendor product page (Oreans Technologies)",
+    "authors": [
+      "Oreans Technologies"
+    ],
+    "volume": "",
+    "issue": "",
+    "pages": "",
+    "url": "https://oreans.com",
+    "verification_date": "2026-12-26",
+    "claim_ids": [
+      "S15"
+    ],
+    "claim_support": [
+      {
+        "claim_id": "S15",
+        "manuscript_locations": [
+          "Related Work (software protection)",
+          "related-work comparison table"
+        ],
+        "support_limit": "Positions the work in the conventional program-analysis / commercial-protector landscape; none measures the G2 AI-agent boundary evaluation.",
+        "source_review": "DOI/Crossref + publisher metadata and abstract verified 2026-12-26; metadata/abstract-only depth."
+      }
+    ],
+    "verified_via": "Vendor product page accessed 2026-12-26"
   }
 }

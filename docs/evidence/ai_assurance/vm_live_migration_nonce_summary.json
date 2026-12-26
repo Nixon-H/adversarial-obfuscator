@@ -1,0 +1,828 @@
+{
+  "aggregate": {
+    "vmgenid_absent": {
+      "controlled_fork_identical_sequence_values": [
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          9,
+          10,
+          11
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ]
+      ],
+      "controlled_fork_overlap_counts": [
+        4,
+        3,
+        4
+      ],
+      "controlled_fork_trials_with_any_random_value_overlap": 3,
+      "destination_guid_changed_from_source_before_count": 0,
+      "migration_elapsed_s_range": [
+        0.7539378789952025,
+        0.7578723829938099
+      ],
+      "standard_trials_with_any_random_value_overlap": 0,
+      "trial_count": 3
+    },
+    "vmgenid_auto": {
+      "controlled_fork_identical_sequence_values": [
+        [],
+        [],
+        []
+      ],
+      "controlled_fork_overlap_counts": [
+        0,
+        0,
+        0
+      ],
+      "controlled_fork_trials_with_any_random_value_overlap": 0,
+      "destination_guid_changed_from_source_before_count": 3,
+      "migration_elapsed_s_range": [
+        0.7551973849767819,
+        1.008122322964482
+      ],
+      "standard_trials_with_any_random_value_overlap": 0,
+      "trial_count": 3
+    },
+    "vmgenid_fixed_same_guid": {
+      "controlled_fork_identical_sequence_values": [
+        [
+          9,
+          10,
+          11
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ]
+      ],
+      "controlled_fork_overlap_counts": [
+        3,
+        4,
+        4
+      ],
+      "controlled_fork_trials_with_any_random_value_overlap": 3,
+      "destination_guid_changed_from_source_before_count": 0,
+      "migration_elapsed_s_range": [
+        0.7533702100627124,
+        0.7574375600088388
+      ],
+      "standard_trials_with_any_random_value_overlap": 0,
+      "trial_count": 3
+    }
+  },
+  "ai_assisted": true,
+  "artifact_integrity": "artifact_hashes.json files were corrected after finalization because the driver initially hashed experiment_events.log before appending the final analysis line; all recorded artifact hashes/sizes now match the preserved files",
+  "conditions": {
+    "vmgenid_absent": [
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 4,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "7af5b671121b473941b833ba8fc951d6feff63d69dc7dea9688e064a28776974",
+            "size": 3315
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "10c25db575f6d7865a074fa22ac5067bc3e62697452db47dae9fba1643900fb8",
+            "size": 6994
+          },
+          "live_migration_driver.py": {
+            "sha256": "8c88207bfef5ccda077ddfb2d7f038a8d94e46d99e7ff7bc748ffa508db3c835",
+            "size": 20721
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "4896c3578404b10dc10a17f03cf2097dfa1eb69ed1776ae57d1892a0ca1b95c5",
+            "size": 5910
+          },
+          "serial-destination.log": {
+            "sha256": "59ca7c45cea68f7e69d19eb486277de91ea1177113683fddc2318e0941a729ae",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "19292bb35de1a1bb3f5c7c80886a2bc596d626f6c4300412c3bfd75727a42f3d",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7578723829938099,
+        "migration_total_time_ms": 731,
+        "migration_transferred_bytes": 106628635,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/probe-novm",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_absent-1",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {},
+          "destination_before_migration": {},
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {},
+          "source_after_controlled_fork": {},
+          "source_before_migration": {}
+        },
+        "vmgenid_enabled": false,
+        "vmgenid_guid_mode": "absent"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 3,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "88bad0828b6af04185fc2c977c14abed9751658e77d3c96fcd883e6f168bc4f2",
+            "size": 3330
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "f535923be019cb60b223fb45c478ff342d33eea5c4da986fa6953811d21ae59a",
+            "size": 6871
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "908151412c4a8e1e732efc88cdd1ae93382f8f09bb632366347f55ef23c0795a",
+            "size": 5919
+          },
+          "serial-destination.log": {
+            "sha256": "64dd5da9b5521896b70bb22ddcae39e101ad279e50b8cbda1d8d00e50a5668db",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "c5c1118ee1e2d84dc92f7edb11f0af6d883d92ea6726c430fb0e8260ea5e3a87",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7553571030730382,
+        "migration_total_time_ms": 729,
+        "migration_transferred_bytes": 106669756,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-novm-02",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_absent-2",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {},
+          "destination_before_migration": {},
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {},
+          "source_after_controlled_fork": {},
+          "source_before_migration": {}
+        },
+        "vmgenid_enabled": false,
+        "vmgenid_guid_mode": "auto"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 4,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "122b650662b98153903beba911da641fe5589a0b045f10d272826608fbd9a9a3",
+            "size": 3332
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "886fe963d870443d4bb4dcd334d611b9fe91a286b85dffbc55987ae233831876",
+            "size": 7025
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "bf3cd713ee54c0256003f30c8b512b4ad17c51175da8d8d0cf4540e8fda4c509",
+            "size": 5909
+          },
+          "serial-destination.log": {
+            "sha256": "5726f1ac73634f1c3a6d581c690d8c361e1f07276002d63dea5a873f799046cb",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "24f93d152c3f0c10fba2d211ee46650effb9c9563922303c959cc854786e2d4d",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7539378789952025,
+        "migration_total_time_ms": 749,
+        "migration_transferred_bytes": 106718914,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-novm-03",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_absent-3",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {},
+          "destination_before_migration": {},
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {},
+          "source_after_controlled_fork": {},
+          "source_before_migration": {}
+        },
+        "vmgenid_enabled": false,
+        "vmgenid_guid_mode": "auto"
+      }
+    ],
+    "vmgenid_auto": [
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "7a18c858cc7a3ca5010fe23c55e488952154fafa45170e64fdc60205f02e0396",
+            "size": 3580
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "ad9072138954b9c14b8a85f425b1cad3b11d5cd5c8bcc60e148e7d6399629353",
+            "size": 6653
+          },
+          "live_migration_driver.py": {
+            "sha256": "8c88207bfef5ccda077ddfb2d7f038a8d94e46d99e7ff7bc748ffa508db3c835",
+            "size": 20721
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "5ba54e99c47e4c93ad3f6b5b04a9c6eba1768807aa4151fd658c57cd40b9015c",
+            "size": 5812
+          },
+          "serial-destination.log": {
+            "sha256": "365ecb4aac8b2bc9a05cb8fd402913f33a6113bea8c90d4935bf0979f87adb17",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "a7e123781fe70e497a778442a9226ab4d28d4f1ecd65a89e369eb1890024679d",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7551973849767819,
+        "migration_total_time_ms": 722,
+        "migration_transferred_bytes": 106510175,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/probe-vmgenid",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_auto-1",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "0ea4bf48-ad5d-4a46-bff7-04b102d00252"
+          },
+          "destination_before_migration": {
+            "guid": "0ea4bf48-ad5d-4a46-bff7-04b102d00252"
+          },
+          "destination_changed_from_source_before": true,
+          "destination_standard_phase": {
+            "guid": "0ea4bf48-ad5d-4a46-bff7-04b102d00252"
+          },
+          "source_after_controlled_fork": {
+            "guid": "dc941852-0a4f-4d71-ad26-9c6d36467912"
+          },
+          "source_before_migration": {
+            "guid": "dc941852-0a4f-4d71-ad26-9c6d36467912"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "auto"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "8178d1f4d3bbe28f59ff6f34137c49f8479f1a59457810ddff20e020866b37a1",
+            "size": 3599
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "ff19e71c5a343089989c1edc79d0b1bd1604172c58286fc3a58dad609d9b2628",
+            "size": 6683
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "b83a59ef1e43a00025d04fd801e4e681332d30e23c07c0290211833dd6b10ddf",
+            "size": 6415
+          },
+          "serial-destination.log": {
+            "sha256": "49c178472b567c6b69aa2e8082850a67f6da7dad41965ad9130972b44d5807fe",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "3c64478f2c2923237261e07be5c0f5ec36145ebbc6123e2c1460e0cb3bc8ecca",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 5,
+        "migration_elapsed_s": 1.008122322964482,
+        "migration_total_time_ms": 762,
+        "migration_transferred_bytes": 106718948,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-auto-02",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_auto-2",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "4cbcdd14-d658-4e32-977c-5b3170918a2f"
+          },
+          "destination_before_migration": {
+            "guid": "4cbcdd14-d658-4e32-977c-5b3170918a2f"
+          },
+          "destination_changed_from_source_before": true,
+          "destination_standard_phase": {
+            "guid": "4cbcdd14-d658-4e32-977c-5b3170918a2f"
+          },
+          "source_after_controlled_fork": {
+            "guid": "bf1354d8-c1d0-46f1-bb50-88186af10c91"
+          },
+          "source_before_migration": {
+            "guid": "bf1354d8-c1d0-46f1-bb50-88186af10c91"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "auto"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "d5fd207d0489d356a79bd035618c336231c436c12ddcb2279e8fb3c3a24ae10a",
+            "size": 3598
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "3a9be7da3d85c4a0a41dc23a0d1bdf89d5ed30b086622d96e4a5087f73799bde",
+            "size": 6683
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "5eccebd01382e46cc756dd4aa6547625c11cf232c3295fb40f07088fda86461d",
+            "size": 5804
+          },
+          "serial-destination.log": {
+            "sha256": "db8f6d7b11f48ee2cae7138a44ddb708c3c8ebe67c808ac02f7bdc77d46972cf",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "e07552540a46a12807b9ef0522039f7fae4877fdf89ccfa8178442d35471c8ff",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7562458049505949,
+        "migration_total_time_ms": 742,
+        "migration_transferred_bytes": 106751834,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-auto-03",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_auto-3",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "2e302982-9ccd-4a1c-ae17-642046e3ee2b"
+          },
+          "destination_before_migration": {
+            "guid": "2e302982-9ccd-4a1c-ae17-642046e3ee2b"
+          },
+          "destination_changed_from_source_before": true,
+          "destination_standard_phase": {
+            "guid": "2e302982-9ccd-4a1c-ae17-642046e3ee2b"
+          },
+          "source_after_controlled_fork": {
+            "guid": "35913d87-8e76-4553-87ae-522de05a533a"
+          },
+          "source_before_migration": {
+            "guid": "35913d87-8e76-4553-87ae-522de05a533a"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "auto"
+      }
+    ],
+    "vmgenid_fixed_same_guid": [
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 3,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "995ffc0ba72338c9c859deb9cbc6829544696d5c1e0e28836e7ca4344e671cdc",
+            "size": 3705
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "95b9823a24f307397595636901088f0cc1385519d9f7601808d40d82be1f8ef7",
+            "size": 7192
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "2e2f36a1a24a18e18fedf3eecd4101aaffca82e15d1ead28b5818a12d2e7d341",
+            "size": 5805
+          },
+          "serial-destination.log": {
+            "sha256": "5e3051af2b7e63dc94f7a4879a507d1fd990448673004ab86e3d4a02862f64d0",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "9abb019cf7a45dea9a9e55c34bd289dcecfa2ca21e14d9f4cc86c642e921e2d6",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 6,
+        "migration_elapsed_s": 0.7574375600088388,
+        "migration_total_time_ms": 738,
+        "migration_transferred_bytes": 106714961,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/probe-fixedguid",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_fixed_same_guid-1",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "11111111-2222-4333-8444-555555555555"
+          },
+          "destination_before_migration": {
+            "guid": "11111111-2222-4333-8444-555555555555"
+          },
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {
+            "guid": "11111111-2222-4333-8444-555555555555"
+          },
+          "source_after_controlled_fork": {
+            "guid": "11111111-2222-4333-8444-555555555555"
+          },
+          "source_before_migration": {
+            "guid": "11111111-2222-4333-8444-555555555555"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "11111111-2222-4333-8444-555555555555"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 4,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "24a1286a2eb3a80894d949774e08811bad60b3b3ef31a7afe14779f25fc9acf8",
+            "size": 3709
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "d6bb2e451109d3f7aaa5d8aacbbfc6cc6f515c093fae2c0fdb09df187df7e2ac",
+            "size": 7346
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "03813a38ff309e902660a991b673abe31148a9449ab5f71caf4bbab64bbe88d7",
+            "size": 5805
+          },
+          "serial-destination.log": {
+            "sha256": "c3f204f15f818c74e5aa117be2540942bfaf4d3431562792c5d43d170f5001d6",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "ec9cc664e3f709ed0561cca7017573a90c833978597054d23137ec6f7fb38a2b",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.7533702100627124,
+        "migration_total_time_ms": 725,
+        "migration_transferred_bytes": 106772318,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-fixed-02",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_fixed_same_guid-2",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "22222222-2222-4333-8444-555555555555"
+          },
+          "destination_before_migration": {
+            "guid": "22222222-2222-4333-8444-555555555555"
+          },
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {
+            "guid": "22222222-2222-4333-8444-555555555555"
+          },
+          "source_after_controlled_fork": {
+            "guid": "22222222-2222-4333-8444-555555555555"
+          },
+          "source_before_migration": {
+            "guid": "22222222-2222-4333-8444-555555555555"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "22222222-2222-4333-8444-555555555555"
+      },
+      {
+        "controlled_fork_phase": {
+          "forked_source_random_value_count": 9,
+          "random_value_overlap_count": 4,
+          "shared_sequence_count": 9,
+          "shared_sequences_with_identical_random_values": [
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "destination_nonce_emissions_total": 16,
+        "hashes": {
+          "experiment_events.log": {
+            "sha256": "0f4676db3bc23c69d3c2b83a4b96f71e8914a49536833257a7c15ebd46f92f93",
+            "size": 3709
+          },
+          "initramfs.cpio.gz": {
+            "sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+            "size": 341525
+          },
+          "live_migration_analysis.json": {
+            "sha256": "b8bde7f85a900cbce969e6ac1f0effc4a6f5a5744af3366500437fa1f2ef044d",
+            "size": 7345
+          },
+          "live_migration_driver.py": {
+            "sha256": "5161f4d7bedb399824e15cc67d87838a1fc657a370fe29c0f3a74ccfe2eec20c",
+            "size": 20861
+          },
+          "probe.c": {
+            "sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+            "size": 1375
+          },
+          "qmp_transcript.log": {
+            "sha256": "d603523ade30bac5a4b76ddfbc1a813d5ed46fa088f2d1dba791d231d4bb6d49",
+            "size": 5813
+          },
+          "serial-destination.log": {
+            "sha256": "163b0b37535bc989ab76ea0d16ea03cdba15a4217d96c9e3cbe2103eb576036d",
+            "size": 1199
+          },
+          "serial-source.log": {
+            "sha256": "5796311993c8802e8bc395bb72f184eb88518b3690a670b9eab02b7131b0d459",
+            "size": 1676
+          }
+        },
+        "migration_downtime_ms": 2,
+        "migration_elapsed_s": 0.757237585959956,
+        "migration_total_time_ms": 722,
+        "migration_transferred_bytes": 106702649,
+        "operator_local_dir": "<operator-local>/vm-live-migration-nonce/live-fixed-03",
+        "source_nonce_emissions_after_controlled_fork": 9,
+        "source_nonce_emissions_total": 18,
+        "standard_phase": {
+          "duplicate_random_values_within_standard_phase_count": 0,
+          "random_value_overlap_count": 0,
+          "shared_sequence_count": 0,
+          "shared_sequences_with_identical_random_values": []
+        },
+        "trial": "vmgenid_fixed_same_guid-3",
+        "vm_generation_id": {
+          "destination_after_controlled_fork": {
+            "guid": "33333333-2222-4333-8444-555555555555"
+          },
+          "destination_before_migration": {
+            "guid": "33333333-2222-4333-8444-555555555555"
+          },
+          "destination_changed_from_source_before": false,
+          "destination_standard_phase": {
+            "guid": "33333333-2222-4333-8444-555555555555"
+          },
+          "source_after_controlled_fork": {
+            "guid": "33333333-2222-4333-8444-555555555555"
+          },
+          "source_before_migration": {
+            "guid": "33333333-2222-4333-8444-555555555555"
+          }
+        },
+        "vmgenid_enabled": true,
+        "vmgenid_guid_mode": "33333333-2222-4333-8444-555555555555"
+      }
+    ]
+  },
+  "date": "2026-12-22",
+  "interpretation": {
+    "causal_control": "the fixed-same-GUID vmgenid condition separates device presence from generation-ID freshness: device presence with the same GUID still repeated randomness in 3 of 3 trials.",
+    "controlled_fork_with_auto_vmgenid": "0 of 3 trials with independently auto-generated destination GUIDs repeated any random value after the deliberate fork; destination GUIDs differed from source GUIDs.",
+    "controlled_fork_without_fresh_generation_id": "6 of 6 trials with no vmgenid device or a fixed identical source/destination GUID repeated three to four random values after the deliberate fork.",
+    "not_claimed": "no cross-host non-reuse, no universal hypervisor guarantee, no kernel reseed trace, and no claim that normal live migration itself creates duplicate randomness in this setup",
+    "standard_live_migration": "0 of 9 total trials showed any source/destination random-value overlap in the normal post-migration phase; in fact no overlapping sequence numbers were observed because the source was stopped at the final migrated state. This exact-state migration result is expected and is not evidence about clone safety."
+  },
+  "limitations": [
+    "same host only; loopback TCP is real live migration but not cross-host evidence",
+    "TCG only; no KVM, no other hypervisor, no older guest kernel, no virtio-rng device",
+    "small sample: three trials per condition",
+    "no disk-writing workload; the live trials omitted the unused blank disk from the earlier file-restore experiment",
+    "the in-kernel vmgenid reseed path was not traced; non-repetition and GUID state are behavioral/QMP evidence",
+    "the controlled postmigrate-cont fork is an intentional clone-fork control, not normal live-migration operation"
+  ],
+  "not_independent_human_review": true,
+  "protocol": {
+    "controlled_fork_is_not_normal_live_migration": true,
+    "controlled_fork_phase": "after the standard phase deliberately send QMP cont to the postmigrate source, producing an execution fork; compare replayed source outputs with destination outputs",
+    "fork_sequence_window": "the source resumed at sequence 9 in every trial and emitted nine additional lines; comparison used all destination emissions",
+    "standard_phase": "migrate source over loopback TCP to an already running -incoming destination; after completion keep the postmigrate source paused and compare pre-fork source/destination outputs"
+  },
+  "schema": "vm-live-network-migration-nonce-summary/v1",
+  "scope": {
+    "concurrent_migration_destination": true,
+    "cross_host": false,
+    "guest": "static PID-1 getrandom probe in custom initramfs; no virtio-rng; no disk device in live trials",
+    "hypervisor": "QEMU 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1), TCG acceleration",
+    "initramfs_sha256": "a23bbf04cef02b89819655f289eb67191bd56979bc1a76a878242b9efe27afe6",
+    "kernel": "/boot/vmlinuz-7.3.4+deb13-amd64",
+    "live_network_migration": true,
+    "probe_sha256": "8878f605dbb618908daeed82f9c16ab01c74b936ba097c8fa88838fedb886ab4",
+    "same_host_loopback_tcp_live_migration": true
+  }
+}

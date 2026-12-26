@@ -75,6 +75,33 @@ def test_every_step_has_exactly_one_of_run_or_uses(path):
                 "%s job %s step %d has both run and uses" % (path, job_name, index))
 
 
+def test_workflows_do_not_use_pull_request_target():
+    """Repository automation must not depend on the blocked privileged trigger.
+
+    GitHub blocks pull_request_target by default in public repositories unless
+    an owner-scoped Actions event policy allows it.  The labeler/greeting jobs
+    neither checkout nor execute pull-request code, so they use the ordinary
+    pull_request event and skip forks whose token is intentionally read-only.
+    """
+    offenders = []
+    for path in _workflow_files():
+        with open(path, encoding="utf-8") as handle:
+            data = yaml.load(handle.read(), Loader=_StrictLoader)  # noqa: S506
+        triggers = data.get(True) or data.get("on") or {}
+        if isinstance(triggers, str):
+            values = {triggers}
+        elif isinstance(triggers, list):
+            values = set(triggers)
+        elif isinstance(triggers, dict):
+            values = set(triggers)
+        else:
+            values = set()
+        if "pull_request_target" in values:
+            offenders.append(os.path.basename(path))
+    assert not offenders, (
+        "pull_request_target is policy-blocked and unnecessary here: %s" % offenders)
+
+
 def test_the_audit_fails_on_a_broken_artefact(tmp_path):
     """An audit that cannot fail proves nothing.
 

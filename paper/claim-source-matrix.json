@@ -3,18 +3,19 @@
   "date": "2026-12-21",
   "purpose": "Map external background/positioning claims in the manuscript to verified sources, review depth, and scope limits so citations are not overread as support for the experimental campaign.",
   "reading_depth_summary": {
-    "doi_journal_or_conference_records": 25,
-    "arxiv_preprints": 10,
-    "usenix_pdf_verified": 4,
+    "doi_journal_or_conference_records": 31,
+    "arxiv_preprints": 11,
+    "usenix_pdf_verified": 5,
     "rfc_standard_records": 6,
     "nist_special_publication_records": 3,
-    "specification_or_project_pages": 2,
-    "total_references": 51,
-    "full_text_pdfs_selectively_reviewed": 18,
-    "metadata_or_abstract_only_references": 22,
+    "specification_or_project_pages": 4,
+    "total_references": 62,
+    "full_text_pdfs_selectively_reviewed": 17,
+    "metadata_or_abstract_only_references": 34,
     "standards_and_specification_metadata_entries": 11,
-    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491.",
-    "technical_reports_metadata": 1
+    "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. Three positioning references added 2026-12-25 (MATE model, agent offensive-security benchmark, SGX/remote-attestation trust model, cold-boot key residue) are metadata/abstract-verified only, no full-text review. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 17 PDFs/texts; in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit. Seven positioning references added 2026-12-26 after external simulated-review: two commercial-protector product pages (VMProtect, Themida/Code Virtualizer) and five program-analysis-resistance works (Rotalume, Yadegari-Debray symbolic execution, Banescu et al. ACSAC'16, Eyrolles MBA SPRO'16, Ugarte-Pedrero packer SoK); all verified via DOI/Crossref metadata and abstracts.",
+    "technical_reports_metadata": 1,
+    "iacr_eprint_preprints": 1
   },
   "claims": [
     {
@@ -26,7 +27,6 @@
       "source_review": "metadata/abstract only (PDF 403); DOI metadata verified",
       "support_limit": "Supports impossibility bound only; no empirical claim about this artifact.",
       "manuscript_locations": [
-        "Introduction",
         "Related Work (software protection)"
       ],
       "original_sources": "Journal of the ACM article metadata/abstract",
@@ -46,7 +46,6 @@
       "source_review": "xu2020layered full-text PDF selectively reviewed; others metadata/abstract only; Collberg taxonomy/watermarking metadata/abstract only",
       "support_limit": "Survey/taxonomy framing only; none measures the G2 runtime-secret position matrix.",
       "manuscript_locations": [
-        "Introduction",
         "Related Work (software protection)"
       ],
       "original_sources": "OpenAlex/DOI metadata; xu2020layered open-access PDF; OpenAlex/ResearchSpace handle 2292/3491 and IEEE TSE Crossref DOI",
@@ -139,7 +138,7 @@
         "sudhir2026pushan",
         "pucher2022ofci"
       ],
-      "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only",
+      "source_review": "blazytko2017syntia, schloegel2022loki, sudhir2026pushan full-text PDFs selectively reviewed; others metadata/abstract only (cached Loki text is the arXiv technical report, not USENIX camera-ready)",
       "support_limit": "Tool/benchmark context; our contribution is an evaluation protocol, not a new deobfuscation tool.",
       "manuscript_locations": [
         "Related Work (deobfuscation tools)"
@@ -149,7 +148,7 @@
     },
     {
       "claim_id": "S8",
-      "manuscript_claim": "DEBRA is a large real-world deobfuscation benchmark with 1,917 samples from 224 function-level targets across 15 real-world open-source programs.",
+      "manuscript_claim": "DEBRA is a large real-world deobfuscation benchmark with 1,917 obfuscated programs from 224 function-level targets across 15 real-world open-source programs.",
       "sources": [
         "feng2025debra"
       ],
@@ -159,7 +158,7 @@
         "Related Work (deobfuscation tools)"
       ],
       "original_sources": "SURE '25 open-access PDF (sure-workshop.org accepted-papers/2025/sure25-7.pdf)",
-      "evidence_checked": "Pages 76--88; 1,917 samples derived from 224 function-level targets across 15 real-world open-source programs"
+      "evidence_checked": "Pages 76--88; 1,917 obfuscated programs derived from 224 function-level targets across 15 real-world open-source programs"
     },
     {
       "claim_id": "S9",
@@ -217,7 +216,7 @@
         "nistsp80090a",
         "rfc5116"
       ],
-      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 full-text PDF selectively reviewed; standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata",
+      "source_review": "official RFC Editor / NIST CSRC metadata, SLSA/in-toto project pages, and in-toto USENIX Security 2019 metadata/verification record (full text not in local PDF cache); standards are not downloaded PDFs; RFC 5116 official RFC Editor metadata",
       "support_limit": "Standards/framework/research references only; they do not constitute independent review of this prototype implementation, and the active custom NXS1 stream envelope and custom key-mask/AEAD remain unreviewed.",
       "manuscript_locations": [
         "System design",
@@ -226,6 +225,72 @@
       ],
       "original_sources": "RFC Editor, NIST CSRC, SLSA specification, in-toto project documentation, USENIX Security 2019 proceedings; RFC Editor RFC 5116",
       "evidence_checked": "DOI handles/metadata for RFC 8439/5869/6238/4226/4086 and NIST SP 800-57/800-218/800-90A; official SLSA v1.0 and in-toto pages; USENIX pages 1393--1410 for in-toto 2019; RFC 5116 (Standards Track, January 2008) metadata checked"
+    },
+    {
+      "claim_id": "S12",
+      "manuscript_claim": "The benchmark's attacker-position matrix instantiates the man-at-the-end (MATE) model: a legitimate end user with unrestricted local tooling attacks protected software.",
+      "sources": [
+        "falcarin2011mate"
+      ],
+      "source_review": "metadata/abstract only; DOI record and IEEE metadata verified",
+      "support_limit": "Establishes the attacker model only; does not evaluate this system.",
+      "manuscript_locations": [
+        "Benchmark Design (position matrix)"
+      ],
+      "original_sources": "IEEE Software 28(2) DOI record",
+      "evidence_checked": "DOI 10.1109/MS.2011.34 resolves; title/authors/venue/pages verified 2026-12-25"
+    },
+    {
+      "claim_id": "S13",
+      "manuscript_claim": "LLM agents are independently evaluated as offensive-security actors in capability benchmarks; Campaign G2 instead uses an agent as a repeatable adversary instrument for protection-boundary measurement.",
+      "sources": [
+        "zhang2024cybench"
+      ],
+      "source_review": "metadata/abstract only; arXiv API and ICLR 2025 listing verified",
+      "support_limit": "Positions the complementary capability-benchmark literature; does not measure protection boundaries.",
+      "manuscript_locations": [
+        "Related Work (AI-assisted reverse engineering)"
+      ],
+      "original_sources": "arXiv:2408.08926 record, ICLR 2025 proceedings listing",
+      "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25"
+    },
+    {
+      "claim_id": "S14",
+      "manuscript_claim": "Confidentiality under a local observer with memory access is not achievable by obfuscation alone; remote or attested execution changes the trust model, and process-memory key residue during residency windows is an established forensic result.",
+      "sources": [
+        "costan2016sgx",
+        "halderman2008coldboot"
+      ],
+      "source_review": "metadata/abstract only; IACR ePrint and USENIX records verified",
+      "support_limit": "Positions the trust-model boundary and the residue finding; does not measure this artifact's wipe latency or any TEE.",
+      "manuscript_locations": [
+        "System design (claim ceiling and trust model)",
+        "Discussion (trust-model change)",
+        "Results (instrumentation resistance and memory residue)"
+      ],
+      "original_sources": "IACR ePrint 2016/086 record; USENIX Security 2008 record",
+      "evidence_checked": "eprint.iacr.org/2016/086 and USENIX sec08 records resolve; metadata verified 2026-12-25"
+    },
+    {
+      "claim_id": "S15",
+      "manuscript_claim": "The evaluated protection pipeline mirrors the commercial virtualization-protector feature class (VMProtect/Themida: code virtualisation, licence and hardware-binding gates, anti-debug, packing); conventional program-analysis resistance to symbolic execution, dynamic binary analysis, MBA simplification, and run-time packers is established prior art that G2 complements rather than replaces.",
+      "sources": [
+        "vmprotect_product",
+        "themida_product",
+        "sharif2009rotalume",
+        "yadegari2015symbolic",
+        "banescu2016obfuscation",
+        "eyrolles2016defeating",
+        "ugarte2015sok"
+      ],
+      "source_review": "Product pages accessed 2026-12-26; academic entries verified via DOI/Crossref metadata and abstracts 2026-12-26 (metadata/abstract-only review depth).",
+      "support_limit": "Product capabilities cited from vendor pages, not independently measured; the academic works measure conventional analyzers on single layers, not agentic AI attackers on layered artifacts.",
+      "manuscript_locations": [
+        "Related Work (software protection)",
+        "related-work comparison table"
+      ],
+      "original_sources": "ACM DL/IEEE Xplore/Crossref DOI metadata and abstracts; VMProtect and Oreans vendor product pages accessed 2026-12-26",
+      "evidence_checked": "paper/references.bib; Crossref/DOI metadata; ACM DL and IEEE Xplore records; metadata verified 2026-12-25/26"
     }
   ],
   "matrix_fields": {
@@ -242,7 +307,7 @@
     "claim": "Existing benchmark scale and scope (Related Work)",
     "original_source": "SURE 2025 open-access paper, pages 76--88, DOI 10.1145/3733822.3764674",
     "location": "Related Work (deobfuscation tools and benchmark validity)",
-    "evidence": "1,917 samples derived from obfuscating 224 function-level targets across 15 real-world open-source programs (abstract/introduction verified)",
+    "evidence": "1,917 obfuscated programs derived from 224 function-level targets across 15 real-world open-source programs (abstract/introduction verified)",
     "reading_status": "metadata/abstract-only reference; SURE PDF abstract/intro additionally checked (not complete full-text reading)",
     "interpretation": "Substantial real-world fixed-input deobfuscation benchmark; supports acknowledging scale, not the same secret-position/remediation methodology."
   }
