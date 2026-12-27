@@ -402,6 +402,34 @@ capability-benchmark scores say how strong an agent is, while a
 boundary-measurement matrix says which attacker position, if any, crosses a
 given protection.
 
+The closest prior work measures agents against protected or validation-bound
+targets at educational scale. \citet{nishizaka2026llmresistant} model the
+agent reverse-engineering loop as observe--comprehend--plan, group
+protections into concealment, complication, and misdirection, and analyse
+three agents' failure patterns on 24 CTF crackme-style tasks;
+\citet{david2026crackmebench} benchmark agents on educational CrackMe-style
+binaries with executable oracles and externally scored submissions, and their
+three-model comparison (GPT-5.5, Claude Opus~4.7, Kimi~K2) already shows
+cross-model separation widening on the harder split;
+\citet{doria2026humansvs} compare nine models against human analysts on two
+compact static-analysis challenges, finding the frontier tier
+human-competitive with a distinct greedy-fetching workflow, and measuring
+context-window saturation across 4{,}000 binaries. The automated-attacker
+resilience line predates agents entirely: \citet{banescu2017predicting}
+predict deobfuscation time of symbolic-execution attacks from software
+features, and \citet{ceccato2014family} established the human-attacker
+experimental line with five controlled experiments on renaming and opaque
+predicates. Campaign \gtwo{} differs from this cluster on target class
+rather than on instrumentation: the targets are not educational crackmes or
+single transforms but a maximally layered protection product (VM dispatch,
+native blobs, encrypted section splitting, anti-analysis, integrity gating)
+with secrets bound into licensing internals, measured across attacker
+positions at campaign scale with a remediation loop. We accordingly scope
+our novelty claim narrowly: to our knowledge this is the first measurement
+of autonomous AI-agent attack capability against industrial-strength layered
+software protection at product scale; it is not the first measurement of
+agents against protected targets generally.
+
 \subsection{Deobfuscation tools and benchmark validity}
 
 Program analysis has developed dedicated attacks on virtualisation and code

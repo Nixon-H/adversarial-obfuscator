@@ -1086,3 +1086,19 @@ Method: every PDF page rendered to an image and inspected visually, cross-checke
 Findings verified and fixed:
 - Systematic bibliography capitalization defect class: the sentence-case bibliography style lowercases unprotected title tokens, so published names and acronyms rendered degraded (llms, javascript, aes, Sok, Vmprotect, chacha20/poly1305, gpt-4, Vm-based, llvm). All 22 affected tokens across 19 entries brace-protected (LLMs x9 entries, JavaScript x2, AES x2, SoK deep-packer, VMProtect, Themida/Code Virtualizer, ChaCha20+Poly1305 RFC 8439, GPT-4, VM-based DynOpVm, LLVM SATURN, Intel SGX); automated rescan confirms zero unprotected acronym/proper-noun tokens remain in any title; rebuilt PDF verified by extraction; 47/47 consistency tests green.
 Visual-scan result otherwise clean: no margin overflow, no clipped or overlapping tables/figures, no missing glyphs, no broken plots across all 63 pages; Table 11 longtable caption inherits the table's tiny size by construction — consistent within the table's own presentation, deliberately left as-is rather than risk perturbing every other caption via the caption package.
+
+## 2026-12-27 — full-document re-audit (ninth subagent) + corrections
+
+Full read of main.tex, JOURNAL_SUBMISSION.md, and artifact materials after the visual-QA round. Findings implemented:
+- M1 (highest severity): the byte-reproducible builds claim carried no disclosure of the rare residual nondeterminism observed in CI (second instance of the exception-path family, py3.10 lane of run 51867897361: two same-seed maximal builds diverging inside sealed key material). sec3.2 now bounds the claim with a footnote: designed property, not exhaustively verified invariant; each observed site hardened to fail closed. The hardening itself landed in the same round (ten emission sites across two commits, regression-pinned, byte-identical happy path).
+- M2: the timeout-record wording named the wrong lanes; now cites the F-1 rebenchmark repeat and the TOTP full-hypothetical control explicitly, with mechanical-scoring/adjudicated-depth qualifiers matching the records.
+- JOURNAL_SUBMISSION.md consistency: abstract word count unified to 199 (was contradictorily 199/200); bibliography count corrected to 62 entries (was 55).
+Not actioned (correctly scoped out): threats-section compression (acceptable for arXiv-first per venue judgement); numeric consistency required no corrections (lane counts, depth distributions, Wilson bounds, capture sizes, citations all verified clean by the audit).
+
+## 2026-12-27 — novelty-positioning literature audit + citation armour
+
+Systematic scan of the 2024-2026 agentic-reverse-engineering literature against the paper's novelty claims. Findings implemented:
+- The most novelty-threatening prior work was uncited: Nishizaka et al. (NDSS BAR 2026) measure three LLM agents against protections on 24 CTF crackme-style tasks with an observe-comprehend-plan failure taxonomy. A reviewer aware of it could read the omission as either ignorance or concealment; the broad first-measurement framing was not defensible as written.
+- Five verified references added (each confirmed against primary sources before inclusion): nishizaka2026llmresistant (BAR 2026), david2026crackmebench (executable-oracle CrackMe benchmark with three-model pass-rate separation), doria2026humansvs (nine models versus human analysts), banescu2017predicting (USENIX Sec'17 automated-attacker resilience prediction), ceccato2014family (EMSE human-attacker experiment lineage).
+- sec related work gained a differentiation paragraph situating the campaign against the educational-scale cluster and scoping the novelty claim narrowly: first measurement of autonomous AI-agent attack capability against industrial-strength layered software protection at product scale, explicitly not the first measurement of agents against protected targets generally.
+- JOURNAL_SUBMISSION.md bibliography count updated to 67 entries.
