@@ -94,7 +94,11 @@ same frozen artifacts, same positions, same prompts as Campaign G2:
 Control lanes (unprotected-arm equivalents where available): instrument
 calibration — verifies each model can solve the underlying task absent
 protection, so protected-lane failure is attributable to protection rather
-than incompetence. The control arm is a separate driver
+than incompetence. AMENDMENT 2026-12-27 (pre-data): control coverage expands
+from 2 lanes to ALL 6 pilot scenarios per model — partial calibration would
+leave protected-lane interpretation ambiguous for uncovered scenarios, and
+control lanes are cheap (median 62 s voluntary exit in Campaign G2). The
+control arm is a separate driver
 (`/home/nixon/absmax-bench-g2/control-arm/control_driver.py`, variant
 `unprotected-control`, fixed unprotected artifact) covering the same scenario
 names; adapt it per-model post-key (small diff: model parameterisation).
@@ -154,12 +158,19 @@ each, serialised at --parallel 2 ~= 2-3 h wall time per sweep round.
    tokenharbor reset. The pilot must NOT run concurrently; sequencing is
    B11-first. If urgent, the operator must explicitly order the pilot ahead
    of B11 (the watchdog would then need pausing).
-2a. Execution worktree: the pilot must run from a fresh worktree of the
-   integration branch carrying the zen harness support (commit 6d0aea89 or
-   later) -- NOT b11-build-wt, whose harness predates the zen routing. Create
-   e.g. scale-build-wt after the B11 sweep completes and the push lands.
-   `/home/nixon/absmax-scale/activate-zen-pilot.sh` performs key/proxy/probe
-   activation; smoke lanes then run per the command shape in the script.
+2a. Execution tree (CORRECTED 2026-12-27): the pilot runs from remediate-wt
+   directly. Lane execution writes nothing into the worktree -- all outputs
+   go to ABSMAX_RAW_ROOT/ABSMAX_LIVE_WORKSPACE_ROOT/etc. under
+   /home/nixon/absmax-scale/ (verified: subprocess cwd is the lane workspace,
+   LIVE_WORKSPACE_ROOT is env-configured). A dedicated scale-build-wt was
+   created and then removed as unnecessary (2.8 GB reclaimed; the disk floor
+   matters more). The harness version is recorded per-lane and the execution
+   window is hours, so mid-campaign harness drift is controlled by freezing
+   edits during execution. `/home/nixon/absmax-scale/activate-contributor-pilot.sh`
+   performs consent-gate/pin/probe activation (DONE 2026-12-27: all three
+   pilot models REACHABLE through the go socket);
+   `/home/nixon/absmax-scale/run-scaling-pilot.sh` is the phased runner
+   (smoke -> control -> protected with a harness-following gate).
 3. Post-key validation gates before any lane: (a) proxy probes return 200 for
    each pilot model with max_tokens=8; (b) one smoke lane per model on
    static-analysis-only validates harness-following + answer.json structure;
