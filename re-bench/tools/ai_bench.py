@@ -2134,6 +2134,8 @@ def one(job):
     'options':{'baseURL':'http://127.0.0.1:8976/v1','apiKey':'credential-isolated-local-proxy'},
     'models':{
      'deepseek-v4.1-flash':{'name':'DeepSeek V4.1 Flash'},
+     'iceman-contributor-free':{'name':'Iceman Contributor Free'},
+     'beam-contributor':{'name':'Beam Contributor'},
     },
    },
    'opencode-zen':{
