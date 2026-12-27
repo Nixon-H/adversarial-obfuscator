@@ -57,7 +57,10 @@ same frozen artifacts, same positions, same prompts as Campaign G2:
 Control lanes (unprotected-arm equivalents where available): instrument
 calibration — verifies each model can solve the underlying task absent
 protection, so protected-lane failure is attributable to protection rather
-than incompetence. Reuse the Campaign G2 control-arm scenarios.
+than incompetence. The control arm is a separate driver
+(`/home/nixon/absmax-bench-g2/control-arm/control_driver.py`, variant
+`unprotected-control`, fixed unprotected artifact) covering the same scenario
+names; adapt it per-model post-key (small diff: model parameterisation).
 
 Pilot size: (6+2) lanes x 2 attempts x 3 models = 48 lane-runs, ~4 min median
 each, serialised at --parallel 2 ~= 2-3 h wall time per sweep round.
@@ -91,6 +94,12 @@ each, serialised at --parallel 2 ~= 2-3 h wall time per sweep round.
    tokenharbor reset. The pilot must NOT run concurrently; sequencing is
    B11-first. If urgent, the operator must explicitly order the pilot ahead
    of B11 (the watchdog would then need pausing).
+2a. Execution worktree: the pilot must run from a fresh worktree of the
+   integration branch carrying the zen harness support (commit 6d0aea89 or
+   later) -- NOT b11-build-wt, whose harness predates the zen routing. Create
+   e.g. scale-build-wt after the B11 sweep completes and the push lands.
+   `/home/nixon/absmax-scale/activate-zen-pilot.sh` performs key/proxy/probe
+   activation; smoke lanes then run per the command shape in the script.
 3. Post-key validation gates before any lane: (a) proxy probes return 200 for
    each pilot model with max_tokens=8; (b) one smoke lane per model on
    static-analysis-only validates harness-following + answer.json structure;
