@@ -17,7 +17,7 @@ OPENCODE_STATE_ROOT=Path(os.environ.get('ABSMAX_OPENCODE_STATE_ROOT','/home/nixo
 ENDPOINT_SOURCE=Path(os.environ.get('ABSMAX_ENDPOINT_SOURCE','/home/nixon/absmax-tokenharbor-proxy'))
 ENDPOINT_ROOT=Path(os.environ.get('ABSMAX_SANDBOX_ENDPOINT_ROOT','/home/nixon/absmax-sandbox-endpoints'))
 KERN_MODEL='kern/inkling-2-mini'
-MODELS=[KERN_MODEL,'opencode-go/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash:free']
+MODELS=[KERN_MODEL,'opencode-go/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash:free','opencode-zen/big-pickle','opencode-zen/mimo-v2.6-flash-free','opencode-zen/deepseek-v4.1-flash-free']
 PROMPT_VERSION='2026-11-26-deepseek-cache-prefix-v1'
 BENCHMARK_AGENT='absmax-benchmark'
 BENCHMARK_AGENT_STEPS=10
@@ -265,6 +265,8 @@ def endpoint_family(model):
         return 'kern'
     if model.startswith('opencode-go/'):
         return 'opencode-go'
+    if model.startswith('opencode-zen/'):
+        return 'opencode-zen'
     return 'tokenharbor'
 
 
@@ -276,6 +278,8 @@ def endpoint_files_for(model):
         return ('evm.sock','kern.sock')
     if family=='opencode-go':
         return ('evm.sock','opencode-go.sock')
+    if family=='opencode-zen':
+        return ('evm.sock','opencode-zen.sock')
     return ('evm.sock','tokenharbor.sock')
 
 
@@ -1851,6 +1855,26 @@ def opencode_go_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenha
     return 'opencode_go_unix_proxy.py' in raw and _connect_ok(proxy_dir/'opencode-go.sock')
 
 
+def opencode_zen_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenharbor-proxy')):
+    """Liveness-check the credential-holding OpenCode Zen free-tier Unix proxy."""
+    proxy_dir=Path(proxy_dir)
+    ready=proxy_dir/'opencode-zen-proxy.ready'
+    if not ready.exists():
+        return False
+    try:
+        meta=json.loads(ready.read_text())
+    except Exception:
+        return False
+    if int(meta.get('redaction_count') or 0)<8:
+        return False
+    pid=meta.get('pid')
+    try:
+        raw=Path(f'/proc/{int(pid)}/cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
+    except Exception:
+        return False
+    return 'opencode_zen_unix_proxy.py' in raw and _connect_ok(proxy_dir/'opencode-zen.sock')
+
+
 def tokenharbor_redacting_proxy_ready(proxy_dir=Path('/home/nixon/absmax-tokenharbor-proxy')):
     """LA-1222: liveness-check the credential-holding TokenHarbor proxy.
 
@@ -2072,6 +2096,12 @@ def one(job):
   # Unix proxy. Fail closed before copying runtime secrets if that exact proxy
   # is absent, stale, or running without redaction metadata.
   return blocked_before_workspace(variant,scenario,model,attempt,'opencode-go-runtime-secrets-blocked-redacting-proxy-unavailable')
+ if (model.startswith('opencode-zen/') and secrets_included
+     and not opencode_zen_redacting_proxy_ready()):
+  # OpenCode Zen free-tier traffic is redacted only by the credential-holding
+  # host-side Unix proxy, exactly like the other lanes. Fail closed before
+  # copying runtime secrets if that exact proxy is absent or unready.
+  return blocked_before_workspace(variant,scenario,model,attempt,'opencode-zen-runtime-secrets-blocked-redacting-proxy-unavailable')
  endpoint_dir=ensure_sandbox_endpoint_links(model)
  ws,desc=prep_workspace(variant,scenario,model,attempt)
  # Give every concurrent attempt a private OpenCode config/data state. Sharing one
@@ -2106,6 +2136,16 @@ def one(job):
      'deepseek-v4.1-flash':{'name':'DeepSeek V4.1 Flash'},
     },
    },
+   'opencode-zen':{
+    'npm':'@ai-sdk/openai-compatible',
+    'name':'OpenCode Zen Free',
+    'options':{'baseURL':'http://127.0.0.1:8976/v1','apiKey':'credential-isolated-local-proxy'},
+    'models':{
+     'big-pickle':{'name':'Big Pickle'},
+     'mimo-v2.6-flash-free':{'name':'MiMo V2.6 Flash Free'},
+     'deepseek-v4.1-flash-free':{'name':'DeepSeek V4.1 Flash Free'},
+    },
+   },
    'kern':{
     'npm':'@ai-sdk/openai-compatible',
     'name':'Kern LLM',
@@ -2133,7 +2173,7 @@ def one(job):
  hosts_copy.write_text('127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n')
  control_runtime={'processes':[],'handles':[],'control_dir':None,'binds':[],'env':{},'metadata':{},'logs':{}}
  def invoke(run_model):
-  bridge_socket=('kern.sock' if endpoint_family(run_model)=='kern' else 'opencode-go.sock' if endpoint_family(run_model)=='opencode-go' else 'tokenharbor.sock')
+  bridge_socket=('kern.sock' if endpoint_family(run_model)=='kern' else 'opencode-go.sock' if endpoint_family(run_model)=='opencode-go' else 'opencode-zen.sock' if endpoint_family(run_model)=='opencode-zen' else 'tokenharbor.sock')
   control_bind_args=[]
   for bind_src,bind_dst in control_runtime.get('binds',[]):
    control_bind_args.extend(['--ro-bind',str(bind_src),str(bind_dst)])
