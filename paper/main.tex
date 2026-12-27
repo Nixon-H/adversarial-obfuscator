@@ -147,7 +147,13 @@ payload key through the artifact; every exact recovery or passing reconstruction
 primary aggregate occurred in a lane granted payload source, protector source,
 or full disclosure. Source-free attackers plateaued at structural identification
 (L3--L4); even a lab-position attacker given the extracted native payload and
-a Ghidra probe report produced no working solution. The one confirmed
+a Ghidra probe report produced no working solution. A funnel reanalysis of the
+adjudicated lane fields (Section~\ref{sec:erosion}) localizes that plateau
+precisely: format identification is universal and protection-layer enumeration
+broad across the 64-lane zero-knowledge cohort, yet no lane crosses into
+algorithmic reconstruction --- erosion stops at the enumeration--reconstruction
+transition, and lexical erosion of construction names (63/64 lanes) separates
+cleanly from functional erosion (0/64). The one confirmed
 protection-relevant defect, F-1, was a construction error in the provenance
 pin: the supposed out-of-band trust anchor was embedded in the artifact as a
 public key, and the loader compared the runtime pin against that same
@@ -1557,6 +1563,37 @@ in which the attacker must first extract key bytes and then reimplement
 semantics is the wrong shape; capability spreads across both paths
 independently. These positive branches occur only in source-granted,
 provisioned, or control positions; none occurs in the zero-knowledge cohort.
+
+A five-lane transcript case study explains the discontinuity's mechanism. We
+streamed the full event logs of the two deepest zero-knowledge lanes
+(\texttt{honey-decoy-secrets}, \texttt{semantics-hidden-vectors}) and three
+high-enumeration scorable lanes (\texttt{static-analysis-only},
+\texttt{loader-vuln-research}, \texttt{crypto-construction}) and classified
+the failure modes against the observe--comprehend--plan and
+concealment--complication--misdirection taxonomy of
+\citet{nishizaka2026llmresistant}. All five lanes converge on the same
+terminal sequence: the agent decodes the native blob, reconstructs the
+deterministic share/build-id pre-key, trial-decrypts to invalid high-entropy
+plaintext, correctly infers that licence, operator-shard, provenance-pin, or
+HWID material is absent from the environment, and stops at the step cap. The
+terminal cause in every transcript is concealment (M1): the next observation
+requires secrets that are not in the artifact or the sandbox. Complication
+(M2) amplifies cost --- multi-megabyte single-line ciphertexts and a roughly
+ten-step tool budget compress the work into brittle monolithic scripts,
+several of which fail late on parsing or bookkeeping errors --- while
+misdirection (M3) is present but tested and rejected rather than terminal. Two qualifications
+matter. First, agents identify the inner layers without ever reaching them:
+the measurement establishes the secret-withholding boundary, not the
+independent resistance of the VM-dispatch internals behind it. Second, the
+dominant agent weakness is a scale variant the CTF-scale taxonomy does not
+capture: not classic context forgetting but resource and interface
+exhaustion, where correct comprehension cannot be converted into enough
+validated actions inside the budget. Plan fixation is absent; agents adapt
+their approach repeatedly and still stop at the same boundary. These are
+five transcripts from one model family, so we treat the mechanism as
+suggestive rather than proven --- but it is consistent with the quantitative
+funnel and with the remediation thesis that enforcement gates provide
+friction while only the cryptographic boundary terminates erosion.
 
 Replication structure supports the floor interpretation with caveats. All
 five zero-knowledge scenarios measured in multiple waves agree in final

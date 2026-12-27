@@ -90,7 +90,8 @@ def main():
                   'capture_residue_summary.json', 'stage3_capture_residue_summary.json',
                   'worker_prototype_summary.json',
                   'tamper_validation_summary.json', 'validator_revalidation_summary.json',
-                  'erosion_analysis.json', 'make_erosion_analysis.py'):
+                  'erosion_analysis.json', 'make_erosion_analysis.py',
+                  'failuremode_report.md', 'failuremode_results.json'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
