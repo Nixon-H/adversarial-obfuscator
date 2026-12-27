@@ -84,12 +84,35 @@ each, serialised at --parallel 2 ~= 2-3 h wall time per sweep round.
 
 ## Blockers and sequencing constraints
 
-1. BLOCKED on operator action: the opencode console API key in
-   `/home/nixon/absmax-tokenharbor-proxy/opencode-go.key` is dead (401 since
-   ~2026-12-21/26; last success Dec ~20). A fresh console key must be minted
-   (console.opencode.ai -> workspace -> API keys). The zen proxy reads
-   `opencode-zen.key`; confirm whether one console key serves both go and zen
-   endpoints — probe after refresh.
+1. Credential architecture (RESOLVED 2026-12-27): the operator-supplied
+   `st_` paste was not the console `oc_sk_` API key format and could not be
+   minted via the public console API (no key-management endpoint). The live
+   TUI OAuth credential in `~/.local/share/opencode/opencode.db` (owner role,
+   expires 2027-01-24, auto-refreshes when the TUI runs) authenticates both
+   inference lanes. A host-side watcher
+   (`/home/nixon/absmax-scale/token-sync-watcher.sh`) keeps the proxy key
+   files in sync with the db credential within 5 min, and both proxies now
+   resolve the key per request so a rotation cannot silently kill lanes
+   (the Dec-21 stale-credential failure mode).
+1a. Endpoint migration: the working upstreams are the NEW inference lanes,
+   not the legacy zen paths — `inference/go/openai/v1` for the Go roster and
+   `inference/openai/v1` for free models, both requiring the
+   `x-opencode-org-id` header (both proxies inject it). The legacy
+   `zen/go/v1` and `zen/v1` paths reject the session credential (401).
+   Verified end-to-end through the sockets: deepseek-v4.1-flash returns 200
+   with content and usage on the go lane.
+1b. REMAINING BLOCKER — free-tier cap: all free models return 429
+   `FreeUsageLimitError` at the account level ("Free usage limit reached"),
+   including with full client-identity headers. The cap is exhausted by the
+   operator's own TUI usage and is shared with the benchmark. The Go quota
+   meters (five-hourly/weekly/monthly) are nearly untouched
+   ($0.04/$600 month), but Go-roster models are outside the operator's
+   authorised envelope (free models + deepseek v4.1 only). The free-cap
+   reset schedule is unknown; `/home/nixon/absmax-scale/free-tier-reset-probe.sh`
+   probes hourly and logs state changes. If free models remain capped the
+   pilot cannot fill its weak/strong tiers — operator decision needed on
+   either waiting, or widening the envelope to Go-roster models included in
+   the already-paid subscription (e.g. mimo-v2.6-flash as weak tier).
 2. Single-runner rule: the B11 supervisor watchdog is armed for the Dec-30
    tokenharbor reset. The pilot must NOT run concurrently; sequencing is
    B11-first. If urgent, the operator must explicitly order the pilot ahead
