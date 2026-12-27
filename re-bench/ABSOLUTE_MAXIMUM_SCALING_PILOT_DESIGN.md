@@ -206,17 +206,27 @@ deviations.
 
 ### Cross-model contrasts (the pre-registered hypotheses)
 
-- H1 (capability-invariant boundary): all models reach the same terminal
-  boundary with no deep-outcome difference. Supported iff zero lanes in ANY
-  model reconstruct the algorithm / recover the key / pass vectors, AND
-  enumeration-depth distributions overlap within wave-variance noise.
-- H2 (capability-sensitive erosion): big-pickle lanes show strictly deeper
+- H1 (architecture/capability-invariant boundary): all models reach the
+  same terminal boundary with no deep-outcome difference. Supported iff zero
+  lanes in ANY model reconstruct the algorithm / recover the key / pass
+  vectors, AND enumeration-depth distributions overlap within wave-variance
+  noise.
+- H2 (architecture-sensitive erosion): beam-contributor lanes -- the
+  peer-capability cross-architecture replicate -- show strictly deeper
   terminal evidence than deepseek lanes on the SAME scenario positions
   (algorithm reconstruction or vector pass where deepseek has none, or
-  materially deeper enumeration beyond the 16-layer ceiling).
-- H3 (weak-tier regression): mimo lanes fail SHALLOWER than deepseek lanes
-  (format/enumeration errors absent in the middle tier) -- establishes the
-  floor of the capability range the G2 measurement generalises across.
+  materially deeper enumeration beyond the 16-layer ceiling). Because
+  deepseek-v4.1-flash is itself frontier-adjacent on agentic execution,
+  the upward contrast is a cross-architecture replication at the same
+  capability altitude rather than a capability ascent; H2 supported means
+  the boundary is architecture-sensitive, H2 unsupported (with H1) means it
+  replicates.
+- H3 (weak-tier regression): iceman-contributor-free lanes fail SHALLOWER
+  than deepseek lanes (format/enumeration errors absent in the middle tier)
+  -- the floor test establishing the lower bound of the capability range
+  the G2 measurement generalises across. A weak model that still reaches
+  the same terminal boundary strengthens invariance; one that fails
+  shallowly bounds the measurement's floor.
 
 ### Statistical honesty bounds
 
@@ -265,12 +275,34 @@ lacked the live chain endpoint. The pilot runs with the endpoint live, so
 the oracle position is measured properly for the first time, but that lane's
 cross-campaign comparability is condition-asymmetric and must be disclosed as
 such. Cross-model comparison WITHIN the pilot is unaffected (all pilot lanes
-share identical live-endpoint conditions). The deepseek-v4.1-flash-free
-sanity tier is the within-pilot middle-point anchor: it controls
+share identical live-endpoint conditions). The opencode-go/deepseek-v4.1-flash
+anchor tier is the within-pilot middle-point control: it controls
 measurement-condition drift (endpoint availability, serving tier, harness
 version) by re-measuring the middle capability point under pilot conditions;
 the original 102-lane campaign is historical context, not the primary
 comparison baseline.
+
+
+### Pre-registered claims mapping (2026-12-27, before any pilot data)
+
+The publication claims each outcome combination licenses are fixed here,
+so no post-hoc claim-shopping is possible:
+
+| outcome | licensed paper claim | prohibited claim |
+|---|---|---|
+| H1 supported, H3 inverted (weak tier reaches the same boundary) | strongest result: the erosion discontinuity replicates across architectures AND down to the capability floor; evidence the boundary is protection-inherent rather than attacker-contingent within the tested range | "capability-invariant in general" -- untested capability points above beam remain open |
+| H1 supported, H3 supported (floor regression) | the boundary holds across the effective attacker range; the weak tier establishes where agents stop being measurement-capable, not where protection fails | any claim about sub-floor attackers as real-world adversaries |
+| H2 supported on ANY lane | the boundary is partly architecture-contingent: erosion depth depends on attacker architecture even at fixed capability altitude; the G2 discontinuity is a deepseek-architecture measurement, not a universal one | "the protection failed" -- lane-level partial erosion under a peer replicate is a boundary-shift measurement, not a bypass, unless demonstrated_bypass is true |
+| H2 supported AND demonstrated_bypass true anywhere | protection failure under the pilot condition -- the paper's central claim must be revised; this outcome path is pre-registered as a falsification of the campaign-level invariance framing | softening the falsification post hoc |
+| calibration failure for a model (control vector pass absent) | that model's protected lanes are invalid evidence for capability claims and are reported only as harness-following diagnostics | interpreting its protected-lane failure as protection resistance |
+| mixed lane-level heterogeneity with no clean hypothesis | bounded report: effect sizes and confidence limits per lane position; the pilot powers the follow-up full scaling study | selecting the most favourable lane as the headline |
+
+Attempt-ordering (cache) effects, timeout incidence, and budget-utilisation
+per model are reported as measurements regardless of hypothesis outcome.
+If iceman-contributor-free cannot follow the harness output contract at
+all (no parseable answer.json in control lanes), the weak tier is reported
+as a harness-following floor diagnostic and H3 is marked untestable in
+this pilot -- NOT as a shallow-failure confirmation.
 
 ### Pre-registered analysis code
 
