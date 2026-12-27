@@ -1131,3 +1131,12 @@ The erosion subagent's final verification pass caught a measurement-validity def
 - The findings-in-one-page sentence lost its lexical-erosion clause.
 - Artifact integrity: make_erosion_analysis.py now emits recovered_names_validity_note documenting the disclosure; reproduce.py verifies the disclosure fact directly against prompt_templates.json (58 files, RESULT PASS).
 Net effect on claims: the erosion funnel's deep discontinuity (0/64 algorithm/key/vectors) stands unchanged and is arguably strengthened; the shallow-end breadth claims are now correctly caveated as partly scaffolded. Caught pre-submission by the verification loop rather than in review - the process working as designed.
+
+## 2026-12-27 — increment: budget-utilisation analysis (resource-confound bound)
+
+Third analysis contribution from existing data: per-lane budget utilisation over all 102 campaign records (new artifact files budget_utilization.json + make_budget_utilization.py, regenerated from the evidence tree). Findings implemented as a paragraph in sec:erosion:
+- Every one of the 102 lanes terminates at exactly the 10-step harness cap; zero early exits.
+- Wall-clock never binds in the zero-knowledge cohort: median 223 s of the 600 s timebox, maximum 394 s, zero timeouts, median 377 s unused.
+- In four of the five transcript case-study lanes the decisive boundary evidence is already in hand at 53-69 s (steps ~4-5 of 10); the fifth reaches it at 212 s after neutralising decoy material.
+- Interpretation bound stated honestly: lane-ending budget is largely unproductive search after the cryptographic boundary is diagnosed; capability-vs-budget confounding acknowledged explicitly for any single-budget design, but "agents ran out of time" is excluded.
+Verification: reproduce.py extended with a mechanical check (102/102 lanes at step cap, zk cohort zero timebox/zero timeout, 60 files RESULT PASS); 58/58 consistency tests green; PDF rebuilt 66pp clean.

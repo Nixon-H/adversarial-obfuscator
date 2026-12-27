@@ -91,7 +91,8 @@ def main():
                   'worker_prototype_summary.json',
                   'tamper_validation_summary.json', 'validator_revalidation_summary.json',
                   'erosion_analysis.json', 'make_erosion_analysis.py',
-                  'failuremode_report.md', 'failuremode_results.json'):
+                  'failuremode_report.md', 'failuremode_results.json',
+                  'budget_utilization.json', 'make_budget_utilization.py'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
@@ -157,6 +158,14 @@ def main():
                 'zero-knowledge replication: 5/5 repeated scenarios wave-stable')
     ok &= check(len(ea['output_vector_observed_without_key_zk']) == 3,
                 'three zk lanes observe output vector without key recovery')
+    bu = load('budget_utilization.json')
+    ok &= check(bu['depth_lanes_matched'] == 102
+                and bu['all_lanes']['step_distribution'] == {'10': 102}
+                and bu['zero_knowledge_cohort']['lanes'] == 64
+                and bu['zero_knowledge_cohort']['lanes_at_timebox'] == 0
+                and bu['zero_knowledge_cohort']['timeout_flagged'] == 0
+                and bu['zero_knowledge_cohort']['max_elapsed_s'] < 600,
+                'budget utilisation: 102/102 lanes at the 10-step cap, no zk lane at the 600 s timebox')
     bsa = load('build_seed_relationship_audit.json')
     missing_hash_ids = sorted(bsa.get('missing_artifact_hash_ids', []))
     ok &= check(bsa['records'] == 12 and bsa['distinct_effective_key_fingerprints'] == 12
