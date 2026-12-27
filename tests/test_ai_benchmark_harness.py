@@ -1470,7 +1470,7 @@ def test_opencode_go_deepseek_lane_is_credential_isolated():
     assert bench.endpoint_family('opencode-go/deepseek-v4.1-flash') == 'opencode-go'
     assert bench.endpoint_files_for('opencode-go/deepseek-v4.1-flash') == ('evm.sock', 'opencode-go.sock')
     proxy = _read_tool_text('opencode_go_unix_proxy.py')
-    assert 'https://opencode.ai/zen/go/v1' in proxy
+    assert 'https://opencode.ai/inference/go/openai/v1' in proxy
     assert 'x-opencode-session' in proxy
     assert 'prompt_cache_hit_tokens' in proxy
     assert 'OPENCODE_API_KEY missing' in proxy

@@ -31,14 +31,51 @@ because Campaign G2 already banked the middle tier at 102 lanes.
   hy4 lanes (standing retirement rule — hy4-flash-free exists but is NOT
   re-authorised).
 
-## Tier design
+## Tier design (REVISED 2026-12-27 — contributor-model discovery)
 
-| tier | model | rationale |
-|---|---|---|
-| weak | `opencode-zen/mimo-v2.6-flash-free` | zero-cost, sub-flash capability class |
-| middle | `deepseek-v4.1-flash` | ALREADY MEASURED (Campaign G2, 102 lanes) |
-| strong-reasoning | `opencode-zen/big-pickle` | zero-cost stealth-free; independent benchmarks show stronger reasoning than DS-flash (HLE 38% vs 23%) though weaker agentic execution — exactly the interesting RE comparison |
-| sanity | `opencode-zen/deepseek-v4.1-flash-free` | same family free variant — cross-checks service-tier comparability of the middle point |
+### Capability evidence correction
+
+Vendor and independent benchmark data force a reframing. `deepseek-v4.1-flash`
+is NOT a middling model: vendor-reported Terminal-Bench 2.1 90.6 / DeepSWE
+74.2 / GPQA 90.9 / HLE 36.8 — frontier-adjacent on agentic execution. The
+originally planned "strong" tier (`big-pickle`, HLE ~38%) offered no
+meaningful upward contrast, and `beam-contributor` (SWE-bench 81.6%,
+Terminal-Bench 2.1 80.1%, HLE 36%) is a capability PEER of deepseek-flash,
+not a superior. The pilot's scientific value therefore reframes as:
+
+1. **Floor test (H3)**: how far below the measurement floor can capability
+   fall before lanes become invalid? `iceman-contributor-free` (StealthMark
+   23.2, rank 68/76, general intelligence 20.1) is genuinely weak.
+2. **Cross-architecture replication**: does the erosion discontinuity
+   reproduce on a DIFFERENT model family/architecture of comparable
+   capability? `beam-contributor` (Reflection 501B/23B-active MoE, open
+   weights) is exactly that — a peer-capability independent replicate. A
+   replicated discontinuity across architectures is much stronger evidence
+   for a protection-inherent boundary than a single-family measurement.
+3. The middle tier is already banked (Campaign G2, 102 lanes).
+
+### Revised tier table
+
+| tier | model | capability evidence | availability |
+|---|---|---|---|
+| weak | `opencode-go/iceman-contributor-free` | StealthMark 23.2, rank 68/76 | go lane, UNCAPPED, live now |
+| middle | `opencode-go/deepseek-v4.1-flash` | TB2.1 90.6, DeepSWE 74.2 (vendor, max effort) | ALREADY MEASURED — 102 lanes |
+| peer-replicate | `opencode-go/beam-contributor` | SWE-bench 81.6%, TB2.1 80.1%, HLE 36% | go lane, UNCAPPED, live now |
+| (fallback strong-reasoning) | `opencode-zen/big-pickle` | HLE ~38% | BLOCKED: account free-cap 429 |
+
+### CONSENT GATE — operator decision required
+
+The contributor-free models are free with NO usage cap because contributor
+terms grant the provider permission to TRAIN on prompts and completions
+(30-day retention). The proxy redacts all benchmark secrets upstream-bound,
+and the lane prompts contain only methodology content destined for
+publication in the paper — but the operator must explicitly accept the
+training-consent trade before any contributor-model lane runs. The proxy
+AUTHORIZED_MODELS pin will not be widened until then.
+
+Original free-lane tier table (big-pickle/mimo-v2.6-flash-free/
+deepseek-v4.1-flash-free) remains the fallback if the free cap lifts and
+contributor terms are declined.
 
 ## Lane selection (6 protected + 2 control per model, 2 attempts each)
 

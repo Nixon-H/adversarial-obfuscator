@@ -12,10 +12,18 @@ campaign extraction tooling. This script implements ONLY the comparison and
 hypothesis-verdict logic; depth extraction is reused infrastructure, not
 reimplemented here.
 
-Hypotheses (from re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md):
-  H1 capability-invariant boundary
-  H2 capability-sensitive erosion
-  H3 weak-tier regression
+Hypotheses (from re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md, revised
+2026-12-27 after capability-evidence correction: deepseek-flash is
+frontier-adjacent, so the upward contrast is replaced by a cross-architecture
+peer replication):
+  H1 architecture/capability-invariant boundary
+  H2 architecture-sensitive erosion (peer replicate breaks the boundary)
+  H3 weak-tier regression (floor test)
+
+Tier matching updated pre-collection for the revised design: beam-contributor
+is the peer-capability cross-architecture replicate, iceman-contributor-free
+the weak tier (both pending the operator training-consent gate; the fallback
+big-pickle/mimo free-lane design reverts these substrings before any data).
 """
 import json
 import sys
@@ -63,8 +71,8 @@ def verdicts(per_model, control_pass):
                     + funnels[m].get('payload_key_recovered_any', 0)
                     + funnels[m].get('hidden_vector_pass_any', 0)) for m in models}
 
-    strong = 'big-pickle'
-    weak = 'mimo'
+    strong = 'beam'
+    weak = 'iceman'
     mid = 'deepseek'
     strong_m = next((m for m in models if strong in m), None)
     weak_m = next((m for m in models if weak in m), None)
@@ -88,7 +96,7 @@ def verdicts(per_model, control_pass):
             'middle_deep_outcomes': deep_any.get(mid_m, 0),
             'strong_max_layers': funnels[strong_m].get('max_layers_identified'),
             'middle_max_layers': funnels[mid_m].get('max_layers_identified'),
-            'note': 'deep outcome superiority or materially deeper enumeration beyond wave noise',
+            'note': 'peer-replicate deep outcome superiority or materially deeper enumeration beyond wave noise (architecture sensitivity, not capability ordering)',
         }
 
     # H3: weak tier shallower than middle (format/enumeration regression)
