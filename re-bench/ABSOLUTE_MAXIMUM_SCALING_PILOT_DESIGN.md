@@ -233,6 +233,27 @@ deviations.
   verifier. Any harness drift between G2 and the pilot is disclosed in the
   comparison table.
 
+### Artifact provisioning architecture (pre-execution verification, 2026-12-27)
+
+The harness reads frozen builds from `RAW/builds/<variant>/cipher/` and does
+not rebuild. The pilot copies the byte-identical frozen artifact tree into
+its private raw root: verified sha256 match to the campaign anchor
+1a9d43eb07e1e706c87e... The smoke gate mechanically verifies every smoke
+record carries exactly that artifact sha256 — a nondeterministic or
+mis-provisioned artifact stops the pilot before any evidence is produced.
+
+AMENDMENT (pre-data): sibling-variant-differential provisioning is FIXED in
+the pilot. In the original campaign the hybrid sibling artifact was absent
+from the execution tree (default repo path unpopulated), so the lane degraded
+to single-artifact analysis despite its differential premise. The pilot
+provisions the byte-identical hybrid sibling (sha 5382e72af5cce267...) into
+every model's lane uniformly via ABSMAX_SIBLING_ARTIFACT, making the lane
+genuinely differential for the first time. Consequence: within-pilot
+cross-model comparison is unaffected (identical conditions across models),
+but this lane's campaign comparison is condition-asymmetric (original =
+degraded provisioning) and must be disclosed as such — exactly parallel to
+the blackbox-io-oracle endpoint asymmetry.
+
 ### Lane scorability audit (pre-execution, 2026-12-27)
 
 Against the original campaign's validity matrix (policy B): 5/6 pilot lanes
