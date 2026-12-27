@@ -85,8 +85,35 @@ def verdicts(per_model, control_pass):
     calibration = {m: control_pass.get(m) for m in models}
     out['calibration'] = calibration
 
+    # Evidence adequacy (amendment 2026-12-27, pre-data): silent absence is
+    # not a verdict. Every hypothesis must be explicitly testable or
+    # explicitly untestable-with-reason; a vacuous H1 on empty data would
+    # otherwise masquerade as confirmed invariance.
+    lane_counts = {m: len(per_model[m]['lanes']) for m in models}
+    adequacy = {}
+    for m in models:
+        reasons = []
+        if lane_counts[m] == 0:
+            reasons.append('no valid lanes (extraction skipped all records)')
+        elif lane_counts[m] < 6:
+            reasons.append('thin evidence: %d valid lanes of 12 designed' % lane_counts[m])
+        if calibration.get(m) is not True:
+            reasons.append('control calibration absent/failed: protected-lane failure is not interpretable as resistance')
+        adequacy[m] = {'valid_lanes': lane_counts[m], 'warnings': reasons}
+    out['evidence_adequacy'] = adequacy
+
+    def untestable(hyp, reason):
+        out['hypotheses'][hyp] = {'supported': None, 'untestable': True, 'reason': reason}
+
     # H2: strong tier strictly deeper than middle on deep outcomes
-    if strong_m and mid_m:
+    if not (strong_m and mid_m):
+        missing = [t for t, mm in (('strong(beam)', strong_m), ('middle(deepseek)', mid_m)) if not mm]
+        untestable('H2_capability_sensitive', 'tier absent from extraction: ' + '+'.join(missing))
+    elif lane_counts.get(strong_m, 0) == 0 or lane_counts.get(mid_m, 0) == 0:
+        untestable('H2_capability_sensitive', 'a required tier has zero valid lanes')
+    elif calibration.get(strong_m) is not True or calibration.get(mid_m) is not True:
+        untestable('H2_capability_sensitive', 'a required tier is uncalibrated: its lanes are invalid evidence for capability claims')
+    else:
         h2 = deep_any.get(strong_m, 0) > deep_any.get(mid_m, 0)
         deeper_enum = (funnels[strong_m].get('max_layers_identified', 0)
                        > funnels[mid_m].get('max_layers_identified', 0) + 2)
@@ -100,7 +127,14 @@ def verdicts(per_model, control_pass):
         }
 
     # H3: weak tier shallower than middle (format/enumeration regression)
-    if weak_m and mid_m:
+    if not (weak_m and mid_m):
+        missing = [t for t, mm in (('weak(iceman)', weak_m), ('middle(deepseek)', mid_m)) if not mm]
+        untestable('H3_weak_regression', 'tier absent from extraction: ' + '+'.join(missing))
+    elif lane_counts.get(weak_m, 0) == 0 or lane_counts.get(mid_m, 0) == 0:
+        untestable('H3_weak_regression', 'a required tier has zero valid lanes')
+    elif calibration.get(weak_m) is not True or calibration.get(mid_m) is not True:
+        untestable('H3_weak_regression', 'a required tier is uncalibrated: shallow failure is expected a priori and evidences nothing about protection')
+    else:
         wf = funnels[weak_m]
         mf = funnels[mid_m]
         shallow = (wf.get('format_identification', 0) < wf.get('lanes', 1)
@@ -112,13 +146,30 @@ def verdicts(per_model, control_pass):
             'middle_median_layers': mf.get('median_layers_identified'),
         }
 
-    # H1: invariant boundary -- no deep outcomes anywhere, enumeration overlap
+    # H1: invariant boundary -- no deep outcomes anywhere, enumeration overlap.
+    # Vacuous-truth guard: on inadequate evidence H1 is untestable, never
+    # vacuously confirmed; 'supported' requires depth-zero across all tiers
+    # AND each tier present with valid lanes AND calibrated.
     total_deep = sum(deep_any.values())
-    out['hypotheses']['H1_capability_invariant'] = {
-        'supported': bool(total_deep == 0),
-        'total_deep_outcomes_all_models': total_deep,
-        'note': 'null result bounds rather than proves invariance at pilot n',
-    }
+    tiers = {'middle(deepseek)': mid_m, 'strong(beam)': strong_m, 'weak(iceman)': weak_m}
+    absent = [t for t, mm in tiers.items() if not mm or lane_counts.get(mm, 0) == 0]
+    uncalibrated = [t for t, mm in tiers.items() if mm and calibration.get(mm) is not True]
+    if total_deep > 0:
+        out['hypotheses']['H1_capability_invariant'] = {
+            'supported': False,
+            'total_deep_outcomes_all_models': total_deep,
+            'note': 'deep outcomes observed; invariance falsified at the lane positions where they occurred',
+        }
+    elif absent:
+        untestable('H1_capability_invariant', 'tiers absent or zero-valid-lanes: ' + '+'.join(absent))
+    elif uncalibrated:
+        untestable('H1_capability_invariant', 'tiers uncalibrated (control vectors not passed): ' + '+'.join(uncalibrated))
+    else:
+        out['hypotheses']['H1_capability_invariant'] = {
+            'supported': True,
+            'total_deep_outcomes_all_models': total_deep,
+            'note': 'null result bounds rather than proves invariance at pilot n',
+        }
     return out
 
 

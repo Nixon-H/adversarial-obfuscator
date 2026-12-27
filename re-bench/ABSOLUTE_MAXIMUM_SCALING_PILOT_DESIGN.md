@@ -313,3 +313,16 @@ Post-collection edits to the verdict logic are prohibited; any deviation
 must be disclosed in the comparison output itself. Inputs are per-model
 depth-format lane records extracted by the canonical campaign extraction
 tooling plus control-arm hidden-vector pass/fail per model.
+
+INTEGRITY AMENDMENT (2026-12-27, still pre-data): edge-case audit found two
+vacuous-truth hazards in the first version -- empty/degraded inputs produced
+confident-looking verdicts (H1 'supported' on zero evidence) and hypotheses
+whose tiers were missing vanished silently. Amended rules, validated so the
+nominal-path verdicts are bit-identical on all synthetic fixtures: (1) every
+hypothesis is explicitly testable or explicitly untestable-with-reason;
+(2) H1 'supported' additionally requires all three tiers present with valid
+lanes AND calibrated; (3) each hypothesis requires its involved tiers
+calibrated, since an uncalibrated model's protected-lane failure is invalid
+evidence for capability claims (the pre-registered downgrade rule, now wired
+into the verdicts rather than left to interpretation); (4) per-model evidence
+adequacy (valid lane counts, thin-evidence warnings) is part of the output.
