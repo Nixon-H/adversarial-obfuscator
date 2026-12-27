@@ -161,3 +161,21 @@ deviations.
   prompts (prompt_templates.json), same harness version family, same scoring
   verifier. Any harness drift between G2 and the pilot is disclosed in the
   comparison table.
+
+### Lane scorability audit (pre-execution, 2026-12-27)
+
+Against the original campaign's validity matrix (policy B): 5/6 pilot lanes
+are scorable in the original deepseek lanes (honey-decoy-secrets,
+semantics-hidden-vectors, crypto-construction, static-analysis-only,
+sibling-variant-differential). `blackbox-io-oracle` is
+endpoint-required-missing in the original campaign -- the baseline sandbox
+lacked the live chain endpoint. The pilot runs with the endpoint live, so
+the oracle position is measured properly for the first time, but that lane's
+cross-campaign comparability is condition-asymmetric and must be disclosed as
+such. Cross-model comparison WITHIN the pilot is unaffected (all pilot lanes
+share identical live-endpoint conditions). The deepseek-v4.1-flash-free
+sanity tier is the within-pilot middle-point anchor: it controls
+measurement-condition drift (endpoint availability, serving tier, harness
+version) by re-measuring the middle capability point under pilot conditions;
+the original 102-lane campaign is historical context, not the primary
+comparison baseline.
