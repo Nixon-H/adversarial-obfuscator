@@ -12,7 +12,7 @@ from pathlib import Path
 UPSTREAM='https://opencode.ai/inference/go/openai/v1'
 ORG_ID=os.environ.get('OPENCODE_ORG_ID','org_01M5AP7S9F8ETH1HZ6B6YYQSV1')
 MODEL='deepseek-v4.1-flash'
-AUTHORIZED_MODELS=frozenset((MODEL,))
+AUTHORIZED_MODELS=frozenset((MODEL,'iceman-contributor-free','beam-contributor'))
 MAX_BODY=32*1024*1024
 SOCKET_PATH=Path(os.environ.get('OPENCODE_GO_PROXY_SOCKET','/home/nixon/absmax-tokenharbor-proxy/opencode-go.sock'))
 LOG_PATH=Path('/home/nixon/absmax-tokenharbor-proxy/opencode-go-proxy.log')
