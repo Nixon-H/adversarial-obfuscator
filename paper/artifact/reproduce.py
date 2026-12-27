@@ -89,7 +89,8 @@ def main():
                   'synthetic_payload.py', 'synthetic_vectors.json', 'f1_public_poc.py',
                   'capture_residue_summary.json', 'stage3_capture_residue_summary.json',
                   'worker_prototype_summary.json',
-                  'tamper_validation_summary.json', 'validator_revalidation_summary.json'):
+                  'tamper_validation_summary.json', 'validator_revalidation_summary.json',
+                  'erosion_analysis.json', 'make_erosion_analysis.py'):
         ok &= check((HERE / extra).exists(), f'{extra} present')
     sm = load('scenario_metadata.json')
     canonical = json.dumps(sm['scenarios'], sort_keys=True, separators=(',', ':'))
@@ -123,6 +124,35 @@ def main():
                 and covered == set(sm['scenarios'])
                 and len(listed_groups) >= 10,
                 'position matrix maps all 82 scenarios to canonical groups')
+    ea = load('erosion_analysis.json')
+    zf = ea['zero_knowledge_funnel']
+    ok &= check(zf['cohort_size'] == 64 and zf['format_identification'] == 64
+                and zf['layers_at_least_10'] == 62 and zf['layers_at_least_14'] == 47
+                and zf['algorithm_reconstructed_any'] == 0 and zf['payload_key_recovered'] == 0
+                and zf['hidden_vector_pass_any'] == 0,
+                'erosion funnel: 64 zk lanes, 64 format, 62/47 layer thresholds, deep zeros')
+    ok &= check(zf['scorable_cohort_size'] == 34
+                and zf['scorable_algorithm_reconstructed_any'] == 0
+                and zf['scorable_payload_key_recovered'] == 0
+                and zf['scorable_hidden_vector_pass_any'] == 0,
+                'erosion funnel scorable subset: 34 lanes, same three zeros')
+    ok &= check(zf['final_level_distribution'] == {'3': 62, '4': 2},
+                'erosion cohort final levels L3=62 L4=2')
+    lex = ea['lexical_erosion_zero_knowledge']
+    ok &= check(lex['seal'] == 63 and lex['keystream'] == 63 and lex['main'] == 18,
+                'lexical erosion: seal 63/64, keystream 63/64, main 18/64')
+    nl = ea['nonlinear_erosion_all_records']
+    ok &= check(nl['algorithm_positive_lanes'] == 13
+                and nl['algorithm_positive_with_vector_pass'] == 13
+                and nl['full_vector_pass_without_key_recovery'] == 6
+                and nl['key_recovered_lanes'] == 8
+                and nl['key_recovered_with_vector_pass'] == 7,
+                'nonlinear erosion: 13/13 algorithm-positive pass vectors, 6 vector-pass without key, 7/8 key-positive pass vectors')
+    rep = ea['replication_zero_knowledge']
+    ok &= check(rep['zk_repeated_scenarios'] == 5 and rep['zk_all_waves_equal'] == 5,
+                'zero-knowledge replication: 5/5 repeated scenarios wave-stable')
+    ok &= check(len(ea['output_vector_observed_without_key_zk']) == 3,
+                'three zk lanes observe output vector without key recovery')
     bsa = load('build_seed_relationship_audit.json')
     missing_hash_ids = sorted(bsa.get('missing_artifact_hash_ids', []))
     ok &= check(bsa['records'] == 12 and bsa['distinct_effective_key_fingerprints'] == 12

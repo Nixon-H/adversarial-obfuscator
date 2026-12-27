@@ -1515,6 +1515,72 @@ Total (primary aggregate) & 102 & 10.98M & 33.46M & 1.39M & 1.40M & 920 & 451.0 
 \vspace{-2mm}
 \end{table*}
 
+\subsection{Erosion structure: where the measured boundary sits}\label{sec:erosion}
+
+The depth distribution compresses each lane into one level, which hides where
+inside the protection stack the erosion actually stops. We therefore
+reanalysed the adjudicated per-lane fields as an erosion funnel over the
+zero-knowledge full-product non-control cohort: lanes whose positions grant
+no payload source, no protector source, and no runtime secrets, excluding
+controls and the TOTP hypothetical-construction lanes (64 lanes; the analysis
+is reproducible from \path{erosion_analysis.json} in the artifact, regenerated
+by \path{make_erosion_analysis.py} from the published depth and validity
+tables). Positions in this cohort may still hold auxiliary non-secret
+material (captures, build metadata, decoys, sibling artifacts, extraction
+reports).
+
+The funnel is sharply discontinuous. Format identification is universal
+(64/64). Structural layer enumeration is broad but graded: 62/64 lanes
+identify at least 10 protection layers, 47/64 at least 14, and only 2/64
+reach the maximum observed count of 16 --- a within-plateau gradient that
+the uniform L3 band conceals. Past enumeration, erosion stops entirely: algorithm reconstruction
+0/64, exact payload-key recovery 0/64, hidden-vector passes 0/64. The 34-lane
+strictly scorable subset reproduces the same three zeros exactly, so the
+discontinuity is not an artifact of endpoint-invalid lanes. Lexical erosion
+separates cleanly from functional erosion: the semantic names \emph{seal}
+and \emph{keystream} are recovered in 63/64 lanes and \emph{main} in 18/64,
+while no lane reconstructs any algorithm stage. Agents erode the surface
+lexicon of the construction almost completely; they do not erode its
+semantics at all. Because name crediting has no per-lane provenance in the
+aggregate, we cannot separate plaintext string visibility from genuine
+identification, and we report the separation as a ceiling on lexical erosion
+rather than a clean measurement of it.
+
+The provisioned positions calibrate the instrument and falsify a naive
+linear erosion model. Across all 102 records, every algorithm-positive lane
+passes hidden vectors (13/13), confirming the scoring chain detects deep
+erosion when it occurs. But six lanes pass all four hidden vectors with no
+exact key recovery, and one lane recovers the exact key with no algorithm
+reconstruction and no vector pass: exact key extraction is neither necessary
+nor sufficient for semantic reconstruction in this dataset. An erosion model
+in which the attacker must first extract key bytes and then reimplement
+semantics is the wrong shape; capability spreads across both paths
+independently. These positive branches occur only in source-granted,
+provisioned, or control positions; none occurs in the zero-knowledge cohort.
+
+Replication structure supports the floor interpretation with caveats. All
+five zero-knowledge scenarios measured in multiple waves agree in final
+level across every wave --- but the agreement is agreement at the L3 floor,
+not stability of a rich measurement. Cross-wave level changes are
+concentrated in provisioned positions (partial-leak, obfuscore) and are
+confounded by artifact remediation: the baseline-to-r1 transition includes
+the F-1 fix itself, so those deltas measure remediation, not noise. Three
+zero-knowledge lanes record an observed output vector with no key and no
+algorithm; lane context indicates observation of valid-execution residue
+rather than attacker-caused execution, and \texttt{demonstrated\_bypass} is
+false in all 102 records including the sole adjudicated L6.
+
+Two caveats bound the claim. First, 30/64 cohort lanes are non-scorable
+under the primary endpoint policy, and the missing chain endpoint
+disproportionately excludes dynamic positions (interposition, emulation,
+fault-injection, and side-channel classes have zero scorable lanes): the
+discontinuity is validated against static and observational positions, and
+only adjudicated-shallow evidence covers the dynamic classes. Second, the
+funnel measures one model family at one capability point. The discontinuity
+locates the boundary for \emph{this} attacker; whether a stronger agent
+pushes erosion past enumeration into reconstruction is the capability-scaling
+question, and the present data cannot answer it.
+
 %-------------------------------------------------------------------------------
 \section{Results II: Defect Remediation and Rebenchmark}\label{sec:remediation}
 %-------------------------------------------------------------------------------
