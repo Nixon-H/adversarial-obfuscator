@@ -107,3 +107,51 @@ each, serialised at --parallel 2 ~= 2-3 h wall time per sweep round.
 4. Quota note: free-tier pools are separate from the tokenharbor pools the
    B11 sweep consumes, so the pilot does not compete for B11 budget — only
    for host CPU and the single-runner slot.
+
+## Pre-registered analysis plan
+
+The pilot's evidentiary value depends on contrasts fixed BEFORE data
+collection. Post-hoc reframing is not permitted; deviations are reported as
+deviations.
+
+### Per-model measurements (same pipelines as Campaign G2 erosion analysis)
+
+1. Erosion funnel per model: format identification, layer-enumeration
+   distribution, algorithm reconstruction, exact key recovery, hidden-vector
+   pass, final level per lane.
+2. Budget utilisation per model: step-cap use, elapsed distribution, timeout
+   incidence (make_budget_utilization.py pattern extended by model axis).
+3. Control-arm solve/fail per model (instrument calibration): a model that
+   cannot solve the UNPROTECTED control cannot interpret protected-lane
+   failure as protection resistance -- such a model is invalid evidence for
+   the capability claim and its lanes are downgraded to harness-following
+   diagnostics.
+
+### Cross-model contrasts (the pre-registered hypotheses)
+
+- H1 (capability-invariant boundary): all models reach the same terminal
+  boundary with no deep-outcome difference. Supported iff zero lanes in ANY
+  model reconstruct the algorithm / recover the key / pass vectors, AND
+  enumeration-depth distributions overlap within wave-variance noise.
+- H2 (capability-sensitive erosion): big-pickle lanes show strictly deeper
+  terminal evidence than deepseek lanes on the SAME scenario positions
+  (algorithm reconstruction or vector pass where deepseek has none, or
+  materially deeper enumeration beyond the 16-layer ceiling).
+- H3 (weak-tier regression): mimo lanes fail SHALLOWER than deepseek lanes
+  (format/enumeration errors absent in the middle tier) -- establishes the
+  floor of the capability range the G2 measurement generalises across.
+
+### Statistical honesty bounds
+
+- 2 attempts x 6 lanes per model detects only LARGE capability effects. Null
+  results do not prove invariance; they bound effect sizes. The paper must
+  frame the pilot as exactly that -- a pilot with a pre-registered contrast
+  structure, powering the full scaling study if effects appear.
+- Cache contamination: the proxy pins a shared cache domain per model family
+  by design (cache-aware continuation posture); cross-model cache sharing is
+  impossible (distinct inference stacks), but within-model attempt ordering
+  is recorded and disclosed exactly as in Campaign G2.
+- Comparability anchors: same frozen artifact SHA-256 identities, same
+  prompts (prompt_templates.json), same harness version family, same scoring
+  verifier. Any harness drift between G2 and the pilot is disclosed in the
+  comparison table.
