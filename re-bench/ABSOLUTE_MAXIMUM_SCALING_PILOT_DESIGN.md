@@ -179,3 +179,13 @@ measurement-condition drift (endpoint availability, serving tier, harness
 version) by re-measuring the middle capability point under pilot conditions;
 the original 102-lane campaign is historical context, not the primary
 comparison baseline.
+
+### Pre-registered analysis code
+
+The verdict logic is implemented in
+`re-bench/tools/analyze_scaling_pilot.py`, written and validated against
+synthetic H1/H2/H3 scenarios BEFORE any pilot data exists (2026-12-27).
+Post-collection edits to the verdict logic are prohibited; any deviation
+must be disclosed in the comparison output itself. Inputs are per-model
+depth-format lane records extracted by the canonical campaign extraction
+tooling plus control-arm hidden-vector pass/fail per model.
