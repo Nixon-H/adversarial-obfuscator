@@ -139,9 +139,12 @@ def main():
                 'erosion funnel scorable subset: 34 lanes, same three zeros')
     ok &= check(zf['final_level_distribution'] == {'3': 62, '4': 2},
                 'erosion cohort final levels L3=62 L4=2')
-    lex = ea['lexical_erosion_zero_knowledge']
-    ok &= check(lex['seal'] == 63 and lex['keystream'] == 63 and lex['main'] == 18,
-                'lexical erosion: seal 63/64, keystream 63/64, main 18/64')
+    lex = ea['recovered_names_zero_knowledge']
+    prompts_text = (HERE / 'prompt_templates.json').read_text()
+    ok &= check(lex['seal'] == 63 and lex['keystream'] == 63 and lex['main'] == 18
+                and 'seal' in prompts_text and 'keystream' in prompts_text
+                and 'recovered_names_validity_note' in ea,
+                'recovered names: seal/keystream 63/64 but prompt-disclosed (not erosion evidence), main 18/64')
     nl = ea['nonlinear_erosion_all_records']
     ok &= check(nl['algorithm_positive_lanes'] == 13
                 and nl['algorithm_positive_with_vector_pass'] == 13

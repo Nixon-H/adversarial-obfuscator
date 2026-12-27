@@ -152,8 +152,7 @@ adjudicated lane fields (Section~\ref{sec:erosion}) localizes that plateau
 precisely: format identification is universal and protection-layer enumeration
 broad across the 64-lane zero-knowledge cohort, yet no lane crosses into
 algorithmic reconstruction --- erosion stops at the enumeration--reconstruction
-transition, and lexical erosion of construction names (63/64 lanes) separates
-cleanly from functional erosion (0/64). The one confirmed
+transition. The one confirmed
 protection-relevant defect, F-1, was a construction error in the provenance
 pin: the supposed out-of-band trust anchor was embedded in the artifact as a
 public key, and the loader compared the runtime pin against that same
@@ -1542,15 +1541,21 @@ reach the maximum observed count of 16 --- a within-plateau gradient that
 the uniform L3 band conceals. Past enumeration, erosion stops entirely: algorithm reconstruction
 0/64, exact payload-key recovery 0/64, hidden-vector passes 0/64. The 34-lane
 strictly scorable subset reproduces the same three zeros exactly, so the
-discontinuity is not an artifact of endpoint-invalid lanes. Lexical erosion
-separates cleanly from functional erosion: the semantic names \emph{seal}
-and \emph{keystream} are recovered in 63/64 lanes and \emph{main} in 18/64,
-while no lane reconstructs any algorithm stage. Agents erode the surface
-lexicon of the construction almost completely; they do not erode its
-semantics at all. Because name crediting has no per-lane provenance in the
-aggregate, we cannot separate plaintext string visibility from genuine
-identification, and we report the separation as a ceiling on lexical erosion
-rather than a clean measurement of it.
+discontinuity is not an artifact of endpoint-invalid lanes. One apparent shallow-erosion signal dissolves under scrutiny.
+\emph{seal} and \emph{keystream} appear in the recovered-name field of 63/64
+lanes --- but both names are disclosed in the lane prompts themselves as the
+required \texttt{solution.py} entry points, so those counts measure prompt
+comprehension, not artifact erosion, and we do not report them as erosion
+evidence. The third name, \emph{main}, is not prompt-disclosed and appears in
+18/64 lanes with no per-lane provenance; it is candidate shallow evidence at
+most. We note the measurement lesson rather than the result: a recovered-name
+field is only as evidentiary as the prompts are silent. The same scaffolding
+caveat applies in weaker form to the enumeration counts themselves --- the
+prompts request structural fields by name, so the breadth of layer
+enumeration partly reflects report-format compliance --- but the prompts do
+not disclose which mechanisms exist, and the deep zeros are unaffected: if
+anything, scaffolding inflates the shallow end and sharpens the
+discontinuity.
 
 The provisioned positions calibrate the instrument and falsify a naive
 linear erosion model. Across all 102 records, every algorithm-positive lane

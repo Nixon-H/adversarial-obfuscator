@@ -5,11 +5,6 @@
   "scenario_metadata.json",
   "validity_matrix.json"
  ],
- "lexical_erosion_zero_knowledge": {
-  "keystream": 63,
-  "main": 18,
-  "seal": 63
- },
  "nonlinear_erosion_all_records": {
   "algorithm_positive_lanes": 13,
   "algorithm_positive_with_vector_pass": 13,
@@ -22,6 +17,12 @@
   "g2w1/trial-rollback-state-tampering",
   "g2w2/trial-rollback-state-tampering"
  ],
+ "recovered_names_validity_note": "seal and keystream are disclosed in the lane prompts as the required solution.py entry points (verified against prompt_templates.json), so their counts measure prompt comprehension, not artifact erosion; main is not prompt-disclosed but has no per-lane provenance. These counts are NOT erosion evidence.",
+ "recovered_names_zero_knowledge": {
+  "keystream": 63,
+  "main": 18,
+  "seal": 63
+ },
  "replication_zero_knowledge": {
   "detail": {
    "binary-only-external": {

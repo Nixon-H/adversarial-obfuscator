@@ -135,7 +135,14 @@ def main():
         "cohort_definition": ("control_lane=false AND source_granted=false AND "
                               "runtime_secret_grant_level=none AND scenario not totp-*"),
         "zero_knowledge_funnel": funnel,
-        "lexical_erosion_zero_knowledge": lexical,
+        "recovered_names_zero_knowledge": lexical,
+        "recovered_names_validity_note": (
+            "seal and keystream are disclosed in the lane prompts as the required "
+            "solution.py entry points (verified against prompt_templates.json), so their "
+            "counts measure prompt comprehension, not artifact erosion; main is not "
+            "prompt-disclosed but has no per-lane provenance. These counts are NOT "
+            "erosion evidence."
+        ),
         "nonlinear_erosion_all_records": nonlinear,
         "output_vector_observed_without_key_zk": ov,
         "replication_zero_knowledge": replication,
