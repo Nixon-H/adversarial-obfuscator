@@ -125,7 +125,13 @@ deviations.
    cannot solve the UNPROTECTED control cannot interpret protected-lane
    failure as protection resistance -- such a model is invalid evidence for
    the capability claim and its lanes are downgraded to harness-following
-   diagnostics.
+   diagnostics. The primary calibration endpoint is the hidden-vector pass
+   (functional task completion), NOT exact key recovery: in Campaign G2's
+   control arm the middle tier passes vectors 60/60 while exact-recovering
+   only 36/60, so exact recovery is a stricter forensic endpoint that even a
+   calibrated model often skips once the functional goal is met. Control-arm
+   effort is small (median 62 s, 6 tool events -- voluntary early exit), so
+   control lanes are cheap.
 
 ### Cross-model contrasts (the pre-registered hypotheses)
 

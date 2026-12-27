@@ -1948,7 +1948,12 @@ arm's zero recoveries to the protection layer rather than to harness or model
 incapacity. The control arm is also the answer to the budget confound: under
 the identical 600\,s/~10-tool-call budget the unprotected payload yielded
 recoveries, so the protected-arm zeros are not explained by budget exhaustion
-alone. Residual confounds (free serving tier vs.\ the paid lane ---
+alone. The effort contrast quantifies the cost imposition directly: control
+lanes terminate voluntarily at a median 62\,s and 6 tool events
+(\path{control\_analysis.json}), while every protected zero-knowledge lane
+grinds to the 10-step cap at a median 223\,s without success
+(\path{budget\_utilization.json}) --- the protection converts a one-minute
+task into an exhaustive futile search. Residual confounds (free serving tier vs.\ the paid lane ---
 conservative in direction, since a stronger tier would only increase the
 demonstrated capability --- one payload, one day) and the degraded-realism
 lanes (partial-leak and legitimate-secrets positions cannot instantiate
