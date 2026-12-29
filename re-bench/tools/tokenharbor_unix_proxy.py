@@ -16,6 +16,14 @@ MAX_BODY=32*1024*1024
 SOCKET_PATH=Path(os.environ.get('TOKENHARBOR_PROXY_SOCKET','/home/nixon/absmax-tokenharbor-proxy/tokenharbor.sock'))
 LOG_PATH=Path('/home/nixon/absmax-tokenharbor-proxy/proxy.log')
 KEY=os.environ.get('TOKENHARBOR_API_KEY','')
+if not KEY:
+    # fallback: canonical key file — resurrection paths (cron-driven supervisor
+    # restarts) inherit bare environments without the exported variable; a
+    # credential-less proxy fails every lane with 'upstream credential unavailable'
+    try:
+        KEY=Path('/home/nixon/absmax-tokenharbor-proxy/tokenharbor.key').read_text().strip()
+    except Exception:
+        KEY=''
 
 
 def load_redactions():
