@@ -16,8 +16,9 @@ machine-level claim-level reference verification covers 68/68 entries.
 Genuinely external/pending workstreams: multi-host replication of the
 memory/performance measurements, independent
 human cryptographic review, independent human reproduction/adjudication,
-cross-model replication evidence (the scaling pilot is executing and its
-integration is queued), independent-artifact-family replication, and
+weak-tier and budget-interaction scaling evidence (the cross-architecture
+scaling pilot is complete and integrated -- see the 2026-12-31 entry below),
+independent-artifact-family replication, and
 venue-specific formatting. See the chronological entries below for the
 resolution detail.
 
@@ -178,6 +179,48 @@ companion signing key, embedded in artifacts by design), while the scanner's
 fallback inventoried them as confidential pin material; the inventory step
 now distinguishes the two cryptographically, and genuinely confidential pin
 material remains at full scan strength.
+
+Capability-scaling pilot completed and integrated (2026-12-31): the
+pre-registered cross-architecture replication pilot (hypotheses and verdict
+logic frozen before data collection) executed on the frozen G2 artifact after
+an infrastructure failure chain was diagnosed and repaired (a stale B10-era
+supervisor process was force-hardlinking tokenharbor.sock into every sandbox
+endpoint family dir on a 20-second cycle, fail-closing every opencode-go lane
+in milliseconds; the vacuous smoke gate that passed empty evidence was
+patched fail-closed; full documentation in the operator-host repair note and
+re-bench/scaling-pilot/STAGING.md). Outcome: 12 valid lane executions per
+model under opencode-go/deepseek-v4.1-flash and opencode-go/beam-contributor
+(two attempts across six zero-knowledge attacker positions), calibration and
+unprotected-arm control passes affirmative in both tiers. The terminal
+boundary is identical across the two architectures: zero algorithm
+reconstructions, zero exact payload-key recoveries, zero hidden-vector
+passes, no demonstrated bypass anywhere; enumeration maximum 15 layers in
+both families. The pre-registered verdict logic rejects H2
+(architecture-sensitive erosion). H1/H3 are untestable: the weak tier
+(iceman-contributor-free) is absent rather than shallow -- the provider
+upstream content-filtered every request in every lane including controls,
+which the pre-registration specifies must be recorded as tier absence. The
+pilot resolves only large capability effects by design; the null outcome
+bounds effect sizes rather than proving invariance. Paper integration: new
+Discussion subsection "Cross-architecture replication" (sec:crossarch);
+threats-to-validity single-model paragraph updated; assurance table gained a
+cross-architecture replication row (first-party evidence, independent
+reproduction open); claim row C18 added to the matrix JSON and paper
+longtable; the question-to-finding mapping and the erosion-section forward
+reference reconciled to the outcome (the falsifiability prediction text
+itself is unchanged); abstract revised within the 200-word JCS cap;
+conclusion widened precisely. Two stale pre-B11 "not AI-benchmarked"
+statements (pin-scope table row, conclusion) corrected in the same commit --
+v2 was AI-benchmarked across the 76-cell matrix in B11. The sparse C17
+longtable row (missing evidence-paths, lane-id and scoring-class cells) was
+completed. Redaction gate: redact rc=0 then scan rc=0 over the pilot
+evidence roots with the pilot secret-generation environment
+(env_secret_root_configured and env_build_root_configured both true),
+credential_hits=0 across 102,197 files; zero sensitive-label hits. Evidence
+staged into re-bench/scaling-pilot/ (post-redaction copies). The single-model
+objection of the pre-pilot review converts from fatal to featured within the
+pilot's honest bounds; the weak-tier floor, budget interaction, independent
+reproduction, and cross-artifact generalisation remain open.
 
 ## 1b. Second audit pass resolutions (2026-12-20)
 

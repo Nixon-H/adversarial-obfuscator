@@ -873,7 +873,12 @@ def test_final_comprehensive_audit_corrections_are_pinned():
     # Abstract distinguishes validity filtering from source-grant classification.
     abstract = tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
     assert "20\nsource-granted/control lanes and 45 source-free attack lanes" in abstract or "20" in abstract
-    assert "Grants and\ncontamination flags classify controls, not exclusions" in abstract or "classify controls" in abstract
+    # The classify-controls-not-exclusions principle moved from the abstract
+    # to the validity-filter body section in the 2026-12-31 scaling-pilot
+    # integration (abstract word cap; the pilot replication sentence took the
+    # space). The pin now covers the manuscript body, where the principle
+    # methodologically belongs.
+    assert "classify controls" in tex
     assert "endpoint, timeout, source-grant, and\ncontamination filtering" not in abstract
     # NXS1 context not bound + deterministic equality/distinct keys; pseudocode and citations.
     assert "context" in tex and "not bound as associated data on opening" in tex
