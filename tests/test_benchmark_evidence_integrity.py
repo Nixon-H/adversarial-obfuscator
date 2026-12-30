@@ -248,6 +248,62 @@ def test_secret_scan_placeholder_values_excluded_from_scan_set():
     assert 'placeholder_values' in src
 
 
+def test_pin_inventory_excludes_genuine_provenance_public_keys(tmp_path):
+    """Needle-inventory precision (2026-12-31): pre-remediation generations carry
+    no decoupled release.pin.hex, and their provenance.public.hex is the genuine
+    ed25519 verification public key -- public material embedded in artifacts by
+    design.  Inventorying it as a confidential pin needle manufactured 78 false
+    sensitive hits across byte-frozen G2 artifact copies in the B11 integration
+    scan.  Both inventory implementations must distinguish cryptographically:
+    byte-identity with the key derived from provenance.sign.hex means public
+    material, excluded; anything else remains pin-class at full strength."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    import os
+    seed = os.urandom(32)
+    sk = Ed25519PrivateKey.from_private_bytes(seed)
+    pub = sk.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+
+    def build(root, with_pin_file, pub_value, sign_value):
+        sec = root / 'absolute-native-only' / 'cipher'
+        sec.mkdir(parents=True)
+        if with_pin_file:
+            (sec / 'release.pin.hex').write_text(os.urandom(32).hex() + '\n')
+        (sec / 'provenance.public.hex').write_text(pub_value + '\n')
+        (sec / 'provenance.sign.hex').write_text(sign_value + '\n')
+        return sec
+
+    def inventory_pin_value(sec, rbc):
+        """Mirror both tools' inventory branch against the fixture cipher dir."""
+        if (sec / 'release.pin.hex').exists():
+            return (sec / 'release.pin.hex').read_text().strip()
+        pubcand = (sec / 'provenance.public.hex').read_text().strip()
+        is_pubkey = False
+        try:
+            sig = (sec / 'provenance.sign.hex').read_text().strip()
+            derived = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(sig)[:32]).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+            is_pubkey = (derived == pubcand)
+        except Exception:
+            is_pubkey = False
+        return '' if is_pubkey else pubcand
+
+    # pre-remediation shape: genuine public key must NOT be inventoried
+    sec = build(tmp_path / 'pre', with_pin_file=False, pub_value=pub, sign_value=seed.hex())
+    assert inventory_pin_value(sec, None) == ''
+    # post-remediation shape: decoupled random pin file IS inventoried
+    sec2 = build(tmp_path / 'post', with_pin_file=True, pub_value=pub, sign_value=seed.hex())
+    assert inventory_pin_value(sec2, None) == (sec2 / 'release.pin.hex').read_text().strip()
+    # alias shape without pin file but non-pubkey content: still pin-class
+    rnd = os.urandom(32).hex()
+    sec3 = build(tmp_path / 'alias', with_pin_file=False, pub_value=rnd, sign_value=seed.hex())
+    assert inventory_pin_value(sec3, None) == rnd
+    # both production tools carry the cryptographic distinction
+    for tool in ('re-bench/tools/scan_secret_redaction.py', 're-bench/tools/redact_benchmark_credentials.py'):
+        src = open(ROOT / tool).read()
+        assert 'Ed25519PrivateKey' in src, tool
+        assert 'provenance.sign.hex' in src, tool
+
+
 def test_secret_scan_provisioning_lane_expectations():
     scan = load_module('audit_d2_secret_scan', 're-bench/tools/scan_secret_redaction.py')
     base = '/x/workspaces/maximum-packed/%s/opencode-go_deepseek-v4.1-flash/attempt1/opencode.events.jsonl'

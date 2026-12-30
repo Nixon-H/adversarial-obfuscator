@@ -173,9 +173,35 @@ def main():
   except Exception:pass
   # F-1 stage 3: the decoupled release pin is a key-derivation factor and is
   # confidentiality-critical exactly like licence and shard material.
+  # Needle-inventory precision (verified 2026-12-31): pre-remediation
+  # generations carry no decoupled release.pin.hex; their
+  # provenance.public.hex is the GENUINE ed25519 verification public key
+  # (public material embedded in artifacts by design, disclosure-benign),
+  # not the post-remediation pin alias.  Inventorying it as a confidential
+  # pin needle manufactures false hits in every frozen artifact copy.
+  # Distinguish cryptographically: derive the public key from
+  # provenance.sign.hex; byte-identity means public material, which must
+  # not enter the confidential needle inventory at all.  When the files
+  # differ (or derivation is impossible) the fallback treats the value as
+  # pin-class material exactly as before -- scan strength is never reduced
+  # for genuinely confidential pins.
   try:
-   pin=(sec/'release.pin.hex').read_text().strip() if (sec/'release.pin.hex').exists() else (sec/'provenance.public.hex').read_text().strip()
-   if pin and not pin.startswith('{'):raw_secrets.append(('nx_release_pin',pin))
+   if (sec/'release.pin.hex').exists():
+    pin=(sec/'release.pin.hex').read_text().strip()
+    if pin and not pin.startswith('{'):raw_secrets.append(('nx_release_pin',pin))
+   else:
+    _pubcand=(sec/'provenance.public.hex').read_text().strip()
+    _is_public_key=False
+    try:
+     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as _E25
+     from cryptography.hazmat.primitives.serialization import Encoding as _Enc, PublicFormat as _PF
+     _sig=(sec/'provenance.sign.hex').read_text().strip()
+     _derived=_E25.from_private_bytes(bytes.fromhex(_sig)[:32]).public_key().public_bytes(_Enc.Raw,_PF.Raw).hex()
+     _is_public_key=(_derived==_pubcand)
+    except Exception:
+     _is_public_key=False
+    if _pubcand and not _pubcand.startswith('{') and not _is_public_key:
+     raw_secrets.append(('nx_release_pin',_pubcand))
   except Exception:pass
  raw_secrets.extend(license_secret_scan_values())
  # The scanner must audit the same host/provider credential values that the

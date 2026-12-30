@@ -556,7 +556,31 @@ def collect_license_derived_secrets(include_discovered_campaigns=False):
         # factor, confidentiality-critical exactly like the licence and shard.
         # (Legacy naming: provenance.public.hex carries the pin since stage 2.)
         try:
-            pin=((sec/'release.pin.hex').read_text().strip() if (sec/'release.pin.hex').exists() else (sec/'provenance.public.hex').read_text().strip())
+            if (sec/'release.pin.hex').exists():
+                pin=(sec/'release.pin.hex').read_text().strip()
+            else:
+                # Needle precision (verified 2026-12-31): pre-remediation
+                # generations carry no decoupled release.pin.hex, and their
+                # provenance.public.hex is the GENUINE ed25519 verification
+                # public key -- public material embedded in artifacts by
+                # design (the embedding being finding F-1's subject), not
+                # confidential pin material.  Inventorying it as a
+                # confidential needle manufactures false hits in every frozen
+                # artifact copy.  Distinguish cryptographically: derive the
+                # public key from provenance.sign.hex; byte-identity means
+                # public material, excluded from the inventory.  When the
+                # files differ (or derivation is impossible) the value is
+                # pin-class and inventoried exactly as before.
+                _pubcand=(sec/'provenance.public.hex').read_text().strip()
+                _is_pubkey=False
+                try:
+                    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as _E25
+                    from cryptography.hazmat.primitives.serialization import Encoding as _Enc, PublicFormat as _PF
+                    _sig=(sec/'provenance.sign.hex').read_text().strip()
+                    _is_pubkey=(_E25.from_private_bytes(bytes.fromhex(_sig)[:32]).public_key().public_bytes(_Enc.Raw,_PF.Raw).hex()==_pubcand)
+                except Exception:
+                    _is_pubkey=False
+                pin='' if _is_pubkey else _pubcand
             # In-place redacted canonical copies hold placeholder JSON, not a
             # pin; scanning for the placeholder itself would be circular noise.
             if pin and not pin.startswith('{') and not _placeholder_text(pin):

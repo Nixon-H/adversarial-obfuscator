@@ -2,7 +2,7 @@
  "schema": "adversarial-obfuscator-external-blockers-ledger/v1",
  "baseline_commit": "9a94091688616cdcf9b2198febc31a20c2d82e33",
  "baseline_tag": "audit-baseline-2026-12-22",
- "updated": "2026-12-24",
+ "updated": "2026-12-30T20:35:05Z",
  "entries": [
   {
    "id": "B01",
@@ -107,11 +107,11 @@
   {
    "id": "B11",
    "title": "Full v2 AI-attacker campaign",
-   "status": "NOT_RESOLVED",
+   "status": "RESOLVED",
    "owner": "external/research owner (pending assignment)",
    "reviewer": null,
-   "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1",
-   "notes": "Authenticated-envelope redesign not AI-benchmarked as a full campaign. A bounded pilot on a pin+shard-bound v2 native artifact was attempted by three free OpenCode model lanes (Beam, Iceman, SubQ Savant); all returned null/null without the withheld pin/shards. This is not a versioned full v2 campaign dataset; G2 NXS1 evidence remains separate.",
+   "evidence_required": "versioned v2 campaign dataset separate from G2 NXS1 \u2014 satisfied: docs/evidence/ai_assurance/v2_remediation_campaign.md + re-bench/v2-campaign/ (frozen protocol, 76 lanes, staged records, b11_analysis.json)",
+   "notes": "Full 76-lane v2 attacker campaign complete 2026-12-31 on artifact sha256 870eb071f8b7af60de44cd24d06f1787d05f9e9aceb4102a422f080bb03287bd (uniform across all valid records). Headline: zero derived/artifact-broken recoveries across the matrix; 1/74 valid-lane exact recovery (provisioned control outcome); no new recoverers vs B10 v1. Evidence class: AI-assisted, not independent human review. Containment-procedure deviation disclosed in the evidence document section 5b (redaction-inventory lag, repaired 2026-12-31; within-campaign validity uncompromised). Two detector false-positive lanes adjudicated by documented provenance note. (closure commit is this integration commit; self-reference impossible by construction.)",
    "closure_commit": null
   },
   {

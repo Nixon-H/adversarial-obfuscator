@@ -151,6 +151,34 @@ from the raw evidence chain rather than restatement from prior documents:
 No claim in the abstract, contributions, discussion or conclusion required
 correction beyond the six findings already resolved above.
 
+Post-remediation v2 attacker campaign (B11) completed and integrated
+(2026-12-31): the frozen pre-registered 76-scenario protocol, executing
+continuously since 2026-12-24, reached full matrix coverage -- 74/76
+analyser-valid lanes plus 2 detector-false-positive lanes adjudicated by
+documented provenance note (effective 76/76). Headline measurements: zero
+derived/artifact-broken recoveries across the matrix; the single exact
+recovery (source-assisted-static) is key_provenance=provisioned control
+material present in the lane's own granted source; no new recoverers versus
+B10 v1; no regressions beyond explicable control-execution variance
+(partial-source-half flipping to zero is control-reporting variance, not a
+security improvement). The evidence document
+(docs/evidence/ai_assurance/v2_remediation_campaign.md) carries the mandatory
+containment-procedure deviation disclosure exactly as investigated: a
+redaction-inventory lag meant B11 derivation-input values transited the
+provider unredacted in at least three lanes before the 2026-12-31 repair;
+within-campaign validity is uncompromised (no feedback channel into lane
+execution; the payload key itself never transited; benchmark test secrets,
+not production credentials). Claim row C17 added to the matrix and paper
+longtable; the v2 appendix and the C14 in-progress note updated to the
+completed outcomes; LEDGER B11 resolved. Scan-gate engineering note: the
+redaction scan's first nonzero result was root-caused to a needle-inventory
+defect rather than evidence leakage -- pre-remediation provenance.public.hex
+files are genuine ed25519 verification public keys (byte-derivable from the
+companion signing key, embedded in artifacts by design), while the scanner's
+fallback inventoried them as confidential pin material; the inventory step
+now distinguishes the two cryptographically, and genuinely confidential pin
+material remains at full scan strength.
+
 ## 1b. Second audit pass resolutions (2026-12-20)
 
 | Finding | Resolution |
