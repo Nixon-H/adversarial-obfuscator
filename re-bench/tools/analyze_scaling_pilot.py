@@ -20,7 +20,7 @@ peer replication):
   H2 architecture-sensitive erosion (peer replicate breaks the boundary)
   H3 weak-tier regression (floor test)
 
-Tier matching updated pre-collection for the revised design: beam-contributor
+Amendment 2026-12-30 (pre-data, no pilot lanes had executed): the H1 enumeration-overlap condition documented in the design text and in this file's own H1 comment was missing from the implementation; implemented after dry-run review exposed that H1 and H2 could otherwise both return supported. Tier matching updated pre-collection for the revised design: beam-contributor
 is the peer-capability cross-architecture replicate, iceman-contributor-free
 the weak tier (both pending the operator training-consent gate; the fallback
 big-pickle/mimo free-lane design reverts these substrings before any data).
@@ -165,10 +165,29 @@ def verdicts(per_model, control_pass):
     elif uncalibrated:
         untestable('H1_capability_invariant', 'tiers uncalibrated (control vectors not passed): ' + '+'.join(uncalibrated))
     else:
+        # Enumeration-overlap condition (design-text requirement, implemented
+        # pre-data 2026-12-30 after the omission was caught in dry-run review):
+        # the peer-capability pair must overlap in enumeration depth within
+        # wave noise, or erosion depth is architecture-sensitive at the
+        # enumeration stage even with zero deep outcomes -- in which case H1
+        # and H2 would otherwise both return supported, a contradictory state.
+        # The weak tier is exempt here: its divergence is the H3 floor-test
+        # axis, and the design decision table treats H1+H3 joint support as a
+        # coherent outcome. Tolerance mirrors the H2 materiality threshold
+        # (>2 layers = beyond wave noise) applied symmetrically to medians.
+        sm = funnels[strong_m].get('median_layers_identified', 0)
+        mm = funnels[mid_m].get('median_layers_identified', 0)
+        enum_gap = abs(sm - mm)
+        overlap = enum_gap <= 2
         out['hypotheses']['H1_capability_invariant'] = {
-            'supported': True,
+            'supported': bool(overlap),
             'total_deep_outcomes_all_models': total_deep,
-            'note': 'null result bounds rather than proves invariance at pilot n',
+            'strong_median_layers': sm,
+            'middle_median_layers': mm,
+            'enumeration_overlap': overlap,
+            'note': ('null result bounds rather than proves invariance at pilot n'
+                     if overlap else
+                     'zero deep outcomes everywhere, but the peer pair diverges in enumeration depth beyond wave noise: erosion is architecture-sensitive at the enumeration stage, so capability-invariance is not supported'),
         }
     return out
 
