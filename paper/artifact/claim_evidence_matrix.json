@@ -547,6 +547,7 @@
     "../../re-bench/scaling-pilot/pilot_extraction.json",
     "../../re-bench/scaling-pilot/pilot_depth.json",
     "../../re-bench/scaling-pilot/pilot_control.json",
+    "../../re-bench/scaling-pilot/pilot_stability.json",
     "../../re-bench/scaling-pilot/STAGING.md",
     "../../re-bench/scaling-pilot/results/",
     "../../re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md",

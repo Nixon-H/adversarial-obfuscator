@@ -20,6 +20,11 @@ Contents:
 - `pilot_depth.json` — per-lane depth-format records (final levels, deep
   outcomes, demonstrated_bypass flags).
 - `pilot_control.json` — control-pass booleans per model.
+- `pilot_stability.json` — supplementary descriptive measurement of
+  repeated-attempt concordance and ordering effects (pre-declared reportable
+  measurement class; not part of the hypothesis-verdict logic). Terminal-level
+  concordance 5/6 cells per model, discordance shallow-only, deep outcomes
+  zero in every attempt of both models.
 - `results/` — 36 lane records (12 valid beam-contributor, 12 valid
   deepseek-v4.1-flash, 12 invalid iceman-contributor-free provider
   content-filter blocks), copied from
