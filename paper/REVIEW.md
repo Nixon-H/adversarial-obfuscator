@@ -61,6 +61,15 @@ P1/P2 items (independent human cryptographic review, third-party reproduction,
 cross-model replication, NXAE2 companion-paper separation, length reduction)
 are external or structural workstreams and remain open as documented.
 
+Follow-on resolutions (2026-12-30, same day):
+
+| Item | Resolution |
+|---|---|
+| Research-question-to-finding mapping (P2) | RQ1-RQ4 were defined once in the benchmark design and never referenced again. Results I/II now open with explicit question assignments and the discussion carries a question-to-finding mapping table (per-question finding, evidence class, bound), including the explicit statement that the cross-model interaction question belongs to the scaling pilot rather than this campaign. |
+| Per-claim assurance levels (audit ladder) | Verified already implemented: Appendix ref app:assurance carries a per-claim-area evidence-independence table ordered from first-party measurement through independent AI verification to independent human/expert review, with every row conservatively marked where independent reproduction/review has not been performed. This satisfies the audit requirement that the paper state the achieved assurance level per claim rather than assigning one level to the whole project; no edit required. |
+| Claim-level reference verification (P1 autonomous part) | reference-verification.json covered 62 of 68 entries. The six unverified entries (Nishizaka BAR 2026, CrackMeBench, Humans-vs-Machines, Banescu USENIX'17, Ceccato EMSE'14, DeepSeek model card) are now verified at claim level: existence, exact authors/title/venue/year/pages, DOI/arXiv resolution, preprint status, and verbatim verification of the specific claims the manuscript cites them for. Nishizaka and Banescu received full-text selective review (cached with extracted reading notes); the two arXiv agent-benchmark preprints were verified verbatim against their abstracts; Ceccato/Banescu metadata exact-matched. Reading-depth counts recomputed consistently across the matrix, notes and cache (19 full-text, 37 metadata/abstract, 12 standards/specification of 68). |
+| Novelty comparison table (P2) | The comparison table did not position against the closest existing benchmarks at all. Added a dedicated row for agent evaluation on protected/validation-bound targets (Nishizaka, CrackMeBench, Humans-vs-Machines) with axis marks matching the caption definitions, and PUSHAN joined the deobfuscation row. |
+
 P0 item 6 (verify every abstract, conclusion and contribution claim against
 the final evidence) was completed 2026-12-30 by independent recomputation
 from the raw evidence chain rather than restatement from prior documents:
