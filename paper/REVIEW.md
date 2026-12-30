@@ -1253,3 +1253,26 @@ Verification: reproduce.py extended with a mechanical check (102/102 lanes at st
 ## 2026-12-27 — increment: capability-positioning correction (frontier-adjacent attacker)
 
 Vendor benchmark evidence assembled during scaling-pilot design forced a correction with net-positive effect on the central claim: deepseek-v4.1-flash is not a middling attacker — vendor-reported Terminal-Bench 2.1 90.6 / DeepSWE 74.2 at max reasoning effort, matching or exceeding flagship proprietary systems on those benchmarks (new reference deepseek2026v41flash, vendor-attributed). The sec:erosion capability caveat revised: the discontinuity locates the boundary for a STRONG attacker; remaining upward headroom is thin; the sharpest near-term replication test is cross-architecture (a discontinuity reproducing across model families of comparable capability evidences a protection-inherent boundary rather than one attacker's training). The crackmebench motivation sentence is unchanged and still accurate. Verification: 58/58 consistency tests green, reproduce.py RESULT PASS unchanged, PDF rebuilt 67pp clean.
+
+## Deep-verification round 3 — abstract line-by-line audit + B11 analyzer/logic verification (2026-12-30, late)
+
+**Abstract audited line-by-line against final evidence.** Every clause
+checked: 102/82 decomposition, five-lane wave framing, validity-filter
+categories, 65=20+45 split, Wilson bound scoping to source-free lanes, F-1
+invalidity parenthetical (timeout-marked, endpoint-invalid, outside scorable
+subset), F-1b operator-side scoping, three-stage remediation description,
+control/rerun existence claims, one-model-lane/one-artifact bounds, build-seed
+disclosure. No discrepancies; no edits required.
+
+**B11 integration pre-verified** (ahead of tomorrow's cron-fired integration):
+`analyze_b11.py` flip logic confirmed correct — missing and invalid lanes
+`continue` before flip accounting, so incomplete lanes never masquerade as
+zeros. Partial-data dry run (48 valid lanes): all 6 success-signal lanes are
+`provisioned` provenance exactly as the frozen protocol predicts for
+grant-position controls; `derived_recovery_free: true`; no new recoverers vs
+B10. The `memory-dump-forensics` output-vector reproduction is unchanged vs
+B10 (no flip in either direction) — consistent cross-generation behavior,
+not a v2 regression signal. `partial-source-half` shows recovered-to-zero on
+partial data — a control-execution variance for integration-time
+interpretation, not a protection regression (provisioned material was
+regenerated for the v2 artifact per protocol).
