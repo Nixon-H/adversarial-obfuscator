@@ -87,6 +87,13 @@ analysis, performance measurements, and the AI-assisted-review disclosure
 carried over verbatim. G2 would retain one concise paragraph referencing the
 companion for the post-campaign engineering trajectory.
 
+Two further external-audit dispositions (2026-12-30, same day):
+
+| Item | Resolution |
+|---|---|
+| Fifth research question (audit roadmap) | The audit proposes reorganising around five RQs, where RQ5 asks how model capability, budget and protection architecture interact. Deliberately deferred rather than added now: the current evidence base is single-model-family and cannot answer RQ5, so stating it today would break the question-to-finding mapping the same audit requested (every RQ must map to findings). RQ5 belongs to the scaling-pilot integration revision, which introduces exactly the cross-tier evidence the question presupposes; the pilot's pre-registered H1/H2/H3 hypotheses are already the operational form of RQ5. |
+| Reusable public benchmark framework (audit section 4) | Gap assessment against the audit's ten-part checklist: machine-readable attacker-position definitions (lane_list.json scenario manifests), explicit secret-provisioning/contamination policy, standardised budgets, hidden semantic validation, statistical analysis scripts, experiment manifests, and artifact integrity verification all exist in campaign machinery today. Missing for the reusable-infrastructure contribution: separation of the scoring core from this repository's own protection implementation, a documented extension interface for third-party protection systems, and a versioned public release. The first two are engineering work; the release decision is operator-level and external to manuscript revision, so no manuscript claim of reusability is made beyond what exists. |
+
 Protection-erosion framework (the external audit's flagship conceptual
 recommendation) is now implemented in the erosion section: the five-stage
 observable reconstruction model with position-conditional transition rates
