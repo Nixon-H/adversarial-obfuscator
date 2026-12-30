@@ -94,7 +94,7 @@ charges.
       referencing/template for JCS; keep the generic `article` preprint for
       arXiv.
 - [ ] Verify abstract is 150–200 words (currently 199).
-- [ ] Verify references/URLs (67 entries) and apply the venue bibliography style.
+- [ ] Verify references/URLs (68 entries) and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.
 - [ ] Include AI-use/ethics/competing-interest statements as required by the

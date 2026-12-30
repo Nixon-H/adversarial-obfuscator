@@ -90,9 +90,13 @@ trial-rollback-state-tampering); median 215.0s / 9 tools.
 
 Contrast: exact recovery 60.0% [0.474, 0.714] vs 0% [0.0, 0.060] —
 non-overlapping Wilson intervals; hidden-vector pass 100% vs 0%.
-Fisher exact test on the 36/60 vs 0/60 exact-recovery contrast:
-p ~= 1.3e-14 (two-sided); the interval statement above is the weaker
-corroborating form of the same contrast.
+The exact-recovery contrast is paired by design (the same 60 scenarios in
+both arms): 36 discordant scenario pairs favour the unprotected arm and none
+favour the protected arm, so the exact McNemar test (equivalently the exact
+binomial test on discordant pairs) gives p = 2*(1/2)^36 ~= 2.9e-11
+(two-sided). An independent-samples Fisher exact test would be incorrect for
+this paired design; the interval statement above is the weaker corroborating
+form of the same contrast.
 
 ## 8. Interpretation boundary (per frozen protocol §7)
 

@@ -1271,6 +1271,23 @@ def test_matched_control_campaign_evidence_consistency():
     assert "non-overlapping Wilson intervals" in tex
     assert "Missing matched unprotected-artifact control" not in tex
 
+    # The matched-control exact-recovery contrast is paired by design (same
+    # 60 scenarios in both arms): the correct test is exact McNemar on the
+    # discordant pairs (36-0, p ~= 2.9e-11), not an independent-samples
+    # Fisher exact test. Pin both the corrected statistic and the absence
+    # of the invalid one.
+    assert "exact McNemar" in tex
+    assert "2.9\\times10^{-11}" in tex
+    assert "Fisher exact" not in tex
+    evidence_doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+                    / "matched_control_campaign.md").read_text(encoding="utf-8")
+    assert "exact McNemar" in evidence_doc
+    # the invalid independent-samples Fisher statistic must not appear as a
+    # result in either document (methodological discussion of why the paired
+    # test is required is legitimate provenance in the evidence record)
+    assert "1.3e-14" not in evidence_doc
+    assert "1.3\\times10^{-14}" not in tex
+
 
 def test_b10_remediation_validation_evidence_consistency():
     """B10: the post-remediation full-matrix rerun is consistent across the

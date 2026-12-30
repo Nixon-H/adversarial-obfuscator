@@ -42,6 +42,25 @@ the limitation is stated rather than papered over.
 | ACM CCS conference formatting conflicted with arXiv-first/journal-first, no-conference plan. | `main.tex` converted to generic single-column `article` preprint format with `plainnat` author-year bibliography; removed venue-only `acmart` declarations and enumitem spacing override; target-venue notes updated to arXiv first then IEEE TDSC (JCS zero-fee fallback). Transparency/ethics/AI-use appendices retained. |
 | “F-1 baseline L6” and “genuine execution control passed” were presented as clean lane results. | Disclosed that baseline F-1 is timeout-marked/endpoint-invalid and adjudicated from event record + operator reproduction; r1 F-1 main wave is timeout-marked with two clean repeats; TOTP full-hypothetical is timeout-marked; TOTP operator-side control is labelled operator-side; operator reproductions are not independent third-party proof. |
 
+## 1a-external. External technical audit resolutions (2026-12-30)
+
+An external full technical audit (manuscript + review record + bibliography,
+without repository access) scored the package 7.2/10 and filed six blocking
+(P0) findings. Resolutions in this revision:
+
+| Finding | Resolution |
+|---|---|
+| Matched-control exact-recovery contrast used an independent-samples Fisher exact test on a paired design | Corrected to the exact McNemar test throughout: paired design (same 60 scenarios), 36 discordant pairs favouring the unprotected arm and 0 favouring the protected arm, p = 2*(1/2)^36 ~= 2.9e-11. Corrected in the results section, the claim matrix, the transparency appendix, and the campaign evidence document; regression-pinned in tests/test_paper_artifact_consistency.py (McNemar present, Fisher statistic absent). |
+| Stage-2 rebenchmark text, figure caption and reproduction appendix still said the 64 baseline-only scenarios "are not post-remediation evidence" without acknowledging the later full-matrix rerun | All three locations now distinguish not-rerun-in-this-wave from the separate 76-scenario post-remediation rerun (Section ref sec:attribution), matching the threats-to-validity account. |
+| Related-work novelty target description attributed encrypted section splitting to the evaluated configuration, although the absolute-native-only profile disables it | Rewritten to describe the actual evaluated architecture: a layered Python-to-native protection pipeline combining native compilation, VM dispatch, secret-dependent payload protection, provenance enforcement, and runtime anti-analysis mechanisms. |
+| "industrial-strength protection at product scale" overreaches for one artifact family and one configuration | Reframed as a product-class layered software protection pipeline in the novelty claim and the introduction contributions. |
+| Bibliography count drift (67 vs 68) | JOURNAL_SUBMISSION.md updated to the verified current count of 68 entries (all cited, no orphans, no missing keys). |
+| NXS1/NXAE2 distinction at risk of blurring | Verified already correct: the abstract does not mention the envelope; the introduction carries the supplementary-evidence framing; the conclusion states the redesign is separately implementation-tested, not AI-benchmarked, and not independently reviewed. No edit required. |
+
+P1/P2 items (independent human cryptographic review, third-party reproduction,
+cross-model replication, NXAE2 companion-paper separation, length reduction)
+are external or structural workstreams and remain open as documented.
+
 ## 1b. Second audit pass resolutions (2026-12-20)
 
 | Finding | Resolution |
