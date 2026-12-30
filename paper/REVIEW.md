@@ -87,6 +87,18 @@ analysis, performance measurements, and the AI-assisted-review disclosure
 carried over verbatim. G2 would retain one concise paragraph referencing the
 companion for the post-campaign engineering trajectory.
 
+Protection-erosion framework (the external audit's flagship conceptual
+recommendation) is now implemented in the erosion section: the five-stage
+observable reconstruction model with position-conditional transition rates
+P_i(A), the partial-order structure required by the measured branching, and
+three empirical content points (position-conditional extinction,
+budget-independence within the measured envelope, falsifiable cross-model
+prediction for the scaling pilot), all drawn from already published
+machine-verified numbers and scoped explicitly as a proposed measurement
+structure pending cross-artifact and cross-model validation. When the pilot
+lands, the natural integration is a cross-model transition table testing the
+prediction - additive to the model paragraph, not a rewrite.
+
 P0 item 6 (verify every abstract, conclusion and contribution claim against
 the final evidence) was completed 2026-12-30 by independent recomputation
 from the raw evidence chain rather than restatement from prior documents:
