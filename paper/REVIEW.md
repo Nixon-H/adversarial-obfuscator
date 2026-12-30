@@ -1276,3 +1276,12 @@ not a v2 regression signal. `partial-source-half` shows recovered-to-zero on
 partial data — a control-execution variance for integration-time
 interpretation, not a protection regression (provisioned material was
 regenerated for the v2 artifact per protocol).
+
+**Figure-evidence consistency verified (same round).** Both data figures
+regenerate byte-identically from the pinned artifact inputs
+(`make_figures.py` run against the committed bundle): the committed PDF/PNG
+pairs are provably current with the evidence, not stale renderings. The
+before/after figure is correctly scoped to the Stage-2 decisive rebenchmark
+(BASELINE_ONLY=64 in `before_after.json`) with the caption's explicit
+cross-reference to full-matrix rerun coverage -- the audit Finding-1
+distinction is correctly propagated in both figure content and caption.
