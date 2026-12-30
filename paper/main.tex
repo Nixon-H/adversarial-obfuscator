@@ -1229,6 +1229,12 @@ each lane as ATTACK\_FIXED, NEUTRAL, CONTROL\_PASS, or BASELINE\_ONLY.}
 \section{Results I: Baseline Security Posture}\label{sec:results}
 %-------------------------------------------------------------------------------
 
+This section answers RQ1 (how far source-free attackers reconstruct the
+protected payload) and the baseline half of RQ2 (whether gates behave as
+confidentiality boundaries or friction), and it reports the RQ4 residual
+measurements for instrumentation-capable and memory-observing attackers;
+Section~\ref{sec:remediation} answers RQ3.
+
 \subsection{No source-free attacker crossed the measured secret-dependent key boundary}
 
 Within the strictly scorable subset, the headline is a negative result for the
@@ -1667,6 +1673,10 @@ is the factor that determines how far the result generalises.
 %-------------------------------------------------------------------------------
 \section{Results II: Defect Remediation and Rebenchmark}\label{sec:remediation}
 %-------------------------------------------------------------------------------
+
+This section answers RQ3: which defects the multi-position evaluation
+surfaced, and whether the remediation sequence closes them under adversarial
+rebenchmarking, matched controls, and the post-remediation full-matrix rerun.
 
 \subsection{Stage 1: pin-keyed verification (superseded)}
 
@@ -2175,6 +2185,60 @@ explicitly AI-assisted review, not human independent review. Its detailed
 architecture, factor assumptions, section-layer boundary analysis and
 measurements are reported separately in Appendix~\ref{app:v2}; they are
 supplementary engineering evidence, not a result of the empirical G2 study.
+
+\subsection{Answers to the research questions}
+
+Table~\ref{tab:rqmap} collects the question-to-finding mapping: each research
+question of Section~\ref{sec:method}, the finding the campaign evidence
+supports, where that evidence lives, and the bound within which the finding
+holds. The mapping is deliberately narrow: no answer is stated more strongly
+than its evidence class, and the cross-model interaction question (how model
+family, budget, and protection architecture interact) remains open --- it is
+the object of the pre-registered scaling pilot, not of this single-lane
+campaign.
+
+\begin{table*}[tbhp]
+\caption{Question-to-finding mapping. Evidence classes: benchmark wave
+(scored lane executions), operator reproduction, adjudicated event record,
+implementation test. Null results bound rather than prove the absence of a
+capability.}
+\label{tab:rqmap}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Question & Finding & Evidence (class) & Bound \\
+\midrule
+RQ1: which grants or leaks allow payload-key recovery or semantic reconstruction
+& None of the 45 source-free attack lanes: zero exact-key recoveries, zero
+hidden-vector passes (95\% Wilson upper $\approx$7.9\%); reconstruction
+stops at structural identification and partial enumeration
+(Section~\ref{sec:erosion}) & 102-lane matrix, validity-filtered (benchmark
+wave) & one model lane, one artifact family, fixed budgets \\
+RQ2: do provenance and enforcement gates behave as confidentiality boundaries
+or friction & Friction: artifact-resident verification material is
+client-side patchable in principle and was self-satisfiable in the F-1 case;
+only the operator-secret-keyed encrypted-payload boundary held & F-1 event
+record plus operator reproduction; gate-behaviour lanes (benchmark wave) &
+artifact-control attacker; host-controller patching out of scope \\
+RQ3: which defects appear, and does remediation close them & F-1
+(self-satisfiable provenance pin) and F-1b (execution-only pin insufficient
+offline); three-stage remediation ends in commitment gate plus pin-bound key
+derivation; post-remediation rerun: 2/76 exact recoveries, both
+source-provisioned, 0/76 artifact-derived & rebenchmark waves, matched
+control, 76-scenario rerun (benchmark wave) & descriptive paired contrast
+(four discordant scenarios); rerun excludes TOTP positions outside the frozen
+set \\
+RQ4: residual boundaries for legitimate users and instrumentation-capable
+attackers & legitimate runtime-secret holder reversal is intrinsic; native
+effective-key bytes recoverable from process memory in a bounded pre-wipe
+window; build seeds are keying material & freeze-dump captures, seed
+relationship audit (operator reproduction) & local memory-observing attacker
+explicitly outside the confidentiality claim \\
+\bottomrule
+\end{tabular}
+\vspace{-2mm}
+\end{table*}
 
 \subsection{Implications for evaluation and reporting}
 
