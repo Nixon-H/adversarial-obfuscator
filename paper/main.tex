@@ -1671,6 +1671,43 @@ target difficulty at educational scale, so the scaling behaviour of the
 discontinuity measured here --- invariant, or itself capability-sensitive ---
 is the factor that determines how far the result generalises.
 
+\paragraph{A position-conditional erosion model.} The funnel measurements
+above can be read as one instantiation of a general measurement structure we
+propose for protected-artifact evaluation. Resolve reconstruction into five
+observable stages: \textbf{S1} structural observability (format and
+protection-layer identification), \textbf{S2} semantic reconstruction
+(algorithm recovery), \textbf{S3} cryptographic reconstruction (key
+recovery), \textbf{S4} execution capability (output-vector reproduction),
+and \textbf{S5} boundary violation (hidden-vector semantic validation). For
+an attacker position $A$, write $P_i(A) = \Pr(S_{i+1} \mid S_i, A)$ for the
+conditional transition rates, treating the stages as a partial order rather
+than a pipeline --- the branching measured above (six full-vector passes
+without key recovery, one key recovery without algorithm reconstruction or
+vector pass) shows the semantic and cryptographic paths proceed independently
+and neither is strictly upstream of the other. The model's empirical content
+in this campaign is threefold. First, position-conditional extinction: in the
+zero-knowledge cohort $S_1$ saturates (format identification 64/64, at least
+ten layers enumerated in 62/64) while every deep transition is measured at
+zero (algorithm reconstruction, key recovery, and hidden-vector passage each
+0/64, reproduced exactly in the 34-lane strictly scorable subset), yet the
+same transitions are non-zero in provisioned, source-granted, and control
+positions (13 algorithm-positive lanes across the 102-record matrix, all in
+granted positions; 36/60 exact recovery in the matched unprotected control).
+The extinction point is therefore a function of the attacker position, not a
+global capability ceiling. Second, budget-independence within the measured
+envelope: the extinction persists at ten of ten steps with a median 377\,s
+unused, so deep-transition rates at the boundary are not buying out with
+wall-clock. Third, falsifiability: the model makes the cross-model prediction
+that motivates the pre-registered scaling pilot --- if the boundary is
+protection-inherent, deep-transition rates remain at the floor across model
+families in zero-knowledge positions while remaining positive in provisioned
+ones; if it is capability-sensitive, the deep transitions lift first at the
+highest capability tier. We stress the scope: this is a proposed empirical
+measurement structure instantiated on one artifact family, one model lane,
+and one budget envelope, not an established universal model; its stage
+definitions are tied to this campaign's observable fields, and generality
+claims require validation on additional artifacts and model families.
+
 %-------------------------------------------------------------------------------
 \section{Results II: Defect Remediation and Rebenchmark}\label{sec:remediation}
 %-------------------------------------------------------------------------------
