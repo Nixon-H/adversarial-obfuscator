@@ -6,12 +6,20 @@ Hardened Python Protection Pipeline*
 `REFERENCE_NOTES.md`, `reference-verification.json`, `artifact/*`.
 **Date:** 2026-12-22 (initial review 2026-12-20; external-audit revisions through 2026-12-22).
 **Status:** **Locally actionable editorial, statistical, test and evidence
-consistency corrections applied; NOT publication-ready.** Independent
-cryptographic review, independent reproduction/adjudication, second
-model/provider, matched unprotected control, complete post-remediation rerun,
-production-provisioned multi-host performance/memory studies, full claim-level
-reference verification and venue-specific formatting remain pending/blocked
-external workstreams (see sections below).
+consistency corrections applied; NOT publication-ready.**
+*Status updated 2026-12-30 (the earlier text listed several since-completed
+workstreams as pending -- stale-propagation correction):* the matched
+unprotected control campaign, the complete 76-scenario post-remediation
+rerun, and the production-provisioned memory/performance experiments (as
+scoped in the manuscript, single-host) are now COMPLETE and integrated;
+machine-level claim-level reference verification covers 68/68 entries.
+Genuinely external/pending workstreams: multi-host replication of the
+memory/performance measurements, independent
+human cryptographic review, independent human reproduction/adjudication,
+cross-model replication evidence (the scaling pilot is executing and its
+integration is queued), independent-artifact-family replication, and
+venue-specific formatting. See the chronological entries below for the
+resolution detail.
 
 The earlier internal review's “Minor Revision / submission-ready” verdict is
 superseded by the external audit's “Major revision required” finding. This
