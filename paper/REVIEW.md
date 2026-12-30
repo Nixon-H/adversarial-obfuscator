@@ -61,6 +61,26 @@ P1/P2 items (independent human cryptographic review, third-party reproduction,
 cross-model replication, NXAE2 companion-paper separation, length reduction)
 are external or structural workstreams and remain open as documented.
 
+P0 item 6 (verify every abstract, conclusion and contribution claim against
+the final evidence) was completed 2026-12-30 by independent recomputation
+from the raw evidence chain rather than restatement from prior documents:
+
+| Claim | Verification result |
+|---|---|
+| 65 scorable = 20 source-granted/control + 45 source-free attack lanes | recomputed from artifact/validity_matrix.json: exactly 65/20/45 |
+| zero exact-key recoveries and zero hidden-vector passes in the 45 source-free lanes | recomputed: 0 and 0 |
+| 95% Wilson bound approx 7.9% | recomputed two-sided Wilson upper for 0/45 = 7.865% |
+| F-1 lane timeout-marked, endpoint-invalid, outside the scorable subset | recomputed: partial-leak-shard-licence baseline carries exclusion_reasons [timeout, endpoint-required-missing], scorable false, adjudicated depth 6 |
+| stage-3 source-granted controls passed 4/4, one with runtime secrets withheld | recomputed: source-assisted-runtime-secrets 4/4 exact, source-assisted-secrets-withheld 4/4 |
+| matched control 36/60 exact, 60/60 hidden-vector, 52/60 output-vector, protected reference 0/60 | recomputed from the 60 valid control lane records and protected_arm_reference.json |
+| paired McNemar p approx 2.9e-11 | recomputed exact binomial on 36-0 discordant pairs = 2.91e-11 |
+| post-remediation 76/76 valid lanes, 2/76 exact recoveries both provisioned through source material | recomputed: exactly partial-source-half and source-assisted-static, never artifact-derived |
+| 12 distinct builds sharing one seed, 10 artifact-hash-mapped, 2 binary-artifact-unverified (absolute, maximum-packed rc=1), 12 distinct effective-key fingerprints, no final-key reuse, no same-key NXS1 nonce reuse | recomputed from artifact/build_seed_relationship_audit.json; the paper's 13th command record is the copy granted to the build-observer lane, as the text states |
+| NXS1/NXAE2 distinction in abstract, contributions, discussion, conclusion | abstract silent on the envelope; contributions make no envelope claim; discussion and conclusion both state the redesign is not part of G2, not AI-benchmarked, not independently reviewed, supplementary engineering evidence |
+
+No claim in the abstract, contributions, discussion or conclusion required
+correction beyond the six findings already resolved above.
+
 ## 1b. Second audit pass resolutions (2026-12-20)
 
 | Finding | Resolution |
