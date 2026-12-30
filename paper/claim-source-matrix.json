@@ -224,17 +224,21 @@
   },
   {
    "claim_id": "S13",
-   "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25",
+   "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25. Agent-evaluation row sources verified 2026-12-30: Nishizaka full-text key-claim verification (Observe-Comprehend-Plan loop, three agents, 24 CTF tasks); CrackMeBench and Humans-vs-Machines arXiv abstract verbatim verification (executable oracles/external scoring/three-model split; nine models, two compact static-analysis challenges, human-competitive best agents).",
    "manuscript_claim": "LLM agents are independently evaluated as offensive-security actors in capability benchmarks; Campaign G2 instead uses an agent as a repeatable adversary instrument for protection-boundary measurement.",
    "manuscript_locations": [
-    "Related Work (AI-assisted reverse engineering)"
+    "Related Work (AI-assisted reverse engineering)",
+    "related-work comparison table"
    ],
    "original_sources": "arXiv:2408.08926 record, ICLR 2025 proceedings listing",
-   "source_review": "metadata/abstract only; arXiv API and ICLR 2025 listing verified",
+   "source_review": "zhang2024cybench metadata/abstract only (arXiv API and ICLR 2025 listing verified); nishizaka2026llmresistant full-text PDF key-claim review; david2026crackmebench and doria2026humansvs abstract-verbatim review. Target-scale and validation-mode descriptors in the comparison row trace to these verified texts; the absence of attacker-position variation and remediation loops is a negative claim bounded by abstract/full-text scope, not a capability denial.",
    "sources": [
-    "zhang2024cybench"
+    "zhang2024cybench",
+    "nishizaka2026llmresistant",
+    "david2026crackmebench",
+    "doria2026humansvs"
    ],
-   "support_limit": "Positions the complementary capability-benchmark literature; does not measure protection boundaries."
+   "support_limit": "Positions the complementary capability-benchmark and agent-evaluation literature; these works do not measure protection boundaries, attacker-position variation, or remediation, and the comparison table marks axes as unreported rather than absent."
   },
   {
    "claim_id": "S14",

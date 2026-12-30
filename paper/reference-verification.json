@@ -566,9 +566,10 @@
    {
     "claim_id": "S13",
     "manuscript_locations": [
-     "Related Work (AI-assisted reverse engineering)"
+     "Related Work (AI-assisted reverse engineering)",
+     "related-work comparison table"
     ],
-    "source_review": "arXiv abstract verification 2026-12-30: nine models, two compact static-analysis challenges, human-competitive best agents, greedy-fetching workflow, context-window saturation measurement across 4,000 real-world binaries all verified verbatim in the abstract. Preprint, not peer-reviewed.",
+    "source_review": "arXiv abstract verification 2026-12-30: nine models, two compact static-analysis challenges, scoring with a common understanding rubric (verbatim abstract phrase), human-competitive best agents, greedy-fetching workflow, context-window saturation measurement across 4,000 real-world binaries all verified verbatim in the abstract. Preprint, not peer-reviewed.",
     "support_limit": "Preprint; human-versus-agent workflow comparison on two compact static-analysis challenges, not a protection-boundary evaluation; establishes agent capability context and workflow characterisation rather than protection resistance."
    }
   ],
