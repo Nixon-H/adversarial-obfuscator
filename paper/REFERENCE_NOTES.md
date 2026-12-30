@@ -10,7 +10,12 @@ reference list as audited on 2026-12-21.  The seven additions of
 2026-12-25/26 (the commercial-protector and program-analysis-resistance
 positioning literature, itemised below) were verified at insertion time via
 DOI/Crossref/publisher/arXiv-v2 metadata, bringing the list to all 62
-entries.
+entries.  The six additions of 2026-12-30 (Nishizaka et al. BAR 2026,
+CrackMeBench, Humans vs. Machines, Banescu et al. USENIX 2017, Ceccato et
+al. EMSE 2014, and the DeepSeek-V4.1-Flash vendor model card) were verified
+at insertion time during external-audit remediation via OpenAlex/arXiv API
+metadata and verbatim claim checks against the published abstract or text,
+bringing the list to all 68 entries.
 
 - **DOI journal/conference articles (25 entries):** 24 metadata records
   were retrieved programmatically from the OpenAlex works API
@@ -42,12 +47,12 @@ entries.
 - **Technical report (1 entry):** the 1997 Collberg et al. taxonomy is a
   metadata-verified University of Auckland technical report (Report 148;
   handle 2292/3491; OpenAlex record).
-- **Full-text PDFs:** 17 open-access PDFs are present in the operator-local
+- **Full-text PDFs:** 19 open-access PDFs are present in the operator-local
   reference cache (`paper-refs/pdfs/`), converted with `pdftotext`, and
   selectively reviewed (abstract, introduction/approach, and conclusion; key
-  claims extracted to `reading_notes.json`); these are described as **17
+  claims extracted to `reading_notes.json`); these are described as **19
   full-text PDFs selectively reviewed**, not as complete line-by-line
-  readings. The other **34 metadata/abstract-only references**
+  readings. The other **37 metadata/abstract-only references**
   (including the 1 technical report and the 7 positioning references added
   2026-12-26) were retained only with verified
   metadata/abstracts (the DEBRA abstract/
@@ -58,11 +63,11 @@ entries.
   entries** above were verified from official metadata/pages (not downloaded
   PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 62 entries in
-`paper/references.bib` (31 journal/conference DOI articles, 11 arXiv preprints,
-5 USENIX entries, 6 RFCs, 3 NIST Special Publications, 4 specification/project
+**Coverage check:** `paper/main.tex` cites all 68 entries in
+`paper/references.bib` (33 journal/conference DOI articles, 13 arXiv preprints,
+6 USENIX entries, 6 RFCs, 3 NIST Special Publications, 5 specification/project
 pages, 1 university technical report, 1 IACR ePrint preprint); `main.bbl`
-contains 62 bibliography
+contains 68 bibliography
 items; no uncited entries and no missing citation keys. The four 2026-12-25
 positioning additions (Falcarin et al. MATE model, Zhang et al. Cybench,
 Costan & Devadas SGX, Halderman et al. cold-boot key residue) and the seven
@@ -108,7 +113,7 @@ literature) are metadata/abstract-verified only.
   (LNCS 5381, pp. 414--428); De Mulder et al. INDOCRYPT 2010 (LNCS 6498,
   pp. 292--310). DOIs and page ranges are preserved.
 - **Machine-readable verification metadata:** `reference-verification.json`
-  now records all 62 entries with standardized `authors`, `title`, `venue`,
+  now records all 68 entries with standardized `authors`, `title`, `venue`,
   `year`, `volume`, `issue`, `pages`, `doi`, `url`, `verified_via`,
   `verification_date`, plus `claim_ids`/`claim_support` linking each reference
   to its claim-source-matrix claim, manuscript locations, review depth and
@@ -116,7 +121,7 @@ literature) are metadata/abstract-verified only.
 - **Preprint status:** all 2026 arXiv entries (and the older arXiv entries)
   are marked as arXiv preprints in BibTeX and in `reference-verification.json`;
   they are not treated as archival peer-reviewed publications.
-- **Cache ledger notes:** the local PDF cache has 17 PDFs/texts (in-toto 2019 full text is not cached; it is verified from official USENIX metadata/verification); the cached Loki text is the arXiv technical report rather than the USENIX camera-ready; arXiv:2612.05213 metadata was independently re-fetched for the 2026-12-22 audit and the local `arxiv_metadata.json` cache now includes the fetched `2612.05213v1` record.
+- **Cache ledger notes:** the local PDF cache has 19 PDFs/texts (in-toto 2019 full text is not cached; it is verified from official USENIX metadata/verification); the cached Loki text is the arXiv technical report rather than the USENIX camera-ready; arXiv:2612.05213 metadata was independently re-fetched for the 2026-12-22 audit and the local `arxiv_metadata.json` cache now includes the fetched `2612.05213v1` record.
 - **DEBRA verification:** the SURE '25 open-access PDF abstract/introduction
   confirms 1,917 obfuscated programs derived from 224 function-level targets
   across 15 real-world open-source programs; the paper acknowledges this scale
@@ -142,7 +147,7 @@ literature) are metadata/abstract-verified only.
   metadata verification (it was previously, incorrectly, left in the
   excluded-candidates table).
 
-## References used (all 62)
+## References used (all 68)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -208,6 +213,13 @@ literature) are metadata/abstract-verified only.
 | `banescu2016obfuscation` | Banescu et al., Code obfuscation against symbolic execution attacks | ACSAC 2016, pp. 189-200; DOI 10.1145/2991079.2991114 | DOI/Crossref/publisher metadata | program-analysis resistance: 5,000-program measurement |
 | `eyrolles2016defeating` | Eyrolles, Goubin & Videau, Defeating MBA-based Obfuscation | SPRO@CCS 2016, pp. 27-38; DOI 10.1145/2995306.2995308 | DOI/Crossref/publisher metadata | program-analysis resistance: MBA simplification |
 | `ugarte2015sok` | Ugarte-Pedrero et al., SoK: Deep Packer Inspection | IEEE S&P 2015, pp. 659-673; DOI 10.1109/SP.2015.46 | DOI/Crossref/publisher metadata | run-time packer complexity taxonomy / composition analogue |
+| `nishizaka2026llmresistant` | Nishizaka et al., Towards LLM-Resistant Software Protection: Agent Failure Patterns in CTF Reverse Engineering | DOI 10.14722/bar.2026.23058 | full-text PDF selectively reviewed (key claims verified verbatim) | closest prior agent-versus-protection work (educational CTF scale) |
+| `david2026crackmebench` | CrackMeBench: Binary Reverse Engineering for Agents | arXiv:2605.10597 | abstract verified verbatim (preprint) | educational-scale agent benchmark with executable oracles |
+| `doria2026humansvs` | Humans vs. Machines: A Comparison With AI Agents in Software Reverse Engineering | arXiv:2610.14960 | abstract verified verbatim (preprint) | human-vs-agent workflow comparison, capability context |
+| `banescu2017predicting` | Predicting the Resilience of Obfuscated Code Against Symbolic Execution Attacks via ML | USENIX Security 2017, pp. 661--678 | full-text PDF selectively reviewed | pre-agent automated-attacker resilience line |
+| `ceccato2014family` | A Family of Experiments to Assess Source Code Obfuscation Techniques | DOI 10.1007/s10664-013-9248-x | metadata/abstract only (OpenAlex exact) | human-attacker experimental line |
+| `deepseek2026v41flash` | DeepSeek-V4.1-Flash model card | Hugging Face vendor page | vendor page verified (manufacturer source) | lane-model capability-class characterisation |
+
 
 ## What the downloaded papers showed (reading notes)
 
@@ -269,7 +281,7 @@ reference cache (not shipped with the manuscript):
   standard/project/publisher sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
 - `arxiv_metadata.json` — 10 verified current arXiv records plus historical Loki arXiv metadata (11 entries total after the `2612.05213v1` cache update);
-- `pdfs/` and `txt/` — 17 selectively reviewed full-text PDFs and extracted text;
+- `pdfs/` and `txt/` — 19 selectively reviewed full-text PDFs and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked
   publisher URLs).
