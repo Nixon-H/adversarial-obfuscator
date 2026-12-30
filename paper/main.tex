@@ -208,6 +208,14 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   answer schema, and hidden-vector equivalence checks run in fresh processes. The unit of
   analysis is a lane execution; the matrix spans eight access axes and is not
   proposed as a universal benchmark. We do not introduce a new attacker model.
+  The delta over prior attacker-evaluation methodology is not instrumentation
+  but what is varied and what is measured: prior automated measurements either
+  predate agents entirely, use compact or educational targets, or, in the
+  real-world case of DEBRA, evaluate deobfuscation methods on fixed program
+  inputs. \gtwo{} instead varies attacker access positions (source, runtime
+  secrets, chain, instrumentation) against a layered industrial-strength
+  protection product, under explicit validity filtering, with a
+  defect--remediation loop (Section~\ref{sec:related}).
   \item \textbf{Validity-aware evaluation.} We separate schema, harness,
   endpoint, timeout, source-grant, and contamination states; derive scenario
   classifications from canonical metadata; and report a strictly scorable
