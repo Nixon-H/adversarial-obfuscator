@@ -516,8 +516,9 @@ Obfuscation surveys \cite{collberg1997taxonomy,collberg2002watermarking,schrittw
 Commercial protectors \cite{vmprotect_product,themida_product} & -- & -- & -- & same feature class (virtualisation + licence/HWID + anti-debug); product claims, no public boundary measurement \\
 Program-analysis resistance \cite{sharif2009rotalume,yadegari2015symbolic,banescu2016obfuscation,eyrolles2016defeating,ugarte2015sok} & -- & +/- & -- & symbolic/DBA/MBA/packer resilience on single layers \\
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
-Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
+Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta,sudhir2026pushan} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
 LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability/reconstruction; Mohseni = LLM obfuscation; Li = vulnerability-detection robustness; Jin = protected-code robustness \\
+Agent evaluation on protected or validation-bound targets \cite{nishizaka2026llmresistant,david2026crackmebench,doria2026humansvs} & -- & +/- & -- & educational CTF/CrackMe-scale or compact static-analysis targets; executable-oracle, externally scored, or rubric-scored validation on fixed inputs; no attacker-position variation or remediation loop \\
 White-box cryptanalysis \cite{michiels2009generic,lepoint2014twoattacks,demulder2010perturbated} & -- & -- & -- & key extraction from hostile hosts \\
 \textbf{This work (G2)} & \textbf{8 axes} & \textbf{yes} & \textbf{yes} & \textbf{artifact + AI + remediation} \\
 \bottomrule
