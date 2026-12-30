@@ -70,6 +70,23 @@ Follow-on resolutions (2026-12-30, same day):
 | Claim-level reference verification (P1 autonomous part) | reference-verification.json covered 62 of 68 entries. The six unverified entries (Nishizaka BAR 2026, CrackMeBench, Humans-vs-Machines, Banescu USENIX'17, Ceccato EMSE'14, DeepSeek model card) are now verified at claim level: existence, exact authors/title/venue/year/pages, DOI/arXiv resolution, preprint status, and verbatim verification of the specific claims the manuscript cites them for. Nishizaka and Banescu received full-text selective review (cached with extracted reading notes); the two arXiv agent-benchmark preprints were verified verbatim against their abstracts; Ceccato/Banescu metadata exact-matched. Reading-depth counts recomputed consistently across the matrix, notes and cache (19 full-text, 37 metadata/abstract, 12 standards/specification of 68). |
 | Novelty comparison table (P2) | The comparison table did not position against the closest existing benchmarks at all. Added a dedicated row for agent evaluation on protected/validation-bound targets (Nishizaka, CrackMeBench, Humans-vs-Machines) with axis marks matching the caption definitions, and PUSHAN joined the deobfuscation row. |
 
+NXAE2 companion-paper separation (P2, strategic) was evaluated and is
+deliberately deferred, matching the external audit's own roadmap placement
+(Phase 5, publication preparation). Separation analysis for the eventual
+decision: Appendix ref app:v2 spans 328 lines (~10 percent of the manuscript)
+and is referenced from exactly four external points (introduction scope note,
+remediation review-package mention, discussion redesign paragraph, validity
+scope paragraph), all of which already frame the material as supplementary.
+Mechanical extraction is therefore cheap; the correct sequencing is not. The
+scaling-pilot integration must land first because it will reshape the same
+results/discussion regions, and restructuring twice risks inconsistencies the
+consistency suite cannot catch. Companion-paper requirements when executed:
+standalone motivation and threat-model framing, the key-derivation and
+envelope architecture, implementation/vector/runtime evidence, memory-residue
+analysis, performance measurements, and the AI-assisted-review disclosure
+carried over verbatim. G2 would retain one concise paragraph referencing the
+companion for the post-campaign engineering trajectory.
+
 P0 item 6 (verify every abstract, conclusion and contribution claim against
 the final evidence) was completed 2026-12-30 by independent recomputation
 from the raw evidence chain rather than restatement from prior documents:
