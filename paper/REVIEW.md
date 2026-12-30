@@ -87,6 +87,23 @@ analysis, performance measurements, and the AI-assisted-review disclosure
 carried over verbatim. G2 would retain one concise paragraph referencing the
 companion for the post-campaign engineering trajectory.
 
+Deep-verification round while the B11 campaign executes (2026-12-30,
+evening): the reproducibility surface a third-party reproducer hits first
+was re-run end-to-end at HEAD rather than assumed current -- reproduce.py
+full PASS (60 SHA256-verified files including the erosion/budget additions),
+scoring_verifier.py PASS, hidden_vector_evaluator.py clean with Bubblewrap
+active. Cross-section numeric consistency sweep over the full manuscript:
+zero invalid-statistic residue, zero stale-64 residue, Wilson bound phrased
+as an upper bound at all three occurrences, McNemar value consistent at all
+three, outcome-type separation (key/decryption/output-vector/hidden-vector)
+never conflated into a single success measure anywhere, the Stage-3 wave
+carrying its regression-check-not-full-matrix qualification verbatim, and
+serving-tier confounds disclosed. The erosion-model subsection was read
+adversarially: the branching arithmetic (six full-vector passes without key
+recovery; one key recovery with neither) is logically entailed by the
+published artifact numbers, and the falsifiability paragraph correctly
+frames the scaling pilot as the model's test rather than its proof.
+
 Two further external-audit dispositions (2026-12-30, same day):
 
 | Item | Resolution |
