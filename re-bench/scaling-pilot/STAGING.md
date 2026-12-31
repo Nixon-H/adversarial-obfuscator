@@ -46,6 +46,21 @@ Execution provenance notes:
    including controls. The pre-registration specifies exactly this
    handling; the invalid records are staged here as the evidence of
    record for the tier absence.
+2a. Amendment-pass reconfirmation (2026-12-31): the post-hoc substitution
+   amendment (`re-bench/SCALING_PILOT_AMENDMENT_WEAK_TIER.md`, frozen before
+   any substitute-tier lane executed) re-tested the tier when benign probe
+   traffic began passing the filter. Every adversarial benchmark prompt was
+   again uniformly content-filtered — 12/12 protected lanes and 12/12 control
+   lanes — so the tier absence is workload-dependent and confirmed at the
+   workload level. The fallback free tiers (big-pickle, mimo-v2.6-flash-free)
+   remained quota-capped throughout. The second-generation invalid records
+   are staged in `results-amendment-pass/` (post-redaction copies, covered by
+   the budget-wave gate scan of 2026-12-31 which reported credential_hits=0
+   across the full evidence universe including this tree); first-generation
+   records are preserved in the campaign tree under the harness
+   `.invalid-first-pass` convention. H1/H3 remain untestable exactly as the
+   pre-registration specifies; the refreshed analysis output is byte-identical
+   to the original because the substitute tier contributed zero valid lanes.
 3. Redaction-scan verification of the pilot evidence tree ran with the
    pilot secret-generation environment (G2 secrets root) as part of the
    integration gate; the canonical scan summary is recorded in the
