@@ -20,7 +20,9 @@ these pending files as completed evidence.
   (`independent_adjudication_ai.{md,json}` and the free-model replication
   `independent_adjudication_free_ai.{md,json}`), cryptographic source review
   (`crypto_review_ai.md` and the free-model fix re-review
-  `crypto_fix_review_free_ai.md`), claim-level reference audit
+  `crypto_fix_review_free_ai.md`), and the NXS1-construction review
+  (`nxs1_crypto_review_ai.md` with its verification script
+  `nxs1_review_verify.py`), claim-level reference audit
   (`reference_claim_audit_ai.md`), a bounded matched-control pilot
   (`matched_control_pilot.md`) and the completed frozen-protocol matched
   unprotected-control campaign (`matched_control_campaign.md` with lane

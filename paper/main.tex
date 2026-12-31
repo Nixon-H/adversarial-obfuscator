@@ -580,14 +580,24 @@ repository's architecture and feature catalogs. In summary:
   Decryption parses magic/length, regenerates $KS$ and XORs; it checks neither a
   tag nor an expected context, so context changes the encryption nonce but is
   not bound as associated data on opening, and an envelope can be transplanted
-  between slots sharing the same effective key. Same key, context and plaintext
+  between slots sharing the same effective key. The digest binding is also
+  verified nowhere at open: ciphertext bit-flip control is single-bit precise
+  under known plaintext, truncation is silently accepted, and the plaintext
+  reaches loader consumption after only a short magic-prefix check --- so
+  substitution resistance sits below what the construction's own digest
+  binding could cheaply achieve, and in the measured profile only the outer
+  (patchable) artifact integrity gate rejects such edits. Same key, context and plaintext
   repeats the envelope (deterministic equality leakage); different plaintexts
   get different digest-derived nonces, and distinct 32-byte effective keys
   change the nonce input entirely (barring a SHA-256 collision). The
   effective key is built from a raw per-build key, build ID, optional customer
   salt, and operator shard masks (Section~\ref{sec:stage3}); the release pin
-  joins this derivation after F-1 stage 3. Independent review of NXS1 and the
-  key derivation has not been performed.
+  joins this derivation after F-1 stage 3. Independent human review of NXS1 and
+  the key derivation has not been performed; an AI-assisted
+  independent-context source review (not a human audit) confirmed the
+  disclosed limitation set, found no critical or high defect within the
+  stated threat model, and contributed the consequence-level disclosures
+  above and in Appendix~\ref{app:audit}
  Runtime checks cover RFC~6238 TOTP admission (the time-based extension
   of the RFC~4226 HOTP construction) \cite{rfc6238,rfc4226}, HWID lock,
   trial/expiry, geofence, licence-chain ownership, one-shot/replay
@@ -3125,6 +3135,29 @@ provenance slot lines), but its verification relies on the embedded public
 key; it is self-referential in the baseline F-1 model, and the post-remediation
 release-pin commitment and pin-bound key derivation are the execution/key
 anchors, not an NXS1 authentication tag. A host controller can patch checks.
+An AI-assisted independent-context source review of the NXS1 implementation
+(not a human audit; report at
+\path{docs/evidence/ai_assurance/nxs1_crypto_review_ai.md}) verified the
+construction byte-for-byte against the displayed equation, confirmed the
+disclosed limitation set without contradiction, and found no critical or high
+defect within the stated threat model. Its consequence-level additions,
+disclosed here and in the system description: the nonce--plaintext binding is
+verified nowhere at open, so substitution resistance sits below what the
+digest binding could cheaply achieve --- recomputation over the decrypted
+plaintext would raise ciphertext substitution to full key recovery at zero
+cost; bit-flip malleability is single-bit precise, truncation is silently
+accepted, and plaintext reaches loader consumption after only a short
+magic-prefix check; the production loader retains legacy repeating-key XOR
+acceptance without version binding; a re-obfuscation-injected decryptor copy
+omits the production template's key-length and truncation validation; and
+build-independent factor masks combined with seed reuse make effective keys
+transferable across a same-factor artifact lineage once any one key is
+recovered. These are inherent-construction or compatibility properties of the
+historical evaluated design: the authenticated-envelope redesign
+(Appendix~\ref{app:v2}) is the documented remediation path, and the measured
+G2 artifacts are frozen history. No finding contradicts or weakens any
+empirical claim of this paper, which measures adversarial outcomes rather
+than asserting NXS1 strength.
 The repository's artifact-core AEAD is a separate custom stdlib-only
 pure-Python ChaCha20-Poly1305 implementation \cite{rfc8439} in
 \texttt{obfuscator/core/artifact\_aead.py}; it is inactive in the measured
@@ -3170,7 +3203,7 @@ Cross-artifact replication & First-party experimental measurement under pre-regi
 Budget sensitivity & First-party experimental measurement under pre-registered dose design (step budget 5/10/20); terminal boundary invariant across the fourfold dose range; budget-sensitivity hypothesis rejected; extended-arm self-termination below cap & Not performed \\
 Matrix-resolution second-lane replication & First-party experimental measurement under pre-registered verdict logic; zero beam deep outcomes across all 76 positions cell-matched against the deepseek matrix of record; material sensitivity caveat disclosed (beam reaches no deep outcomes even in control classes) & Not performed \\
 F-1/F-1b defect and remediation & First-party experimental measurement/event record plus operator-side reproduction and automated regression tests & Not performed (third-party reproduction open) \\
-Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
+Historical NXS1 cryptography & First-party source inspection and deterministic tests plus AI-assisted independent-context source review (no critical/high defect within the stated threat model; consequence-level limitation additions now disclosed); no independent human cryptanalysis & Not performed (AI-assisted review only) \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
 Authenticated-envelope performance & First-party single-host measurement plus a bounded three-cloud-host production-provisioned spot check (30/30 correct runs per host, medians 0.652/0.651/0.718~s; fullest gate configuration; negative controls failing closed byte-identically across hosts) & Not performed (heterogeneous-hardware, session-level and public-chain production measurements open) \\
 Authenticated-envelope memory sweep & First-party single-host 15-capture experiment with exact-byte, overlapping raw/encoded fragment, scanned transformed-copy and allocation-context analysis; controlled CPython allocator-liveness probe; three-point pin+shard and signed/licence/local-chain fuller-production spot checks including provisioning-input-residue scanning; bounded three-cloud-host TOTP-enabled full-configuration replication (zeroisation pattern reproduced on every host; zero TOTP-seed residue in scanned representations); supplementary extended-representation, base32, HMAC-pad, and key-schedule-state scans of the TOTP-enabled captures (the single genuine derived-material residue found --- one Poly1305 one-time-key copy per pre-remediation capture --- was remediated and a re-captured verification scan found zero hits in every derived-material class) & Not performed (representation classes beyond the scanned forms, hash-internal compression state, heterogeneous-hardware/public-chain sweeps, independent reproduction open) \\

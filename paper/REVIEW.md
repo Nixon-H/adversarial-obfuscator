@@ -1604,9 +1604,21 @@ Follow-on work in the same round, toward the independent-assurance items:
    evaluated NXS1 construction had no independent-context review even in the
    AI-assisted class. An independent-context AI review of the NXS1
    implementation (keystream composition, nonce derivation, malleability
-   surface, leakage, disclosure completeness) was commissioned in an
-   independent context; the report is integrated under
-   `docs/evidence/ai_assurance/` with the same honest AI-assisted-not-human
-   labeling in the follow-up commit of this round. This widens the
-   AI-assisted evidence class; it does not substitute for the pending
-   human review.
+   surface, leakage, disclosure completeness) was performed in an
+   independent context; the report is integrated at
+   `docs/evidence/ai_assurance/nxs1_crypto_review_ai.md` with its 13-check
+   verification script, under the same honest AI-assisted-not-human
+   labeling. Outcome: construction verified byte-for-byte against the
+   paper's displayed equation; no critical/high defect within the stated
+   threat model; the disclosed limitation set confirmed without
+   contradiction; five consequence-level additions (two medium, three low)
+   are now disclosed in the manuscript's system description and
+   Appendix B --- most notably that the digest-derived nonce binding is
+   verified nowhere at open, so substitution resistance sits below what
+   the construction could cheaply achieve, and that bit-flip malleability
+   reaches loader consumption after only a magic-prefix check. Triage:
+   findings are inherent-construction or compatibility properties of the
+   historical evaluated design, for which the NXAE2 redesign is the
+   documented remediation path; no finding affects any empirical claim.
+   This widens the AI-assisted evidence class symmetrically across both
+   constructions; it does not substitute for the pending human review.
