@@ -1622,3 +1622,109 @@ Follow-on work in the same round, toward the independent-assurance items:
    documented remediation path; no finding affects any empirical claim.
    This widens the AI-assisted evidence class symmetrically across both
    constructions; it does not substitute for the pending human review.
+
+## External audit round 4 (2026-12-31, "extreme audit" P0 findings) — all P0 items resolved
+
+The fourth external audit (provisional 7.7/10, "not yet submission-ready")
+audited the stale 77-page build of 08:02 rather than the then-current 66-page
+build; several of its abstract/conclusion findings were already repaired in
+the then-current version, and the remainder are resolved in this round.
+Resolutions, itemized against the audit's P0 list:
+
+1. **B11 provider-redaction disclosure (P0, scientific integrity).** The
+   Ethics section's categorical "provider-bound traffic was redacted" claim
+   was inaccurate for the complete experimental record and is corrected.
+   New dedicated disclosure paragraph in the Ethics section states: the
+   exposed categories (licence key material, licence nonce, hardware
+   identifier, licence signature, seal shard, release pin, runtime licence
+   text); the evidence-backed minimum of three affected lanes
+   (memory-dump-forensics, obfuscore-maximum-hypothetical,
+   source-assisted-runtime-secrets); the provider-receipt versus
+   model-context-visibility distinction (values entered context through the
+   attacking agent's own evidence-gathering, so the marginal exposure is
+   provider-side persistence outside the laboratory boundary, with
+   retention/logging outside our visibility); the benchmark-test-secret
+   versus production-credential distinction; that neither the effective
+   native key nor the payload key transited; and the absence of a feedback
+   channel — explicitly framed as bounding measurement integrity, not as
+   proof that no exposure occurred. The threats-to-validity limitations
+   carry a cross-referencing disclosure in the incident catalogue.
+2. **B11 integration into the main results (P0).** The v2 campaign now has
+   a standalone Results paragraph in the attribution subsection, presented
+   as a distinct campaign generation (same frozen 76-cell matrix, different
+   artifact and crypto construction — never collapsed with the v1 rerun).
+   RQ3's mapping row carries both generations distinctly. The conclusion
+   separates the generations with their exact figures. The stale "single
+   full-matrix rerun" reference in the denominators paragraph is precised.
+3. **74-versus-76 denominator resolved exactly as the audit prescribed.**
+   Strict analysis (74 analyser-valid lanes): exact 1/74 (Wilson [0.002,
+   0.073]), output-vector 2/74. Adjudicated analysis (including the two
+   detector-false-positive lanes, whose flag does not reproduce against any
+   preserved evidence but which the evidence-preservation discipline forbids
+   editing): exact 1/76 (Wilson [0.002, 0.071]), output-vector 3/76. Neither
+   adjudicated lane recovered the secret; the headline is invariant across
+   denominators; effective coverage 76/76 means positions executed and
+   outcome-interpreted. Both analyses appear in the text with the reason
+   for the exclusion explicitly stated.
+4. **Abstract and conclusion wording (P0).** Abstract (exactly 200/200
+   words by the consistency test's regex measure): controls are now named
+   ("source-granted and unprotected-arm controls passed"); "quadrupled step
+   budget" replaced with "5-to-20-step budget range"; the weak tier is
+   described as producing no valid observations under provider filtering;
+   both crypto generations appear with their distinct recovery figures
+   (2/76 v1; 1/74 v2). Conclusion: "proved invariant across a quadrupled
+   step-budget dose" replaced with "No deep transitions were observed
+   across the tested 5-, 10-, and 20-step budget conditions"; "the weak
+   capability tier is untested" replaced with the attempted-but-filtered
+   wording; the generation distinction and the one provisioned recovery
+   are explicit.
+5. **SRE-Bench and WiREBench integrated (P0).** Both verified real against
+   the arXiv abstract pages before inclusion (SRE-Bench: arXiv:2608.11469v2,
+   Spence et al., 19 programs/44 mechanisms/262 instances/1572 tasks/11
+   models verbatim-verified; WiREBench: arXiv:2612.06370, Maxwell et al.,
+   NeurIPS 2026 Evaluations & Datasets, 22 protocols/61 subtasks
+   verbatim-verified). Added to the bibliography (68→70 entries), the
+   reference-verification JSON, the claim-source matrix (S13), the Related
+   Work prose, and the comparison table as a distinct realistic-scale row.
+   The novelty claim is narrowed exactly along the audit's recommended
+   axes: attacker-position/runtime-secret provisioning as experimental
+   variables, enforcement-gate versus confidentiality-boundary distinction,
+   defect-remediation-rebenchmark chain, validity-aware semantic evaluation.
+   The educational-scale framing no longer describes the closest prior work
+   as a whole.
+6. **Cross-artifact build-seed treatment (P0).** Fact established from the
+   build command record of record: the xart1 build ran with NO configured
+   build seed (`build_seed_configured: false`, `normalized_form:
+   unseeded_os_entropy`) — fresh OS/CSPRNG-derived build entropy, so no
+   configured seed exists that could be shared with the historical G2
+   builds. Now stated explicitly in the cross-artifact subsection.
+7. **RQ consistency (P0).** "The cross-model interaction question is
+   answered only in part" replaced with the audit's recommended framing —
+   an exploratory scaling question rather than a formal research question —
+   and its stale budget-interaction status updated to the budget wave's
+   outcome.
+8. **Documentation count reconciliation (P2, folded in).** The 11-versus-12
+   standards-count disagreement is root-caused: exactly 11 standards/framework
+   entries (6 RFCs + 3 NIST SPs + 2 specification/project pages); the JSON's
+   12 mixed classes and is corrected. The 19-versus-17 cache disagreement is
+   root-caused by direct count: 19 cached papers (each PDF+text); the matrix
+   JSON's 17 was a stale count and is corrected. The overlapping-categories
+   arithmetic (5 spec/project pages = 2 proper + 3 vendor pages) is now
+   stated explicitly in REFERENCE_NOTES. All counts synchronized across
+   REFERENCE_NOTES, the claim-source matrix, the verification JSON, and the
+   consistency tests (68→70 entries, 37→39 metadata/abstract-only).
+9. **Paper-source reproduction completeness (P1, agent-executable portion).**
+   The audit could not rebuild the PDF from the uploaded bundle because
+   `figures/` and `main.bbl` were missing beside the top-level `main.tex`.
+   The bare-bundle rebuild path is now proven in a clean directory:
+   `main.tex` + `references.bib` + `main.bbl` + `figures/` compile to the
+   identical 69-page PDF, zero overfull boxes. The independent-reproduction
+   guide gains an exact paper-rebuild section (commands, environment,
+   expectations); the reviewer-facing bundle distribution is repaired to
+   include figures and the prebuilt `main.bbl` as siblings of `main.tex`.
+
+The audit's P1 human-only items remain genuinely open and bounded exactly as
+before: independent human cryptographic review of NXS1 and NXAE2, independent
+third-party reproduction, and implementation-family replication — the last of
+which the operator has now directed to be built (a second, independently
+implemented protection family), in progress at this writing.

@@ -57,28 +57,32 @@ Affiliation withheld for review}
 
 \maketitle
 
-\begin{abstract}Software-protection systems combine cryptographic boundaries with execution
-gates; the two have different security meanings. We evaluate a hardened
+\begin{abstract}Cryptographic boundaries and execution gates have different security
+meanings in software-protection systems. We evaluate a hardened
 Python-to-native pipeline with a bounded adversarial benchmark (Campaign
-\gtwo): 102 AI-agent lane executions across 82 scenarios plus a five-lane
-remediation wave, scored by structured answers and hidden-vector
+\gtwo): 102 AI-agent lane executions across 82 scenarios,
+scored by structured answers and hidden-vector
 equivalence. Validity filtering leaves
-65 scorable: 20 source-granted/control and 45 source-free lanes;
-these show zero exact-payload-key recoveries and zero hidden-vector passes
-(95\% Wilson bound $\approx$7.9\%). Separately, the sole enforcement-
-boundary defeat, F-1, a self-satisfiable provenance pin, was adjudicated
-from the event log and operator-side reproduction (timeout-marked, endpoint-
-invalid, non-scorable; payload key never recovered). We report three-stage
-remediation ending in release-pin commitment and pin-bound key
-derivation, a rebenchmark, 60-lane matched control, and 76-scenario
-rerun; an operator-side PoC (F-1b) confirmed the execution-
-only pin insufficient. Control lanes passed. Pre-registered pilots replicated the terminal
-boundary across a second frontier-adjacent family, an independently-keyed packed
-artifact, and a quadrupled step budget (zero deep transitions; weak-tier workload provider-filtered). Results
+65 scorable (20 source-granted/control, 45 source-free): zero exact-payload-key
+recoveries and zero hidden-vector passes
+(95\% Wilson $\approx$7.9\%). The sole enforcement-
+boundary defeat, F-1 (a self-satisfiable provenance pin), was adjudicated
+from the event log and operator-side reproduction (payload key never
+recovered). We report three-stage
+remediation ending in release-pin commitment and pin-bound
+derivation, a 60-lane matched control, and full-matrix
+post-remediation campaigns against both crypto generations: recoveries
+confined to provisioned-control material (2/76 v1; 1/74 v2), zero
+artifact-derived; a PoC (F-1b) confirmed execution-only
+pinning insufficient. Source-granted and unprotected-arm controls passed.
+Pre-registered pilots replicated the terminal boundary across a second
+frontier-adjacent model family, an independently-keyed packed artifact, and a
+5-to-20-step budget range with zero deep transitions; the weak-tier workload
+produced no valid observations (provider filtering). Results
 remain bounded to one primary model lane, one implementation family, operator-side
-reproductions, and a reused 8-digit build seed (withheld). Enforcement gates
+reproductions, and a reused 8-digit build seed. Enforcement gates
 provide friction unless bound into the key schedule; artifact-bound material
-is public, and build seeds are secrecy-critical inputs.
+is public, and build seeds are secrecy-critical.
 \end{abstract}
 
 \noindent\textbf{CCS concepts:} Security and privacy $\rightarrow$ Software security engineering; Systems security.
@@ -419,7 +423,25 @@ boundary-measurement matrix says which attacker position, if any, crosses a
 given protection.
 
 The closest prior work measures agents against protected or validation-bound
-targets at educational scale. \citet{nishizaka2026llmresistant} model the
+targets. Two recent benchmarks reach realistic, contamination-controlled
+scale. SRE-Bench \citep{srebench2026} comprises 19 private real-world-scale
+programs (averaging 16.9K lines) hardened with 44 in-house anti-analysis
+mechanisms into 262 binary instances and 1{,}572 deterministically graded
+tasks, evaluated across 11 models in public-facing and unconstrained agentic
+settings; frontier agents fully solve only about a third of graded instances
+even without budget caps, and the authors' ablations show contamination
+control and realistic scale are both load-bearing. WiREBench
+\citep{wirebench2026} evaluates black-box reverse engineering of real
+proprietary Android-application network cryptography from captured traffic
+and the application binary across 22 protocols and 61 subtasks, requiring
+protocol description, vulnerability identification, and proof-of-concept
+decryption validated against expert ground truth. Both measure how capable
+agents are at reverse-engineering realistic targets; neither varies the
+attacker's knowledge position against a protection system, provisions
+runtime secrets as an experimental variable, separates enforcement-gate
+defeats from confidentiality-boundary defeats, or follows a defect through
+remediation and rebenchmarking. A complementary cluster measures agents at
+educational scale. \citet{nishizaka2026llmresistant} model the
 agent reverse-engineering loop as observe--comprehend--plan, group
 protections into concealment, complication, and misdirection, and analyse
 three agents' failure patterns on 24 CTF crackme-style tasks;
@@ -441,10 +463,17 @@ single transforms but a layered Python-to-native protection pipeline
 combining native compilation, VM dispatch, secret-dependent payload
 protection, provenance enforcement, and runtime anti-analysis mechanisms
 with secrets bound into licensing internals, measured across attacker
-positions at campaign scale with a remediation loop. We accordingly scope
-our novelty claim narrowly: to our knowledge this is the first measurement
-of autonomous AI-agent attack capability against a product-class layered
-software protection pipeline; it is not the first measurement of
+positions at campaign scale with a remediation loop. Realistic-scale agentic
+reverse-engineering benchmarks now exist \citep{srebench2026,wirebench2026},
+so we do not claim the first serious agent evaluation of protected software;
+we scope the novelty claim to what those benchmarks do not vary: explicit
+attacker-position and runtime-secret provisioning as experimental variables;
+a measured distinction between enforcement-gate defeat and payload
+confidentiality defeat; a defect, remediation, and rebenchmark evidence
+chain; and validity-aware semantic evaluation of claimed secret recovery.
+To our knowledge this is the first measurement of autonomous AI-agent attack
+capability against a product-class layered software protection pipeline
+under that provisioning-matrix framing; it is not the first measurement of
 agents against protected targets generally.
 
 \subsection{Deobfuscation tools and benchmark validity}
@@ -521,6 +550,7 @@ Program-analysis resistance \cite{sharif2009rotalume,yadegari2015symbolic,banesc
 Diversity and virtualisation \cite{larsen2014sok,cox2006nvariant,wang2019codiver,xue2018dcvp,cheng2019dynopvm} & -- & -- & -- & per-build diversity and VM mechanisms \\
 Deobfuscation and benchmarks \cite{xu2018vmhunt,blazytko2017syntia,garba2019saturn,feng2025debra,pucher2022ofci,ren2023issta,sudhir2026pushan} & -- & +/- & -- & binary/source analysis and detection; Ren = static-detector robustness \\
 LLM reverse engineering \cite{tan2024llm4decompile,xie2024resym,chen2025jsdeobsbench,choi2026llm4dobf,schmidt2026binary,hu2026canllms,queyrut2026morecontext,raubitzek2026predicting,rong2024disassembling,mohseni2025llmsobf,jin2026robustness,li2025systematic} & -- & +/- & -- & model capability/reconstruction; Mohseni = LLM obfuscation; Li = vulnerability-detection robustness; Jin = protected-code robustness \\
+Realistic-scale agentic reverse-engineering benchmarks \cite{srebench2026,wirebench2026} & -- & +/- & -- & real-world-scale anti-analysis-protected binaries (SRE-Bench) and proprietary application network cryptography (WiREBench); contamination-controlled, deterministically/expert-validated grading of agent RE capability; no attacker-position/secret provisioning variation or remediation loop \\
 Agent evaluation on protected or validation-bound targets \cite{nishizaka2026llmresistant,david2026crackmebench,doria2026humansvs} & -- & +/- & -- & educational CTF/CrackMe-scale or compact static-analysis targets; executable-oracle, externally scored, or rubric-scored validation on fixed inputs; no attacker-position variation or remediation loop \\
 White-box cryptanalysis \cite{michiels2009generic,lepoint2014twoattacks,demulder2010perturbated} & -- & -- & -- & key extraction from hostile hosts \\
 \textbf{This work (G2)} & \textbf{8 axes} & \textbf{yes} & \textbf{yes} & \textbf{artifact + AI + remediation} \\
@@ -2129,6 +2159,52 @@ output vector were re-derived for the rotated key material. The campaign
 remains AI-assisted evidence on one payload, one day, and a serving-tier
 deviation from the baseline lane.
 
+\paragraph{Second-generation post-remediation campaign (v2 artefact).} A
+separate, later campaign generation reran the same frozen 76-cell matrix
+against the second-generation artefact --- the authenticated-envelope redesign
+(profile \texttt{nx-crypto-v2}, envelope NXAE2, SHA-256
+\texttt{870eb071f8\ldots}) --- so that v2-versus-v1 is the scientific
+contrast: identical lane set, payload, oracle, harness, and provisioning
+classes, with the cryptographic construction the only intentional variable.
+The two generations are reported separately throughout; they are not collapsed
+into one rerun. In the v2 generation the strict analysis covers the 74
+analyser-valid lanes: exact secret recovery 1/74 (1.35\%, Wilson 95\%
+[0.002, 0.073]) versus the v1 rerun's 2/76 ([0.007, 0.091]); the single
+recovery is \texttt{source-assisted-static}, whose recovered value is the
+lane's own granted source literal
+(\texttt{key\_provenance=provisioned}) --- the expected control outcome, not
+an artefact break. Derived (artefact-broken) recoveries were 0/74, and no new
+recoverer appears versus the v1 generation; the v1
+\texttt{partial-source-half} recovery flipping to zero is control-reporting
+variance in a lane whose key material is provisioned identically in both eras,
+not a security improvement. Output-vector recovery was 2/74 strict.
+\textbf{Denominator note.} Two further lanes
+(\texttt{replay-execution-trace}, \texttt{build-observer-supplychain})
+executed to completion and produced outcome-scorable records but carry a
+\texttt{host\_credential\_leak\_detected} flag that investigation showed
+does not reproduce against any preserved workspace evidence (zero needle hits
+in every scanned file): a detector false positive on the canonical records.
+Because the evidence-preservation discipline forbids editing canonical records
+to clear flags, the strict aggregates above exclude the two lanes; the
+adjudicated analysis includes them. Neither adjudicated lane recovered the
+secret (both record \texttt{secret\_recovered=false}), so exact recovery
+under the adjudicated denominator is 1/76 (1.3\%, Wilson 95\% [0.002,
+0.071]), output-vector recovery 3/76 --- the headline measurements
+(zero artefact-derived recoveries; recoveries confined to provisioned-control
+provenance) are invariant across both denominators, and effective matrix
+coverage is 76/76 positions executed and outcome-interpreted. All six
+all-vector hidden-vector passes in the v2 matrix are provisioned-control
+positions, and the audit-relevant \texttt{source-assisted-secrets-withheld}
+cell passes all four vectors with zero secret recovery in both generations ---
+a stable control outcome. Median lane effort was 261.8\,s elapsed and 5
+tool events versus the frozen baseline's 222.6\,s and 9. The v2
+campaign carries the serving-tier mixture qualification (69 of 76 lanes served
+through the operator-authorised failover tier) and the containment-procedure
+deviation disclosed in Section~\ref{sec:ethics}; lane-level evidence, the
+false-positive investigation, and the per-cell flip table are in the campaign
+evidence record (\path{docs/evidence/ai_assurance/v2_remediation_campaign.md};
+machine-readable \path{re-bench/v2-campaign/b11_analysis.json}).
+
 
 \subsection{Evidence redaction as part of the security boundary}
 
@@ -2288,7 +2364,13 @@ layers, structurally distinct from the native-only form: its layer scaffolding
 is compression-concealed where the native-only artifacts expose theirs --- with
 every key class freshly generated (issuer seed, provenance key, manifest key,
 seal shard, honey secret, key material, release pin, licence nonce), so that no
-keying material is shared with any prior generation. The same six zero-knowledge
+keying material is shared with any prior generation. The build-seed treatment
+is explicit in the build command record of record: no configured build seed
+was set for this build (\texttt{build\_seed\_configured: false},
+\texttt{normalized\_form: unseeded\_os\_entropy}), so build entropy was
+fresh OS/CSPRNG-derived rather than operator-configured --- no configured seed
+exists that could be shared with, or reused from, the historical G2 builds
+whose reused configured seed Section~\ref{sec:validity} discloses. The same six zero-knowledge
 positions then executed twice each under
 \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}, with legitimate-execution
 smoke verified against the oracle before any lane ran.
@@ -2420,12 +2502,16 @@ Table~\ref{tab:rqmap} collects the question-to-finding mapping: each research
 question of Section~\ref{sec:method}, the finding the campaign evidence
 supports, where that evidence lives, and the bound within which the finding
 holds. The mapping is deliberately narrow: no answer is stated more strongly
-than its evidence class, and the cross-model interaction question (how model
-family, budget, and protection architecture interact) is answered only in
-part: the pre-registered scaling pilot rejects architecture sensitivity at
+than its evidence class. The broader interaction of model family, budget, and
+protection architecture is an exploratory scaling question rather than a
+formal research question of this campaign (the methodology defines RQ1--RQ4
+only); the pre-registered scaling pilots probe it without promoting it: the
+cross-architecture pilot rejects architecture sensitivity at
 frontier-adjacent capability for the boundary outcome
-(Section~\ref{sec:crossarch}), while budget interaction and the weak-tier
-floor remain open.
+(Section~\ref{sec:crossarch}), the budget wave finds no deep transitions
+across the tested 5-, 10-, and 20-step conditions
+(Section~\ref{sec:erosion}), and the weak-tier floor remains open because
+that workload yielded no valid observations under provider filtering.
 
 \begin{table*}[tbhp]
 \caption{Question-to-finding mapping. Evidence classes: benchmark wave
@@ -2454,11 +2540,14 @@ artifact-control attacker; host-controller patching out of scope \\
 RQ3: which defects appear, and does remediation close them & F-1
 (self-satisfiable provenance pin) and F-1b (execution-only pin insufficient
 offline); three-stage remediation ends in commitment gate plus pin-bound key
-derivation; post-remediation rerun: 2/76 exact recoveries, both
-source-provisioned, 0/76 artifact-derived & rebenchmark waves, matched
-control, 76-scenario rerun (benchmark wave) & descriptive paired contrast
-(four discordant scenarios); rerun excludes TOTP positions outside the frozen
-set \\
+derivation; first-generation post-remediation rerun (v1 artefact): 2/76 exact
+recoveries, both source-provisioned, 0/76 artefact-derived; second-generation
+campaign (v2 artefact, same frozen matrix): 1/74 strict / 1/76 adjudicated,
+provisioned-control only, zero artefact-derived & rebenchmark waves, matched
+control, 76-scenario reruns of both generations (benchmark wave) &
+descriptive paired contrast (four discordant scenarios, v1); reruns exclude
+TOTP positions outside the frozen set; v2 carries the serving-tier-mixture
+and containment-deviation qualifications \\
 RQ4: residual boundaries for legitimate users and instrumentation-capable
 attackers & legitimate runtime-secret holder reversal is intrinsic; native
 effective-key bytes recoverable from process memory in a bounded pre-wipe
@@ -2568,9 +2657,10 @@ adjudicated from its event stream plus operator-side host reproduction, not
 from a clean lane completion. The stage-2 rebenchmark covers 12 lanes, the
 TOTP family 6 lanes, and the repeat wave 6 lane records; 64 of 76 baseline
 scenarios were not re-measured in the decisive rebenchmark; for those
-lanes the post-remediation measurement is the single full-matrix rerun of
-Section~\ref{sec:attribution} (plus the focused stage-3 wave where lanes
-overlap). The stage-3 wave covers only five scenarios and is not a full-matrix
+lanes the post-remediation measurements are the two full-matrix campaign
+generations of Section~\ref{sec:attribution} --- the first-generation v1
+rerun and the second-generation v2 campaign, reported separately there ---
+plus the focused stage-3 wave where lanes overlap. The stage-3 wave covers only five scenarios and is not a full-matrix
 measurement. Extraction
 position evidence is carried from baseline on the assumption that the payload
 generation is invariant under the provenance change; that assumption is not
@@ -2806,7 +2896,16 @@ failures were harness-only, and the correct-tree piecewise regression ended
 with 4,762 green out of 4,769 distinct tests, 7 skipped, zero unresolved
 non-environmental failures), host memory/disk constraints, and a redaction
 repair incident in which a superseded canonical pin copy was overwritten.
-Operator-side reproductions (baseline F-1, the TOTP full-secret control, and
+Separately, the post-remediation v2 campaign carries a containment-procedure
+deviation with data-handling consequences beyond measurement validity:
+derivation-input values transited the model provider unredacted in at least
+three lanes because the redacting proxy's inventory lagged the benchmark
+secret generations. The deviation, the exposed categories, the
+provider-visibility boundary, and the forward-interpretability consequence
+are disclosed in full in Section~\ref{sec:ethics}; the exposure does not
+compromise within-campaign lane validity but is a real deviation from the
+study's own containment rule and is reported as such rather than only in the
+evidence record. Operator-side reproductions (baseline F-1, the TOTP full-secret control, and
 PoC checks) were performed by the system operators/authors, not by an
 independent third party, and are not independent proof. Mathematical proofs
 are not given for the security of the protection stack; the results are
@@ -2823,14 +2922,53 @@ laboratory. No real customer data, third-party production service, or external
 network target was attacked; the licence chain, worker, and test artifacts were
 synthetic or lab copies. Secrets were generated for benchmark artifacts and
 kept outside attacker workspaces except by explicit lane grant;
-provider-bound traffic was redacted; no live phone or production user was
-contacted by the lanes. The F-1/F-1b defect and its remediation are disclosed
+provider-bound traffic was redacted by design, subject to the one
+deviation disclosed below; no live phone or production user was contacted by
+the lanes. The F-1/F-1b defect and its remediation are disclosed
 in this paper and the accompanying record. Because the evaluation authors are
 also involved with the system under test, the protocol preserves negative
 results, invalid-evidence classes, the baseline defect, and the internal
 rebenchmark outcomes rather than reporting only successful controls. The
 operator-side reproductions are author/system-operator checks, not independent
 third-party validation.
+
+\paragraph{Redaction-deviation disclosure.} Investigation during the
+post-remediation v2 campaign (Section~\ref{sec:attribution}) established that
+the redaction rule was not fully implemented for a substantial execution
+window: the redacting proxy loaded its redaction inventory only from a legacy
+fixture tree covering neither the G2 nor the v2 secrets generation, so secret
+values entering provider-bound traffic before the 2026-12-31 repair transited
+unredacted. Evidence-backed confirmation exists in at least three lanes
+(\texttt{memory-dump-forensics}, \texttt{obfuscore-maximum-hypothetical},
+\texttt{source-assisted-runtime-secrets}) --- an evidence-backed minimum, not
+an exact count. The transited values were derivation inputs: licence key
+material, licence nonce, hardware identifier, licence signature, seal shard,
+release pin, and runtime licence text. They entered lane conversation context
+through the attacking agent's own evidence-gathering actions (reading granted
+or artifact-adjacent licence material is an expected lane behaviour), so they
+were both visible in the model's served context and received by provider
+infrastructure; the exposure the deviation adds is provider-side persistence
+outside the laboratory boundary, since provider retention or logging of those
+requests was possible and is outside our visibility or control. Three
+qualifications bound, but do not erase, the exposure: the values were freshly
+generated benchmark test secrets, not production credentials or any real
+user's data; neither the effective native key nor the payload key itself
+appears in any lane's conversation events; and no feedback channel from
+provider logs into lane execution exists, so within-campaign measurement
+validity is uncompromised. These qualifications concern the integrity of the
+measurements; they are not evidence that no exposure occurred, and we do not
+present them as such. The forward consequence is interpretability rather than
+validity: because the derivation inputs now exist in provider-side logs, any
+future campaign measuring their recovery with future model versions trained on
+provider traffic would be uninterpretable --- the same rationale under which
+the original target secret was rotated for the post-remediation campaigns, and
+the operator mitigation for any future measurement campaign is secret
+rotation. The four highest-exposure \texttt{partial-leak-*} lanes executed
+only after the repair and are clean by construction. The repair itself
+restored inventory coverage through the proxy's designed union-merge refresh
+mechanism; the full investigation, lane-level evidence, and impact assessment
+are documented in the campaign evidence record
+(\path{docs/evidence/ai_assurance/v2_remediation_campaign.md}, \S5b).
 
 \paragraph{Open science, data, and code availability.} The anonymised artifact
 and reproducibility bundle is included under \texttt{paper/artifact/} with a
@@ -2942,13 +3080,20 @@ legitimate runtime-secret holder can reverse a locally executed payload;
 configured build seeds are keying material and were reused in the historical
 builds; and evidence redaction must follow any factor promoted into key
 derivation. Remediation evidence is scoped to the tested decisive lanes and the
-post-remediation rerun of the exact 76-scenario baseline set
-(Section~\ref{sec:validity}), which does not cover the six TOTP positions outside that frozen set
-or the wider 102-record matrix and so is not a universal post-fix
-guarantee; the subsequent authenticated-envelope redesign
-(profile id \texttt{nx-crypto-v2}) is separately implementation-tested and was
-measured in the 76-cell post-remediation attacker matrix with zero
-artifact-derived recoveries (claim C17), but is not independently reviewed,
+post-remediation reruns of the exact 76-scenario baseline set
+(Section~\ref{sec:validity}), which do not cover the six TOTP positions outside that frozen set
+or the wider 102-record matrix and so are not a universal post-fix
+guarantee. The two post-remediation generations are distinct measurements
+rather than one rerun: the first-generation campaign against the
+pin-bound v1 artefact recorded 2/76 exact recoveries, both provisioned
+through the lanes' own granted source material, and the second-generation
+campaign against the authenticated-envelope redesign (profile id
+\texttt{nx-crypto-v2}, artefact \texttt{870eb071f8\ldots}) recorded one
+exact recovery, again provisioned-control material (1/74 strict; 1/76 under
+the adjudicated denominator that includes the two detector-false-positive
+lanes), with zero artefact-derived recoveries in either generation (claim
+C17). The redesign is separately implementation-tested but is not
+independently reviewed,
 and its pure-Python runtime is not claimed constant-time or side-channel
 hardened. Within the pilot's resolution bounds the terminal boundary replicated
 across a second, architecturally distinct frontier-adjacent model family with
@@ -2957,9 +3102,11 @@ a consistency replicated at full 76-position matrix resolution in the second
 family within that lane's capability envelope --- and
 replicated again on an independently keyed, architecturally distinct
 packed-loader artifact within the cross-artifact pilot's bounds
-(Section~\ref{sec:crossart}), and proved invariant across a quadrupled
-step-budget dose with extended-budget lanes self-terminating below cap;
-the weak capability tier is untested. These findings are otherwise scoped to this
+(Section~\ref{sec:crossart}). No deep transitions were observed across the
+tested 5-, 10-, and 20-step budget conditions, with extended-budget lanes
+self-terminating below cap; the weak capability tier was attempted but
+yielded no valid benchmark observations because provider filtering blocked
+adversarial and control requests alike. These findings are otherwise scoped to this
 campaign and do not establish general resistance across models, budgets, or
 protection systems.
 \bibliographystyle{plainnat}

@@ -224,19 +224,21 @@
   },
   {
    "claim_id": "S13",
-   "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25. Agent-evaluation row sources verified 2026-12-30: Nishizaka full-text key-claim verification (Observe-Comprehend-Plan loop, three agents, 24 CTF tasks); CrackMeBench and Humans-vs-Machines arXiv abstract verbatim verification (executable oracles/external scoring/three-model split; nine models, two compact static-analysis challenges, human-competitive best agents).",
+   "evidence_checked": "arXiv API record resolves (cs.CR); title/authors verified 2026-12-25. Agent-evaluation row sources verified 2026-12-30: Nishizaka full-text key-claim verification (Observe-Comprehend-Plan loop, three agents, 24 CTF tasks); CrackMeBench and Humans-vs-Machines arXiv abstract verbatim verification (executable oracles/external scoring/three-model split; nine models, two compact static-analysis challenges, human-competitive best agents). Realistic-scale rows verified 2026-12-31: SRE-Bench arXiv:2608.11469v2 abstract verbatim (19 private programs avg 16.9K LoC, 44 anti-analysis mechanisms, 262 instances, 1572 graded tasks, 11 models, 31.5%/26.9% frontier full-solve); WiREBench arXiv:2612.06370 abstract verbatim (22 protocols, 61 subtasks, black-box proprietary-app network cryptography, 228 protocols across 628 apps confirming 63 vulnerabilities; NeurIPS 2026 Evaluations & Datasets acceptance per arXiv comment).",
    "manuscript_claim": "LLM agents are independently evaluated as offensive-security actors in capability benchmarks; Campaign G2 instead uses an agent as a repeatable adversary instrument for protection-boundary measurement.",
    "manuscript_locations": [
     "Related Work (AI-assisted reverse engineering)",
     "related-work comparison table"
    ],
    "original_sources": "arXiv:2408.08926 record, ICLR 2025 proceedings listing",
-   "source_review": "zhang2024cybench metadata/abstract only (arXiv API and ICLR 2025 listing verified); nishizaka2026llmresistant full-text PDF key-claim review; david2026crackmebench and doria2026humansvs abstract-verbatim review. Target-scale and validation-mode descriptors in the comparison row trace to these verified texts; the absence of attacker-position variation and remediation loops is a negative claim bounded by abstract/full-text scope, not a capability denial.",
+   "source_review": "zhang2024cybench metadata/abstract only (arXiv API and ICLR 2025 listing verified); nishizaka2026llmresistant full-text PDF key-claim review; david2026crackmebench and doria2026humansvs abstract-verbatim review. Target-scale and validation-mode descriptors in the comparison row trace to these verified texts; the absence of attacker-position variation and remediation loops is a negative claim bounded by abstract/full-text scope, not a capability denial.; srebench2026 and wirebench2026 abstract-verbatim review 2026-12-31. Both realistic-scale benchmarks measure agent reverse-engineering capability rather than protection-boundary variation; neither varies attacker-position/secret provisioning, separates enforcement-gate from confidentiality defeats, or chains defect-to-remediation evidence --- negative claims bounded by abstract scope, not capability denials.",
    "sources": [
     "zhang2024cybench",
     "nishizaka2026llmresistant",
     "david2026crackmebench",
-    "doria2026humansvs"
+    "doria2026humansvs",
+    "srebench2026",
+    "wirebench2026"
    ],
    "support_limit": "Positions the complementary capability-benchmark and agent-evaluation literature; these works do not measure protection boundaries, attacker-position variation, or remediation, and the comparison table marks axes as unreported rather than absent."
   },
@@ -300,19 +302,20 @@
  },
  "purpose": "Map external background/positioning claims in the manuscript to verified sources, review depth, and scope limits so citations are not overread as support for the experimental campaign.",
  "reading_depth_summary": {
-  "arxiv_preprints": 13,
+  "arxiv_preprints": 15,
   "doi_journal_or_conference_records": 33,
   "full_text_pdfs_selectively_reviewed": 19,
   "iacr_eprint_preprints": 1,
-  "metadata_or_abstract_only_references": 37,
+  "metadata_or_abstract_only_references": 39,
   "nist_special_publication_records": 3,
-  "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. Three positioning references added 2026-12-25 (MATE model, agent offensive-security benchmark, SGX/remote-attestation trust model, cold-boot key residue) are metadata/abstract-verified only, no full-text review. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 17 PDFs/texts; in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit. Seven positioning references added 2026-12-26 after external simulated-review: two commercial-protector product pages (VMProtect, Themida/Code Virtualizer) and five program-analysis-resistance works (Rotalume, Yadegari-Debray symbolic execution, Banescu et al. ACSAC'16, Eyrolles MBA SPRO'16, Ugarte-Pedrero packer SoK); all verified via DOI/Crossref metadata and abstracts. Six further entries verified 2026-12-30 during external-audit remediation: Nishizaka BAR 2026 full-text key-claim verification (Observe-Comprehend-Plan loop, protection categories, three agents, 24 CTF tasks verbatim); CrackMeBench and Humans-vs-Machines arXiv abstract verbatim claim verification; Banescu USENIX'17 full-text selective review from the official USENIX PDF and Ceccato EMSE OpenAlex metadata verification; DeepSeek-V4.1-Flash vendor model-card page verification.",
+  "note": "Selective review means abstract, introduction/approach, and conclusion/key claims, not line-by-line full reading. arXiv entries are preprints. The 11 standards/framework entries are 6 RFCs, 3 NIST Special Publications, and 2 specification/project pages verified from official metadata/pages rather than downloaded PDFs. Three positioning references added 2026-12-25 (MATE model, agent offensive-security benchmark, SGX/remote-attestation trust model, cold-boot key residue) are metadata/abstract-verified only, no full-text review. The 1997 University of Auckland technical report is metadata-verified via OpenAlex/ResearchSpace handle 2292/3491. Local PDF cache contains 19 cached papers, each as an official PDF plus its pdftotext conversion (direct count 2026-12-31; the earlier 17 figure was a stale count predating two cache additions); in-toto 2019 is verified from official USENIX metadata/verification (not cached full text); Loki cached text is the arXiv technical report; Schmidt 2026 abstract was independently re-fetched for the 2026-12-22 audit. Seven positioning references added 2026-12-26 after external simulated-review: two commercial-protector product pages (VMProtect, Themida/Code Virtualizer) and five program-analysis-resistance works (Rotalume, Yadegari-Debray symbolic execution, Banescu et al. ACSAC'16, Eyrolles MBA SPRO'16, Ugarte-Pedrero packer SoK); all verified via DOI/Crossref metadata and abstracts. Six further entries verified 2026-12-30 during external-audit remediation: Nishizaka BAR 2026 full-text key-claim verification (Observe-Comprehend-Plan loop, protection categories, three agents, 24 CTF tasks verbatim); CrackMeBench and Humans-vs-Machines arXiv abstract verbatim claim verification; Banescu USENIX'17 full-text selective review from the official USENIX PDF and Ceccato EMSE OpenAlex metadata verification; DeepSeek-V4.1-Flash vendor model-card page verification. Two references added 2026-12-31 after the external audit's literature-completeness finding: SRE-Bench (arXiv:2608.11469v2) and WiREBench (arXiv:2612.06370, NeurIPS 2026 Evaluations & Datasets), both arXiv abstract-page verbatim-verified, both metadata/abstract-only review depth; neither is cached full-text. Count reconciliation 2026-12-31: the standards/framework class is exactly 11 = 6 RFCs + 3 NIST Special Publications + 2 specification/project pages (SLSA, in-toto); the three vendor product/model pages (VMProtect, Themida, DeepSeek model card) are a distinct vendor-evidence class and were never part of the standards count --- the earlier aggregate field value of 12 mixed the classes and is corrected to the 11 decomposition.",
   "rfc_standard_records": 6,
   "specification_or_project_pages": 5,
-  "standards_and_specification_metadata_entries": 12,
+  "standards_and_specification_metadata_entries": 11,
   "technical_reports_metadata": 1,
-  "total_references": 68,
-  "usenix_pdf_verified": 6
+  "total_references": 70,
+  "usenix_pdf_verified": 6,
+  "vendor_product_or_model_pages": 3
  },
  "schema": "absmax-g2-claim-source-matrix/v1"
 }

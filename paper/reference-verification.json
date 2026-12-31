@@ -1985,6 +1985,48 @@
   "volume": null,
   "year": 2023
  },
+ "srebench2026": {
+  "authors": [
+   "Jeremy Spence",
+   "Nicholas Assaderaghi",
+   "Feng Xiao",
+   "Jinhao Zhu",
+   "Nikil Ravi",
+   "Xiangyu Qi",
+   "Matthew Jagielski",
+   "Raluca Ada Popa",
+   "Eric Wallace",
+   "Guannan Wei",
+   "Yangruibo Ding",
+   "Zhuo Zhang"
+  ],
+  "claim_ids": [
+   "S13"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S13",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "related-work comparison table"
+    ],
+    "source_review": "arXiv abstract page verification 2026-12-31: 19 private real-world-scale programs averaging 16.9K LoC, 44 in-house anti-analysis mechanisms, 262 binary instances, 1572 deterministically graded tasks, 13 agentic settings across 11 models (8 public-facing, 5 unconstrained), GPT-5.6-Sol 31.5% and Claude-Fable-5.1 26.9% full-solve, near-perfect pass@4 unconstrained GPT-6-Astra all verified verbatim in the v2 abstract. Preprint v2 2026-10-01, not peer-reviewed.",
+    "support_limit": "Preprint; measures agent reverse-engineering capability on realistic contamination-controlled binaries, not protection-boundary variation under attacker-position/secret provisioning; no enforcement-versus-confidentiality separation and no remediation-rebenchmark chain, so it does not overlap the G2 contribution axes."
+   }
+  ],
+  "doi": "10.48550/arXiv.2608.11469",
+  "issue": "",
+  "openalex": null,
+  "pages": "",
+  "title": "The Next Challenge for Agentic Cybersecurity: A Realistic, Contamination-Free Reverse Engineering Benchmark",
+  "type": "misc",
+  "url": "https://arxiv.org/abs/2608.11469",
+  "venue": "arXiv preprint arXiv:2608.11469",
+  "verification_date": "2026-12-31",
+  "verified_via": "arXiv abstract page verbatim claim verification 2026-12-31",
+  "volume": "",
+  "year": 2026
+ },
  "sudhir2026pushan": {
   "arxiv": "2603.18355",
   "authors": [
@@ -2193,6 +2235,46 @@
   "verified_via": "OpenAlex works API + DOI record",
   "volume": "7",
   "year": 2019
+ },
+ "wirebench2026": {
+  "authors": [
+   "Alexandra Maxwell",
+   "Robin Rheem",
+   "Mona Wang",
+   "Benjamin Mixon-Baca",
+   "Tianneng Shi",
+   "Jeffrey Knockel",
+   "Ali Aldakheel",
+   "Basel Alomair",
+   "Prateek Mittal",
+   "Dawn Song"
+  ],
+  "claim_ids": [
+   "S13"
+  ],
+  "claim_support": [
+   {
+    "claim_id": "S13",
+    "manuscript_locations": [
+     "Related Work (AI-assisted reverse engineering)",
+     "related-work comparison table"
+    ],
+    "source_review": "arXiv abstract page verification 2026-12-31: live benchmark of 22 protocols and 61 subtasks, black-box reverse engineering of proprietary mobile-application network cryptography from captured traffic and the application binary, chaining binary analysis with dynamic instrumentation; applied pipeline over 228 protocols across 628 real-world applications confirming 63 protocol vulnerabilities. Accepted at NeurIPS 2026 Evaluations & Datasets Track per the arXiv comment field.",
+    "support_limit": "Measures agent end-to-end vulnerability discovery and reverse-engineering capability on real applications; the attacker-position/secret-provisioning matrix, enforcement-versus-confidentiality separation, and remediation-rebenchmark chain are outside its design, so it does not overlap the G2 contribution axes."
+   }
+  ],
+  "doi": "10.48550/arXiv.2612.06370",
+  "issue": "",
+  "openalex": null,
+  "pages": "",
+  "title": "WiREBench: Evaluating AI Agents' Capabilities in Reverse-Engineering Black-Box Applications in the Real World",
+  "type": "misc",
+  "url": "https://arxiv.org/abs/2612.06370",
+  "venue": "arXiv preprint arXiv:2612.06370 (accepted at NeurIPS 2026 Evaluations & Datasets Track)",
+  "verification_date": "2026-12-31",
+  "verified_via": "arXiv abstract page verbatim claim verification 2026-12-31",
+  "volume": "",
+  "year": 2026
  },
  "xie2024resym": {
   "authors": [

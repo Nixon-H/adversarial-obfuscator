@@ -15,7 +15,12 @@ CrackMeBench, Humans vs. Machines, Banescu et al. USENIX 2017, Ceccato et
 al. EMSE 2014, and the DeepSeek-V4.1-Flash vendor model card) were verified
 at insertion time during external-audit remediation via OpenAlex/arXiv API
 metadata and verbatim claim checks against the published abstract or text,
-bringing the list to all 68 entries.
+bringing the list to all 68 entries.  The two additions of 2026-12-31
+(SRE-Bench, arXiv:2608.11469v2; WiREBench, arXiv:2612.06370, NeurIPS 2026
+Evaluations \& Datasets) were verified at insertion time against the published
+arXiv abstract pages verbatim, after the external audit's
+literature-completeness finding identified both as missing realistic-scale
+agentic reverse-engineering benchmarks, bringing the list to all 70 entries.
 
 - **DOI journal/conference articles (25 entries):** 24 metadata records
   were retrieved programmatically from the OpenAlex works API
@@ -52,7 +57,7 @@ bringing the list to all 68 entries.
   selectively reviewed (abstract, introduction/approach, and conclusion; key
   claims extracted to `reading_notes.json`); these are described as **19
   full-text PDFs selectively reviewed**, not as complete line-by-line
-  readings. The other **37 metadata/abstract-only references**
+  readings. The other **39 metadata/abstract-only references**
   (including the 1 technical report and the 7 positioning references added
   2026-12-26) were retained only with verified
   metadata/abstracts (the DEBRA abstract/
@@ -63,12 +68,22 @@ bringing the list to all 68 entries.
   entries** above were verified from official metadata/pages (not downloaded
   PDFs).
 
-**Coverage check:** `paper/main.tex` cites all 68 entries in
-`paper/references.bib` (33 journal/conference DOI articles, 13 arXiv preprints,
+**Coverage check:** `paper/main.tex` cites all 70 entries in
+`paper/references.bib` (33 journal/conference DOI articles, 15 arXiv preprints,
 6 USENIX entries, 6 RFCs, 3 NIST Special Publications, 5 specification/project
 pages, 1 university technical report, 1 IACR ePrint preprint); `main.bbl`
-contains 68 bibliography
-items; no uncited entries and no missing citation keys. The four 2026-12-25
+contains 70 bibliography
+items; no uncited entries and no missing citation keys. Count reconciliation
+(2026-12-31, external-audit item): the categories overlap by design --- the 5
+specification/project pages in this decomposition comprise 2
+specification/project pages proper (SLSA, in-toto) plus 3 vendor product/model
+pages (VMProtect, Themida, DeepSeek model card), and the **11
+standards/framework entries** counted separately above are exactly the 6 RFCs,
+3 NIST Special Publications, and those same 2 specification/project pages ---
+they are not additional entries beyond the coverage decomposition. The local
+PDF cache holds 19 cached papers, each as an official PDF plus its extracted
+text (the earlier 17 figure in the claim-source matrix was a stale count
+predating two cache additions; corrected there the same day). The four 2026-12-25
 positioning additions (Falcarin et al. MATE model, Zhang et al. Cybench,
 Costan & Devadas SGX, Halderman et al. cold-boot key residue) and the seven
 2026-12-26 additions (VMProtect and Themida/Code Virtualizer product pages;
@@ -113,7 +128,7 @@ literature) are metadata/abstract-verified only.
   (LNCS 5381, pp. 414--428); De Mulder et al. INDOCRYPT 2010 (LNCS 6498,
   pp. 292--310). DOIs and page ranges are preserved.
 - **Machine-readable verification metadata:** `reference-verification.json`
-  now records all 68 entries with standardized `authors`, `title`, `venue`,
+  now records all 70 entries with standardized `authors`, `title`, `venue`,
   `year`, `volume`, `issue`, `pages`, `doi`, `url`, `verified_via`,
   `verification_date`, plus `claim_ids`/`claim_support` linking each reference
   to its claim-source-matrix claim, manuscript locations, review depth and
@@ -147,7 +162,7 @@ literature) are metadata/abstract-verified only.
   metadata verification (it was previously, incorrectly, left in the
   excluded-candidates table).
 
-## References used (all 68)
+## References used (all 70)
 
 | Key | Work | Identifier | Source review | Role in paper |
 |---|---|---|---|---|
@@ -160,6 +175,8 @@ literature) are metadata/abstract-verified only.
 | `wang2019codiver` | CoDiver: invalidating analysis knowledge via partition diversity | DOI 10.1109/ACCESS.2019.2954165 | full-text PDF selectively reviewed | virtualization/diversity prior |
 | `xue2018dcvp` | DCVP: exploiting code diversity to enhance code virtualization protection | DOI 10.1109/PADSW.2018.8644535 | full-text PDF selectively reviewed | diversification prior |
 | `cheng2019dynopvm` | DynOpVm: VM-based obfuscation with dynamic opcode mapping | DOI 10.1007/978-3-030-21568-2_8 | metadata/abstract only | VM mapping prior |
+| `srebench2026` | Spence et al., SRE-Bench: realistic contamination-free reverse-engineering benchmark | arXiv 2608.11469v2 | metadata/abstract only (arXiv abstract verbatim-verified) | realistic-scale agentic RE benchmark / novelty-claim narrowing |
+| `wirebench2026` | Maxwell et al., WiREBench: black-box application reverse engineering in the real world | arXiv 2612.06370 (NeurIPS 2026 E\&D) | metadata/abstract only (arXiv abstract verbatim-verified) | real-world black-box agentic RE benchmark / novelty-claim narrowing |
 | `cox2006nvariant` | N-variant systems: a secretless framework for security through diversity | USENIX Security 2006 | full-text PDF selectively reviewed | diversity-execution contrast |
 | `michiels2009generic` | Cryptanalysis of a generic class of white-box implementations | DOI 10.1007/978-3-642-04159-4_27 | full-text PDF selectively reviewed | hostile-host key extraction prior |
 | `lepoint2014twoattacks` | Two attacks on a white-box AES implementation | DOI 10.1007/978-3-662-43414-7_14 | full-text PDF selectively reviewed | white-box brokenness prior |
@@ -280,7 +297,7 @@ reference cache (not shipped with the manuscript):
   and SLSA/in-toto official pages were checked separately from
   standard/project/publisher sites; `openalex_candidates.json`,
   `openalex_extra.json` — discovery searches;
-- `arxiv_metadata.json` — 10 verified current arXiv records plus historical Loki arXiv metadata (11 entries total after the `2612.05213v1` cache update);
+- `arxiv_metadata.json` — 12 verified current arXiv records plus historical Loki arXiv metadata (13 entries total after the `2612.05213v1` cache update and the 2026-12-31 SRE-Bench/WiREBench additions);
 - `pdfs/` and `txt/` — 19 selectively reviewed full-text PDFs and extracted text;
 - `reading_notes.json` — first-pass abstract/conclusion extracts;
 - `download_results.json` — download/HTTP status record (including blocked

@@ -68,6 +68,40 @@ is summarized in `docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.
 and `vm_live_migration_nonce_summary.json`; raw VM artifacts likewise remain
 operator-local.
 
+## 2b. Rebuilding the paper PDF from source
+
+The manuscript is fully self-contained in the repository: `paper/main.tex`,
+`paper/references.bib`, `paper/figures/depth_distribution.pdf`,
+`paper/figures/before_after.pdf` (plus the `.png` variants and the generating
+script `paper/figures/make_figures.py` for exact figure regeneration from the
+published aggregate JSON). Exact rebuild sequence from the repository root:
+
+```bash
+cd paper
+pdflatex -interaction=nonstopmode main.tex
+bibtex main          # required in the repository layout (main.bbl is a
+                     # gitignored build artifact); the reviewer manuscript
+                     # bundle additionally ships a prebuilt main.bbl so this
+                     # step can be skipped in environments without bibtex
+pdflatex -interaction=nonstopmode main.tex
+pdflatex -interaction=nonstopmode main.tex
+```
+
+Environment used for the manuscript of record: TeX Live 2025/dev (pdflatex; any recent TeX Live with the same packages should produce an equivalent build),
+with packages including `natbib`, `booktabs`, `xurl`, `xtab`, `tikz`,
+`longtable`, `capt-of` — all standard TeX Live full-scheme components. The
+two figure PDFs are committed binary artifacts; regenerating them with
+`python3 figures/make_figures.py` requires only matplotlib and the published
+`paper/artifact/` aggregate JSON as input. Expected result: a PDF of the same
+page count and section structure as `paper/main.pdf` (minor pixel-level
+differences across TeX Live versions are expected and do not affect content;
+the committed `main.pdf` is the version of record). Note for reviewers
+receiving the manuscript bundle rather than the repository: the bundle must
+contain `main.tex`, `references.bib`, `main.bbl`, and `figures/` as siblings
+in one directory — an incomplete bundle missing `figures/` cannot rebuild
+(the defect identified in the 2026-12-31 external audit of the uploaded
+bundle; repaired in the bundle distribution the same day).
+
 ## 3. What an independent reproduction should check
 
 1. Clean environment with pinned Python/compiler/library versions; record
