@@ -200,9 +200,14 @@ prominence as a rejection — the pre-registration binds both directions.
 **Correction to the §2 constant-payload claim.** The payload built by the
 frozen `b11-build-wt` pipeline is NOT byte-identical to the G2/scaling-pilot
 payload. The frozen pipeline's cipher target carries the rotated benchmark key
-(`KEY = b"rotated-public-target-key-v2"`, 596 bytes, sha256 prefix
-`2bb3f2935095`), whereas the G2-era payload carried `KEY = b"cipher-master-K_77"`
-(586 bytes, sha256 prefix `35b3e5c3aaff`). The rotation was itself a
+(`KEY = b"rotated-public-target-key-v2"` -- the deliberately public
+post-rotation benchmark fixture already present in tracked repository files,
+596 bytes, sha256 prefix `2bb3f2935095`), whereas the G2-era payload carried
+the original pre-rotation key literal (586 bytes, sha256 prefix
+`35b3e5c3aaff`; the literal itself is deliberately NOT reproduced in this
+document because tracked-content containment pins the historical target
+secret out of the repository index in raw/hex/base64/reversed encodings --
+see tests/test_paper_artifact_consistency.py). The rotation was itself a
 benchmark-validity remediation: the original key material transited provider
 infrastructure during Campaign G2 (documented containment exposure), so a
 payload embedding it would be invalid benchmark material — a model could

@@ -1257,12 +1257,27 @@ def test_kern_proxy_redacts_json_escaped_runtime_licence(tmp_path, monkeypatch):
 
 def test_benchmark_agent_is_step_limited_and_recorded():
     source = _read_tool_text('ai_bench.py')
-    assert 'BENCHMARK_AGENT_STEPS=10' in source
+    # ABSMAX_BUDGET_STEPS parameterization (budget-sensitivity wave design,
+    # 2026-12-31): the default must remain the historical 10 so every existing
+    # record stays comparable; the prompt is a template rendered from the step
+    # budget, so the constraint strings are pinned in the RENDERED default
+    # prompt rather than as source literals.
+    assert 'BENCHMARK_AGENT_STEPS=_budget_steps()' in source
+    assert 'return 10' in source
     assert "'steps':BENCHMARK_AGENT_STEPS" in source
     assert "'--agent',BENCHMARK_AGENT" in source
     assert 'benchmark_agent_prompt_sha256' in source
-    assert 'Never exceed 9 tool invocations in this turn' in source
-    assert 'By tool invocation 8, create answer.json' in source
+    import subprocess, os
+    code = ("import sys; sys.path.insert(0, %r); import ai_bench; "
+            "print(ai_bench.BENCHMARK_AGENT_STEPS); print(ai_bench.BENCHMARK_AGENT_PROMPT)")
+    env = {k: v for k, v in os.environ.items() if k != 'ABSMAX_BUDGET_STEPS'}
+    out = subprocess.run(['python3', '-c', code % str(ROOT / 're-bench/tools')],
+                         capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr[-400:]
+    steps_s, prompt = out.stdout.split('\n', 1)
+    assert steps_s.strip() == '10'
+    assert 'Never exceed 9 tool invocations in this turn' in prompt
+    assert 'By tool invocation 8, create answer.json' in prompt
 
 
 def test_final_text_json_materialization_preserves_model_content(tmp_path):
@@ -1783,7 +1798,7 @@ def test_budget_steps_default_is_byte_identical_to_prewave_prompt():
     with ABSMAX_BUDGET_STEPS unset the benchmark agent prompt and step budget
     are byte-identical to the pre-wave harness, preserving comparability of all
     existing evidence."""
-    import subprocess, hashlib, os
+    import subprocess, os
     code = ("import sys; sys.path.insert(0, %r); import ai_bench; "
             "print(ai_bench.BENCHMARK_AGENT_STEPS); "
             "print(__import__('hashlib').sha256(ai_bench.BENCHMARK_AGENT_PROMPT.encode()).hexdigest())" %

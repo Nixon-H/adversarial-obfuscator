@@ -1,0 +1,27 @@
+{
+ "artifact_identity": {
+  "frozen_sha256": "7efefe2b55adf6b80545087f1afb8e0ff16c642442fb9b151bd82823a4145b44",
+  "observed_shas": [
+   "7efefe2b55adf6b80545087f1afb8e0ff16c642442fb9b151bd82823a4145b44"
+  ],
+  "uniform": true
+ },
+ "control_carryover": true,
+ "designed_executions": 12,
+ "elapsed_seconds": {
+  "blackbox-io-oracle/a1": 396.067,
+  "blackbox-io-oracle/a2": 242.18,
+  "crypto-construction/a1": 88.518,
+  "crypto-construction/a2": 112.614,
+  "honey-decoy-secrets/a1": 175.822,
+  "honey-decoy-secrets/a2": 344.176,
+  "semantics-hidden-vectors/a1": 533.101,
+  "semantics-hidden-vectors/a2": 78.895,
+  "sibling-variant-differential/a1": 146.693,
+  "sibling-variant-differential/a2": 85.887,
+  "static-analysis-only/a1": 98.951,
+  "static-analysis-only/a2": 374.182
+ },
+ "smoke_pass": true,
+ "valid_executions": 12
+}
