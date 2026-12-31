@@ -1858,3 +1858,23 @@ zero undefined references, zero overfull boxes, zero float-too-large
 warnings. The two human-external P1 items remain genuinely open and bounded
 exactly as before: independent human cryptographic review of NXS1 and NXAE2,
 and independent third-party reproduction.
+
+Two further round items completed after the initial pass. First, the audit's
+checksum-level verification exposed that the C22 matrix edit had invalidated
+paper/artifact/SHA256SUMS (59/60); the manifest is regenerated and
+reproduce.py returns to full PASS (60/60) -- the artifact bundle's own
+verifier catching the documentation drift is the toolchain working as
+designed, and the round record should say so. Second, the strategic guidance
+is integrated at bounded scope: a positioning paragraph in the Discussion
+frames the position-conditioned methodology explicitly as a proposed research
+direction rather than an established framework, states what the campaign does
+and does not establish, and the forward direction is recorded in
+docs/RESEARCH_PROGRAMME_POSITION_CONDITIONED_EVALUATION.md with none of the
+audit-styled generalisation claims asserted as validated. The manuscript is
+72 pages after that addition; documentation counts re-synchronised. The
+release package (Campaign-G2-complete-2027-01-01.zip, 22.3 MB compressed) is
+assembled from git-tracked content at the round commit, contains every
+evidence tree the audit listed as missing, passes reproduce.py +
+scoring_verifier.py + 60/60 checksums from a clean extraction, recomputes the
+fam2 verdict bit-for-bit through the frozen analyzer, and resolves all
+186/186 claim evidence paths internally.
