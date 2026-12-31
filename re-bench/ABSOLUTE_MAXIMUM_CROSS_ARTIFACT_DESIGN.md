@@ -194,3 +194,33 @@ prominence as a rejection — the pre-registration binds both directions.
 - No small-effect inference at n=12
 - No re-benchmarking of positions already measured at full-matrix depth in B11
   beyond what the six-position replication requires
+
+## Amendment 1 (2026-12-31, pre-data: build in flight, zero lanes executed, zero outcomes observed)
+
+**Correction to the §2 constant-payload claim.** The payload built by the
+frozen `b11-build-wt` pipeline is NOT byte-identical to the G2/scaling-pilot
+payload. The frozen pipeline's cipher target carries the rotated benchmark key
+(`KEY = b"rotated-public-target-key-v2"`, 596 bytes, sha256 prefix
+`2bb3f2935095`), whereas the G2-era payload carried `KEY = b"cipher-master-K_77"`
+(586 bytes, sha256 prefix `35b3e5c3aaff`). The rotation was itself a
+benchmark-validity remediation: the original key material transited provider
+infrastructure during Campaign G2 (documented containment exposure), so a
+payload embedding it would be invalid benchmark material — a model could
+regurgitate the key from exposure rather than protection breach, corrupting
+the recovery-as-breach measurement. Reverting to the G2 payload is therefore
+forbidden on validity grounds, not merely inconvenient.
+
+Consequences, bounded precisely:
+
+- The payload IS byte-identical to the B11 post-remediation campaign's payload.
+  The cross-artifact comparison is therefore exact against B11 (same payload,
+  same pipeline, same oracle; varied keys/seeds/licence/loader-architecture)
+  and approximate against the scaling pilot (crosses the payload rotation).
+- §7 oracle continuity means the B11-era oracle (`cipher-target.json` as copied
+  from the B11 oracle tree), which matches the rotated-key payload.
+- The H-X2 descriptive comparison against the pilot's deepseek distribution
+  crosses the payload rotation; this caveat attaches to any interpretation.
+  H-X1 is unaffected: its verdict logic does not depend on payload identity
+  across campaigns, only on deep outcomes within this campaign's valid records.
+- The §2 table row "payload CONSTANT" is corrected to: constant with B11,
+  rotated relative to G2/pilot for benchmark-validity reasons.
