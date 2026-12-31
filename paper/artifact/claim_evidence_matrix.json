@@ -661,6 +661,54 @@
    },
    "scoring_rules": "canonical scorer, validity rules inherited verbatim from the scaling pilot; provider/timeout/harness/malformed records invalid not resistance evidence",
    "transcript_ids": []
+  },
+  {
+   "claim_id": "C21",
+   "claim": "Pre-registered full-matrix second-lane replication: the complete 76-position v2 matrix executed under opencode-go/beam-contributor against the byte-identical frozen B11 v2 artifact (sha256 870eb071f8...), cell-matched against the deepseek matrix of record. 76/76 valid positions after one disclosed retry (totp-control malformed answer JSON on first pass, invalid record preserved). H-M1 supported in the pre-registered sense: zero beam deep outcomes outside control-provenance classes across the matrix - no architecture-specific breach signature exists. Erosion funnel replicates in compressed form: 72/76 lanes terminal at L3, median 9 enumerated layers versus deepseek 10, exact level concordance 47/76 cells. MATERIAL sensitivity caveat: the deepseek matrix of record carries exactly six deep-outcome cells, all in source-assisted or hypothetical control-provenance classes, and beam reproduced none of them (L3 in all six) - beam does not reach deep outcomes even in maximally enabled positions, so the zero result evidences consistency within beam's capability envelope, not positive sensitivity that breaches would have been found. Marginal strengthening exactly as pre-registered; not a substitute for independent reproduction.",
+   "evidence_paths": [
+    "../../re-bench/matrix-replication-beam/beam_analysis.json",
+    "../../re-bench/matrix-replication-beam/beam_extraction.json",
+    "../../re-bench/matrix-replication-beam/beam_depth.json",
+    "../../re-bench/matrix-replication-beam/deepseek_matrix.json",
+    "../../re-bench/matrix-replication-beam/beam_meta.json",
+    "../../re-bench/matrix-replication-beam/STAGING.md",
+    "../../re-bench/matrix-replication-beam/results/",
+    "../../re-bench/ABSOLUTE_MAXIMUM_MATRIX_REPLICATION_DESIGN.md",
+    "../../docs/evidence/ai_assurance/matrix_replication_beam.md",
+    "../../re-bench/tools/analyze_matrix_replication.py"
+   ],
+   "lane_ids": [
+    "76 matrix positions x 1 attempt (re-bench/matrix-replication-beam/results/absolute-native-only__*__opencode-go_beam-contributor__a1.json)"
+   ],
+   "artifact_sha256": [
+    "870eb071f8b7af60de44cd24d06f1787d05f9e9aceb4102a422f080bb03287bd"
+   ],
+   "scoring_rules": "canonical score_depth.py lane scoring; frozen verdict logic analyze_matrix_replication.py (pre-registered 2026-12-31 pre-collection); control-provenance classes keyed on canonical full-grant positions per disclosed extraction restoration",
+   "transcript_ids": [],
+   "independence": "first-party throughout; second model architecture (beam-contributor) on the byte-identical artifact and matrix as the deepseek lanes of record",
+   "evidence_class": "first-party replication, pre-registered, marginal strengthening",
+   "limitations": "single second architecture; 1-attempt depth; no positive deep-end sensitivity demonstrated (beam reaches no deep outcomes even in control classes); no independent adjudication; evidence-adequacy floor exceeded at full 76/76 coverage",
+   "machine_readable_metadata": {
+    "matrix_id": "b11beam1",
+    "valid_positions": 76,
+    "designed_positions": 76,
+    "beam_deep_outcomes": 0,
+    "beam_final_level_distribution": {
+     "0": 2,
+     "2": 1,
+     "3": 72,
+     "4": 1
+    },
+    "deepseek_matrix_deep_cells": 6,
+    "deepseek_deep_cells_all_control_provenance": true,
+    "beam_reproduced_control_deep_cells": 0,
+    "exact_level_concordance_cells": 47,
+    "median_layers_beam": 9.0,
+    "median_layers_deepseek": 10.0,
+    "median_elapsed_s_beam": 65.6,
+    "H_M1_supported": true,
+    "sensitivity_caveat": "beam produced no deep outcomes even in maximally enabled control positions; zero result is consistency evidence within capability envelope, not positive sensitivity"
+   }
   }
  ]
 }

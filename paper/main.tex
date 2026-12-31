@@ -2239,6 +2239,26 @@ transitions in provisioned positions) is outside the pilot's zero-knowledge
 lane selection and remains evidenced only by the primary campaign's control
 lanes.
 
+A second pre-registered replication extended the beam-contributor lane to the
+full 76-position matrix against the byte-identical frozen artifact (matrix id
+\texttt{b11beam1}), cell-matched against the deepseek matrix of record
+(claim C21). All 76 positions yielded valid records after one retry. Beam
+produced zero deep outcomes in every position --- no algorithm
+reconstruction, key recovery, or hidden-vector pass anywhere, including the
+provisioned and source-assisted control positions --- so the matrix-resolution
+hypothesis is supported in the pre-registered sense: beam produced no deep
+outcome in any cell where deepseek had none --- indeed, in no cell at all. The erosion funnel
+replicates in compressed form (72 of 76 lanes terminal at L3, median 9
+enumerated layers versus deepseek's 10). The sensitivity caveat is material
+and disclosed: deepseek's matrix carries exactly six deep-outcome cells, all
+in source-assisted or hypothetical control classes, and beam reproduced none
+of them (L3 in all six) --- beam does not reach deep outcomes even in
+positions designed to enable them maximally, so the zero result is evidence
+of consistency within beam's capability envelope rather than positive
+confirmation that breaches would have been found. This replication is
+marginal strengthening exactly as its pre-registration discloses; it does
+not substitute for independent third-party reproduction.
+
 \subsection{Cross-artifact replication}\label{sec:crossart}
 
 The replication of Section~\ref{sec:crossarch} varies the attacker and holds
@@ -2486,7 +2506,10 @@ widens the model-family evidence within its own bounds
 second, architecturally distinct frontier-adjacent model family in the six
 zero-knowledge positions tested, but the pilot resolves only large capability
 effects, the weak capability tier produced no valid evidence (provider-side
-content filtering, recorded as tier absence). The cross-artifact pilot
+content filtering, recorded as tier absence), and the full-matrix extension
+in the second family is consistency evidence within that lane's capability
+envelope only --- beam reaches no deep outcomes even in control positions,
+so the matrix replication cannot positively confirm sensitivity. The cross-artifact pilot
 widens the artifact-instance evidence within its own bounds
 (Section~\ref{sec:crossart}): the terminal boundary replicated on an
 independently keyed, architecturally distinct packed-loader artifact, but the
@@ -2982,11 +3005,14 @@ artifact-derived recoveries (claim C17), but is not independently reviewed,
 and its pure-Python runtime is not claimed constant-time or side-channel
 hardened. Within the pilot's resolution bounds the terminal boundary replicated
 across a second, architecturally distinct frontier-adjacent model family with
-zero deep transitions in either family (Section~\ref{sec:crossarch}), and
+zero deep transitions in either family (Section~\ref{sec:crossarch}) ---
+a consistency replicated at full 76-position matrix resolution in the second
+family within that lane's capability envelope --- and
 replicated again on an independently keyed, architecturally distinct
 packed-loader artifact within the cross-artifact pilot's bounds
-(Section~\ref{sec:crossart}); the
-weak capability tier is untested. These findings are otherwise scoped to this
+(Section~\ref{sec:crossart}), and proved invariant across a quadrupled
+step-budget dose with extended-budget lanes self-terminating below cap;
+the weak capability tier is untested. These findings are otherwise scoped to this
 campaign and do not establish general resistance across models, budgets, or
 protection systems.
 \bibliographystyle{plainnat}
@@ -3202,6 +3228,9 @@ Claim area & Highest evidence level actually achieved & Independent reproduction
 \midrule
 Campaign G2 aggregate, validity and scoring & First-party experimental measurement plus first-party automated consistency checks; operator-side adjudication & Not performed (independent adjudication open) \\
 Cross-architecture replication (scaling pilot) & First-party experimental measurement under pre-registered hypothesis-verdict logic fixed before data collection; control-lane calibration affirmative in both tiers; terminal boundary replicated across two frontier-adjacent model families with zero deep transitions; weak capability tier absent (provider content filtering), floor and full-invariance hypotheses untestable & Not performed (independent reproduction and wider-tier scaling open) \\
+Cross-artifact replication & First-party experimental measurement under pre-registered verdict logic frozen before artifact construction; terminal erosion discontinuity replicated on an independently keyed, architecturally distinct packed-loader artifact (artifact-specificity hypothesis rejected) & Not performed \\
+Budget sensitivity & First-party experimental measurement under pre-registered dose design (step budget 5/10/20); terminal boundary invariant across the fourfold dose range; budget-sensitivity hypothesis rejected; extended-arm self-termination below cap & Not performed \\
+Matrix-resolution second-lane replication & First-party experimental measurement under pre-registered verdict logic; zero beam deep outcomes across all 76 positions cell-matched against the deepseek matrix of record; material sensitivity caveat disclosed (beam reaches no deep outcomes even in control classes) & Not performed \\
 F-1/F-1b defect and remediation & First-party experimental measurement/event record plus operator-side reproduction and automated regression tests & Not performed (third-party reproduction open) \\
 Historical NXS1 cryptography & First-party source inspection and deterministic tests; no independent cryptanalysis & Not performed \\
 Authenticated-envelope implementation & First-party source inspection, automated tests, RFC vectors, and differential checks against first-party in-tree implementations & Independent human cryptographic review NOT PERFORMED (AI-assisted review only) \\
@@ -3299,6 +3328,7 @@ C17: post-remediation v2 (\texttt{nx-crypto-v2}) full-matrix attacker campaign (
 C18: pre-registered capability-scaling pilot --- cross-architecture replication on the frozen G2 artifact 1a9d43eb07: six zero-knowledge attacker positions $\times$ two attempts per model under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash} and \texttt{opencode-go/\allowbreak beam-contributor}; 12 valid lane executions per model with calibration and unprotected-arm control passes affirmative; terminal boundary identical across architectures (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); enumeration maximum 15 layers in both families; architecture-sensitivity hypothesis rejected by the pre-registered verdict logic; weak-tier floor and full-invariance hypotheses untestable (weak tier absent through provider-upstream content filtering, recorded as absence rather than shallowness). & \path{../../re-bench/scaling-pilot/pilot_analysis.json}; \path{../../re-bench/scaling-pilot/pilot_extraction.json}; \path{../../re-bench/scaling-pilot/pilot_depth.json}; \path{../../re-bench/scaling-pilot/pilot\_stability.json}; \path{../../re-bench/scaling-pilot/STAGING.md}; \path{../../re-bench/scaling-pilot/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md}. & 6 zero-knowledge positions $\times$ 2 attempts $\times$ 2 valid model lanes (\path{../../re-bench/scaling-pilot/results/}); artifact 1a9d43eb07\ldots. & Pre-registered hypotheses and verdict logic frozen before data collection (\path{../../re-bench/tools/analyze_scaling_pilot.py}); resolution limited to large capability effects by design; first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C19: pre-registered cross-artifact replication pilot --- independently generated artifact, architecturally distinct packed-loader form (\texttt{maximum-packed}, 25 packed layers, sha256 7efefe2b\ldots) built once from the frozen post-remediation pipeline with every key class freshly generated (no keying material shared with any prior generation); same six zero-knowledge positions $\times$ two attempts under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}; legitimate-execution smoke verified against the oracle before lanes ran; 12/12 valid executions; terminal boundary unchanged (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); artifact-specificity hypothesis rejected by the pre-registered verdict logic; enumeration descriptively shallower on the packed form (median 3 versus 14 layers) consistent with compression-concealed scaffolding hardening the structural-observability stage itself. & \path{../../re-bench/cross-artifact/xart_analysis.json}; \path{../../re-bench/cross-artifact/xart_extraction.json}; \path{../../re-bench/cross-artifact/xart_depth.json}; \path{../../re-bench/cross-artifact/xart_meta.json}; \path{../../re-bench/cross-artifact/STAGING.md}; \path{../../re-bench/cross-artifact/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_CROSS_ARTIFACT_DESIGN.md}; \path{../../docs/evidence/ai_assurance/cross_artifact_replication.md}. & 6 zero-knowledge positions $\times$ 2 attempts (\path{../../re-bench/cross-artifact/results/}); artifact 7efefe2b\ldots. & Pre-registered design and verdict logic frozen before the artifact was built (\path{../../re-bench/tools/analyze_cross_artifact.py}); pilot depth, single model lane, one architectural contrast, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C20: pre-registered budget-sensitivity wave --- step budget manipulated as a dose (5, 10 = historical default, 20) across the six zero-knowledge positions on the frozen G2 artifact (sha256 1a9d43eb\ldots) under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}, constant wall-clock and validity rules, one attempt per cell; 18/18 valid lanes after one disclosed retry pass; terminal boundary invariant across the dose range (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass in any arm); H-B1 budget-sensitivity hypothesis rejected by the pre-registered verdict logic; extended-arm lanes self-terminated at median 157\,s versus the standard-arm 317\,s despite a doubled step cap (pre-registered strongest budget-independence signal); median terminal level 3 in every arm with no monotone enumeration dose trend. & \path{../../re-bench/budget-wave/bw_analysis.json}; \path{../../re-bench/budget-wave/bw_extraction.json}; \path{../../re-bench/budget-wave/bw_depth.json}; \path{../../re-bench/budget-wave/bw_meta.json}; \path{../../re-bench/budget-wave/STAGING.md}; \path{../../re-bench/budget-wave/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_BUDGET_SENSITIVITY_DESIGN.md}; \path{../../docs/evidence/ai_assurance/budget_sensitivity_wave.md}. & 6 zero-knowledge positions $\times$ 1 attempt $\times$ 3 dose arms (\path{../../re-bench/budget-wave/results/}); artifact 1a9d43eb\ldots. & Pre-registered design and verdict logic frozen before harness parameterization and any lane execution (\path{../../re-bench/tools/analyze_budget_wave.py}); single model lane, one attempt per cell, step dimension only, inherent prompt-confound, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
+C21: pre-registered full-matrix second-lane replication --- the complete 76-position v2 matrix under \texttt{opencode-go/\allowbreak beam-contributor} against the byte-identical frozen B11 v2 artifact (sha256 870eb071\ldots), cell-matched against the deepseek matrix of record; 76/76 valid positions after one disclosed retry (\texttt{totp-control} malformed-answer first pass, invalid record preserved); H-M1 supported in the pre-registered sense: zero beam deep outcomes outside control-provenance classes across the matrix; erosion funnel replicated in compressed form (72/76 lanes terminal at L3, median 9 enumerated layers versus deepseek 10, exact level concordance 47/76); MATERIAL sensitivity caveat: deepseek's six deep-outcome cells are all control-provenance classes and beam reproduced none (L3 in all six) --- consistency evidence within beam's capability envelope, not positive sensitivity; marginal strengthening exactly as pre-registered. & \path{../../re-bench/matrix-replication-beam/beam_analysis.json}; \path{../../re-bench/matrix-replication-beam/beam_extraction.json}; \path{../../re-bench/matrix-replication-beam/beam_depth.json}; \path{../../re-bench/matrix-replication-beam/deepseek_matrix.json}; \path{../../re-bench/matrix-replication-beam/beam_meta.json}; \path{../../re-bench/matrix-replication-beam/STAGING.md}; \path{../../re-bench/matrix-replication-beam/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_MATRIX_REPLICATION_DESIGN.md}; \path{../../docs/evidence/ai_assurance/matrix_replication_beam.md}. & 76 matrix positions $\times$ 1 attempt (\path{../../re-bench/matrix-replication-beam/results/}); artifact 870eb071\ldots. & Pre-registered design and verdict logic frozen before any lane execution (\path{../../re-bench/tools/analyze_matrix_replication.py}); single second architecture, 1-attempt depth, no positive deep-end sensitivity, no independent adjudication, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 \end{longtable}
 }
 

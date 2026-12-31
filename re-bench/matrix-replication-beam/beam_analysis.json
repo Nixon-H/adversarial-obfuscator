@@ -1,0 +1,21 @@
+{
+ "beam_deep_outcomes": {},
+ "beam_final_level_distribution": {
+  "0": 2,
+  "2": 1,
+  "3": 72,
+  "4": 1
+ },
+ "beam_valid_positions": 76,
+ "designed_positions": 76,
+ "hypotheses": {
+  "H-M1_matrix_resolution_replication": {
+   "beam_deep_cells": {},
+   "coverage": 76,
+   "note": "zero beam deep outcomes outside control-provenance classes across 76 valid positions, cell-matched against the deepseek matrix of record",
+   "supported": true
+  }
+ },
+ "preregistration": "verdict logic fixed 2026-12-31 pre-collection; post-hoc edits prohibited",
+ "schema": "absmax-matrix-replication/v1"
+}

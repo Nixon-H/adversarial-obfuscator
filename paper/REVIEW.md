@@ -291,7 +291,8 @@ stronger budget-independence signal: extended-arm lanes self-terminated at
 median 157 s versus the standard-arm 317 s despite a doubled step cap --
 agents exhausted productive analysis and stopped rather than being cut off.
 H-B2 descriptive: median terminal level 3 in every arm, enumerated layers
-12/15/14 with no monotone dose trend. The harness parameterization
+12/14.5/13.5 with no monotone dose trend (corrected from upper-middle order
+statistics to arithmetic medians in the same-day aggregation-defect correction). The harness parameterization
 (ABSMAX_BUDGET_STEPS) is byte-identical in default behavior (sha256-pinned,
 regression-tested); the pre-existing step-limit test was updated to pin the
 semantic contract in the rendered default prompt. Disclosures carried: the
@@ -312,6 +313,40 @@ document): the extraction's elapsed-median aggregation used the upper-middle
 order statistic rather than the arithmetic median; corrected mechanically with
 no verdict change (the half-ratio relationship is preserved); figures above
 are the corrected values.
+
+Full-matrix second-lane replication completed and integrated (2026-12-31):
+the pre-registered matrix replication (design frozen before any beam-matrix
+lane executed; verdict logic frozen pre-collection; operator decision item D3)
+extended the beam-contributor second architecture to the complete 76-position
+v2 matrix against the byte-identical frozen B11 v2 artifact, cell-matched
+against the deepseek matrix of record. Execution: 76/76 valid positions after
+one disclosed retry (totp-control malformed answer JSON on first pass --
+behavioral, not provider/harness; invalid record preserved per convention).
+Outcome: zero beam deep outcomes across the entire matrix -- no algorithm
+reconstruction, key recovery, or hidden-vector pass in any position including
+provisioned and source-assisted control positions. H-M1 (matrix-resolution
+replication) is SUPPORTED in the pre-registered sense: no architecture-specific
+breach signature exists. The erosion funnel replicates in compressed form
+(72/76 lanes terminal at L3, median 9 enumerated layers versus deepseek 10,
+exact level concordance 47/76 cells). MATERIAL sensitivity caveat carried in
+all integration surfaces: the deepseek matrix of record carries exactly six
+deep-outcome cells, all in source-assisted or hypothetical control-provenance
+classes, and beam reproduced none of them (L3 in all six) -- beam does not
+reach deep outcomes even in maximally enabled positions, so the zero result
+is consistency evidence within beam's capability envelope, not positive
+sensitivity. The replication is marginal strengthening exactly as its
+pre-registration discloses. Pre-analysis pipeline restoration disclosed: the
+extraction populates key_provenance for canonical full-grant control positions
+scenario-deterministically (the harness never emits the field; the frozen
+analyzer's control-classification depends on it), applied identically to beam
+lanes and the matrix of record; frozen analyzer untouched byte-for-byte.
+Integration: matrix-resolution paragraph in sec:crossarch; claim row C21 in
+matrix JSON and longtable; assurance-table rows completed for all replication
+dimensions; evidence document docs/evidence/ai_assurance/matrix_replication_beam.md.
+Redaction gate: redact rc=0 then scan rc=0, credential_hits=0 across 113,507
+files with both env-strength flags true (beam secrets root = the B11
+generation); staged evidence byte-identical to scan-verified post-redaction
+canonicals (82/82).
 
 Weak-tier substitution amendment executed, tier absence reconfirmed
 (2026-12-31): when benign probe traffic began passing the iceman upstream
