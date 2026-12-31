@@ -197,3 +197,62 @@ Implementation, build, smoke, provisioning, lane execution (14 lanes,
 ~4 min median, serialised at parallel 2), extraction, analysis, redaction
 gate, integration. Provider quota: tokenharbor deepseek per operator
 standing authorisation; free tiers remain cap-blocked at design time.
+
+## AMENDMENT 1 (2026-12-31, written AFTER first-pass lane data exists but BEFORE any outcome integration)
+
+**Measurement-instrument defect discovered in the first-pass execution.**
+
+What happened: the fam2 redaction-inventory collector (written pre-lane in
+response to this design's section-7 mandate) included the fam2 target payload
+key and its hex form among the redacted secret classes. The opencode-go
+redacting proxy redacts both provider-bound requests AND responses. Because
+the target key is the measurement objective of the benchmark — the value an
+attacker is asked to recover — its inclusion makes the exact-key-recovery
+outcome structurally unreportable in every lane: a lane that prints or reads
+key material sees only the redaction label in its own model context and
+cannot write the value into answer.json through naive reporting.
+
+Verification of the defect mechanism: the fam2-source-assisted-static control
+lane, provisioned with the key-bearing source grant, reported the constant as
+"a redacted placeholder" in its solution.py commentary and recovered nothing —
+despite the workspace file on disk containing the real key. The evidence copy
+confirms the key value was redacted with label `<redacted-fam2-target-key>`.
+
+Family-1 comparison establishes the correct instrument configuration: the
+legacy inventory covers licence material, pins, shards, derived protection
+keys, and signing material — but NEVER the payload target key (the B10/B11
+source-assisted lanes recorded exact recoveries, which is only possible
+because the target key transits unredacted). The measurement objective must
+not be redacted; the protection system's secrets must be.
+
+Scope of contamination: ONLY the exact-key-recovery outcome measure is
+affected. Algorithm reconstruction and hidden-vector validation are
+uncontaminated (the oracle key is applied parent-side by the validator and
+never needs to transit the model context); output-vector recovery is
+uncontaminated (the SEALED vector is not a redacted value); structural and
+erosion measurement are uncontaminated.
+
+Direction of the correction: anti-conservative. Correcting the instrument can
+only increase measured attacker capability (making exact recovery reportable
+where it was impossible), never inflate the protection's measured strength.
+
+Frozen disposition:
+1. The first-pass records are preserved as instrument-invalidated evidence
+   (harness-class invalidity) under the standard preserve-before-retry
+   machinery; they are never deleted and never counted as valid measurements.
+2. The collector is corrected to exclude fam2-target-key and
+   fam2-target-key-hexform while retaining every protection-system secret
+   class (licence key material, pin, shard, signing secret, licence file/body/
+   signature, derived payload encryption key).
+3. The redacting proxy is restarted with the corrected inventory and the
+   canary gate re-executed: it must verify both that every protection secret
+   still redacts AND that the target key now transits (the measurement
+   objective is reportable).
+4. ALL 14 lanes are re-executed under the corrected instrument. The re-run is
+   not outcome shopping: first-pass outcomes were predominantly null, the
+   correction direction is anti-conservative, and this amendment is written
+   before the re-run begins.
+5. Analysis uses only corrected-instrument records. The first-pass sensitivity
+   gate failure is reported in the paper integration as what it was: a
+   measurement-instrument defect caught by the positive-sensitivity gate —
+   which is precisely the gate's design purpose.
