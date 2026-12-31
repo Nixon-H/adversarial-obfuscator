@@ -309,6 +309,29 @@ resource-exhaustion objection -- that the discontinuity might be a harness
 starvation artifact -- is now contradicted by direct dose manipulation within
 the stated bounds.
 
+Weak-tier substitution amendment executed, tier absence reconfirmed
+(2026-12-31): when benign probe traffic began passing the iceman upstream
+filter, the post-hoc substitution amendment (frozen before any substitute-tier
+lane executed, deviation disclosed in the amendment document itself) executed
+the weak-tier lane set per its frozen design. Every adversarial benchmark
+prompt was again uniformly content-filtered -- 12/12 protected lanes and
+12/12 control lanes, fast-failing at 4.6--6.0 s each (median 5.2 s) with the upstream
+safety verdict in the provider error body. The tier absence is therefore
+workload-dependent and confirmed at the workload level: the filter passes
+benign traffic but blocks the adversarial reverse-engineering workload
+uniformly, controls included. The fallback free tiers (big-pickle,
+mimo-v2.6-flash-free) remained quota-capped throughout the window, so no
+substitute tier exists and H1/H3 remain untestable exactly as the original
+pre-registration specifies -- the refreshed analysis output is byte-identical
+because the substitute tier contributed zero valid lanes. Integration:
+second-generation invalid records staged in
+re-bench/scaling-pilot/results-amendment-pass/ (post-redaction, covered by the
+budget-wave gate scan); scaling-pilot STAGING.md note 2a added; the crossarch
+subsection's tier-absence passage refined with the workload-dependent
+diagnostic. This is the terminal state of the weak-tier dimension unless a
+free tier becomes available in a future window; the hourly probe remains
+armed.
+
 ## 1b. Second audit pass resolutions (2026-12-20)
 
 | Finding | Resolution |

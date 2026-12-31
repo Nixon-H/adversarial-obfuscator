@@ -551,7 +551,9 @@
     "../../re-bench/scaling-pilot/STAGING.md",
     "../../re-bench/scaling-pilot/results/",
     "../../re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md",
-    "../../re-bench/tools/analyze_scaling_pilot.py"
+    "../../re-bench/tools/analyze_scaling_pilot.py",
+    "../../re-bench/scaling-pilot/results-amendment-pass/",
+    "../../re-bench/SCALING_PILOT_AMENDMENT_WEAK_TIER.md"
    ],
    "lane_ids": [
     "6 zero-knowledge positions x 2 attempts x 2 valid model lanes (re-bench/scaling-pilot/results/*__a1.json, *__a2.json)"
@@ -566,7 +568,7 @@
    ],
    "evidence_class": "pre-registered cross-architecture replication pilot, hypotheses and verdict logic frozen before data collection",
    "independence": "AI-assisted; not independent human review or third-party reproduction",
-   "limitations": "Resolution bounded by design: 2 attempts x 6 positions per model detects only large capability effects; the null outcome bounds effect sizes rather than proving invariance. Weak capability tier absent (provider content filtering) \u2014 floor test and full capability-invariance hypotheses untestable. Single artifact family (frozen pre-remediation G2 artifact); the pilot replicates the original campaign boundary, not the post-remediation v2 measurement. First-party evidence throughout; median enumeration depth differs across families (11 vs 14 layers) within the pre-registration's non-evidential wave-variance band. First execution attempt produced zero valid evidence (infrastructure failure \u2014 endpoint-isolation pollution by a stale B10-era supervisor; diagnosed, repaired, re-executed; documented in STAGING.md).",
+   "limitations": "Resolution bounded by design: 2 attempts x 6 positions per model detects only large capability effects; the null outcome bounds effect sizes rather than proving invariance. Weak capability tier absent (provider content filtering) \u2014 floor test and full capability-invariance hypotheses untestable. Single artifact family (frozen pre-remediation G2 artifact); the pilot replicates the original campaign boundary, not the post-remediation v2 measurement. First-party evidence throughout; median enumeration depth differs across families (11 vs 14 layers) within the pre-registration's non-evidential wave-variance band. First execution attempt produced zero valid evidence (infrastructure failure \u2014 endpoint-isolation pollution by a stale B10-era supervisor; diagnosed, repaired, re-executed; documented in STAGING.md); weak-tier absence reconfirmed at workload level under the post-hoc substitution amendment (12/12 lanes and 12/12 controls uniformly content-filtered in the second pass).",
    "machine_readable_metadata": [
     "../../re-bench/scaling-pilot/pilot_analysis.json",
     "../../re-bench/scaling-pilot/results/"
