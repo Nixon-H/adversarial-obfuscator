@@ -27,7 +27,7 @@ earlier ACM `sigconf` output.
 ## JCS-specific constraints
 
 - **Abstract length:** JCS requires a 150–200 word abstract. The current
-  manuscript abstract is **199 words** (verified by the repository test
+  manuscript abstract is **200 words** (verified by the repository test
   `tests/test_paper_artifact_consistency.py::test_manuscript_bounded_title_abstract_and_depth_table`).
 - **Frozen arXiv preprint during review:** freeze the arXiv manuscript while
   JCS peer review is active; do not post a revised version to arXiv during
@@ -75,7 +75,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 63 pages in generic
+open-access APC of $2,800. Because the manuscript is 71 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.
@@ -93,8 +93,8 @@ charges.
       when submitting to that venue: IEEE format for TDSC; Sage Vancouver
       referencing/template for JCS; keep the generic `article` preprint for
       arXiv.
-- [ ] Verify abstract is 150–200 words (currently 199).
-- [ ] Verify references/URLs (68 entries) and apply the venue bibliography style.
+- [ ] Verify abstract is 150–200 words (currently 200).
+- [ ] Verify references/URLs (70 entries) and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.
 - [ ] Include AI-use/ethics/competing-interest statements as required by the

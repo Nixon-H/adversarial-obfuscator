@@ -709,6 +709,36 @@
     "H_M1_supported": true,
     "sensitivity_caveat": "beam produced no deep outcomes even in maximally enabled control positions; zero result is consistency evidence within capability envelope, not positive sensitivity"
    }
+  },
+  {
+   "claim_id": "C22",
+   "claim": "Pre-registered cross-implementation replication campaign: independently implemented second protection family (stripped statically-linked Rust binary, 843,032 bytes, sha256 476be8bf90f25b9a3549e1e1cf16059bcfc6bca201f0c702297afbe1ce5617da; memfd+execve in-memory payload execution, all-factors-required HKDF-SHA512 domain-separated combiner, XChaCha20-Poly1305 envelope, SHA-512 key schedule, single ed25519 enforcement gate, no shared code lineage) built once with fresh CSPRNG keying throughout; target payload semantics, six zero-knowledge positions, model lane, sandbox/transport, answer schema, and hidden-vector validator held constant. 12/12 valid zero-knowledge executions with uniform artifact identity; terminal boundary unchanged: zero algorithm reconstructions, zero exact payload-key recoveries, zero hidden-vector passes, no demonstrated bypass. Positive-sensitivity gate affirmative (source-assisted control 4/4 hidden-vector pass plus output-vector recovery; provisioned-execution control legitimate execution with output-vector recovery). The pre-registered verdict logic rejects H-FAM1 (implementation-family specificity). First-pass instrument defect (measurement-objective over-redaction) caught by the sensitivity gate, disclosed in dated Amendment 1 with full re-execution; analyzer field-binding correction disclosed in dated Amendment 2.",
+   "evidence_paths": [
+    "../../re-bench/family2/fam2_analysis.json",
+    "../../re-bench/family2/fam2_extraction.json",
+    "../../re-bench/family2/fam2_controls.json",
+    "../../re-bench/family2/build_report.json",
+    "../../re-bench/family2/STAGING.md",
+    "../../re-bench/family2/results/",
+    "../../re-bench/ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md",
+    "../../docs/evidence/ai_assurance/cross_implementation_replication.md",
+    "../../re-bench/tools/analyze_family2.py",
+    "../../fam2/"
+   ],
+   "lane_ids": [
+    "6 zero-knowledge positions x 2 attempts + 2 provisioned-control lanes (re-bench/family2/results/*__a1.json, *__a2.json)"
+   ],
+   "artifact_sha256": [
+    "476be8bf90f25b9a3549e1e1cf16059bcfc6bca201f0c702297afbe1ce5617da"
+   ],
+   "transcript_ids": [],
+   "scoring_rules": [
+    "ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md (pre-registered hypotheses, verdict logic, sensitivity gate, integration criteria; Amendments 1-2 of record)",
+    "analyze_family2.py (verdict logic frozen pre-implementation; post-hoc edits prohibited; Amendment 2 field binding disclosed)"
+   ],
+   "evidence_class": "pre-registered cross-implementation replication campaign, design and verdict logic frozen before the second implementation existed",
+   "independence": "AI-assisted; not independent human review or third-party reproduction; implementation-independent but not author-independent (same operator-side agentic process authored both families)",
+   "limitations": "Pilot depth (n=12 zero-knowledge executions, one model lane, one independent implementation); same authoring process for both families; family-2 is a research instrument implementing the protection semantics, not a replica of the production feature catalogue"
   }
  ]
 }

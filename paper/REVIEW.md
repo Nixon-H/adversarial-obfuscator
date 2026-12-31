@@ -1794,3 +1794,67 @@ the extraction/analysis outputs in the fam2 campaign root.
 The remaining genuinely-open external items are unchanged: independent human
 cryptographic review of NXS1 and NXAE2, and independent third-party
 reproduction.
+
+## Audit round: full-project-ZIP audit remediation (2027-01-01)
+
+The third external audit was the first against the complete project package
+rather than the manuscript alone, and the first to execute the bundled
+verifiers independently: reproduce.py PASS over 102 primary lane records,
+scoring_verifier.py PASS, SHA256SUMS 60/60, synthetic hidden-vector demo
+10/10. The audit confirmed the major P0 manuscript corrections from the prior
+round as present in source. Four new defects were found; all four are
+remediated in this round.
+
+1. **Duplicate claim identifier (critical editorial).** The fam2 integration
+   had inserted the cross-implementation row as C20 while C20 already denoted
+   the budget-sensitivity wave, leaving 22 rows with 21 unique identifiers
+   and the machine-readable matrix without any cross-implementation entry.
+   Correction: the cross-implementation claim is renumbered to C22 and moved
+   after the full-matrix second-lane row, so the longtable sequence runs
+   C19/C20/C21/C22 with no renumbering of established claims (the matrix
+   replication's in-text reference "claim C21" is preserved exactly); the
+   claim_evidence_matrix.json gains the C22 entry with the fam2 evidence
+   paths, and the cross-implementation subsection now cites its identifier
+   ("claim C22") mirroring the matrix-replication precedent. 22 rows, 22
+   unique identifiers, TeX and JSON synchronised.
+2. **Clipped related-work table (critical presentation).** The auditor's
+   rebuild reproduced a "Float too large for page by 122.9pt" warning with
+   Table 1 visibly clipped at the page boundary. The comparison table is
+   converted from an unbreakable table* float to a multipage longtable with
+   repeated column headings and continuation markers. Verified by rendering:
+   the table now flows across pages 8-9 with every row visible including the
+   "This work (G2)" line; the float-too-large warning is eliminated from the
+   build log. This defect additionally falsifies the earlier round's
+   visual-QA claim of a clean full-page inspection: the SRE-Bench/WiREBench
+   row addition of the P0 round is the most recent change to the table and
+   its tallest single row, but whether the table was already borderline
+   before that addition is not directly verified; what is verified is that
+   the visual re-inspection reported the build as clean while the rendered
+   table was clipped. That process failure is recorded here rather than
+   smoothed over.
+3. **Documentation count synchronisation.** Present-tense page-count and
+   abstract-count statements are synchronised to the actual artifact:
+   REFERENCE_NOTES compiled-PDF line 66 -> 71 pages with the count-history
+   chain extended and the bibitem count 68 -> 70; JOURNAL_SUBMISSION 63 -> 71
+   pages and abstract 199 -> 200 words. Historical dated log entries keep
+   their at-the-time counts per the audit-citation convention; the canonical
+   counting method remains the pinned consistency test
+   (tests/test_paper_artifact_consistency.py), which reports exactly 200
+   abstract words.
+4. **Evidence-package completeness (the audit's largest limitation).** The
+   supplied ZIP had been assembled from the paper bundle rather than the
+   repository, so the later-experiment evidence trees were missing even
+   though all six are git-tracked (v2-campaign 139 files, scaling-pilot 54,
+   matrix-replication-beam 83, budget-wave 24, cross-artifact 17, family2 19)
+   and the ai_assurance evidence reports are in-repo. The sparse-checkout
+   working tree additionally hides most tracked content locally, which is
+   how a paper-only zip passed for a project zip. Correction: the release
+   package is rebuilt from git-tracked content with a manifest, and a
+   targeted redaction scan of all 336 evidence-tree files against the full
+   573-needle inventory reported zero hits before packaging.
+
+Verification: 47/47 consistency tests; pdflatex passes produce 71 pages,
+zero undefined references, zero overfull boxes, zero float-too-large
+warnings. The two human-external P1 items remain genuinely open and bounded
+exactly as before: independent human cryptographic review of NXS1 and NXAE2,
+and independent third-party reproduction.
