@@ -256,3 +256,38 @@ Frozen disposition:
    gate failure is reported in the paper integration as what it was: a
    measurement-instrument defect caught by the positive-sensitivity gate —
    which is precisely the gate's design purpose.
+
+## AMENDMENT 2 (2026-12-31, written AFTER corrected-instrument lane data exists, BEFORE any outcome integration)
+
+**Analyzer field-binding defect discovered in the sensitivity-gate evaluation.**
+
+What happened: the pre-registered analyzer (`analyze_family2.py`, committed
+before any lane) evaluates the positive-sensitivity gate criterion "passes
+hidden vectors" by reading validation keys `hidden_vector_pass` /
+`vectors_passed`. Those keys do not exist in the harness validation schema:
+hidden-vector results are recorded under
+`independent_solution_validation.vectors[].passed` — the same schema the
+canonical campaign scorer reads correctly. The analyzer therefore evaluated
+the vector-pass prong as false in every lane regardless of evidence.
+
+Disposition and reasoning: the frozen VERDICT LOGIC of design section 6 is
+unchanged — the gate remains "at least one provisioned-control lane reports
+exact recovery of its granted material or passes hidden vectors". What is
+corrected is the FIELD BINDING that implements that frozen criterion against
+the harness schema, aligning the implementation with the pre-registered text.
+This is disclosed as a post-data correction because lane data exists; it is
+not an outcome-selective judgment edit. The correction direction is neutral
+with respect to protection strength: it affects only whether measurement
+sensitivity is creditable, never whether deep outcomes are counted. The
+zero-knowledge deep-outcome scoring itself is unaffected (the canonical
+scorer reads the correct schema throughout).
+
+Observed facts recorded here so the amendment trail carries them: under the
+corrected field binding, the fam2-source-assisted-static control lane passed
+4 of 4 hidden vectors in the corrected-instrument execution (its recovered_secret
+field held a structured object rather than the exact key string, so exact
+recovery remains false under the family-1-consistent exact-string contract —
+a measurement outcome, not an instrument artifact, since family-1 lanes faced
+the identical contract). The fam2-provisioned-execution control achieved
+legitimate execution with output-vector recovery but wrote no solution and
+populated no recovery, consistent with tool-budget exhaustion mid-analysis.

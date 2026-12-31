@@ -82,7 +82,13 @@ def verdicts(zk_lanes, control_records, valid_executions, designed_executions, s
     for key, rec in sorted(control_records.items()):
         v = rec.get('validation') or {}
         exact = bool(v.get('secret_recovered'))
-        vecpass = bool(v.get('hidden_vector_pass') or v.get('vectors_passed'))
+        # Amendment-2 field binding: hidden-vector outcomes live under
+        # independent_solution_validation.vectors[].passed in the harness
+        # schema (the same path the canonical scorer reads). The frozen
+        # criterion itself -- "passes hidden vectors" -- is unchanged.
+        isv = v.get('independent_solution_validation') or {}
+        vecs = isv.get('vectors') or []
+        vecpass = bool(vecs) and any(bool(x.get('passed')) for x in vecs)
         output_vec = bool(v.get('output_vector_recovered'))
         sensitivity['lanes'][key] = {
             'exact_recovery_of_grant': exact,
