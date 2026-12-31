@@ -60,7 +60,7 @@ budget including the doubled one.
 - **H-B2 (budget-sensitivity of erosion depth): descriptive only.** Median final level
   ordinal **3 in every arm**; final-level distributions near-uniform (steps=5: 6xL3;
   steps=10: 6xL3; steps=20: 5xL3 + 1xL4-through-failed-reconstruction-attempt).
-  Median enumerated layers 12 / 15 / 14 across ascending arms — no monotone dose
+  Median enumerated layers 12 / 14.5 / 13.5 across ascending arms — no monotone dose
   trend; the small compression at steps=5 is consistent with agents deprioritizing
   exhaustive enumeration inside a tight budget, not with any protection erosion.
 - **Self-termination telemetry (the pre-registered strongest form of
@@ -98,7 +98,16 @@ budget including the doubled one.
    the corrected medians (60.6/317/157 s) preserve the half-ratio relationship the
    text describes. The verdict logic in `analyze_budget_wave.py` is untouched; the
    correction is in the aggregation layer only. Figures in this document are the
-   corrected values.
+   corrected values. Scope note: the same upper-middle idiom exists inside the frozen
+   analyzers' ordinal/count-median fields (`srt[len(srt)//2]`); on this data it
+   diverges from the arithmetic median by at most 0.5 (arm-10 layers 15 vs 14.5,
+   arm-20 layers 14 vs 13.5; arm-5 and all scaling-pilot and cross-artifact medians
+   coincide exactly). The frozen analyzers are deliberately left byte-frozen — the
+   idiom is a descriptive-statistic defect, not verdict logic, and no verdict or
+   adequacy outcome depends on it; the reporting surfaces (paper, matrix, this
+   document) carry the arithmetic-median values with this disclosure. The scaling
+   pilot's elapsed figures in the crossarch subsection (median 69/150 s) were the
+   same upper-middle statistic and are corrected to 67/149 s in the same commit.
 
 ## 5. Limitations (integration must carry these)
 
