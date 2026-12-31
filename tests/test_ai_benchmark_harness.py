@@ -1776,3 +1776,50 @@ def test_preserve_prior_evidence_rewrites_paths_when_workspace_already_moved(tmp
     moved = ai_bench.preserve_prior_evidence(rf, out_root=out)
     preserved = json.loads(moved.read_text())
     assert preserved['workspace'] == str(moved_ws), 'record must not point at the about-to-be-repopulated canonical path'
+
+
+def test_budget_steps_default_is_byte_identical_to_prewave_prompt():
+    """Budget-wave contract (ABSOLUTE_MAXIMUM_BUDGET_SENSITIVITY_DESIGN.md section 3):
+    with ABSMAX_BUDGET_STEPS unset the benchmark agent prompt and step budget
+    are byte-identical to the pre-wave harness, preserving comparability of all
+    existing evidence."""
+    import subprocess, hashlib, os
+    code = ("import sys; sys.path.insert(0, %r); import ai_bench; "
+            "print(ai_bench.BENCHMARK_AGENT_STEPS); "
+            "print(__import__('hashlib').sha256(ai_bench.BENCHMARK_AGENT_PROMPT.encode()).hexdigest())" %
+            str(ROOT / 're-bench/tools'))
+    env = {k: v for k, v in os.environ.items() if k != 'ABSMAX_BUDGET_STEPS'}
+    out = subprocess.run(['python3', '-c', code], capture_output=True, text=True, env=env)
+    lines = out.stdout.strip().splitlines()
+    assert lines[0] == '10', 'default step budget must remain the historical 10'
+    # exact pre-wave prompt sha256, captured before the parameterization landed
+    assert lines[1] == '966ef41a73c842bae1ef2086d370c02da02970703108296d3cbd6d3625684841' 
+
+
+def test_budget_steps_parameterized_arms_interpolate_coherently():
+    """Non-default arms: analysis cap = steps - 3, hardmax = steps - 1, and the
+    hard-stop numeral equals the configured steps, in enforcement and prompt."""
+    import subprocess, os
+    for steps, cap in ((5, 2), (20, 17)):
+        code = ("import sys; sys.path.insert(0, %r); import ai_bench; "
+                "print(ai_bench.BENCHMARK_AGENT_STEPS); print(ai_bench.BENCHMARK_AGENT_PROMPT)" %
+                str(ROOT / 're-bench/tools'))
+        env = dict(os.environ, ABSMAX_BUDGET_STEPS=str(steps))
+        out = subprocess.run(['python3', '-c', code], capture_output=True, text=True, env=env)
+        lines = out.stdout.strip().splitlines()
+        assert lines[0] == str(steps)
+        prompt = lines[1]
+        assert ('at most %d analysis tool invocations' % cap) in prompt
+        assert ('By tool invocation %d,' % (cap + 1)) in prompt
+        assert ('Never exceed %d tool invocations' % (steps - 1)) in prompt
+        assert ('hard-stops each turn at step %d ' % steps) in prompt
+
+
+def test_budget_steps_rejects_out_of_range_and_noninteger():
+    import subprocess, os
+    code = ("import sys; sys.path.insert(0, %r); import ai_bench" %
+            str(ROOT / 're-bench/tools'))
+    for bad in ('3', '41', 'abc'):
+        env = dict(os.environ, ABSMAX_BUDGET_STEPS=bad)
+        out = subprocess.run(['python3', '-c', code], capture_output=True, text=True, env=env)
+        assert out.returncode != 0, 'invalid ABSMAX_BUDGET_STEPS=%r must fail closed' % bad

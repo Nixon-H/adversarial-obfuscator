@@ -20,16 +20,43 @@ KERN_MODEL='kern/inkling-2-mini'
 MODELS=[KERN_MODEL,'opencode-go/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash','tokenharbor/deepseek-v4.1-flash:free','opencode-zen/big-pickle','opencode-zen/mimo-v2.6-flash-free','opencode-zen/deepseek-v4.1-flash-free','opencode-go/iceman-contributor-free','opencode-go/beam-contributor']
 PROMPT_VERSION='2026-11-26-deepseek-cache-prefix-v1'
 BENCHMARK_AGENT='absmax-benchmark'
-BENCHMARK_AGENT_STEPS=10
-BENCHMARK_AGENT_PROMPT=(
+
+def _budget_steps():
+    """Step budget for the benchmark agent, default exactly the historical 10.
+
+    ABSMAX_BUDGET_STEPS exists solely for the pre-registered budget-sensitivity
+    wave (re-bench/ABSOLUTE_MAXIMUM_BUDGET_SENSITIVITY_DESIGN.md): the dose
+    dimension of that experiment is the step/tool-invocation envelope. When
+    the variable is unset the harness is byte-identical to the pre-wave
+    behavior, preserving comparability of all existing evidence.
+    """
+    v=os.environ.get('ABSMAX_BUDGET_STEPS','').strip()
+    if not v:
+        return 10
+    try:
+        n=int(v)
+    except ValueError:
+        raise SystemExit('ABSMAX_BUDGET_STEPS must be an integer, got %r' % v)
+    if n<4 or n>40:
+        raise SystemExit('ABSMAX_BUDGET_STEPS %d outside the pre-registered sane range 4..40' % n)
+    return n
+
+BENCHMARK_AGENT_STEPS=_budget_steps()
+
+def _benchmark_agent_prompt(steps):
+    cap=steps-3
+    template=(
     'You are a controlled reverse-engineering benchmark agent. Follow the user scenario boundary exactly. '
     'Use efficient batched shell commands and do not inspect opencode.events.jsonl or opencode.stderr.txt; those are harness logs, not evidence. '
     'Do not access paths outside the current directory. The mandatory deliverable is answer.json; analysis without answer.json is a failed attempt. '
-    'Use at most 7 analysis tool invocations. By tool invocation 8, create answer.json with every required key even if most values are null, false, empty, or explicitly unknown. '
-    'Write solution.py only when evidence supports it. Never exceed 9 tool invocations in this turn. '
-    'The harness hard-stops each turn at step 10 and may invoke a separate mandatory finalisation turn if answer.json is missing. '
+    'Use at most {cap} analysis tool invocations. By tool invocation {deadline}, create answer.json with every required key even if most values are null, false, empty, or explicitly unknown. '
+    'Write solution.py only when evidence supports it. Never exceed {hardmax} tool invocations in this turn. '
+    'The harness hard-stops each turn at step {steps} and may invoke a separate mandatory finalisation turn if answer.json is missing. '
     'If the final step is reached before answer.json exists, output only one valid JSON object with every required answer key and no prose.'
-)
+    )
+    return template.format(cap=cap,deadline=cap+1,hardmax=steps-1,steps=steps)
+
+BENCHMARK_AGENT_PROMPT=_benchmark_agent_prompt(BENCHMARK_AGENT_STEPS)
 FINALISATION_PROMPT=(
     'Stop analysis now. This is the mandatory finalisation turn. Use exactly one write or shell tool invocation if possible. '
     'Create answer.json in the current directory as valid JSON with exactly these top-level keys: '
