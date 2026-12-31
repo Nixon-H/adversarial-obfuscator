@@ -23,6 +23,16 @@
 - HARD CONSTRAINT — never mix requested lanes that collapse onto the same serving model in one matrix root. Records and workspaces are filed under the *serving* model's name, so the requested lane `tokenharbor/deepseek-v4.1-flash:free` (which fails over to `-1017`) and a direct `-1017` lane share one storage namespace: their records would preserve-and-evict each other every pass in a ping-pong (verified by adversarial review 2026-12-25). Campaigns request `:free` only; `-1017` serves exclusively via the operator-encoded failover. If a future design needs both as distinct requested lanes, the filename/workspace scheme must first gain a requested-lane discriminator.
 - FIXED: `ai_bench.one` wrote the result record to a fixed per-lane path and replaced the prior attempt's copied workspace in place, so retrying a lane DESTROYED the invalid attempt's record and workspace evidence. Cherry-picking-defense provenance depends on preserving invalid records (`*.invalid-<ordinal>-pass.json` convention) BEFORE any retry pass. The fix is `ai_bench.preserve_prior_evidence`: prior record + workspace move aside with matching ordinal suffixes (`.invalid-<ordinal>-pass` / `.superseded-<ordinal>` for valid re-runs) and the preserved record's evidence paths are rewritten, regression-pinned in `tests/test_ai_benchmark_harness.py`. The same frozen-worktree caveat applies to B11.
 
+## Sparse-checkout staging footgun (bit twice 2026-12-31)
+
+- This worktree uses sparse-checkout; a plain `git add <path>` for evidence paths outside
+  the sparse patterns FAILS SILENTLY — the paths never stage, and the commit completes
+  without them. Twice in one day integration commits omitted evidence files this way
+  (scaling-pilot amendment-pass records repaired in 49bb06fc; beam-matrix scan artifacts
+  repaired in f788c7db). For any evidence staging use `git add --sparse` and then verify
+  `git diff --cached --name-only` actually lists the intended files before committing —
+  count them against the source directory listing.
+
 ## Audit citation convention
 
 - Audit documents that are explicitly dated snapshots (e.g. `audit/2026-11-*/`) are historical records: do not rewrite them to fix drift.
