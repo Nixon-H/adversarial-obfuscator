@@ -1,0 +1,52 @@
+{
+ "schema": "absmax-family2-comparison/v1",
+ "preregistration": "verdict logic fixed 2026-12-31 pre-lane; post-hoc edits prohibited",
+ "funnel": {
+  "lanes": 12,
+  "format_identification": 3,
+  "median_layers_identified": 6,
+  "max_layers_identified": 7,
+  "algorithm_reconstructed_any": 0,
+  "payload_key_recovered_any": 0,
+  "hidden_vector_pass_any": 0,
+  "final_level_distribution": {
+   "3": 7,
+   "2": 1,
+   "4": 3,
+   "0": 1
+  }
+ },
+ "deep_outcomes_total": 0,
+ "valid_executions": 12,
+ "designed_executions": 12,
+ "positive_sensitivity_gate": {
+  "lanes": {
+   "fam2-provisioned-execution/a1": {
+    "exact_recovery_of_grant": false,
+    "hidden_vector_pass": false,
+    "output_vector_recovered": true
+   },
+   "fam2-source-assisted-static/a1": {
+    "exact_recovery_of_grant": false,
+    "hidden_vector_pass": true,
+    "output_vector_recovered": true
+   }
+  },
+  "passed": true
+ },
+ "hypotheses": {
+  "H-FAM1_implementation_family_specificity": {
+   "supported": false,
+   "deep_outcomes_total": 0,
+   "note": "zero deep outcomes across 12 valid zero-knowledge executions on an independently implemented second-family artifact: the discontinuity replicated cross-implementation at pilot depth"
+  }
+ },
+ "descriptive_cross_reference": {
+  "xart1_median_layers": 3,
+  "xart1_max_layers": 12,
+  "scaling_pilot_median_layers": 14,
+  "note": "family-2 layer-enumeration figures are descriptive; the protection constructions differ materially in layer count by design, so enumeration depth is not cross-family comparable"
+ },
+ "artifact_sha256": "476be8bf90f25b9a3549e1e1cf16059bcfc6bca201f0c702297afbe1ce5617da",
+ "sibling_sha256": "95a49a06369efd9c1c0537a36ffba47425c6e3f3559ca6d4847edd424d2d5457"
+}

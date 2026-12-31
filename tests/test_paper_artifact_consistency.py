@@ -28,20 +28,32 @@ def _canonical_digest(metadata):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _g2_matrix_metadata(module):
+    """G2-matrix-generation subset of the canonical scenario metadata.
+
+    The paper artifacts document the 82-scenario G2 matrix. The eight
+    fam2-* scenarios belong to the second-generation cross-implementation
+    campaign instrument (ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md) and are
+    partitioned out by name prefix; their evidence trail lives in the fam2
+    campaign root, not in the G2 matrix artifacts."""
+    return {k: v for k, v in module.scenario_metadata().items()
+            if not k.startswith('fam2-')}
+
+
 def test_scenario_metadata_snapshot_matches_canonical_ai_bench():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
     assert snap["schema"] == "absmax-g2-scenario-metadata/v1"
     assert snap["canonical_source"] == "re-bench/tools/ai_bench.py::scenario_metadata()"
-    assert snap["scenario_count"] == 82 == len(canonical) == len(module.SCENARIOS)
+    assert snap["scenario_count"] == 82 == len(canonical) == len([s for s in module.SCENARIOS if not s.startswith("fam2-")])
     assert snap["metadata_sha256"] == _canonical_digest(canonical)
     assert snap["scenarios"] == canonical
 
 
 def test_validity_matrix_classifications_derive_from_canonical_metadata():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     vm = json.loads((ARTIFACT / "validity_matrix.json").read_text())
     assert vm["scenario_catalog"]["canonical_source"] in (
         "live re-bench/tools/ai_bench.py::scenario_metadata()",
@@ -71,7 +83,7 @@ def test_make_validity_matrix_has_no_manual_classification_sets():
 
 def test_scenario_adjudication_matches_canonical_counts_and_sources():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     adj = json.loads((ARTIFACT / "scenario_adjudication.json").read_text())
     assert adj["schema"] == "absmax-g2-scenario-adjudication/v1"
     assert adj["exceptions"] == []
@@ -106,7 +118,7 @@ def test_scenario_adjudication_matches_canonical_counts_and_sources():
 
 def test_scenarios_catalog_flags_match_canonical_metadata():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
     assert catalog["scenario_count"] == 82 == len(catalog["scenarios"])
     by_name = {row["scenario"]: row for row in catalog["scenarios"]}
@@ -402,7 +414,7 @@ def test_ci_has_paper_artifact_job():
 
 def test_scenario_metadata_includes_grants_control_and_validation_fields():
     module = _load_ai_bench()
-    meta = module.scenario_metadata()
+    meta = _g2_matrix_metadata(module)
     for name, row in meta.items():
         for field in ("dynamic_allowed", "secrets_included", "secret_grant_files",
                       "runtime_secret_grant_level", "source_granted",
@@ -426,7 +438,7 @@ def test_scenario_metadata_includes_grants_control_and_validation_fields():
 
 def test_position_matrix_maps_every_scenario_and_respects_canonical_flags():
     module = _load_ai_bench()
-    meta = module.scenario_metadata()
+    meta = _g2_matrix_metadata(module)
     matrix = json.loads((ARTIFACT / "position_matrix.json").read_text())
     snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
     assert matrix["schema"] == "absmax-g2-position-matrix/v1"
@@ -701,7 +713,7 @@ def test_scenario_catalog_descriptions_match_canonical_hashes():
     made the catalog's description hashes disagree with canonical metadata.
     """
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
     for row in catalog["scenarios"]:
         digest = hashlib.sha256(row["description"].encode("utf-8")).hexdigest()

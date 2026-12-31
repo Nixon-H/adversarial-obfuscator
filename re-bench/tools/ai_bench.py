@@ -239,6 +239,7 @@ SOURCE_GRANTED_SCENARIOS=frozenset({
  'source-assisted-extraction-intel', 'source-assisted-runtime-secrets',
  'source-assisted-secrets-withheld', 'source-assisted-static',
  'totp-both-plus-payload-source',
+ 'fam2-source-assisted-static',
 })
 SOURCE_GRANT_KINDS={
  'obfuscated-intermediate-only':'obfuscated_payload_intermediate',
@@ -252,6 +253,7 @@ SOURCE_GRANT_KINDS={
  'source-assisted-secrets-withheld':'payload_source',
  'source-assisted-static':'payload_source',
  'totp-both-plus-payload-source':'totp_artifacts_plus_payload_source',
+ 'fam2-source-assisted-static':'payload_source',
 }
 
 

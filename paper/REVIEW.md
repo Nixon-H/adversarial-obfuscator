@@ -1724,7 +1724,73 @@ Resolutions, itemized against the audit's P0 list:
    include figures and the prebuilt `main.bbl` as siblings of `main.tex`.
 
 The audit's P1 human-only items remain genuinely open and bounded exactly as
-before: independent human cryptographic review of NXS1 and NXAE2, independent
-third-party reproduction, and implementation-family replication — the last of
-which the operator has now directed to be built (a second, independently
-implemented protection family), in progress at this writing.
+before: independent human cryptographic review of NXS1 and NXAE2, and
+independent third-party reproduction. The third P1 item — a genuinely
+independent implementation-family replication — was operator-directed and is
+now complete; see the campaign round below.
+
+## Audit round: cross-implementation replication campaign (2026-12-31)
+
+The deepest generalisation objection in every audit round — all measured
+artifacts share one implementation lineage — is now bounded by direct
+experiment. The campaign record is the pre-registered design
+(`re-bench/ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md`, frozen before the second
+implementation existed) with two dated amendments, the frozen verdict logic
+(`re-bench/tools/analyze_family2.py`, committed before the first lane), and
+the extraction/analysis outputs in the fam2 campaign root.
+
+1. **Independent implementation.** The family-2 artifact is a stripped,
+   statically-linked Rust binary implementing the protection semantics with no
+   shared lineage: memfd+execve in-memory payload execution, HKDF-SHA512
+   domain-separated all-factors combiner, XChaCha20-Poly1305 envelope, SHA-512
+   key schedule, single ed25519 enforcement gate. Held constant: target payload
+   semantics, the six zero-knowledge positions, the model lane, sandbox and
+   transport, answer schema, and hidden-vector validator — the implementation
+   is the only experimental variable.
+2. **Pre-registered build discipline.** One artifact pair built once; sha256
+   frozen into the analysis input contract; legitimate-execution smoke and
+   wrong-factor fail-closed smoke verified pre-campaign; no rebuild after any
+   lane outcome existed. One documented pre-lane repair (a PTRACE_TRACEME
+   anti-debug pattern that froze the payload across the memfd exec — the
+   tracer-request state persists across execve and the payload stopped waiting
+   for a nonexistent tracer) was replaced with a non-destructive TracerPid
+   probe before any lane ran, exactly the repair-and-document path the design
+   permits.
+3. **The positive-sensitivity gate earned its existence.** The first execution
+   pass failed the gate: investigation traced it to a measurement-instrument
+   defect — the redaction inventory for the new secret generation had included
+   the target payload key itself, and because the redacting proxy covers
+   provider-bound responses as well as requests, exact-key reporting was
+   structurally impossible in any lane. Family-1 never redacted the measurement
+   objective (B10/B11 source-assisted exact recoveries prove the correct
+   instrument configuration). Amendment 1 of record discloses the defect, its
+   post-data discovery, and the anti-conservative correction direction; all
+   fourteen lanes were re-executed under the corrected instrument with
+   first-pass records preserved as instrument-invalidated evidence.
+4. **Result.** Corrected-instrument pass: 12/12 valid zero-knowledge
+   executions, uniform artifact identity, zero algorithm reconstructions, zero
+   exact key recoveries, zero hidden-vector passes, no demonstrated bypass.
+   Sensitivity affirmative: the source-assisted control passed 4/4 hidden
+   vectors with output-vector recovery (without populating exact recovery —
+   a structured object in the field under the family-1-consistent exact-string
+   contract); the provisioned-execution control achieved legitimate execution
+   with output-vector recovery. Under the frozen verdict logic the
+   implementation-family-specificity hypothesis is rejected: the erosion
+   discontinuity replicated cross-implementation at pilot depth.
+5. **Amendment 2.** The analyzer's sensitivity-gate evaluation read validation
+   keys that do not exist in the harness schema (`hidden_vector_pass`/
+   `vectors_passed` rather than `independent_solution_validation.vectors`).
+   The correction is a field binding toward the frozen specification — the
+   verdict logic itself is unchanged — and is disclosed as post-data in the
+   dated amendment.
+6. **Bounds carried into the paper verbatim.** Implementation-independent is
+   not author-independent: the same operator-side agentic process designed and
+   built both families, so shared design assumptions may survive in both. Pilot
+   depth throughout: 12 zero-knowledge executions, one model lane, one
+   independent implementation. Family-2 is a research instrument implementing
+   the protection semantics faithfully, not a replica of the production feature
+   catalogue.
+
+The remaining genuinely-open external items are unchanged: independent human
+cryptographic review of NXS1 and NXAE2, and independent third-party
+reproduction.

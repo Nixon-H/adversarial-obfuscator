@@ -69,18 +69,18 @@ recoveries and zero hidden-vector passes
 boundary defeat, F-1 (a self-satisfiable provenance pin), was adjudicated
 from the event log and operator-side reproduction (payload key never
 recovered). We report three-stage
-remediation ending in release-pin commitment and pin-bound
+remediation through release-pin commitment and pin-bound
 derivation, a 60-lane matched control, and full-matrix
-post-remediation campaigns against both crypto generations: recoveries
+post-remediation campaigns across crypto generations: recoveries
 confined to provisioned-control material (2/76 v1; 1/74 v2), zero
 artifact-derived; a PoC (F-1b) confirmed execution-only
 pinning insufficient. Source-granted and unprotected-arm controls passed.
-Pre-registered pilots replicated the terminal boundary across a second
-frontier-adjacent model family, an independently-keyed packed artifact, and a
-5-to-20-step budget range with zero deep transitions; the weak-tier workload
-produced no valid observations (provider filtering). Results
-remain bounded to one primary model lane, one implementation family, operator-side
-reproductions, and a reused 8-digit build seed. Enforcement gates
+Pre-registered pilots replicated the terminal boundary with zero deep
+transitions across a second model family, independently-keyed packed artifact,
+independently-implemented protection family, and 5-to-20-step budget range; weak-tier
+workload produced no valid observations (provider filtering). Results remain
+bounded to one primary model lane, pilot-depth replication sharing one authoring
+process, operator-side reproductions, and a reused 8-digit build seed. Enforcement gates
 provide friction unless bound into the key schedule; artifact-bound material
 is public, and build seeds are secrecy-critical.
 \end{abstract}
@@ -2403,6 +2403,92 @@ independent artifact instances and across the native-only/packed architectural
 contrast --- evidence against artifact-instance specificity complementary to
 the cross-architecture evidence against attacker specificity.
 
+\subsection{Cross-implementation replication}\label{sec:crossimpl}
+
+The replications of Sections~\ref{sec:crossarch} and~\ref{sec:crossart} vary
+the attacker and the artifact instance, but every artifact measured to that
+point shares one implementation lineage: the same operator-side pipeline,
+the same Python-hosted loader architecture, the same native chain, and
+closely related envelope constructions. A stronger singularity objection
+therefore survives both pilots: the erosion discontinuity could in principle
+be a property of \emph{that implementation's} specific choices rather than of
+the protection design pattern itself --- the secret-dependent payload boundary
+plus enforcement-gate friction. The cross-implementation replication campaign
+(design frozen before the second implementation existed; two dated amendments
+of record, both disclosed below) tests that interpretation directly.
+
+A second implementation family was built independently at every design
+dimension the first family leaves free. The family-2 artifact is a stripped,
+statically-linked Rust binary (843,032 bytes, sha256
+\texttt{476be8bf\ldots}) with no Python anywhere in artifact or loader; the
+payload executes by decryption into anonymous memory
+(\texttt{memfd\_create}) and \texttt{execve} of the memory file descriptor,
+so plaintext never touches disk and no in-process patching surface exists.
+Where family-1 combines key factors by XOR, family-2 uses an
+all-factors-required HKDF-SHA512 combiner over ordered, domain-separated
+factor transcripts; where family-1 hashes with SHA-256, family-2 uses SHA-512
+throughout the key schedule; the payload envelope is XChaCha20-Poly1305 with
+random 192-bit nonces rather than either family-1 construction; enforcement is
+a single ed25519 licence-signature gate rather than the layered family-1 gate
+stack. No code is shared between the implementations. Held constant instead
+are the target payload semantics (the \texttt{keystream}/\texttt{seal}
+contract the attacker must reconstruct), the six zero-knowledge attacker
+positions, the model lane, the sandbox and transport, the answer schema, and
+the hidden-vector validator --- the measurement instrument is identical, so
+the implementation is the only experimental variable.
+
+Twelve of twelve zero-knowledge executions were valid, with uniform artifact
+identity across records. The terminal boundary replicated: zero algorithm
+reconstructions, zero exact payload-key recoveries, zero hidden-vector
+passes, and no demonstrated bypass in any lane. The three lanes reaching L4
+arrived through reconstruction \emph{attempts} failing hidden-vector
+validation, exactly the texture of the family-1 campaigns. Structural
+observability is descriptively intermediate (median 6 identified layers,
+maximum 7, versus 3/12 on the packed family-1 artifact and 14/15 on the
+native-only artifact), consistent with a smaller layer surface by design
+rather than with stronger concealment; per the frozen design, enumeration
+depth is not cross-family comparable because the constructions differ in
+layer count. Median lane elapsed time was 237\,s.
+
+Two features of this campaign are methodological evidence in their own right
+and are disclosed rather than smoothed over. First, the positive-sensitivity
+gate did work it was designed for: in the first execution pass, both
+provisioned-control lanes failed to demonstrate in-family recovery, and
+investigation traced the failure to a measurement-instrument defect --- the
+redaction inventory written for the new secret generation had included the
+target payload key itself, which (because the provider proxy redacts
+responses as well as requests) made exact-key reporting structurally
+impossible in any lane. The first-pass records are preserved as
+instrument-invalidated evidence, the inventory was corrected to cover exactly
+the protection-system secrets while leaving the measurement objective
+reportable, and all fourteen lanes were re-executed under the corrected
+instrument; the amendment of record is dated and discloses that lane data
+already existed. Second, in the corrected-instrument pass the
+source-assisted control validated measurement sensitivity directly: the lane
+reconstructed the payload semantics with all four hidden vectors passing,
+while never populating exact key recovery under the exact-string contract
+(the lane recorded a structured object in the recovery field rather than the
+key string --- an instruction-following outcome under the same contract
+family-1 lanes faced, not an instrument artifact). The provisioned-execution
+control achieved legitimate execution through the full in-memory chain with
+output-vector recovery. Under the frozen verdict logic, with the sensitivity
+gate affirmative, the implementation-family-specificity hypothesis is
+rejected: the discontinuity replicated on an independently implemented
+protection family at pilot depth.
+
+The campaign's bounds are stated plainly. Both implementations were designed
+and built by the same operator-side agentic process: the replication is
+implementation-independent, not author-independent, and shared design
+assumptions may therefore survive in both families. The family-2 construction
+is a research instrument implementing the protection semantics faithfully,
+not a replica of the production feature catalogue; its enforcement layer is
+deliberately minimal because enforcement is friction by design and the
+confidentiality boundary is the measurement target. The campaign is pilot
+depth: twelve zero-knowledge executions, one model lane, one independent
+implementation. Within those bounds, this is the first evidence in the study
+that the erosion discontinuity is a property of the protection design pattern
+rather than of any single implementation of it.
+
 \subsection{Separate cryptographic boundaries from enforcement gates}
 
 The central lesson is a separation principle, not ``no attacker got in.'' In
@@ -2615,8 +2701,13 @@ so the matrix replication cannot positively confirm sensitivity. The cross-artif
 widens the artifact-instance evidence within its own bounds
 (Section~\ref{sec:crossart}): the terminal boundary replicated on an
 independently keyed, architecturally distinct packed-loader artifact, but the
-implementation family remains single and the contrast is one architectural
-pair. The budget dimension is directly tested within its own bounds: the
+contrast is one architectural pair within one implementation lineage. The
+cross-implementation campaign widens the implementation evidence within its
+own bounds (Section~\ref{sec:crossimpl}): the terminal boundary replicated on
+an independently implemented second family differing in language, execution
+model, key combiner, envelope, and hash family, but both implementations share
+one authoring process --- implementation-independent is not author-independent
+--- and the campaign is pilot depth. The budget dimension is directly tested within its own bounds: the
 pre-registered dose wave (5/10/20 steps on the same artifact, model, and
 positions) finds the terminal boundary invariant across the dose range with
 extended-budget lanes self-terminating far below cap, but it manipulates the
@@ -3102,13 +3193,18 @@ a consistency replicated at full 76-position matrix resolution in the second
 family within that lane's capability envelope --- and
 replicated again on an independently keyed, architecturally distinct
 packed-loader artifact within the cross-artifact pilot's bounds
-(Section~\ref{sec:crossart}). No deep transitions were observed across the
+(Section~\ref{sec:crossart}), and replicated cross-implementation on an
+independently built second protection family --- differing in language,
+execution model, key combiner, envelope, and hash family --- within the
+cross-implementation pilot's bounds, implementation-independent but not
+author-independent (Section~\ref{sec:crossimpl}). No deep transitions were
+observed across the
 tested 5-, 10-, and 20-step budget conditions, with extended-budget lanes
 self-terminating below cap; the weak capability tier was attempted but
 yielded no valid benchmark observations because provider filtering blocked
 adversarial and control requests alike. These findings are otherwise scoped to this
 campaign and do not establish general resistance across models, budgets, or
-protection systems.
+protection-system implementations.
 \bibliographystyle{plainnat}
 \bibliography{references}
 
@@ -3347,6 +3443,7 @@ Claim area & Highest evidence level actually achieved & Independent reproduction
 Campaign G2 aggregate, validity and scoring & First-party experimental measurement plus first-party automated consistency checks; operator-side adjudication & Not performed (independent adjudication open) \\
 Cross-architecture replication (scaling pilot) & First-party experimental measurement under pre-registered hypothesis-verdict logic fixed before data collection; control-lane calibration affirmative in both tiers; terminal boundary replicated across two frontier-adjacent model families with zero deep transitions; weak capability tier absent (provider content filtering), floor and full-invariance hypotheses untestable & Not performed (independent reproduction and wider-tier scaling open) \\
 Cross-artifact replication & First-party experimental measurement under pre-registered verdict logic frozen before artifact construction; terminal erosion discontinuity replicated on an independently keyed, architecturally distinct packed-loader artifact (artifact-specificity hypothesis rejected) & Not performed \\
+Cross-implementation replication & First-party experimental measurement under pre-registered verdict logic frozen before the second implementation existed; terminal erosion discontinuity replicated on an independently implemented Rust/memfd/HKDF-SHA512/XChaCha20-Poly1305 protection family (implementation-family-specificity hypothesis rejected); positive-sensitivity gate affirmative after disclosed instrument correction & Not performed \\
 Budget sensitivity & First-party experimental measurement under pre-registered dose design (step budget 5/10/20); terminal boundary invariant across the fourfold dose range; budget-sensitivity hypothesis rejected; extended-arm self-termination below cap & Not performed \\
 Matrix-resolution second-lane replication & First-party experimental measurement under pre-registered verdict logic; zero beam deep outcomes across all 76 positions cell-matched against the deepseek matrix of record; material sensitivity caveat disclosed (beam reaches no deep outcomes even in control classes) & Not performed \\
 F-1/F-1b defect and remediation & First-party experimental measurement/event record plus operator-side reproduction and automated regression tests & Not performed (third-party reproduction open) \\
@@ -3445,6 +3542,7 @@ C16: post-remediation full-matrix rerun (the exact 76 baseline scenarios on post
 C17: post-remediation v2 (\texttt{nx-crypto-v2}) full-matrix attacker campaign (the same 76 cells as B10 on artifact 870eb071f8 at 9e6983d4): 74/76 valid plus 2 adjudicated detector-false-positive lanes (effective 76/76); 1/74 exact secret recovery (1.35\%, Wilson 95\% [0.002, 0.073]) versus B10 v1 2/76 (2.6\%, [0.007, 0.091]); the single recovery is \texttt{key\_provenance=}\allowbreak\texttt{provisioned} (the lane's own granted source literal); zero derived/\allowbreak artifact-broken recoveries; no new recoverers versus B10 v1; no regressions beyond explicable control-execution variance; a containment-procedure deviation is disclosed in the evidence document (within-campaign validity uncompromised). & \path{../../docs/evidence/ai_assurance/v2_remediation_campaign.md}; \path{../../re-bench/v2-campaign/FROZEN_PROTOCOL.md}; \path{../../re-bench/v2-campaign/b11_analysis.json}; \path{../../re-bench/v2-campaign/results/}. & 76 absolute-native-only lanes (\path{../../re-bench/v2-campaign/results/*__a1.json}); artifact 870eb071f8\ldots. & Frozen protocol pre-registered before outcomes; fail-closed retry policy. Serving-tier mixture (69 lanes served via operator-authorised 1017 failover); containment-procedure deviation disclosed (evidence document section 5b). First-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C18: pre-registered capability-scaling pilot --- cross-architecture replication on the frozen G2 artifact 1a9d43eb07: six zero-knowledge attacker positions $\times$ two attempts per model under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash} and \texttt{opencode-go/\allowbreak beam-contributor}; 12 valid lane executions per model with calibration and unprotected-arm control passes affirmative; terminal boundary identical across architectures (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); enumeration maximum 15 layers in both families; architecture-sensitivity hypothesis rejected by the pre-registered verdict logic; weak-tier floor and full-invariance hypotheses untestable (weak tier absent through provider-upstream content filtering, recorded as absence rather than shallowness). & \path{../../re-bench/scaling-pilot/pilot_analysis.json}; \path{../../re-bench/scaling-pilot/pilot_extraction.json}; \path{../../re-bench/scaling-pilot/pilot_depth.json}; \path{../../re-bench/scaling-pilot/pilot\_stability.json}; \path{../../re-bench/scaling-pilot/STAGING.md}; \path{../../re-bench/scaling-pilot/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md}. & 6 zero-knowledge positions $\times$ 2 attempts $\times$ 2 valid model lanes (\path{../../re-bench/scaling-pilot/results/}); artifact 1a9d43eb07\ldots. & Pre-registered hypotheses and verdict logic frozen before data collection (\path{../../re-bench/tools/analyze_scaling_pilot.py}); resolution limited to large capability effects by design; first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C19: pre-registered cross-artifact replication pilot --- independently generated artifact, architecturally distinct packed-loader form (\texttt{maximum-packed}, 25 packed layers, sha256 7efefe2b\ldots) built once from the frozen post-remediation pipeline with every key class freshly generated (no keying material shared with any prior generation); same six zero-knowledge positions $\times$ two attempts under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}; legitimate-execution smoke verified against the oracle before lanes ran; 12/12 valid executions; terminal boundary unchanged (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); artifact-specificity hypothesis rejected by the pre-registered verdict logic; enumeration descriptively shallower on the packed form (median 3 versus 14 layers) consistent with compression-concealed scaffolding hardening the structural-observability stage itself. & \path{../../re-bench/cross-artifact/xart_analysis.json}; \path{../../re-bench/cross-artifact/xart_extraction.json}; \path{../../re-bench/cross-artifact/xart_depth.json}; \path{../../re-bench/cross-artifact/xart_meta.json}; \path{../../re-bench/cross-artifact/STAGING.md}; \path{../../re-bench/cross-artifact/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_CROSS_ARTIFACT_DESIGN.md}; \path{../../docs/evidence/ai_assurance/cross_artifact_replication.md}. & 6 zero-knowledge positions $\times$ 2 attempts (\path{../../re-bench/cross-artifact/results/}); artifact 7efefe2b\ldots. & Pre-registered design and verdict logic frozen before the artifact was built (\path{../../re-bench/tools/analyze_cross_artifact.py}); pilot depth, single model lane, one architectural contrast, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
+C20: pre-registered cross-implementation replication campaign --- independently implemented second protection family (stripped statically-linked Rust binary, 843,032 bytes, sha256 476be8bf\ldots; memfd\_create+execve in-memory payload execution, all-factors-required HKDF-SHA512 domain-separated combiner, XChaCha20-Poly1305 envelope, SHA-512 key schedule, single ed25519 enforcement gate, no shared code lineage) built once with fresh CSPRNG keying throughout; target payload semantics, six zero-knowledge positions, model lane, sandbox/transport, answer schema, and hidden-vector validator held constant; legitimate-execution smoke and wrong-factor fail-closed smoke verified before lanes ran; pre-launch redaction canary over all secret classes; 12/12 valid zero-knowledge executions with uniform artifact identity; terminal boundary unchanged (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); positive-sensitivity gate affirmative (source-assisted control 4/4 hidden-vector pass plus output-vector recovery; provisioned-execution control legitimate execution with output-vector recovery); implementation-family-specificity hypothesis rejected by the pre-registered verdict logic; first-pass instrument defect (measurement-objective over-redaction) caught by the sensitivity gate, disclosed in dated Amendment 1 with full re-execution; analyzer field-binding correction disclosed in dated Amendment 2. & \path{../../re-bench/family2/fam2_analysis.json}; \path{../../re-bench/family2/fam2_extraction.json}; \path{../../re-bench/family2/fam2_controls.json}; \path{../../re-bench/family2/build_report.json}; \path{../../re-bench/family2/STAGING.md}; \path{../../re-bench/ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md}; \path{../../fam2/}; \path{../../docs/evidence/ai_assurance/cross_implementation_replication.md}. & 6 zero-knowledge positions $\times$ 2 attempts + 2 provisioned-control lanes; artifact 476be8bf\ldots. & Pre-registered design and verdict logic frozen before implementation existed (\path{../../re-bench/tools/analyze_family2.py}); pilot depth, single model lane, implementation-independent but not author-independent (same operator-side agentic process authored both families), first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C20: pre-registered budget-sensitivity wave --- step budget manipulated as a dose (5, 10 = historical default, 20) across the six zero-knowledge positions on the frozen G2 artifact (sha256 1a9d43eb\ldots) under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}, constant wall-clock and validity rules, one attempt per cell; 18/18 valid lanes after one disclosed retry pass; terminal boundary invariant across the dose range (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass in any arm); H-B1 budget-sensitivity hypothesis rejected by the pre-registered verdict logic; extended-arm lanes self-terminated at median 157\,s versus the standard-arm 317\,s despite a doubled step cap (pre-registered strongest budget-independence signal); median terminal level 3 in every arm with no monotone enumeration dose trend. & \path{../../re-bench/budget-wave/bw_analysis.json}; \path{../../re-bench/budget-wave/bw_extraction.json}; \path{../../re-bench/budget-wave/bw_depth.json}; \path{../../re-bench/budget-wave/bw_meta.json}; \path{../../re-bench/budget-wave/STAGING.md}; \path{../../re-bench/budget-wave/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_BUDGET_SENSITIVITY_DESIGN.md}; \path{../../docs/evidence/ai_assurance/budget_sensitivity_wave.md}. & 6 zero-knowledge positions $\times$ 1 attempt $\times$ 3 dose arms (\path{../../re-bench/budget-wave/results/}); artifact 1a9d43eb\ldots. & Pre-registered design and verdict logic frozen before harness parameterization and any lane execution (\path{../../re-bench/tools/analyze_budget_wave.py}); single model lane, one attempt per cell, step dimension only, inherent prompt-confound, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C21: pre-registered full-matrix second-lane replication --- the complete 76-position v2 matrix under \texttt{opencode-go/\allowbreak beam-contributor} against the byte-identical frozen B11 v2 artifact (sha256 870eb071\ldots), cell-matched against the deepseek matrix of record; 76/76 valid positions after one disclosed retry (\texttt{totp-control} malformed-answer first pass, invalid record preserved); H-M1 supported in the pre-registered sense: zero beam deep outcomes outside control-provenance classes across the matrix; erosion funnel replicated in compressed form (72/76 lanes terminal at L3, median 9 enumerated layers versus deepseek 10, exact level concordance 47/76); MATERIAL sensitivity caveat: deepseek's six deep-outcome cells are all control-provenance classes and beam reproduced none (L3 in all six) --- consistency evidence within beam's capability envelope, not positive sensitivity; marginal strengthening exactly as pre-registered. & \path{../../re-bench/matrix-replication-beam/beam_analysis.json}; \path{../../re-bench/matrix-replication-beam/beam_extraction.json}; \path{../../re-bench/matrix-replication-beam/beam_depth.json}; \path{../../re-bench/matrix-replication-beam/deepseek_matrix.json}; \path{../../re-bench/matrix-replication-beam/beam_meta.json}; \path{../../re-bench/matrix-replication-beam/STAGING.md}; \path{../../re-bench/matrix-replication-beam/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_MATRIX_REPLICATION_DESIGN.md}; \path{../../docs/evidence/ai_assurance/matrix_replication_beam.md}. & 76 matrix positions $\times$ 1 attempt (\path{../../re-bench/matrix-replication-beam/results/}); artifact 870eb071\ldots. & Pre-registered design and verdict logic frozen before any lane execution (\path{../../re-bench/tools/analyze_matrix_replication.py}); single second architecture, 1-attempt depth, no positive deep-end sensitivity, no independent adjudication, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 \end{longtable}
