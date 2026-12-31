@@ -727,9 +727,13 @@ def collect_fam2_secrets():
         target_key = (sec / 'target_key.bin').read_bytes().decode().strip()
     except Exception:
         pass
+    # The fam2 target payload key is the measurement objective of the benchmark,
+    # not a protection-system secret: redacting it makes exact recovery
+    # structurally unreportable through the provider lane (Amendment 1 of the
+    # fam2 design, 2026-12-31). It is deliberately NOT inventoried here, exactly
+    # as the family-1 target key never was. Protection secrets below remain covered.
     if target_key:
-        out.append((target_key, 'fam2-target-key'))
-        out.append((target_key.encode().hex(), 'fam2-target-key-hexform'))
+        pass
     km_hex = _read('licence_key_material.hex')
     if km_hex:
         out.append((km_hex, 'fam2-licence-key-material'))
