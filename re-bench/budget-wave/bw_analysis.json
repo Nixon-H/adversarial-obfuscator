@@ -72,13 +72,13 @@
  "schema": "absmax-budget-wave-comparison/v1",
  "termination_telemetry": {
   "10": {
-   "elapsed_median": 345.838
+   "elapsed_median": 317.369
   },
   "20": {
-   "elapsed_median": 165.681
+   "elapsed_median": 156.98700000000002
   },
   "5": {
-   "elapsed_median": 61.151
+   "elapsed_median": 60.612
   }
  }
 }

@@ -288,7 +288,7 @@ hidden-vector passes, no demonstrated bypass in any arm. H-B1
 (budget-sensitivity of deep outcomes) is REJECTED: doubling the attacker
 budget converts nothing. The pre-registered self-termination telemetry is the
 stronger budget-independence signal: extended-arm lanes self-terminated at
-median 166 s versus the standard-arm 346 s despite a doubled step cap --
+median 157 s versus the standard-arm 317 s despite a doubled step cap --
 agents exhausted productive analysis and stopped rather than being cut off.
 H-B2 descriptive: median terminal level 3 in every arm, enumerated layers
 12/15/14 with no monotone dose trend. The harness parameterization
@@ -307,7 +307,11 @@ caveat reconciled to the capability dimension it actually describes); threats
 paragraph widened; claim row C20 added to the matrix JSON and longtable. The
 resource-exhaustion objection -- that the discontinuity might be a harness
 starvation artifact -- is now contradicted by direct dose manipulation within
-the stated bounds.
+the stated bounds. Post-commit correction (same day, disclosed in the evidence
+document): the extraction's elapsed-median aggregation used the upper-middle
+order statistic rather than the arithmetic median; corrected mechanically with
+no verdict change (the half-ratio relationship is preserved); figures above
+are the corrected values.
 
 Weak-tier substitution amendment executed, tier absence reconfirmed
 (2026-12-31): when benign probe traffic began passing the iceman upstream

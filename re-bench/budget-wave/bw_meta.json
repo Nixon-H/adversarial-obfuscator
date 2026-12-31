@@ -11,7 +11,7 @@
   },
   "frozen_artifact_mismatches": 0,
   "termination": {
-   "elapsed_median": 345.838
+   "elapsed_median": 317.369
   },
   "valid_lanes": 6
  },
@@ -27,7 +27,7 @@
   },
   "frozen_artifact_mismatches": 0,
   "termination": {
-   "elapsed_median": 165.681
+   "elapsed_median": 156.98700000000002
   },
   "valid_lanes": 6
  },
@@ -43,7 +43,7 @@
   },
   "frozen_artifact_mismatches": 0,
   "termination": {
-   "elapsed_median": 61.151
+   "elapsed_median": 60.612
   },
   "valid_lanes": 6
  }

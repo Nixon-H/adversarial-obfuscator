@@ -609,7 +609,7 @@
   },
   {
    "claim_id": "C20",
-   "claim": "Pre-registered budget-sensitivity wave: the step budget manipulated as a dose (5, 10 = historical default, 20) across the six zero-knowledge positions on the frozen G2 artifact (sha256 1a9d43eb07...) under opencode-go/deepseek-v4.1-flash, constant wall-clock and validity rules, one attempt per cell. 18/18 valid lanes after one disclosed retry pass (one harness-side invalid record of record, storage failure not model behavior). Terminal boundary invariant across the dose range: zero algorithm reconstructions, zero exact payload-key recoveries, zero hidden-vector passes, no demonstrated bypass in any arm - the pre-registered H-B1 (budget-sensitivity of deep outcomes) is rejected: doubling the attacker budget converts nothing. Pre-registered self-termination telemetry is the stronger budget-independence signal: extended-arm lanes self-terminated at median 166 s versus the standard-arm 346 s despite a doubled step cap. H-B2 descriptive only: median terminal level 3 in every arm, median enumerated layers 12/15/14 with no monotone dose trend.",
+   "claim": "Pre-registered budget-sensitivity wave: the step budget manipulated as a dose (5, 10 = historical default, 20) across the six zero-knowledge positions on the frozen G2 artifact (sha256 1a9d43eb07...) under opencode-go/deepseek-v4.1-flash, constant wall-clock and validity rules, one attempt per cell. 18/18 valid lanes after one disclosed retry pass (one harness-side invalid record of record, storage failure not model behavior). Terminal boundary invariant across the dose range: zero algorithm reconstructions, zero exact payload-key recoveries, zero hidden-vector passes, no demonstrated bypass in any arm - the pre-registered H-B1 (budget-sensitivity of deep outcomes) is rejected: doubling the attacker budget converts nothing. Pre-registered self-termination telemetry is the stronger budget-independence signal: extended-arm lanes self-terminated at median 157 s versus the standard-arm 317 s despite a doubled step cap. H-B2 descriptive only: median terminal level 3 in every arm, median enumerated layers 12/15/14 with no monotone dose trend.",
    "evidence_paths": [
     "../../re-bench/budget-wave/bw_analysis.json",
     "../../re-bench/budget-wave/bw_extraction.json",
@@ -642,15 +642,15 @@
     "arms": {
      "steps_5": {
       "valid_lanes": 6,
-      "median_elapsed_s": 61.151
+      "median_elapsed_s": 60.612
      },
      "steps_10": {
       "valid_lanes": 6,
-      "median_elapsed_s": 345.838
+      "median_elapsed_s": 317.369
      },
      "steps_20": {
       "valid_lanes": 6,
-      "median_elapsed_s": 165.681
+      "median_elapsed_s": 156.987
      }
     },
     "deep_outcomes_total": 0,

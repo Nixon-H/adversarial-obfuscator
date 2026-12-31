@@ -14,7 +14,7 @@ Contents:
   wave lane executed, validated only on synthetic fixtures pre-data). H-B1
   (budget-sensitivity of deep outcomes) REJECTED: zero deep outcomes in every
   arm including the doubled-budget one. Self-termination telemetry: extended
-  arm median elapsed 166 s vs standard arm 346 s.
+  arm median elapsed 157 s vs standard arm 317 s.
 - `bw_extraction.json` — extraction aggregation (per-arm validity accounting).
 - `bw_depth.json` — per-arm per-position depth-format records.
 - `bw_meta.json` — campaign metadata per arm.

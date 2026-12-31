@@ -64,8 +64,8 @@ budget including the doubled one.
   trend; the small compression at steps=5 is consistent with agents deprioritizing
   exhaustive enumeration inside a tight budget, not with any protection erosion.
 - **Self-termination telemetry (the pre-registered strongest form of
-  budget-independence evidence):** median elapsed 61 s (steps=5) / 346 s (steps=10) /
-  **166 s (steps=20)**. Extended-arm lanes self-terminated at roughly HALF the elapsed
+  budget-independence evidence):** median elapsed 60.6 s (steps=5) / 317 s (steps=10) /
+  **157 s (steps=20)**. Extended-arm lanes self-terminated at roughly HALF the elapsed
   time of standard-arm lanes despite a doubled step cap — agents exhausted productive
   analysis and stopped, rather than being cut off. The null deep-outcome result is
   therefore not explained by budget exhaustion in either direction: lanes that wanted
@@ -88,6 +88,17 @@ budget including the doubled one.
 4. **Fixed wall-clock** (600 s) shared across arms: the steps dimension is the
    manipulated resource; wall-clock is held constant per the design's non-goal of
    claiming resource-universality.
+
+5. **Aggregation-defect correction (post-data, disclosed).** The extraction's first
+   version computed the elapsed-time median as the upper-middle order statistic
+   (`sorted[n//2]`), which is not the arithmetic median for even n. Corrected to
+   `statistics.median` after integration-commit review; extraction and analysis
+   re-run mechanically. No verdict changes: H-B1/H-B2 outcomes are independent of
+   the telemetry figures (H-B1 is deep outcomes, H-B2 is level/layer distributions);
+   the corrected medians (60.6/317/157 s) preserve the half-ratio relationship the
+   text describes. The verdict logic in `analyze_budget_wave.py` is untouched; the
+   correction is in the aggregation layer only. Figures in this document are the
+   corrected values.
 
 ## 5. Limitations (integration must carry these)
 
