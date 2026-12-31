@@ -7,23 +7,30 @@ Hardened Python Protection Pipeline*
 **Date:** 2026-12-22 (initial review 2026-12-20; external-audit revisions through 2026-12-22).
 **Status:** **Locally actionable editorial, statistical, test and evidence
 consistency corrections applied; NOT publication-ready.**
-*Status updated 2026-12-30 (the earlier text listed several since-completed
-workstreams as pending -- stale-propagation correction):* the matched
-unprotected control campaign, the complete 76-scenario post-remediation
-rerun, and the production-provisioned memory/performance experiments (as
-scoped in the manuscript, single-host) are now COMPLETE and integrated;
-machine-level claim-level reference verification covers 68/68 entries.
-Genuinely external/pending workstreams: multi-host replication of the
-memory/performance measurements, independent
-human cryptographic review, independent human reproduction/adjudication,
-weak-tier and budget-interaction scaling evidence (the cross-architecture
-scaling pilot is complete and integrated -- see the 2026-12-31 entry below),
-implementation-family replication (the cross-artifact pilot of 2026-12-31
-replicates across independent artifact instances and the native-only/packed
-architectural contrast, but a second implementation of the protection pipeline
-does not exist), and
-venue-specific formatting. See the chronological entries below for the
-resolution detail.
+*Status updated 2026-12-31 (second stale-propagation correction; the
+2026-12-30 text itself predated the same-day replication completions):* the
+matched unprotected control campaign, the complete 76-scenario
+post-remediation rerun, and the production-provisioned memory/performance
+experiments (as scoped in the manuscript, single-host) are COMPLETE and
+integrated; machine-level claim-level reference verification covers 68/68
+entries. The 2026-12-31 replication program is likewise COMPLETE and
+integrated: the cross-architecture scaling pilot (six-position depth, two
+model families), the full 76-position matrix-resolution replication in the
+second architecture (beam-contributor), the cross-artifact packed-loader
+replication, and the 5/10/20-step budget-sensitivity wave -- each
+pre-registered, each integrated with disclosed deviations. The weak-tier
+substitution amendment was executed: the tier is absent through provider
+workload filtering (controls included), so weak-tier evidence remains
+UNAVAILABLE -- attempted, not merely untested. Genuinely external/pending
+workstreams: multi-host replication of the memory/performance measurements,
+independent human cryptographic review, independent human
+reproduction/adjudication, weak-tier floor evidence (blocked on provider
+quota windows; continuation amendment frozen, watcher armed),
+implementation-family replication (the cross-artifact pilot replicates across
+independent artifact instances and the native-only/packed architectural
+contrast, but a second implementation of the protection pipeline does not
+exist), and venue-specific formatting. See the chronological entries below
+for the resolution detail.
 
 The earlier internal review's “Minor Revision / submission-ready” verdict is
 superseded by the external audit's “Major revision required” finding. This
@@ -347,6 +354,34 @@ Redaction gate: redact rc=0 then scan rc=0, credential_hits=0 across 113,507
 files with both env-strength flags true (beam secrets root = the B11
 generation); staged evidence byte-identical to scan-verified post-redaction
 canonicals (82/82).
+
+External-audit presentation remediation (2026-12-31, second pass): the
+follow-up external audit of the 77-page package found the replication evidence
+sound but flagged (1) two residual abstract imprecisions, (2) stale audit-trail
+metadata, and (3) the overextended treatment of the supplementary NXAE2
+engineering material. Corrections applied: the abstract now reads "Control
+lanes passed" (not the overbroad "Controls passed") and "weak-tier workload
+provider-filtered" (capturing that the workload was attempted but upstream
+filtering prevented valid execution, not merely "untested"), within the
+200-word cap at 198 words by the pinned counting method. REFERENCE_NOTES
+metadata synchronized to the actual compiled artifact (page/bibliography
+counts), and this record's own opening status corrected for the second time
+(it predated its own same-day additions). The NXAE2 separation: the main-text
+authenticated-envelope paragraph compressed from ~90 lines of dense
+measurement detail to a scoped summary (~24 lines) carrying the headlines and
+honesty boundaries; the appendix compressed from ~331 lines to ~104, with the
+three dense engineering tables (AAD inventory, factor assumptions, boundary
+matrix) folded into pointers to the companion engineering documents where
+that detail already lives and is maintained
+(docs/CRYPTO_ARCHITECTURE_V2.md, docs/CRYPTO_V2_SECTION_SECURITY.md,
+docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md, docs/evidence/crypto_profile_v2/).
+No evidence content was deleted -- the detail was already duplicated between
+the manuscript and the companion documents; the manuscript now cites rather
+than repeats it. Manuscript length 77 -> 72 pages. Remaining length is
+evidence density the reproducibility apparatus requires (reproduction
+appendix, claim-evidence matrix); further shortening would trade against the
+audit-valued reproducibility. 47/47 consistency tests pass after the
+restructure; zero undefined references.
 
 Weak-tier substitution amendment executed, tier absence reconfirmed
 (2026-12-31): when benign probe traffic began passing the iceman upstream
@@ -1505,3 +1540,44 @@ before/after figure is correctly scoped to the Stage-2 decisive rebenchmark
 (BASELINE_ONLY=64 in `before_after.json`) with the caption's explicit
 cross-reference to full-matrix rerun coverage -- the audit Finding-1
 distinction is correctly propagated in both figure content and caption.
+## External-audit remediation round 2026-12-31 (visual QA and presentation items)
+
+The second external audit's agent-actionable items are resolved as follows:
+
+1. **Abstract precision.** ``Controls passed'' corrected to ``Control lanes
+   passed'' and the weak-tier absence reworded as provider-filtered rather
+   than merely untested, within the 200-word cap (198 words).
+2. **Metadata synchronisation.** This record's opening status and
+   `REFERENCE_NOTES.md`'s compiled-PDF line now match the actual submitted
+   files (65 pages, 68 bibliography entries).
+3. **Fresh complete visual QA (replaced the stale 63-page pass).** The
+   rebuilt PDF was inspected page by page. Four genuine layout defects were
+   found and fixed, two of them content-losing: (a) the claim-evidence
+   longtable allotted only 12% width to the claim column, so single rows
+   consumed entire pages and the matrix was unreadable at ordinary zoom --
+   rebalanced (claim 34%) and the matrix now sets multiple rows per page;
+   (b) the assurance table was an unbreakable float 295pt too tall for its
+   page, silently clipping its final rows (independent-review status rows)
+   out of the rendered PDF -- converted to a breakable `xtabular` with
+   continuation headers, all rows now render; (c) the related-work comparison
+   float was 92pt too tall, clipping its final row (the manuscript's own
+   comparison row) below the page boundary -- recovered; (d) unbreakable
+   path/compound tokens produced up to 26 overfull lines protruding into
+   margins -- zero overfull boxes remain. Post-fix verification: zero broken
+   references, zero missing glyphs, zero float-overflow warnings, no
+   near-empty pages.
+4. **Independent assurance (audit items on cryptographic review and external
+   reproduction).** NOT agent-executable and honestly still open; the opening
+   status above carries them as pending human workstreams, and the
+   manuscript's assurance table states the highest achieved evidence level
+   per claim area with independent review marked not-performed where that is
+   the case.
+5. **NXAE2 engineering material.** Compressed in place into a scoped summary
+   (main-text block ~90 to ~24 lines; appendix ~330 to ~104 lines) pointing
+   at the in-repository companion engineering documents rather than duplicating
+   their detail in the manuscript.
+6. **Independent implementation family.** Not executable -- no second
+   implementation of the protection pipeline exists to test against; the
+   manuscript scopes its generalisation claims accordingly in the abstract,
+   the cross-artifact subsection, and the threats-to-validity discussion, and
+   does not claim implementation-family-invariant security.

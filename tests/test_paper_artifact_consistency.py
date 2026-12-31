@@ -840,9 +840,11 @@ def test_adjudication_round_manuscript_corrections_and_ai_review_disclosure():
     totp_block = tex.split("Complete TOTP-artifact disclosure without payload source stopped", 1)[1][:350]
     assert "submitted no solution (0/0 hidden vectors evaluated)" in totp_block
     # Both source-free L4 lanes are named.
-    l4_block = tex.split("Source-free scorable results reached L3--L4", 1)[1][:260]
-    assert "two L4 probe/partial-structural lanes" in l4_block
-    assert "honey-decoy-secrets" in l4_block and "semantics-hidden-vectors" in l4_block
+    l4_block = tex.split("Source-free scorable results reached L3--L4", 1)[1][:320]
+    # typesetting break hints do not change the lane identifiers
+    l4_normalized = l4_block.replace("-\\allowbreak ", "-")
+    assert "two L4 probe/partial-structural lanes" in l4_normalized
+    assert "honey-decoy-secrets" in l4_normalized and "semantics-hidden-vectors" in l4_normalized
     # Build requires NIXON_RELEASE_PIN; legacy alias is runtime-only.
     assert "Builds source the pin only from" in tex
     assert "Both build and run time prefer" not in tex
