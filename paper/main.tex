@@ -3184,7 +3184,9 @@ AI-assisted cryptographic source review & Independent-context AI subagent review
 \paragraph{AI-assisted assurance evidence (not human independent review).}
 An independent-context AI subagent reproduced the committed evidence in a
 clean detached worktree at commit \texttt{9a940916}: \texttt{reproduce.py}
-PASS (54 files), \texttt{scoring\_verifier.py} PASS, synthetic hidden-vector
+PASS (54 files at that revision; the bundle has since grown to 60 files with
+the replication-program evidence, and \texttt{reproduce.py} passes over the
+current bundle), \texttt{scoring\_verifier.py} PASS, synthetic hidden-vector
 demo PASS (10/10, Bubblewrap), and 164 focused tests passed. A second
 independent-context AI adjudicator, working only from blinded scenario/lane
 inputs before comparing with operator classifications, reproduced Policy A/B

@@ -5,7 +5,7 @@ researcher the exact inputs and expected outputs for a clean-room check; the
 discrepancy log below is intentionally empty until an independent run occurs.
 It does not claim third-party validation.
 
-## 1. Historical Campaign G2 bundle (54 files)
+## 1. Historical Campaign G2 bundle (60 files)
 
 Source revision for the historical paper evidence: commit `72525942` on branch
 `crypto-profile-v2` (feature branch; historical artifacts themselves remain
@@ -20,7 +20,7 @@ python3 hidden_vector_evaluator.py --demo
 sha256sum -c SHA256SUMS
 ```
 
-Expected key outcomes: `reproduce.py` PASS over 54 files; `scoring_verifier.py`
+Expected key outcomes: `reproduce.py` PASS over 60 files; `scoring_verifier.py`
 PASS (separately implemented internal verifier, not independent validation);
 `synthetic_vectors.json`/demo deterministic; no operator home paths in bundle
 text. Raw operator workspaces, provider logs and raw memory captures are not
@@ -92,7 +92,7 @@ operator-local.
 
 | Item | Expected (operator-reported) | Independent result | Status / notes |
 |---|---|---|---|
-| 54-file bundle checksums | PASS | PENDING | — |
+| 60-file bundle checksums | PASS | PENDING | — |
 | scoring_verifier | PASS | PENDING | — |
 | v2 test suite | operator-reported PASS | PENDING | — |
 | v2 example build/run | rc=0 / expected output | PENDING | — |

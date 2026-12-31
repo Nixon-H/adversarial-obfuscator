@@ -1581,3 +1581,32 @@ The second external audit's agent-actionable items are resolved as follows:
    manuscript scopes its generalisation claims accordingly in the abstract,
    the cross-artifact subsection, and the threats-to-validity discussion, and
    does not claim implementation-family-invariant security.
+
+Follow-on work in the same round, toward the independent-assurance items:
+
+7. **Reproduction-bundle repair (item 4 readiness).** Verification of the
+   reproduction sequence found a genuine defect: the matrix-replication
+   integration commit (`385cd57d`) had updated `claim_evidence_matrix.json`
+   without regenerating `paper/artifact/SHA256SUMS`, so `reproduce.py`
+   failed checksum verification -- an external reproducer would have hit
+   FAIL on the first step. `SHA256SUMS` regenerated; the full sequence
+   (`reproduce.py`, `scoring_verifier.py`, hidden-vector demo,
+   `sha256sum -c`) now passes over all 60 current bundle files.
+   `docs/INDEPENDENT_REPRODUCTION.md` file counts corrected 54 -> 60, and
+   the manuscript's reproduction paragraph notes the bundle growth.
+8. **Review scope widening (item 3 readiness).** `docs/EXTERNAL_SECURITY_REVIEW.md`
+   previously scoped only the NXAE2/v2 material; the audit asked for review
+   of NXS1 *and* NXAE2. The readiness record now includes the NXS1
+   implementation scope and NXS1-specific review questions, so a commissioned
+   human review covers both constructions.
+9. **NXS1 independent-context AI review commissioned.** The existing
+   AI-assisted cryptographic reviews covered only the NXAE2 redesign; the
+   evaluated NXS1 construction had no independent-context review even in the
+   AI-assisted class. An independent-context AI review of the NXS1
+   implementation (keystream composition, nonce derivation, malleability
+   surface, leakage, disclosure completeness) was commissioned in an
+   independent context; the report is integrated under
+   `docs/evidence/ai_assurance/` with the same honest AI-assisted-not-human
+   labeling in the follow-up commit of this round. This widens the
+   AI-assisted evidence class; it does not substitute for the pending
+   human review.

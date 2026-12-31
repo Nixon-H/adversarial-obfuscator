@@ -1,4 +1,4 @@
-# External Security Review Record — `nx-crypto-v2` / Campaign G2
+# External Security Review Record — NXS1 (Campaign G2 evaluated construction) and `nx-crypto-v2`/NXAE2
 
 **Status: NOT PERFORMED / PENDING.** No independent reviewer has been
 commissioned, no signed or attributable review report exists, and no findings
@@ -29,6 +29,29 @@ an external reviewer.
     `docs/CRYPTO_KEY_LIFECYCLE_V2.md`, `docs/CRYPTO_THREAT_MODEL_V2.md`,
     `docs/CRYPTO_V2_SECTION_SECURITY.md`, `docs/CRYPTO_V2_MEMORY_FORENSICS.md`
   - emitted runtime source from a built artifact (not only module source)
+
+## NXS1 scope addition (widened 2026-12-31)
+
+The second external audit asked for review of **both** the evaluated NXS1
+stream-envelope construction and the later NXAE2 redesign; this record
+previously scoped only the v2 material. The NXS1 implementation under review:
+`obfuscator/core/utils.py` (`fast_xor_bytes`, `STREAM_XOR_MAGIC`,
+`stream_xor_bytes` and the key/nonce derivation helpers) and the envelope
+packing/consumption paths in `obfuscator/core/pipeline.py` (`_xor_decrypt`
+and the loader emission). Review questions specific to NXS1:
+
+1. Exact keystream primitive composition (hash input ordering, counter
+   encoding, truncation) versus the authors' displayed characterization.
+2. Digest-derived nonce construction: collision/reuse properties across
+   builds, keys, plaintexts, seeded rebuilds and cross-artifact key reuse.
+3. Unauthenticated malleability: where decrypted content flows on the loader
+   side, what integrity checking exists before use, worst-case attacker
+   outcome for in-transit bit manipulation.
+4. Deterministic leakage surface (plaintext equality, prefix/length
+   relationships) and the XOR key-composition input ordering/domain
+   separation.
+5. Whether the paper's disclosed NXS1 limitation set is complete — the
+   highest-value review output is any undisclosed weakness.
 
 ## Review questions / checklist
 
