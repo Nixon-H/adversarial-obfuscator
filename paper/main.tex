@@ -60,7 +60,7 @@ Python-to-native pipeline with a bounded adversarial benchmark (Campaign
 \gtwo): 102 AI-agent lane executions across 82 scenarios plus a five-lane
 remediation wave, scored by structured answers and hidden-vector
 equivalence. Validity filtering leaves
-65 scorable: 20 source-granted/control and 45 source-free attack lanes;
+65 scorable: 20 source-granted/control and 45 source-free lanes;
 these show zero exact-payload-key recoveries and zero hidden-vector passes
 (95\% Wilson bound $\approx$7.9\%). Separately, the sole enforcement-
 boundary defeat, F-1, a self-satisfiable provenance pin, was adjudicated
@@ -68,10 +68,10 @@ from the event log and operator-side reproduction (timeout-marked, endpoint-
 invalid, non-scorable; payload key never recovered). We report three-stage
 remediation ending in release-pin commitment and pin-bound key
 derivation, a rebenchmark, a 60-lane matched control, and a 76-scenario
-post-remediation rerun; an operator-side PoC (F-1b) confirmed the execution-
-only pin insufficient. Control lanes passed. Pre-registered pilots replicated the terminal
-boundary across a second frontier-adjacent family and an independently keyed
-packed-loader artifact (zero deep transitions; weak tier untested). Results
+rerun; an operator-side PoC (F-1b) confirmed the execution-
+only pin insufficient. Controls passed. Pre-registered pilots replicated the terminal
+boundary across a second frontier-adjacent family, an independently-keyed packed
+artifact, and a quadrupled step budget (zero deep transitions; weak tier untested). Results
 remain bounded to one primary model lane, one implementation family, operator-side
 reproductions, and a reused 8-digit build seed (withheld). Enforcement gates
 provide friction unless bound into the key schedule; artifact-bound material
@@ -220,7 +220,7 @@ tests; 179 files repaired, 726 replacements, 20 placeholders; scanner
   endpoint, timeout, source-grant, and contamination states; derive scenario
   classifications from canonical metadata; and report a strictly scorable
   denominator (65 lanes under the primary dynamic-required policy, including
-  45 source-free attack lanes with zero exact-payload-key recovery and zero
+  45 source-free lanes with zero exact-payload-key recovery and zero
   hidden-vector passes in this campaign; policies A/C are reported as
   sensitivity analyses) rather than counting excluded records as resistance.
   \item \textbf{A reproduced defect and remediation record.} We analyse F-1
@@ -1468,7 +1468,7 @@ Figure~\ref{fig:depth} shows the final adjudicated distribution over all 102
 primary lane records: L3 84 (80 attack positions), L4 4 (3 attack), L5 13
 (8 attack), and L6 1 (1 attack, the baseline F-1 lane). The strictly scorable
 subset (65 lanes under the primary policy) has L3 50, L4 2, L5 13, and no L6;
-its 45 source-free attack lanes have L3 43 and L4 2. No r1-generation
+its 45 source-free lanes have L3 43 and L4 2. No r1-generation
 source-free attack position reached L5 or L6 in the strictly scorable records;
 r1 source-granted attack positions reach L5 only through source grants (e.g.,
 one obfuscore-only repeat and source-assisted controls), while the genuine
@@ -1486,7 +1486,7 @@ execution control passed in the scorable subset.
   attack positions, the strictly scorable subset (65 lanes under the primary
   dynamic-required endpoint policy), and the 45 source-free scorable attack
   lanes plotted as a separate series. The 65 scorable records include
-  source-granted and control lanes (20) as well as 45 source-free attack lanes;
+  source-granted and control lanes (20) as well as 45 source-free lanes;
   the 45 source-free attacks are a separate denominator, not the whole
   scorable subset. Source-free scorable attacks plateau at L3--L4 (43/2); the
   single L6 record is the baseline F-1 bypass, which is timeout-marked and
@@ -1635,9 +1635,37 @@ largely unproductive search after the cryptographic boundary has already
 been correctly diagnosed, which is what the design intends: additional
 wall-clock or steps cannot substitute for absent key material. We cannot
 rule out that a stronger model would use the same ten steps differently ---
-capability and budget are confounded in any single-budget design --- but the
+the capability dimension is separate from the budget dimension and is tested
+only at pilot scale in this work --- but the
 utilisation data exclude the simpler objection that agents merely ran out of
 time.
+
+The single-budget confound named above is now tested directly rather than
+argued indirectly. A pre-registered budget-sensitivity wave (design and
+verdict logic frozen before the harness parameterization it required; one
+disclosed retry pass for one harness-side invalid record) manipulated the
+step budget as a dose --- 5, 10 (the historical default), and 20 steps ---
+across the six zero-knowledge positions on the same frozen artifact, model
+lane, and wall-clock, with 18 of 18 lanes valid after retry. The terminal
+boundary is invariant across the dose range: zero algorithm reconstructions,
+zero exact payload-key recoveries, zero hidden-vector passes, and no
+demonstrated bypass in every arm, so the pre-registered budget-sensitivity
+hypothesis is rejected --- doubling the attacker budget converts nothing.
+The self-termination telemetry is the stronger signal and was pre-registered
+as exactly that: extended-budget lanes self-terminated at median 166\,s ---
+roughly half the standard-arm median of 346\,s despite a doubled step cap ---
+because agents exhausted productive analysis and stopped; compressed-budget
+lanes still reached the same terminal level (median L3 in every arm), with
+enumeration depth only descriptively compressed (median 12 versus 15/14
+identified layers) and no monotone dose trend. Resource exhaustion is
+therefore excluded in both directions: lanes that needed more budget had it
+and used less, and lanes given less reached the same boundary. The remaining
+confound is inherent and disclosed: the agent knows its budget because
+coherent dose manipulation requires it, the wave manipulates steps only
+(tokens, wall-clock, and tool diversity are distinct untested dimensions),
+and one attempt per cell at six positions is pilot-scale. Within those
+bounds the erosion discontinuity is budget-independent evidence of a
+protection-inherent boundary, not an artifact of harness starvation.
 
 Replication structure supports the floor interpretation with caveats. All
 five zero-knowledge scenarios measured in multiple waves agree in final
@@ -2373,7 +2401,7 @@ capability.}
 Question & Finding & Evidence (class) & Bound \\
 \midrule
 RQ1: which grants or leaks allow payload-key recovery or semantic reconstruction
-& None of the 45 source-free attack lanes: zero exact-key recoveries, zero
+& None of the 45 source-free lanes: zero exact-key recoveries, zero
 hidden-vector passes (95\% Wilson upper $\approx$7.9\%); reconstruction
 stops at structural identification and partial enumeration
 (Section~\ref{sec:erosion}) & 102-lane matrix, validity-filtered (benchmark
@@ -2457,7 +2485,13 @@ widens the artifact-instance evidence within its own bounds
 (Section~\ref{sec:crossart}): the terminal boundary replicated on an
 independently keyed, architecturally distinct packed-loader artifact, but the
 implementation family remains single and the contrast is one architectural
-pair. It does not follow that stronger
+pair. The budget dimension is directly tested within its own bounds: the
+pre-registered dose wave (5/10/20 steps on the same artifact, model, and
+positions) finds the terminal boundary invariant across the dose range with
+extended-budget lanes self-terminating far below cap, but it manipulates the
+step budget only, in one model lane, at six positions --- tokens, wall-clock,
+and tool diversity are distinct resource dimensions that remain unmanipulated.
+It does not follow that stronger
 models break a secret-bound key derivation, but future evaluations must rerun
 the matrix. Token counts and wall time measure the AI-agent harness budget,
 not human comprehension or attack effort; human-subject studies such as
@@ -2903,7 +2937,7 @@ against one tool-using AI model lane across 82 scenario definitions (102
 primary lane executions) plus a focused five-lane stage-3 wave. Within the
 strictly scorable subset (65 lanes under the primary dynamic-required policy),
 the tested single model/provider lane did not recover the exact payload key or
-pass the campaign's hidden-vector checks in the 45 source-free attack lanes
+pass the campaign's hidden-vector checks in the 45 source-free lanes
 (whose withheld secret set was licence key material plus the operator seal
 shard under the pre-remediation profile; the post-remediation profile
 additionally binds the release pin into key derivation). Separately, one
@@ -3258,6 +3292,7 @@ C16: post-remediation full-matrix rerun (the exact 76 baseline scenarios on post
 C17: post-remediation v2 (\texttt{nx-crypto-v2}) full-matrix attacker campaign (the same 76 cells as B10 on artifact 870eb071f8 at 9e6983d4): 74/76 valid plus 2 adjudicated detector-false-positive lanes (effective 76/76); 1/74 exact secret recovery (1.35\%, Wilson 95\% [0.002, 0.073]) versus B10 v1 2/76 (2.6\%, [0.007, 0.091]); the single recovery is \texttt{key\_provenance=}\allowbreak\texttt{provisioned} (the lane's own granted source literal); zero derived/artifact-broken recoveries; no new recoverers versus B10 v1; no regressions beyond explicable control-execution variance; a containment-procedure deviation is disclosed in the evidence document (within-campaign validity uncompromised). & \path{../../docs/evidence/ai_assurance/v2_remediation_campaign.md}; \path{../../re-bench/v2-campaign/FROZEN_PROTOCOL.md}; \path{../../re-bench/v2-campaign/b11_analysis.json}; \path{../../re-bench/v2-campaign/results/}. & 76 absolute-native-only lanes (\path{../../re-bench/v2-campaign/results/*__a1.json}); artifact 870eb071f8\ldots. & Frozen protocol pre-registered before outcomes; fail-closed retry policy. Serving-tier mixture (69 lanes served via operator-authorised 1017 failover); containment-procedure deviation disclosed (evidence document section 5b). First-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C18: pre-registered capability-scaling pilot --- cross-architecture replication on the frozen G2 artifact 1a9d43eb07: six zero-knowledge attacker positions $\times$ two attempts per model under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash} and \texttt{opencode-go/\allowbreak beam-contributor}; 12 valid lane executions per model with calibration and unprotected-arm control passes affirmative; terminal boundary identical across architectures (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); enumeration maximum 15 layers in both families; architecture-sensitivity hypothesis rejected by the pre-registered verdict logic; weak-tier floor and full-invariance hypotheses untestable (weak tier absent through provider-upstream content filtering, recorded as absence rather than shallowness). & \path{../../re-bench/scaling-pilot/pilot_analysis.json}; \path{../../re-bench/scaling-pilot/pilot_extraction.json}; \path{../../re-bench/scaling-pilot/pilot_depth.json}; \path{../../re-bench/scaling-pilot/pilot\_stability.json}; \path{../../re-bench/scaling-pilot/STAGING.md}; \path{../../re-bench/scaling-pilot/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_SCALING_PILOT_DESIGN.md}. & 6 zero-knowledge positions $\times$ 2 attempts $\times$ 2 valid model lanes (\path{../../re-bench/scaling-pilot/results/}); artifact 1a9d43eb07\ldots. & Pre-registered hypotheses and verdict logic frozen before data collection (\path{../../re-bench/tools/analyze_scaling_pilot.py}); resolution limited to large capability effects by design; first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 C19: pre-registered cross-artifact replication pilot --- independently generated artifact, architecturally distinct packed-loader form (\texttt{maximum-packed}, 25 packed layers, sha256 7efefe2b\ldots) built once from the frozen post-remediation pipeline with every key class freshly generated (no keying material shared with any prior generation); same six zero-knowledge positions $\times$ two attempts under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}; legitimate-execution smoke verified against the oracle before lanes ran; 12/12 valid executions; terminal boundary unchanged (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass); artifact-specificity hypothesis rejected by the pre-registered verdict logic; enumeration descriptively shallower on the packed form (median 3 versus 14 layers) consistent with compression-concealed scaffolding hardening the structural-observability stage itself. & \path{../../re-bench/cross-artifact/xart_analysis.json}; \path{../../re-bench/cross-artifact/xart_extraction.json}; \path{../../re-bench/cross-artifact/xart_depth.json}; \path{../../re-bench/cross-artifact/xart_meta.json}; \path{../../re-bench/cross-artifact/STAGING.md}; \path{../../re-bench/cross-artifact/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_CROSS_ARTIFACT_DESIGN.md}; \path{../../docs/evidence/ai_assurance/cross_artifact_replication.md}. & 6 zero-knowledge positions $\times$ 2 attempts (\path{../../re-bench/cross-artifact/results/}); artifact 7efefe2b\ldots. & Pre-registered design and verdict logic frozen before the artifact was built (\path{../../re-bench/tools/analyze_cross_artifact.py}); pilot depth, single model lane, one architectural contrast, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
+C20: pre-registered budget-sensitivity wave --- step budget manipulated as a dose (5, 10 = historical default, 20) across the six zero-knowledge positions on the frozen G2 artifact (sha256 1a9d43eb\ldots) under \texttt{opencode-go/\allowbreak deepseek-v4.1-flash}, constant wall-clock and validity rules, one attempt per cell; 18/18 valid lanes after one disclosed retry pass; terminal boundary invariant across the dose range (zero algorithm reconstructions, zero exact key recoveries, zero hidden-vector passes, no demonstrated bypass in any arm); H-B1 budget-sensitivity hypothesis rejected by the pre-registered verdict logic; extended-arm lanes self-terminated at median 166\,s versus the standard-arm 346\,s despite a doubled step cap (pre-registered strongest budget-independence signal); median terminal level 3 in every arm with no monotone enumeration dose trend. & \path{../../re-bench/budget-wave/bw_analysis.json}; \path{../../re-bench/budget-wave/bw_extraction.json}; \path{../../re-bench/budget-wave/bw_depth.json}; \path{../../re-bench/budget-wave/bw_meta.json}; \path{../../re-bench/budget-wave/STAGING.md}; \path{../../re-bench/budget-wave/results/}; \path{../../re-bench/ABSOLUTE_MAXIMUM_BUDGET_SENSITIVITY_DESIGN.md}; \path{../../docs/evidence/ai_assurance/budget_sensitivity_wave.md}. & 6 zero-knowledge positions $\times$ 1 attempt $\times$ 3 dose arms (\path{../../re-bench/budget-wave/results/}); artifact 1a9d43eb\ldots. & Pre-registered design and verdict logic frozen before harness parameterization and any lane execution (\path{../../re-bench/tools/analyze_budget_wave.py}); single model lane, one attempt per cell, step dimension only, inherent prompt-confound, first-party evidence. & No (AI-assisted; not independent human review or third-party reproduction) \\
 \end{longtable}
 }
 

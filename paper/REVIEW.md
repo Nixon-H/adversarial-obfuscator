@@ -273,6 +273,42 @@ abstract revised within the 200-word cap; conclusion widened precisely.
 Residual bounds: single implementation family, one architectural contrast,
 pilot depth, first-party evidence throughout.
 
+Budget-sensitivity wave completed and integrated (2026-12-31): the
+pre-registered dose wave (design frozen before the harness parameterization it
+required; verdict logic frozen before any lane executed; operator decision
+item D4pre) manipulated the agentic step budget directly -- arms of 5, 10
+(historical default), and 20 steps across the six zero-knowledge positions on
+the frozen G2 artifact, deepseek lane, constant wall-clock and validity rules,
+one attempt per cell. Execution: 18/18 valid lanes after exactly one
+pre-registered retry pass rescued the single harness-side invalid record
+(opencode workspace storage damage, not model behavior; invalid record
+preserved). Outcome: the terminal boundary is invariant across the dose range
+-- zero algorithm reconstructions, zero exact payload-key recoveries, zero
+hidden-vector passes, no demonstrated bypass in any arm. H-B1
+(budget-sensitivity of deep outcomes) is REJECTED: doubling the attacker
+budget converts nothing. The pre-registered self-termination telemetry is the
+stronger budget-independence signal: extended-arm lanes self-terminated at
+median 166 s versus the standard-arm 346 s despite a doubled step cap --
+agents exhausted productive analysis and stopped rather than being cut off.
+H-B2 descriptive: median terminal level 3 in every arm, enumerated layers
+12/15/14 with no monotone dose trend. The harness parameterization
+(ABSMAX_BUDGET_STEPS) is byte-identical in default behavior (sha256-pinned,
+regression-tested); the pre-existing step-limit test was updated to pin the
+semantic contract in the rendered default prompt. Disclosures carried: the
+inherent prompt-text confound (agent knows its budget), single attempt per
+cell, steps as the only manipulated resource dimension. Redaction gate:
+redact rc=0 then scan rc=0, credential_hits=0 across 102,087 files with
+env_secret_root_configured and env_build_root_configured both true in a
+single full-strength iteration; staged copies verified byte-identical to
+the scan-verified sources. Evidence staged into
+re-bench/budget-wave/. Paper integration: dose-response paragraph after the
+budget-utilisation passage in the erosion section (the "single-budget design"
+caveat reconciled to the capability dimension it actually describes); threats
+paragraph widened; claim row C20 added to the matrix JSON and longtable. The
+resource-exhaustion objection -- that the discontinuity might be a harness
+starvation artifact -- is now contradicted by direct dose manipulation within
+the stated bounds.
+
 ## 1b. Second audit pass resolutions (2026-12-20)
 
 | Finding | Resolution |
