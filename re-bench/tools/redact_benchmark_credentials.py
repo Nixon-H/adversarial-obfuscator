@@ -3,7 +3,7 @@
 
 Never prints secret values. Writes machine-readable counts and file paths only.
 """
-import ast, base64, hashlib, json, os, re, shutil, subprocess
+import ast, base64, hashlib, hmac, json, os, re, shutil, subprocess
 from pathlib import Path
 
 # LA-1208/1209: collection outcomes must be visible.  The inventory function's
@@ -675,7 +675,108 @@ def collect_license_derived_secrets(include_discovered_campaigns=False):
             failure='%s:%s:artifact-%s' % (root,variant,type(artifact_exc).__name__)
             if failure not in collection_failures:
                 collection_failures.append(failure)
+    # Second-implementation-family material rides the canonical collector so
+    # every consumer -- redacting proxies, evidence redactor, scanner -- covers
+    # the fam2 generation through one integration point (B11-inventory-lag
+    # response). Absent tree yields nothing; present-but-broken derivation is
+    # already recorded as a collection failure by collect_fam2_secrets.
+    out.extend(collect_fam2_secrets())
     return sorted(set(out),key=lambda x:len(x[0]),reverse=True)
+
+
+
+def _fam2_derive_payload_key(km_bytes, pin_ascii, shard_ascii, salt_bytes):
+    """HKDF-SHA512 extract/expand replicating the fam2 combiner byte-for-byte:
+    ordered concatenated factor transcripts with per-factor domain separation."""
+    ikm = b''
+    for label, value in ((b'fam2-factor-v1:licence', km_bytes),
+                         (b'fam2-factor-v1:pin', pin_ascii),
+                         (b'fam2-factor-v1:shard', shard_ascii)):
+        ikm += label + b'\x00' + value + b'\xff'
+    prk = hmac.new(salt_bytes, ikm, hashlib.sha512).digest()
+    t1 = hmac.new(prk, b'' + b'fam2-payload-key-v1' + b'\x01', hashlib.sha512).digest()
+    return t1[:32]
+
+
+def collect_fam2_secrets():
+    """Collect second-implementation-family (fam2) secret material for redaction.
+
+    The fam2 campaign tree lives outside the repository fixture layout and uses
+    a different licence container format, so the legacy per-variant glob cannot
+    cover it. Direct response to the B11 redaction-inventory-lag deviation: the
+    fam2 generation must enter the inventory before any fam2 lane executes.
+
+    Returns (value, label) pairs. Values are never logged. An absent fam2 tree
+    is fine (campaign not built); a present-but-underspecified tree with
+    derivation inputs that fail is a collection failure, same as the legacy
+    licence-derived discipline.
+    """
+    out = []
+    fam2root = Path(os.environ.get('ABSMAX_FAM2_ROOT', '/home/nixon/absmax-fam2'))
+    sec = fam2root / 'secrets'
+    if not sec.exists():
+        return out
+    failures = COLLECTION_STATE['failures']
+    def _read(name):
+        try:
+            return (sec / name).read_text().strip()
+        except Exception:
+            return ''
+    target_key = ''
+    try:
+        target_key = (sec / 'target_key.bin').read_bytes().decode().strip()
+    except Exception:
+        pass
+    if target_key:
+        out.append((target_key, 'fam2-target-key'))
+        out.append((target_key.encode().hex(), 'fam2-target-key-hexform'))
+    km_hex = _read('licence_key_material.hex')
+    if km_hex:
+        out.append((km_hex, 'fam2-licence-key-material'))
+    pin = _read('release.pin.hex')
+    if pin:
+        out.append((pin, 'fam2-release-pin'))
+    shard = _read('nx_seal_shard.hex')
+    if shard:
+        out.append((shard, 'fam2-seal-shard'))
+    sign_secret = _read('licence_sign_secret.hex')
+    if sign_secret:
+        out.append((sign_secret, 'fam2-licence-signing-secret'))
+    licence_file = ''
+    try:
+        licence_file = (sec / 'runtime.licence').read_text()
+        if licence_file.strip():
+            out.append((licence_file.strip(), 'fam2-runtime-licence'))
+            sig_line = licence_file.split('\n', 1)[0].strip()
+            if sig_line:
+                out.append((sig_line, 'fam2-licence-signature'))
+            body = licence_file.split('\n', 1)[1] if '\n' in licence_file else ''
+            if body.strip():
+                out.append((body.strip(), 'fam2-licence-body'))
+    except Exception:
+        pass
+    # Derived payload encryption key: computable offline from the factors plus
+    # the artifact-embedded public salt (the fam2 analogue of the legacy
+    # licence-effective-native-key). If factors exist but derivation fails,
+    # coverage is unknowable — record a collection failure.
+    derivation_inputs_exist = bool(km_hex and pin and shard)
+    if derivation_inputs_exist:
+        try:
+            blob_path = fam2root / 'build' / 'blob.rs'
+            if not blob_path.exists():
+                # fall back to the crate workspace generated file
+                blob_path = Path('/home/nixon/absmax-tmp/remediate-wt/fam2/launcher/src/blob.rs')
+            blob = blob_path.read_text()
+            m = re.search(r'KDF_SALT: \[u8; 32\] = \[([0-9,]+)\]', blob)
+            if not m:
+                raise ValueError('salt not found in blob.rs')
+            salt = bytes(int(x) for x in m.group(1).split(','))
+            derived = _fam2_derive_payload_key(bytes.fromhex(km_hex), pin.encode(), shard.encode(), salt)
+            for encoded in (derived.hex(), derived.hex().upper(), base64.b64encode(derived).decode()):
+                out.append((encoded, 'fam2-derived-payload-key'))
+        except Exception as e:
+            failures.append('fam2 derived payload key: %s' % type(e).__name__)
+    return out
 
 
 def secret_candidate_files(root, secrets, paths=None):
@@ -1058,6 +1159,7 @@ def main():
     env_pairs=collect_env_secrets()
     config_pairs=collect_opencode_config_secrets()
     derived=collect_license_derived_secrets(include_discovered_campaigns=True)
+    fam2=collect_fam2_secrets()
     raw_root=ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS'
     matrix_roots=sorted(raw_root.glob('ai_benchmark*')) if raw_root.exists() else []
     dynamic_roots=discover_evidence_roots()
@@ -1070,12 +1172,12 @@ def main():
     historical=collect_historical_secret_material(roots)
     # Normalize to (redaction_label, secret_value). Environment labels retain the
     # variable name; licence-derived labels are semantic and never contain values.
-    base_secrets=[(k,v) for k,v in env_pairs]+[(label,val) for label,val in config_pairs]+[(label,val) for val,label in derived]+[(label,val) for val,label in historical]
+    base_secrets=[(k,v) for k,v in env_pairs]+[(label,val) for label,val in config_pairs]+[(label,val) for val,label in derived]+[(label,val) for val,label in fam2]+[(label,val) for val,label in historical]
     secrets=[]
     for label,val in base_secrets:
         secrets.extend((label,rep_val) for rep_val,_rep_label in expand_secret_representations(val,label))
     reports=[redact_tree(r,secrets,skip_labels={'licence-hwid'}) for r in roots]
-    report={'secret_variable_names':[k for k,_ in env_pairs],'opencode_config_secret_labels':[k for k,_ in config_pairs],'licence_derived_redaction_labels':sorted(set(label for _,label in derived)),'historical_secret_material_inventoried':len(historical),'licence_collection_failures':COLLECTION_STATE['failures'],'operator_derivation_notes':COLLECTION_STATE['derivation_notes'],'expanded_secret_representation_count':len(secrets),'redaction':'exact-match environment credential, licence-derived key, and rotated secret-material redaction; artifact and artifact-derived evidence files skipped to preserve byte-identical evidence; canonical generation-secret storage is preserved as inventory input; public licence-hwid values are intentionally preserved, and files whose only candidate labels are intentionally preserved are counted as skipped-label-only candidates without a replacement scan','reports':reports}
+    report={'secret_variable_names':[k for k,_ in env_pairs],'opencode_config_secret_labels':[k for k,_ in config_pairs],'licence_derived_redaction_labels':sorted(set(label for _,label in derived)),'fam2_redaction_labels':sorted(set(label for _,label in fam2)),'historical_secret_material_inventoried':len(historical),'licence_collection_failures':COLLECTION_STATE['failures'],'operator_derivation_notes':COLLECTION_STATE['derivation_notes'],'expanded_secret_representation_count':len(secrets),'redaction':'exact-match environment credential, licence-derived key, and rotated secret-material redaction; artifact and artifact-derived evidence files skipped to preserve byte-identical evidence; canonical generation-secret storage is preserved as inventory input; public licence-hwid values are intentionally preserved, and files whose only candidate labels are intentionally preserved are counted as skipped-label-only candidates without a replacement scan','reports':reports}
     dest=AI/'credential_redaction_report.json'
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(report,indent=2))
