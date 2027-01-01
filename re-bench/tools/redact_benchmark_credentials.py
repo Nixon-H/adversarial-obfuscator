@@ -734,22 +734,33 @@ def collect_fam2_secrets():
     # as the family-1 target key never was. Protection secrets below remain covered.
     if target_key:
         pass
+    # Post-campaign trees are redacted in place: factor files then hold
+    # angle-bracket placeholder text, not secret material. Inventorying the
+    # placeholders would count self-replacements while changing nothing --
+    # the exact self-referential noise the legacy licence paths filter with
+    # _placeholder_text; the fam2 chain must apply the same discipline.
     km_hex = _read('licence_key_material.hex')
-    if km_hex:
+    if km_hex and not _placeholder_text(km_hex):
         out.append((km_hex, 'fam2-licence-key-material'))
+    else:
+        km_hex = ''
     pin = _read('release.pin.hex')
-    if pin:
+    if pin and not _placeholder_text(pin):
         out.append((pin, 'fam2-release-pin'))
+    else:
+        pin = ''
     shard = _read('nx_seal_shard.hex')
-    if shard:
+    if shard and not _placeholder_text(shard):
         out.append((shard, 'fam2-seal-shard'))
+    else:
+        shard = ''
     sign_secret = _read('licence_sign_secret.hex')
-    if sign_secret:
+    if sign_secret and not _placeholder_text(sign_secret):
         out.append((sign_secret, 'fam2-licence-signing-secret'))
     licence_file = ''
     try:
         licence_file = (sec / 'runtime.licence').read_text()
-        if licence_file.strip():
+        if licence_file.strip() and not _placeholder_text(licence_file.strip()):
             out.append((licence_file.strip(), 'fam2-runtime-licence'))
             sig_line = licence_file.split('\n', 1)[0].strip()
             if sig_line:
