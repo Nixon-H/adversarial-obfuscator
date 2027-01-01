@@ -12,9 +12,12 @@ import sys
 import os
 import tempfile
 
+import pytest
+
 PIPELINE = os.path.join(os.path.dirname(__file__), "..", "scripts", "build.py")
 
 
+@pytest.mark.nixon_timeout(2500)
 def test_pipeline_trivial_payload_maximal_build():
     """End-to-end maximal build of a trivial payload.
 
@@ -36,6 +39,7 @@ def test_pipeline_trivial_payload_maximal_build():
         assert "DONE" in result.stdout or "DONE" in result.stderr
 
 
+@pytest.mark.nixon_timeout(2500)
 def test_pipeline_with_obfuscation():
     """Full maximal pipeline on a two-binding payload (no stage may be
     skipped: the skip spellings no longer exist)."""
