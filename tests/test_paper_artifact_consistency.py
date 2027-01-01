@@ -1440,6 +1440,13 @@ def test_completed_campaigns_not_described_as_open_in_current_docs():
     entries = {entry["id"]: entry for entry in ledger["entries"]}
     assert "capability envelope" in entries["B09"]["notes"]
     assert "matrix-replication-beam" in entries["B09"]["notes"]
+    # the family-2 cross-implementation replication completed 2026-12-31; the
+    # REVIEW.md status header originally predated it. The correction (not the
+    # erasure) must be present — the preserved historical quote is intentional.
+    review = (ROOT / "paper" / "REVIEW.md").read_text(encoding="utf-8")
+    assert "third stale-propagation correction" in review
+    assert "H-FAM1" in review
+    assert "replicated cross-implementation at pilot depth" in review
 
 
 def test_frozen_analyzers_recompute_verdicts_portably(tmp_path):

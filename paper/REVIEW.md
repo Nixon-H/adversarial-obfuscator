@@ -26,11 +26,23 @@ workstreams: multi-host replication of the memory/performance measurements,
 independent human cryptographic review, independent human
 reproduction/adjudication, weak-tier floor evidence (blocked on provider
 quota windows; continuation amendment frozen, watcher armed),
-implementation-family replication (the cross-artifact pilot replicates across
-independent artifact instances and the native-only/packed architectural
-contrast, but a second implementation of the protection pipeline does not
-exist), and venue-specific formatting. See the chronological entries below
+and venue-specific formatting. See the chronological entries below
 for the resolution detail.
+
+*Status corrected 2027-01-01 (third stale-propagation correction; the
+2026-12-31 status text above predates the same-day family-2 completion and is
+preserved here as the historical record):* the implementation-family
+replication workstream listed as pending above has since been executed at
+pilot depth — the independently implemented second protection family (Rust:
+payload/launcher/protector/licence tooling, `fam2/`) exists, and the
+pre-registered cross-implementation replication completed with 12/12 valid
+zero-knowledge lane executions: H-FAM1 (implementation-family specificity of
+the erosion discontinuity) REJECTED, zero deep outcomes — the discontinuity
+replicated cross-implementation at pilot depth (`re-bench/family2/`,
+`analyze_family2.py`). What genuinely remains open in this workstream is
+full-matrix-depth family-2 replication and the human-independent re-execution;
+the earlier sentence's claim that a second implementation "does not exist" is
+superseded.
 
 The earlier internal review's “Minor Revision / submission-ready” verdict is
 superseded by the external audit's “Major revision required” finding. This
