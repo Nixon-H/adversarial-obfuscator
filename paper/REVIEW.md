@@ -1915,3 +1915,48 @@ venue-dependent and are not claimed here.
 Verification: 47/47 consistency tests; LEDGER.json revalidated; consistency
 scan confirms remaining NOT_RESOLVED mentions are the legend definition and
 the intentional historical quotation only.
+
+## 2027-01-01 (3) — fourth external audit round: portable-analyzer remediation and reproducibility-package repair
+
+A deeper external audit independently executed the frozen campaign analyzers
+inside the clean release package. Verdicts: scaling pilot, matrix replication,
+budget wave, cross-artifact and family-2 analyzers all recomputed PASS — but
+the B11 and B10 analyzers FAILED portable recomputation: both hardcoded
+operator-private paths for lane results and for the workspace tree backing
+key-provenance classification, so the clean-package run produced a zero-lane
+output instead of the published verdict. The audit also found paper/main.bbl
+absent from the package (untracked via a generic LaTeX gitignore rule), making
+the manifest's rebuildable-paper claim false in practice: a fresh compile
+produced a 64-page undefined-citation document.
+
+Remediation, all verified in both modes:
+
+1. Both analyzers refactored: explicit input directories, package-relative
+   defaults, loud failure (exit 2, no output) on missing lane evidence. The
+   frozen verdict logic is unchanged — proven by byte-identical reproduction
+   of both published analyses in BOTH modes (package evidence plus redacted
+   provenance record, and operator workspaces scanned live), not asserted.
+2. Redacted machine-readable key_provenance_record.json generated for both
+   campaigns from the authoritative workspaces by the identical classification
+   logic, carrying scan-coverage evidence and no secret values; regeneration
+   cross-checked against published rows exactly (76/76 in both campaigns).
+3. paper/main.bbl is now tracked; a clean-extraction rebuild from only the
+   committed paper files reproduces the shipped PDF byte-for-byte
+   (721af485…, 72 pages) — the exact scenario the audit demonstrated failing.
+4. The documentation-consistency guard is extended: a new test cross-validates
+   LEDGER.json against every individual blocker record's base status, and a
+   second guards the present-tense status of completed campaigns in
+   current-state docs. The B11/B09 drift the audit found is now machine-
+   detectable. (The audit's zip copy pre-dated the round-3 documentation sync;
+   the guard extension is the durable fix regardless.)
+
+The audit's remaining items are unchanged in kind: independent human
+cryptographic review, third-party reproduction, independent adjudication,
+weak-tier evidence, venue formatting, and PCSE external validation — all
+human-external. The full release test matrix (Phase B) is being executed on
+the exact release commit and its machine-readable report will be attached to
+the release.
+
+Verification: 49/49 consistency tests including the two new guards; preflight
+green; both analyzers byte-identical in both modes; clean-extract PDF rebuild
+byte-identical.
