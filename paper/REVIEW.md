@@ -1960,3 +1960,26 @@ the release.
 Verification: 49/49 consistency tests including the two new guards; preflight
 green; both analyzers byte-identical in both modes; clean-extract PDF rebuild
 byte-identical.
+
+Addendum 2027-01-01 (same round): the systematic sweep the audit's finding
+motivated caught one instance the audit itself missed — the control-arm
+analysis chain had the same defect class. analyze_control.py hardcoded the
+operator-private campaign root, and integrate_control.py (the actual verdict
+producer, already package-relative) silently emitted a degenerate
+all-missing-lanes analysis when evidence was absent. Both fixed: portable
+input resolution, loud failure (exit 2, no output) on missing evidence. The
+published control_analysis.json is recomputed byte-for-byte by
+integrate_control.py inside the clean package; RESULTS_SECTION.md is
+identical except for its embedded generation timestamp. The control-arm
+README now states the reproduction contract explicitly, including the
+distinction between verdict-producing analyzers (portable, regression-pinned)
+and live-provider execution tooling (operator paths by design; independent
+re-execution is a reproduction campaign, blocker B06, not a script property).
+
+The audit's core finding is now mechanised as a permanent guard:
+test_frozen_analyzers_recompute_verdicts_portably executes every
+verdict-producing analyzer against the distributed evidence and requires
+byte-identical reproduction of the published verdicts — all seven campaign
+analyzers plus the control-arm chain — and
+test_frozen_analyzers_fail_loudly_on_missing_evidence pins the failure
+shape. A future regression of this class fails CI instead of shipping.

@@ -1440,3 +1440,118 @@ def test_completed_campaigns_not_described_as_open_in_current_docs():
     entries = {entry["id"]: entry for entry in ledger["entries"]}
     assert "capability envelope" in entries["B09"]["notes"]
     assert "matrix-replication-beam" in entries["B09"]["notes"]
+
+
+def test_frozen_analyzers_recompute_verdicts_portably(tmp_path):
+    """Mechanised form of the 2027-01-01 external audit's central finding:
+    every verdict-producing analyzer must recompute its published output from
+    the distributed evidence, byte-for-byte, with no operator-private path
+    dependence. The audit demonstrated the B10/B11 analyzers producing a
+    zero-lane result inside the clean package; the same class of defect in
+    the control-arm analyzer is covered here as well. Loud failure on missing
+    evidence is pinned separately below.
+    """
+    import shutil
+    import subprocess
+    import sys
+
+    # B11 / B10: portable mode, --out redirect, byte-identity of the verdict JSON
+    for campaign, script, published in (
+        ("re-bench/v2-campaign", "analyze_b11.py", "b11_analysis.json"),
+        ("re-bench/remediation-validation", "analyze_b10.py", "b10_analysis.json"),
+    ):
+        out = tmp_path / f"regen_{published}"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / campaign / script), "--out", str(out)],
+            cwd=ROOT, capture_output=True)
+        assert proc.returncode == 0, (campaign, proc.stderr.decode()[:400])
+        assert out.read_bytes() == (ROOT / campaign / published).read_bytes(), campaign
+
+    # control arm: the integrator is the verdict producer; run it on a copy
+    # because it writes beside itself, and require byte-identity of the analysis
+    control_copy = tmp_path / "control-arm"
+    shutil.copytree(ROOT / "re-bench" / "control-arm", control_copy,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    proc = subprocess.run([sys.executable, str(control_copy / "integrate_control.py")],
+                          cwd=control_copy, capture_output=True)
+    assert proc.returncode == 0, proc.stderr.decode()[:400]
+    assert (control_copy / "control_analysis.json").read_bytes() == \
+        (ROOT / "re-bench" / "control-arm" / "control_analysis.json").read_bytes()
+    # the generated results section embeds its generation timestamp; everything
+    # after the first line must be byte-identical
+    regen_lines = (control_copy / "RESULTS_SECTION.md").read_bytes().split(b"\n", 1)
+    pub_lines = (ROOT / "re-bench" / "control-arm" / "RESULTS_SECTION.md").read_bytes().split(b"\n", 1)
+    assert regen_lines[1] == pub_lines[1]
+
+    # tools/ analyzers: stdout-emitting, byte-identity against published verdicts
+    for script, inputs, published in (
+        ("analyze_scaling_pilot.py",
+         ["re-bench/scaling-pilot/pilot_depth.json", "re-bench/scaling-pilot/pilot_control.json"],
+         "re-bench/scaling-pilot/pilot_analysis.json"),
+        ("analyze_matrix_replication.py",
+         ["re-bench/matrix-replication-beam/beam_depth.json",
+          "re-bench/matrix-replication-beam/deepseek_matrix.json",
+          "re-bench/matrix-replication-beam/beam_meta.json"],
+         "re-bench/matrix-replication-beam/beam_analysis.json"),
+        ("analyze_budget_wave.py",
+         ["re-bench/budget-wave/bw_depth.json", "re-bench/budget-wave/bw_meta.json"],
+         "re-bench/budget-wave/bw_analysis.json"),
+        ("analyze_cross_artifact.py",
+         ["re-bench/cross-artifact/xart_depth.json", "re-bench/cross-artifact/xart_meta.json"],
+         "re-bench/cross-artifact/xart_analysis.json"),
+    ):
+        proc = subprocess.run([sys.executable, str(ROOT / "re-bench" / "tools" / script), *inputs],
+                              cwd=ROOT, capture_output=True)
+        assert proc.returncode == 0, (script, proc.stderr.decode()[:400])
+        assert proc.stdout.strip() == (ROOT / published).read_bytes().strip(), script
+
+    # family2 writes to an explicit out-path
+    fam2_out = tmp_path / "fam2_regen.json"
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "re-bench" / "tools" / "analyze_family2.py"),
+         "re-bench/family2/fam2_extraction.json", "re-bench/family2/fam2_controls.json", str(fam2_out)],
+        cwd=ROOT, capture_output=True)
+    assert proc.returncode == 0, proc.stderr.decode()[:400]
+    assert fam2_out.read_bytes() == (ROOT / "re-bench" / "family2" / "fam2_analysis.json").read_bytes()
+
+
+def test_frozen_analyzers_fail_loudly_on_missing_evidence(tmp_path):
+    """The audit's failure-shape requirement: missing evidence must be a loud
+    failure, never a seemingly valid zero-lane output."""
+    import subprocess
+    import sys
+    for campaign, script in (
+        ("re-bench/v2-campaign", "analyze_b11.py"),
+        ("re-bench/remediation-validation", "analyze_b10.py"),
+    ):
+        out = tmp_path / f"should_not_exist_{script}.json"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / campaign / script),
+             "--results", str(tmp_path / "nonexistent"), "--out", str(out)],
+            cwd=ROOT, capture_output=True)
+        assert proc.returncode == 2, (script, proc.returncode)
+        assert not out.exists(), script
+        assert b"FATAL" in proc.stderr, script.stderr[:200]
+    # control-arm analyzer the same
+    out = tmp_path / "should_not_exist_control.json"
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "re-bench" / "control-arm" / "analyze_control.py"),
+         "--results", str(tmp_path / "nonexistent"), "--out", str(out)],
+        cwd=ROOT, capture_output=True)
+    assert proc.returncode == 2
+    assert not out.exists()
+    assert b"FATAL" in proc.stderr
+
+    # the integrator (the actual verdict producer) must also refuse degenerate
+    # all-missing input rather than emit a seemingly valid analysis
+    import shutil
+    bare = tmp_path / "control-bare"
+    bare.mkdir()
+    for name in ("integrate_control.py", "analyze_control.py", "protected_arm_reference.json", "lane_list.json"):
+        shutil.copy(ROOT / "re-bench" / "control-arm" / name, bare / name)
+    (bare / "results").mkdir()
+    proc = subprocess.run([sys.executable, str(bare / "integrate_control.py")],
+                          cwd=bare, capture_output=True)
+    assert proc.returncode == 2, proc.returncode
+    assert not (bare / "control_analysis.json").exists()
+    assert b"FATAL" in proc.stderr

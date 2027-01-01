@@ -71,6 +71,15 @@ def ref_stats(ref):
 
 def main():
     lanes = load_lanes()
+    if not any(d.get('valid') for d in lanes.values()):
+        # Loud-failure shape (external audit requirement 2027-01-01, same class
+        # as the B10/B11 analyzer defect): with no usable lane evidence the
+        # integrator must refuse rather than emit a degenerate all-missing
+        # analysis that would masquerade as a valid result.
+        print(f'FATAL: no usable control-arm lane records under {RESULTS} — '
+              'refusing to emit an analysis that would masquerade as a valid result.',
+              file=sys.stderr)
+        raise SystemExit(2)
     ref = json.loads((CONTROL / 'protected_arm_reference.json').read_text())
     lane_list = json.loads((CONTROL / 'lane_list.json').read_text())['lanes']
 

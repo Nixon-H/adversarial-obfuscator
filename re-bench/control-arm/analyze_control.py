@@ -7,14 +7,31 @@ against the protected-arm wave-1 source-free aggregate (0 recoveries, 0
 passes). Invalid records (provider error/timeout/harness/malformed) are
 missing data, never success or failure.
 """
+import argparse
 import json
 import math
 import os
 import sys
 from pathlib import Path
 
-CONTROL = Path('/home/nixon/absmax-bench-g2/control-arm')
-RESULTS = CONTROL / 'results'
+# Portability refactor 2027-01-01 (external audit remediation, same class as
+# the B10/B11 analyzer defect): the frozen analyzer originally hardcoded the
+# operator-private campaign root and therefore could not recompute the
+# published analysis inside the distributed package. Inputs now default to
+# package-relative evidence paths and are overridable explicitly. The verdict
+# logic below is unchanged; byte-identical reproduction of the published
+# control_analysis.json is the proof, not a claim.
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(description='Control-arm analysis (frozen verdict logic).')
+    p.add_argument('--results', default=str(SCRIPT_DIR / 'results'),
+                   help='directory of unprotected-control lane records '
+                        '(default: the packaged evidence tree beside this script)')
+    p.add_argument('--out', default=str(SCRIPT_DIR / 'control_analysis.json'),
+                   help='analysis output path (default: beside this script)')
+    return p.parse_args(argv)
 
 FAMILIES = {
     'static-analysis': ['binary-only-external', 'static-analysis-only', 'ghidra-static', 'pack-layout-sections',
@@ -84,15 +101,24 @@ def validity(rec):
     return True, 'valid'
 
 
-def main():
+def main(argv=None):
+    args = parse_args(argv)
+    results_dir = Path(args.results)
+    out_path = Path(args.out)
     records = []
-    for f in sorted(RESULTS.glob('unprotected-control__*.json')):
-        if f.name == 'results_index.jsonl':
-            continue
-        try:
-            records.append(json.loads(f.read_text()))
-        except Exception:
-            pass
+    if results_dir.is_dir():
+        for f in sorted(results_dir.glob('unprotected-control__*.json')):
+            if f.name == 'results_index.jsonl':
+                continue
+            try:
+                records.append(json.loads(f.read_text()))
+            except Exception:
+                pass
+    if not records:
+        print(f'FATAL: no usable control-arm lane records under {results_dir} — '
+              'refusing to emit an analysis that would masquerade as a valid result. '
+              'Pass --results pointing at the evidence tree.', file=sys.stderr)
+        raise SystemExit(2)
     lanes = {}
     for rec in records:
         key = rec['scenario']
@@ -152,7 +178,7 @@ def main():
                                     'evidence': 'campaign G2 wave-1 frozen aggregate'},
         'per_lane': per_lane,
     }
-    (CONTROL / 'control_analysis.json').write_text(json.dumps(out, indent=1))
+    out_path.write_text(json.dumps(out, indent=1))
     print(json.dumps({k: out[k] for k in ('valid_lanes', 'exact_recovery', 'hidden_vector_independent_pass', 'output_vector_recovered', 'invalid_lane_count')}, indent=1))
 
 
