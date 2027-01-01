@@ -66,6 +66,32 @@ decisive in combination; factorial designs are the natural instrument).
 - Paper 4: NXAE2 — the cryptographic engineering study, with independent human
   cryptographic review.
 
+## Programme artifacts (2027-01-01)
+
+The agent-actionable intellectual core now exists in `docs/pcse/`:
+
+- `PCSE_FORMAL_FRAMEWORK.md` — the mathematically precise framework:
+  configuration space, outcome lattice, validated-vs-reported outcome
+  separation, causal estimands (marginal and interaction effects),
+  identification requirements, falsification conditions, and an honest
+  instantiation map of what G2 does and does not establish.
+- `ASRE_CHAIN_SCHEMA.md` + `asre_f1_chain.json` + `validate_asre_chain.py` —
+  the machine-readable defect-remediation-rebenchmark chain schema,
+  demonstrated on the real F-1/F-1b chain; the instance validates PASS
+  with 5 disclosed historical gaps visible by design rather than hidden
+  in prose.
+- `SBTC_VALIDATION_ANALYSIS.md` — the honest negative result: the proposed
+  transition-cost metric is structurally non-estimable on campaign data
+  (transitions censored exactly where meaningful, confounded by
+  provisioning wherever measurable) and is discarded per the audit's own
+  criterion; the censoring-aware reporting discipline is salvaged.
+- `G3_CORPUS_SPECIFICATION.md` — the multi-target corpus design with the
+  independence requirements stated as hard constraints, including what
+  cannot be built first-party.
+
+What remains human-external is unchanged: independent teams, independent
+adjudication, independent execution, independent harness re-implementation.
+
 ## Hard constraints carried forward
 
 - Implementation-independent is not author-independent: both existing
