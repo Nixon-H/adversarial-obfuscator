@@ -1878,3 +1878,40 @@ evidence tree the audit listed as missing, passes reproduce.py +
 scoring_verifier.py + 60/60 checksums from a clean extraction, recomputes the
 fam2 verdict bit-for-bit through the frozen analyzer, and resolves all
 186/186 claim evidence paths internally.
+
+## 2027-01-01 (2) — third external audit round: full-project-ZIP re-audit and documentation-sync remediation
+
+A further external audit examined the complete release package rather than the
+paper-only bundle: direct extraction and inspection of all six evidence trees
+(336 files), execution of reproduce.py / scoring_verifier.py / the checksum
+manifest / the synthetic hidden-vector demo (all PASS in the auditor's own
+environment), visual inspection of the repaired comparison table pages, the
+22/22-unique claim matrix with 186/186 resolving evidence paths, and the new
+docs/pcse/ research-programme documents. Overall assessment 8.7/10 with the
+PCSE direction explicitly credited as the strongest novelty development; the
+SBTC discard decision was cited as positive methodology. The audit confirmed
+resolved: duplicate C20, clipped Table 1 (visually verified on rendered
+pages), missing evidence trees, count synchronisation, matrix consistency.
+
+This round's one agent-actionable finding: present-tense status documentation
+had drifted behind the completed experiments. Specifically: the B11 blocker
+file still read NOT_RESOLVED though the LEDGER already recorded the completed
+campaign; the B09 blocker file and its LEDGER entry both pre-dated the
+full-matrix beam replication; JOURNAL_SUBMISSION.md still described the v2
+campaign as in progress and listed the v2 matrix as a remaining external
+blocker. Remediation in this round: B09/B11 files rewritten to current status
+with the historical status preserved in explicit historical-record sections;
+LEDGER.json B09 entry synchronised (status RESOLVED at full-matrix depth with
+the beam sensitivity caveat preserved verbatim and the weak-tier absence
+carried as a disclosed limitation outside the blocker's acceptance criterion);
+JOURNAL_SUBMISSION.md corrected in both the cover-letter guidance and the
+external-blockers section so the completed experiments are stated as evidence
+and the open items are exactly the external ones. The weak-tier provider-
+filtering absence, the B11 containment deviation, and the independent-review
+items remain open exactly as before — nothing in this round closes or softens
+them; the audit's closure checklist items 2–7 are human-external or
+venue-dependent and are not claimed here.
+
+Verification: 47/47 consistency tests; LEDGER.json revalidated; consistency
+scan confirms remaining NOT_RESOLVED mentions are the legend definition and
+the intentional historical quotation only.
