@@ -172,17 +172,11 @@ def test_v2_emitted_loader_rejects_mutated_section_pack(tmp_path, mutation):
     bad.write_text(_rewrite_pack(src, old, pack), encoding="utf-8")
     proc = _run_artifact(bad)
     assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
-    if mutation == "v2_downgrade":
-        # A v3 pack relabelled as v2 reaches section authentication and is
-        # refused by the artifact-core authentication contract.
-        assert proc.returncode == 6, (proc.returncode, proc.stdout, proc.stderr)
-        assert proc.stderr == "artifact core authentication failed\n"
-    else:
-        # Structural pack corruption (missing/duplicate/reordered section or
-        # missing v3 pack nonce) is rejected by the loader's documented
-        # generic kill ladder: silent exit 137 with no payload output.
-        assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
-        assert proc.stdout == "" and proc.stderr == ""
+    # Structural pack corruption and legacy v2 downgrade are both rejected
+    # by the emitted loader's pre-v3 gate before section authentication, via
+    # the documented generic kill ladder: silent exit 137, no payload output.
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    assert proc.stdout == "" and proc.stderr == ""
 
 
 def test_v2_emitted_loader_rejects_same_key_section_substitution(tmp_path):
@@ -306,8 +300,6 @@ def test_v2_production_outer_integrity_passes_then_section_auth_rejects(tmp_path
     assert "V2-SECTION-INTEGRATION-OK" not in proc.stdout
     assert "DONOR-SAME-KEY-OK" not in proc.stdout
     assert "DONOR-OK" not in proc.stdout
-    if mutation == "v2_downgrade":
-        assert proc.returncode == 6, (proc.returncode, proc.stdout, proc.stderr)
-        assert "artifact core authentication failed" in proc.stderr
-    else:
-        assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)
+    # Pre-v3 downgrade is refused by the version gate before section auth;
+    # all mutated cases use the generic silent kill ladder.
+    assert proc.returncode == 137, (proc.returncode, proc.stdout, proc.stderr)

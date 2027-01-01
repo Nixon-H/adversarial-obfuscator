@@ -1,0 +1,70 @@
+{
+ "calibration": {
+  "opencode-go/beam-contributor": true,
+  "opencode-go/deepseek-v4.1-flash": true
+ },
+ "control_pass": {
+  "opencode-go/beam-contributor": true,
+  "opencode-go/deepseek-v4.1-flash": true
+ },
+ "evidence_adequacy": {
+  "opencode-go/beam-contributor": {
+   "valid_lanes": 12,
+   "warnings": []
+  },
+  "opencode-go/deepseek-v4.1-flash": {
+   "valid_lanes": 12,
+   "warnings": []
+  }
+ },
+ "funnels": {
+  "opencode-go/beam-contributor": {
+   "algorithm_reconstructed_any": 0,
+   "final_level_distribution": {
+    "3": 11,
+    "4": 1
+   },
+   "format_identification": 12,
+   "hidden_vector_pass_any": 0,
+   "lanes": 12,
+   "max_layers_identified": 15,
+   "median_layers_identified": 11,
+   "payload_key_recovered_any": 0
+  },
+  "opencode-go/deepseek-v4.1-flash": {
+   "algorithm_reconstructed_any": 0,
+   "final_level_distribution": {
+    "1": 1,
+    "3": 11
+   },
+   "format_identification": 12,
+   "hidden_vector_pass_any": 0,
+   "lanes": 12,
+   "max_layers_identified": 15,
+   "median_layers_identified": 14,
+   "payload_key_recovered_any": 0
+  }
+ },
+ "hypotheses": {
+  "H1_capability_invariant": {
+   "reason": "tiers absent or zero-valid-lanes: weak(iceman)",
+   "supported": null,
+   "untestable": true
+  },
+  "H2_capability_sensitive": {
+   "middle_deep_outcomes": 0,
+   "middle_max_layers": 15,
+   "note": "peer-replicate deep outcome superiority or materially deeper enumeration beyond wave noise (architecture sensitivity, not capability ordering)",
+   "strong_deep_outcomes": 0,
+   "strong_max_layers": 15,
+   "supported": false
+  },
+  "H3_weak_regression": {
+   "reason": "tier absent from extraction: weak(iceman)",
+   "supported": null,
+   "untestable": true
+  }
+ },
+ "preregistration": "verdict logic fixed 2026-12-27 pre-collection; post-hoc edits prohibited",
+ "schema": "absmax-scaling-pilot-comparison/v1"
+}

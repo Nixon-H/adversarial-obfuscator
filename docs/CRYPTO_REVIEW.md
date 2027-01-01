@@ -35,7 +35,7 @@ was worse than a scoped one; an external review remains open.
 > `docs/CRYPTO_KEY_LIFECYCLE_V2.md`, `docs/CRYPTO_THREAT_MODEL_V2.md`,
 > `docs/CRYPTO_V2_TEST_REPORT.md`, and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`.
 > Independent cryptographic review of v2, like the other constructions here,
-> remains **NOT PERFORMED**.
+> remains **NOT PERFORMED** (independent human review; an AI-assisted source review is recorded in the v2 assurance evidence and is not a substitute).
 
 Scope: the hybrid loader's payload encryption, the string cipher, section
 sealing, licence binding, and the key-material paths that touch them.
@@ -48,7 +48,7 @@ sealing, licence binding, and the key-material paths that touch them.
 |---|---|---|---|
 | Active G2 native-only payload envelope | **NXS1** custom SHA-256 counter-mode keyed XOR stream (`obfuscator/core/utils.py`: `stream_xor_envelope`/`stream_xor_open`), `magic ‖ 16-byte nonce ‖ ciphertext`; nonce derived from key + context + plaintext digest; **no authentication tag/MAC**; not ChaCha20-Poly1305 | Per-build effective blob key (split/XOR shares, build id, optional customer salt, operator shard and release-pin masks) | **None from NXS1**; ciphertext is malleable and modified ciphertext opens as modified plaintext. Separate outer artifact checks / provenance do not turn NXS1 into an AEAD. |
 | Artifact-core payload blob (other/non-hybrid packaging; inactive in G2 native-only) | ChaCha20-Poly1305 RFC 8439 AEAD (`obfuscator/core/artifact_aead.py`), LZMA-compressed payload sealed as `ciphertext ‖ 16-byte tag`, 12-byte nonce beside the key, **no fallback** | Per-build blob key from `os.urandom`, split into two XOR shares and salted with `sha256(build_id)` | Poly1305 tag comparison via `hmac.compare_digest` before any plaintext is released; pure-Python limb arithmetic is **not** constant-time; loader integrity check on `nixon_core.so` |
-| Built-in v2 native payload for new native builds (not G2 default) | ChaCha20-Poly1305 RFC 8439 AEAD over native blob in NXAE2 envelope (`obfuscator/core/crypto_profile_v2.py`); 12-byte fresh random nonce; full header/context as AAD; no legacy fallback | HKDF-SHA256 extract/expand over raw key + optional licence material/operator shards/release pin; build id in salt/context; purpose/context-specific keys | Poly1305 tag `compare_digest` verified before in-place decrypt; stdlib pure-Python runtime reuses canonical `artifact_aead.py` RFC 8439 source; independent review **NOT PERFORMED**; see `docs/CRYPTO_ARCHITECTURE_V2.md` |
+| Built-in v2 native payload for new native builds (not G2 default) | ChaCha20-Poly1305 RFC 8439 AEAD over native blob in NXAE2 envelope (`obfuscator/core/crypto_profile_v2.py`); 12-byte fresh random nonce; full header/context as AAD; no legacy fallback | HKDF-SHA256 extract/expand over raw key + optional licence material/operator shards/release pin; build id in salt/context; purpose/context-specific keys | Poly1305 tag `compare_digest` verified before in-place decrypt; stdlib pure-Python runtime reuses canonical `artifact_aead.py` RFC 8439 source; independent human review **NOT PERFORMED**; see `docs/CRYPTO_ARCHITECTURE_V2.md` |
 | String literals | ChaCha20 + HMAC-SHA256 (truncated 16-byte tag) | Per-string key from `secrets`, embedded in the artefact | HMAC tag verified before decrypt |
 | Section split | AES/CTR-equivalent seal with per-section nonce | Same effective loader key | `HMAC(key||nonce, part)` per section; `compare_digest` both sides |
 | Licence binding | Ed25519 signature at issue/verify; `key_material` masks payload key | Token `key_material` (issuer-derived, shipped in signed token) | Signature verified outside the artefact; loader uses material as capability |
@@ -184,16 +184,17 @@ substitute for independent cryptanalysis. A reviewer should verify at least:
    (empty plaintext, truncated envelope, oversized input), and
    `_nx_aead_xor_ciphertext` is reached only after tag verification, so no
    plaintext is returned on authentication failure.
-4. **Nonce uniqueness and deterministic seeds.** The core nonce is
-   `_build_bytes("pipeline.pack.core-nonce", 12)` and the key is
+4. **Nonce uniqueness and deterministic seeds.** The core key is
    `_build_bytes("pipeline.pack.core-key", 32)`. Unseeded builds draw fresh
-   `secrets` bytes; configured `NX_BUILD_SEED` builds derive both
-   deterministically. A repeated seed with the same build inputs therefore
-   repeats the nonce/key pair (the nonce is not independently random in seeded
-   builds), and a nonce collision under a shared key is catastrophic for
-   ChaCha20-Poly1305. Assess whether the documented "seed is keying material"
-   policy plus the 128-bit benchmark-seed floor is sufficient, or whether
-   nonce derivation should be changed before deployment.
+   `secrets` bytes; configured `NX_BUILD_SEED` builds derive the key
+   deterministically. The artifact-core nonce is now
+   `HMAC-SHA256(encryption_key, "nixon-artifact-core-nonce-v1|" ||
+   compressed_plaintext)[:12]` rather than an independent seeded draw, so a
+   repeated seed with the same inputs reproduces the nonce/key pair, but a
+   changed payload under the same seeded key no longer reuses the nonce
+   (AI-assisted review finding F-9). Assess whether the documented "seed is
+   keying material" policy plus the 128-bit benchmark-seed floor is
+   sufficient before deployment.
 5. **Key handling, wiping, and side channels.** Enumerate every copy of the
    key, nonce, Poly1305 one-time key, and keystream block in the pure-Python
    path (`bytes` are immutable; `struct.pack` and list state create transient

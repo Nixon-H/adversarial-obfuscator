@@ -147,6 +147,8 @@ def main():
             pass
     rows=[]
     for rp in sorted((AI/'results').glob('*.json')):
+        if '.invalid-' in rp.name or '.superseded-' in rp.name:
+            continue  # preserved prior-attempt evidence is not active coverage
         d=load_json(rp)
         if not d:continue
         variant=d.get('variant');scenario=d.get('scenario');attempt=d.get('attempt')

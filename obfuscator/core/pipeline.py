@@ -1429,8 +1429,16 @@ def find_native_blobs(source_path):
                 print("    [+] Native blob from verified CI cache "
                       "(payload sha256 %s..., import-verified on runner)"
                       % _nx_digest[:16])
-    except Exception:
-        pass
+    except Exception as _nx_cache_exc:
+        from obfuscator.cibuild.selection import (
+            NativeUnavailable as _NxUnavailable)
+        if isinstance(_nx_cache_exc, _NxUnavailable):
+            pass  # legitimate cache miss: deterministic local compile below
+        else:
+            # Transient consult faults must not flip the emitted bytes
+            # between cache-hit and local-compile (seeded-build
+            # nondeterminism family) -- propagate.
+            raise
     return blobs
 def get_native_blob_for_build(source_path, force_compile=False):
     fat = find_native_blobs(source_path)
@@ -1778,11 +1786,20 @@ def compile_solidity(source_code, contract_name="NixonLicense"):
             'compiler_version': 'v0.8.20+commit.a1b79de6'
         }
     except ImportError:
-        print("    [!] py-solc-x not installed. Run: pip install py-solc-x")
-        return None
+        raise SystemExit(
+            "py-solc-x not installed (pip install py-solc-x) -- the "
+            "licence-chain deploy was requested; refusing to continue "
+            "unprotected rather than silently skipping the contract")
+    except SystemExit:
+        raise
     except Exception as e:
-        print(f"    [!] Solidity compilation failed: {e}")
-        return None
+        # A solc download/compile fault (network transient) previously
+        # returned None and the deploy silently dropped the contract --
+        # emitted licence content then depended on whether the transient
+        # fired.  Fail closed; the operator can retry.
+        raise SystemExit(
+            "Solidity compilation failed: %s -- refusing to ship a "
+            "licence build without the contract" % (e,))
 def _pinned_web3_provider(rpc_url):
     """Web3 HTTP provider that uses the SSRF-guarded, DNS-pinned transport."""
     from web3.providers.rpc import HTTPProvider
@@ -3373,7 +3390,7 @@ def generate_hybrid_loader_script(native_blobs, bytecode_fallback, key_hex, nati
             build_audit_context as _sa_ctx,
             emit_audit_snippet as _sa_emit,
         )
-        _sa_build = _sa_ctx()
+        _sa_build = _sa_ctx(strict=True)
         _sa_runtime = dict(_sa_build.get("runtime", {}))
         _sa_tag = str(_sa_build.get("tag", ""))
         _phase4_suffix += ("_NX_STDLIB_TAG = %r\n" % (_sa_tag,))
@@ -4365,6 +4382,9 @@ def _exec_fallback():
             _nx_wipe(encrypted)
             _nx_wipe(compressed)
             _nx_wipe(raw)
+            # Key material is no longer needed after unmarshal; zeroize before
+            # payload execution for fallback/section-only/native-package paths.
+            _nx_zeroize_key_material()
             # §4: unlock after wiping. Unlocking a zeroed page is safe and
             # keeps VmLck from accumulating across re-entrant runs.
             try:
@@ -4607,10 +4627,10 @@ def _load_native():
             _nx_mlock(blob_data)
         except Exception:
             pass
-        if __NX_NATIVE_ONLY_GUARD__:
-            # The native-only artifact has no Python fallback to decrypt later;
-            # the key's operational use ends before PyInit/payload execution.
-            _nx_zeroize_key_material()
+        # The key's operational use ends once the native module plaintext is
+        # decrypted and unlocked/ready; zeroize before memfd/dlopen for every
+        # profile (not only native-only). Rollback gate ran earlier at load.
+        _nx_zeroize_key_material()
         if "linux" in system:
             # Linux native blobs must never occupy a filesystem directory
             # entry.  The pre-memfd form wrote the plaintext module as
@@ -5312,7 +5332,7 @@ if __name__ in ("__main__", "__mp_main__"):
             # all three decrypt paths; the default keeps v1 acceptance so
             # old artefacts stay loadable -- the policy decision is the
             # operator's, and the tests cover both sides.
-            _require_pack_v2 = (os.environ.get("NIXON_REQUIRE_PACK_V2") == "1")
+            _require_pack_v2 = (_v2_profile or os.environ.get("NIXON_REQUIRE_PACK_V2") == "1")
             _section_snippet = _ss_emit(require_v2=_require_pack_v2)
             # Moving decryption, ON BY DEFAULT: the per-section walker is
             # always emitted alongside the whole-payload join.  It decrypts
@@ -5474,8 +5494,17 @@ if __name__ in ("__main__", "__mp_main__"):
             # A decoy that cannot be built is not a build failure: it is an
             # optional layer, and shipping a broken one would be worse.
             pass
-    except Exception:
-        pass
+    except SystemExit:
+        raise
+    except Exception as _pack_emit_exc:
+        # The outer block emits _NX_SECTION_PACK/_NX_HAD_PAYLOAD -- the
+        # sectioned artefact itself.  A silent pass here dropped the
+        # entire pack from the suffix with no diagnostic (weaker-than-
+        # configured artefact, and bytes that depend on whether the
+        # transient fired).  Fail closed like the split gate above.
+        raise SystemExit(
+            "section pack emission failed: %s -- refusing to ship "
+            "without the payload container" % (_pack_emit_exc,))
     # Interpreter-integrity gate.  The standard packed loader gets
     # INTEGRITY_CHECK_SOURCE through its own template; the hybrid template
     # never carried it, so a sectioned artefact shipped with NO interpreter
@@ -6006,6 +6035,19 @@ def _nx_v2_reconstruct_root(_raw_key):
             _seal_buf if _seal_buf is not None else b"",
             _table_buf if _table_buf is not None else b"",
             _pin_buf if _pin_buf is not None else b"")
+        # Stable lineage root for anti-rollback marks (same domain-separated
+        # salt/lineage as legacy _nx_customer_mask); v2 reconstruct returns
+        # before _nx_customer_mask, so set it here explicitly.
+        try:
+            import hashlib as _v2_rb_hash
+            _rb_salt = str(globals().get("_NX_CUSTOMER_SALT", "") or "")
+            if not _rb_salt and _NX_LICENCE_BOUND:
+                _rb_salt = str(_nx_licence_key() or "")
+            if _rb_salt:
+                globals()["_NX_ROLLBACK_ROOT"] = _v2_rb_hash.sha256(
+                    b"nx-rollback-root:" + _rb_salt.encode()).digest()
+        except Exception:
+            pass
         return bytearray(_prk)
     finally:
         for _buf in (_lic_buf, _seal_buf, _table_buf, _pin_buf, _root_buf):
@@ -6230,6 +6272,19 @@ def polymorph_cpp_stub():
     if not os.path.exists(target): return
     try:
         with open(target, "r", encoding="utf-8") as f: lines = f.readlines()
+        # Idempotency: the mutation is in-place, so a same-directory
+        # rebuild used to inject a SECOND layer of junk into the already
+        # mutated file -- emitted blob bytes then depended on how many
+        # builds had run in the workspace, breaking same-seed byte
+        # reproducibility.  Strip prior injections first; the junk shape
+        # is fixed and machine-generated, so the strip pattern is exact.
+        import re as _re_poly
+        _junk_decl = _re_poly.compile(
+            r"^\s*volatile int _jnk_\d+ = \d+;\s*$")
+        _junk_gate = _re_poly.compile(
+            r"^\s*if \(_jnk_\d+ == 0xDEADBEEF\) \{ return( 0)?; \}\s*$")
+        lines = [ln for ln in lines
+                 if not _junk_decl.match(ln) and not _junk_gate.match(ln)]
         # Seeded per build from a CSPRNG, not the global `random` stream.
         # Two reasons, and the second is the one that matters for §5:
         #   * the module-level `random` is shared with every other caller, so
@@ -6256,8 +6311,15 @@ def polymorph_cpp_stub():
                     mutated.append(f"    volatile int _jnk_{r1} = {r2};\n    if (_jnk_{r1} == 0xDEADBEEF) {{ return{ret_val}; }}\n")
         with open(target, "w", encoding="utf-8") as f: f.writelines(mutated)
         UI.item("Polymorphism", f"{target} mutated", "INJECTED")
+    except SystemExit:
+        raise
     except Exception as e:
-        UI.warn(f"Failed to polymorph C++ stub: {e}")
+        # A read/write fault here used to ship the unmutated stub
+        # silently: emitted blob bytes then depended on whether the
+        # transient fired.  Fail closed.
+        raise SystemExit(
+            "polymorph_cpp_stub: %s -- refusing to ship an unmutated "
+            "stub on a transient" % (e,))
 
 def load_tls_ca_bundle(path):
     """Return the embedded CA-bundle literal for the emitted TLS context.
@@ -7073,8 +7135,21 @@ def build_project(args):
                         print("    [+] native-only blob from verified CI cache "
                               "(payload sha256 %s..., import-verified on runner)"
                               % _nx_dgst[:16])
-            except Exception:
-                blob_data = None
+            except Exception as _nx_cache_exc:
+                from obfuscator.cibuild.selection import (
+                    NativeUnavailable as _NxUnavailable)
+                if isinstance(_nx_cache_exc, _NxUnavailable):
+                    # The legitimate miss: the cache genuinely lacks this
+                    # payload -- deterministic per cache state, so the
+                    # local-compile fallback is reproducible.
+                    blob_data = None
+                else:
+                    # Anything else is a transient IO/corruption fault in
+                    # the consult itself: silently falling back to a local
+                    # compile emits different bytes depending on whether
+                    # the transient fired (seeded-build nondeterminism
+                    # family).  Fail closed.
+                    raise
             if not blob_data:
                 blob_data, blob_name = build_local_cython(
                     open(source, 'r', encoding='utf-8').read(), target_python=target_py,
@@ -8437,7 +8512,7 @@ def _VERIFY_INTEGRITY():
             raw = VARS["MAGIC"] + zip_bytes
             entropy_marker = _build_bytes("pipeline.pack.entropy-marker", 16)
             padded_raw = inject_entropy_tlv(raw, entropy_marker)
-            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32); nonce = _build_bytes("pipeline.pack.core-nonce", CORE_NONCE_SIZE)
+            key = getattr(args, '_inner_key', None) or _build_bytes("pipeline.pack.core-key", 32)
             # The artefact carries the RAW key; the loader re-applies this
             # mask at run time from the customer salt or the licence token's
             # key_material.  Encryption below uses the masked key, so an
@@ -8487,6 +8562,16 @@ def _VERIFY_INTEGRITY():
             # existed -- no binding-envelope or dispersal path consumed
             # them.)
             compressed_core_plaintext = lzma.compress(padded_raw)
+            # F-9 (AI review, 2026-12-22): do not draw the artifact-core nonce
+            # independently from the build seed. Under a seeded build that
+            # would repeat the same key+nonce pair across changed payloads.
+            # Derive the nonce as a keyed PRF of the sealed plaintext instead:
+            # distinct plaintexts under the same seeded key get distinct
+            # nonces, while same-input seeded rebuilds remain byte-identical.
+            nonce = hmac.new(
+                encryption_key,
+                b"nixon-artifact-core-nonce-v1|" + compressed_core_plaintext,
+                hashlib.sha256).digest()[:CORE_NONCE_SIZE]
             try:
                 core_blob = seal_core_payload(
                     encryption_key, nonce, compressed_core_plaintext)
@@ -8597,16 +8682,36 @@ def _VERIFY_INTEGRITY():
             # yields a wrong key and therefore wrong plaintext, instead of
             # merely failing a comparison the attacker can NOP out.
             _key_raw_hex = _key_raw.hex()
-            if _core_so and os.path.exists(_core_so) and not ast_options.get('portable'):
+            if _core_so and not ast_options.get('portable'):
+                # The XOR mix is self-inverse, so skipping it on a
+                # transient read failure still produced a RUNNABLE
+                # artifact -- just one whose emitted key literal differs
+                # from a build that mixed (the seeded-build nondeterminism
+                # family; second observed instance: py3.10 CI flake of
+                # 2026-12-26).  FileNotFoundError means the core was never
+                # produced on this build and skips deterministically; any
+                # other read fault retries once then fails closed like
+                # the sibling below.  The old exists() gate could not
+                # distinguish either case from a transient stat fault.
                 try:
                     import hashlib as _hashlib_mix
-                    with open(_core_so, "rb") as _mix_fh:
-                        _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                    try:
+                        with open(_core_so, "rb") as _mix_fh:
+                            _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                    except FileNotFoundError:
+                        _mix = None
+                    except Exception:
+                        with open(_core_so, "rb") as _mix_fh:
+                            _mix = _hashlib_mix.sha256(_mix_fh.read()).digest()
+                except Exception as _mix_exc:
+                    raise SystemExit(
+                        "core key binding: mix read failed: %s -- "
+                        "refusing to emit bytes that depend on a "
+                        "transient" % (_mix_exc,))
+                if _mix is not None:
                     _key_raw_hex = bytes(
                         _b ^ _mix[_i % len(_mix)]
                         for _i, _b in enumerate(_key_raw)).hex()
-                except Exception as _mix_exc:
-                    print("  [!] Core key binding skipped: %s" % (_mix_exc,))
             # Pack the native blob against the key the LOADER will hold.
             # Mirror the loader's own three steps rather than re-deriving
             # them, so the two cannot drift:
@@ -9057,13 +9162,29 @@ def _VERIFY_INTEGRITY():
             # C-core integrity: the packed .so is verified against the hash
             # of the exact bytes we packed, before anything loads it.  The
             # core was the one packed component with no check at all.
-            if _core_so and os.path.exists(_core_so) and not ast_options.get('portable'):
-                try:
-                    _core_sha = getattr(args, "_core_sha", None)
-                    if not _core_sha:
-                        import hashlib as _hashlib_core
+            if _core_so and not ast_options.get('portable'):
+                # Absence (FileNotFoundError) is the deterministic skip:
+                # the core was never produced on this build.  Any other
+                # read fault is transient (EMFILE/EINTR on a loaded
+                # runner) -- retry once, then fail closed.  The previous
+                # exists() gate + print-and-skip let a transient drop the
+                # whole emission: emitted bytes then depended on whether
+                # the transient fired (seeded-build nondeterminism family;
+                # py3.10 CI flake of 2026-12-26).
+                _core_sha = getattr(args, "_core_sha", None)
+                if not _core_sha:
+                    import hashlib as _hashlib_core
+                    try:
                         with open(_core_so, "rb") as _core_fh:
-                            _core_sha = _hashlib_core.sha256(_core_fh.read()).hexdigest()
+                            _core_sha = _hashlib_core.sha256(
+                                _core_fh.read()).hexdigest()
+                    except FileNotFoundError:
+                        _core_sha = None
+                    except Exception:
+                        with open(_core_so, "rb") as _core_fh:
+                            _core_sha = _hashlib_core.sha256(
+                                _core_fh.read()).hexdigest()
+                if _core_sha is not None:
                     _core_check = (
                         "\n"
                         "def _nx_core_verified():\n"
@@ -9094,17 +9215,19 @@ def _VERIFY_INTEGRITY():
                         "BLOB_KEY = _nx_core_mix(BLOB_KEY)\n"
                     ) % (_core_sha,)
                     _at = raw_script.find('BLOB_KEY = bytes.fromhex("')
-                    if _at >= 0:
-                        _eol = raw_script.find("\n", _at)
-                        if _eol > 0:
-                            raw_script = (raw_script[:_eol + 1] + _core_check
-                                          + raw_script[_eol + 1:])
-                        else:
-                            print("  [!] C core integrity: no anchor line end")
-                    else:
-                        print("  [!] C core integrity: no BLOB_KEY anchor")
-                except Exception as _core_bind_exc:
-                    print("  [!] C core integrity bind skipped: %s" % (_core_bind_exc,))
+                    if _at < 0:
+                        raise SystemExit(
+                            "C core integrity: no BLOB_KEY anchor in the "
+                            "emitted loader -- refusing to ship an "
+                            "unbound core")
+                    _eol = raw_script.find("\n", _at)
+                    if _eol <= 0:
+                        raise SystemExit(
+                            "C core integrity: no anchor line end in the "
+                            "emitted loader -- refusing to ship an "
+                            "unbound core")
+                    raw_script = (raw_script[:_eol + 1] + _core_check
+                                  + raw_script[_eol + 1:])
 
             # Key binding (--customer-salt / --licence-token) on THIS path.
             # The artefact carries the raw key; the mask is re-applied here
@@ -10541,7 +10664,14 @@ def main():
                     from obfuscator.core.c_core_build import build_c_core as _build_c_core
                     _core_so = _build_c_core(_dist_dir)
                 except Exception as _core_exc:
-                    print("  [!] C core build failed: %s" % (_core_exc,))
+                    # A core build fault (toolchain timeout on a loaded
+                    # runner) previously degraded the build to coreless
+                    # silently -- weaker protection AND bytes that depend
+                    # on whether the transient fired.  Fail closed; the
+                    # retry arm reruns byte-transparently.
+                    raise SystemExit(
+                        "C core build failed: %s -- refusing to ship "
+                        "without the native core" % (_core_exc,))
             if getattr(args, "portable", False):
                 _core_so = None
             _pack_extras = [("nixon_core.so", _core_so)] if _core_so else []

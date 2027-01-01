@@ -107,9 +107,35 @@ are secure:
   and hostile-host copying cannot be reliably wiped from pure Python. v2
   reduces mutable copies and wipes purpose/root buffers at explicit points,
   but measured captures still find raw root PRK and purpose key bytes in a
-  pre-wipe worker region; see `docs/CRYPTO_V2_MEMORY_FORENSICS.md`. Post-
-  handoff capture showed no exact-byte hits in the tested run, which is not a
-  proof of zero residue at all times/hosts.
+  pre-wipe worker region; see `docs/CRYPTO_V2_MEMORY_FORENSICS.md`.
+  Positive-controlled overlapping-fragment/transformed-copy rescans found
+  exact key-material copies only in the observed pre-wipe windows and found no
+  partial-only raw fragments, no canonical hex16/base64-12 overlapping
+  encoded key-material fragments or independent padded base64/base64url
+  raw-fragment encodings, and no key-material copies in the scanned
+  reversed/hex/base64/base64url/spaced/colon/UTF-16/UTF-32 forms. The
+  pin+shard schema-v2 scan also measured supplied provisioning inputs: exact
+  raw release-pin copies and canonical pin/shard hex-text copies persisted
+  through the post-marker capture. The fuller-production signed/licence/
+  local-chain scan additionally found exact licence-material input copies, one
+  exact serialized licence-token copy per capture, and canonical table-shard
+  hex-text copies persisting post-marker under the same
+  bounded single-host conditions. That is consistent with environment/token
+  provisioning and immutable/allocator residue; it is not a claim of
+  post-start input erasure, and it is not a new privilege boundary for an
+  attacker already able to inspect the process environment/memory. A
+  controlled CPython allocator experiment found exact synthetic-key residue
+  after immutable `bytes` objects were freed (6/6 minimal/GC captures,
+  zero-refcount residue shape), while intentional same-size reuse eliminated
+  it and wiped `bytearray` controls had zero hits. This bounded evidence is
+  not proof of zero residue at all times/hosts, in unexamined
+  representations/key-schedule state, or that any particular artifact hit was
+  live versus allocator-retained. Scan targets are raw combined/root/purpose
+  keys plus non-empty supplied provisioning inputs; pin/seal residue was
+  measured in the pin+shard scan; licence/table-shard residue and exact
+  serialized licence-token copies were measured in the fuller-production scan,
+  while TOTP seed/code and non-exact/parsed licence-token representations
+  remain unmeasured in this evidence.
 - **No constant-time/side-channel guarantee.** Pure-Python RFC 8439 runtime
   arithmetic is not claimed constant-time; final tag comparison uses
   `compare_digest`, but polynomial arithmetic timing/cache leakage is outside
@@ -125,6 +151,25 @@ are secure:
   cost-raising controls.
 - **No cryptographic replay protection.** Valid envelopes can be replayed;
   artifact-level rollback/provenance policy is separate.
+- **No snapshot/clone nonce-uniqueness guarantee.** In AI-assisted same-host
+  QEMU/TCG memory-state migration-file trials without VM generation ID
+  support, source and restored VMs repeated the initial post-restore
+  `getrandom` outputs in five of five trials; vmgenid-enabled controls showed
+  no repetition when a fresh restore GUID was supplied. Follow-up same-host
+  loopback live-network migration trials used a real concurrent destination:
+  normal completed migration showed no overlap in nine of nine trials while
+  the source remained paused (expected exact-state behavior), but deliberate
+  post-migration execution forks repeated randomness in three of three trials
+  without vmgenid and three of three fixed-same-GUID trials, versus zero of
+  three with fresh auto-generated destination GUIDs. A cross-host KVM
+  experiment replicated the contrast across a physical host boundary: five
+  consecutive byte-identical cross-host nonce pairs without vmgenid versus
+  zero overlap with fresh auto-generated GUIDs under identical emission
+  geometry (`docs/evidence/ai_assurance/vm_xhost_migration_nonce.md`). This
+  remains bounded operational evidence — one cross-host trial per direction,
+  same instance type — not universal proof. Operators that
+  clone VMs must configure generation-ID support/fresh IDs and still treat
+  random nonces as collision-bound.
 - **No protection against malicious build environment or supply-chain
   compromise** of build tools/signing keys; no reproducible-build claim for
   random-nonce v2 artifacts.
@@ -141,7 +186,7 @@ are secure:
 | Ciphertext tamper/truncation | ChaCha20-Poly1305 tag before decrypt; exact length parser; reject flags/versions | `tests/test_crypto_profile_v2.py::test_tamper_matrix_rejected_fail_closed`, `test_truncated_envelopes_rejected`, `test_malformed_lengths_and_identifiers_rejected` |
 | Context substitution/cross-profile | Context in AAD and KDF info; expected context check; v2 rejects NXS1; legacy decoder removed | `test_wrong_key_nonce_and_context_rejected`, `test_context_substitution_and_cross_profile_rejection`, `test_v2_loader_rejects_nxs1_envelope_no_downgrade` |
 | Key reuse | Separate HKDF purpose labels/context; tests distinct keys | `test_key_schedule_known_answer_and_separation` |
-| Nonce reuse | Fresh random 12-byte nonce per seal; production helper has no nonce parameter; concurrency test | `test_nonce_policy_production_random_and_unique`, `test_nonce_uniqueness_under_concurrency` |
+| Nonce reuse | Fresh random 12-byte nonce per seal; production helper has no nonce parameter; concurrency/process/fork tests; snapshot/clone remains an operational boundary with positive same-host memory-state reuse evidence absent VM generation ID and bounded vmgenid mitigation evidence | `test_nonce_policy_production_random_and_unique`, `test_nonce_uniqueness_under_concurrency`, `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`, `docs/evidence/ai_assurance/vm_live_migration_nonce.md` |
 | Missing/wrong runtime secret | Secret factors in HKDF chain; fail closed auth; strict pin validation | `test_v2_loader_key_factors_operator_shards`, `test_v2_loader_key_factors_release_pin` |
 | Parser attacks | Bounded header/context/ciphertext lengths; no recursion; exact total length | negative tests above |
 | Metadata tamper/confusion | Keyed metadata MAC + manifest field; profile/context recorded | `test_v2_metadata_mac_is_distinct_and_written_to_manifest` |
@@ -169,4 +214,4 @@ should examine at minimum:
    supply-chain/trust assumptions and historical G2 compatibility.
 
 Until such a review is recorded, all status statements must continue to say
-**independent cryptographic review has not been performed**.
+**independent human cryptographic review has not been performed** (an AI-assisted source review is not a substitute).

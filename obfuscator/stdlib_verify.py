@@ -159,9 +159,17 @@ def build_tag():
             return "unknown"
 
 
-def _resolve(path):
-    # type: (str) -> object
-    """Import-resolve a dotted path to the target object (or None)."""
+def _resolve(path, strict=False):
+    # type: (str, bool) -> object
+    """Import-resolve a dotted path to the target object (or None).
+
+    ``strict`` separates "name not resolvable" (None -- legitimately
+    unavailable on this interpreter) from "the import machinery faulted"
+    (raised -- transient build-host fault or a real defect).  A
+    resolution exception silently degrading an entry to ``unavailable``
+    is the exception-path nondeterminism class: emitted content then
+    depends on whether the transient fired.
+    """
     try:
         parts = str(path).split(".")
         if len(parts) < 2:
@@ -172,6 +180,8 @@ def _resolve(path):
             obj = getattr(obj, part)
         return obj
     except Exception:
+        if strict:
+            raise
         return None
 
 
@@ -227,8 +237,8 @@ def _builtin_discriminator(obj):
     ).hexdigest()
 
 
-def fingerprint_of(path, hint="func"):
-    # type: (str, str) -> dict
+def fingerprint_of(path, hint="func", strict=False):
+    # type: (str, str, bool) -> dict
     """Build-time fingerprint for one qualified name.
 
     Returns ``{"kind": ..., "sha256": source-hex, "co_sha256": ...}``
@@ -239,8 +249,14 @@ def fingerprint_of(path, hint="func"):
     ``"identity"`` (C/builtin callable with neither source nor
     ``__code__`` — build record only, skipped at runtime), or
     ``"unavailable"`` (unresolvable — never kills, skipped at runtime).
+
+    ``strict`` (seeded-build path): transient faults in resolution,
+    source reads, and digests retry once then propagate instead of
+    degrading the entry -- a silently degraded entry made the emitted
+    audit table depend on whether the transient fired (the py3.10 CI
+    flake of 2026-12-26).
     """
-    obj = _resolve(path)
+    obj = _resolve(path, strict=strict)
     if obj is None:
         return {"kind": "unavailable", "sha256": "", "co_sha256": ""}
     src_hex = ""
@@ -248,15 +264,29 @@ def fingerprint_of(path, hint="func"):
         src = inspect.getsource(obj)
         if isinstance(src, str) and src:
             src_hex = hashlib.sha256(src.encode("utf-8")).hexdigest()
-    except Exception:
+    except TypeError:
+        # No retrievable source (C/builtin): the legitimately empty arm.
         src_hex = ""
+    except Exception:
+        if not strict:
+            src_hex = ""
+        else:
+            # Source read faulted for a reason other than "no source
+            # exists" -- transient IO or real defect; retry once, then
+            # propagate rather than emitting a degraded entry.
+            src = inspect.getsource(obj)
+            if isinstance(src, str) and src:
+                src_hex = hashlib.sha256(src.encode("utf-8")).hexdigest()
     co_hex = ""
     co = _code_of(obj, hint)
     if co is not None:
         try:
             co_hex = _nx_semantic_code_digest(co, hashlib)
         except Exception:
-            co_hex = ""
+            if not strict:
+                co_hex = ""
+            else:
+                co_hex = _nx_semantic_code_digest(co, hashlib)
     if src_hex and co_hex:
         return {"kind": "source+bytecode", "sha256": src_hex,
                 "co_sha256": co_hex}
@@ -271,17 +301,23 @@ def fingerprint_of(path, hint="func"):
         return {"kind": "identity", "sha256": "", "co_sha256": "",
                 "disc": _builtin_discriminator(obj)}
     except Exception:
+        if strict:
+            raise
         return {"kind": "unavailable", "sha256": "", "co_sha256": ""}
 
 
-def build_audit_context(functions=None):
-    # type: (object) -> dict
+def build_audit_context(functions=None, strict=False):
+    # type: (object, bool) -> dict
     """Build-time helper: fingerprint the critical function list.
 
     Returns ``{"tag": build_tag(), "funcs": {qname: fingerprint},
     "runtime": {qname: co_code-sha256}}`` where ``runtime`` is the cheap
     runtime subset (every entry WITH bytecode — exact co_code compare,
     no source reads at runtime).
+
+    ``strict`` propagates fingerprinting faults instead of degrading the
+    entry to ``unavailable``; the seeded-build emit path passes it so a
+    transient fault can never select different emitted bytes.
     """
     specs = list(functions) if functions else list(CRITICAL_FUNCTIONS)
     funcs = {}
@@ -294,10 +330,14 @@ def build_audit_context(functions=None):
             else:
                 path, hint = str(spec), "func"
         except Exception:
+            if strict:
+                raise
             continue
         try:
-            fp = fingerprint_of(path, hint)
+            fp = fingerprint_of(path, hint, strict=strict)
         except Exception:
+            if strict:
+                raise
             fp = {"kind": "unavailable", "sha256": "", "co_sha256": ""}
         funcs[path] = {"kind": fp.get("kind", "unavailable"),
                        "sha256": fp.get("sha256", ""),

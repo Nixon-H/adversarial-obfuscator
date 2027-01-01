@@ -138,7 +138,15 @@ or tiny in absolute terms.
 - Additional multiprocess and fork nonce tests are in
   `tests/test_crypto_profile_v2.py`; they demonstrate uniqueness over the
   tested process/fork workload only, not a global cross-host nonce ledger or
-  guarantee across VM snapshots/cloned environments. See
+  guarantee across VM snapshots/cloned environments. Extended same-host
+  QEMU/TCG memory-state migration-file experiments observed repeated initial
+  post-restore random outputs without VM generation ID (5/5 trials) and no
+  repetition in vmgenid-enabled controls (4/4 trials, 3 with fresh restore
+  GUIDs confirmed). Same-host live-network migration/fork controls repeated
+  randomness in 3/3 no-vmgenid and 3/3 fixed-same-GUID trials, but 0/3
+  fresh-auto-GUID trials; these bounded results are documented in
+  `docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md` and
+  `docs/evidence/ai_assurance/vm_live_migration_nonce.md`. See
   `docs/CRYPTO_ARCHITECTURE_V2.md` §7 for the quantitative q(q-1)/2^97 bound
   and operational boundaries.
 
@@ -198,3 +206,61 @@ hashes when `crypto-v2-example-default`/`crypto-v1-example` operator directories
 present; it does not require network access. Process-level session medians are
 in `docs/evidence/crypto_profile_v2/performance_sessions.json` (3 independent
 processes; small sample, same host, unsigned/unbound example artifacts).
+
+
+## 8. Production-provisioned single-host check (2026-12-22)
+
+A fresh `--package native-only` artifact was built with a random 32-byte
+release pin and operator seal shard provisioned (manifest unsigned; no
+licence/chain or signing key; demo payload). Artifact: 1,249,204 bytes,
+SHA-256 `12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3`.
+Ten local startup+run samples with the pin/shard supplied all returned rc=0
+and `CRYPTO_V2_DEMO_OK` (median 1.171 s, min 1.125 s, max 1.297 s, stdev
+0.051 s). This is a single-host production-provisioned spot check, not a
+multi-host benchmark; full protocol remains in
+`docs/CRYPTO_V2_PRODUCTION_BENCHMARK.md`. Evidence:
+`docs/evidence/crypto_profile_v2/performance_production.json`.
+
+
+## 9. Multi-host primitive spot check (2026-12-22)
+
+Three separate Devin cloud sandbox hosts (distinct sessions; 8 vCPU, 31 GiB,
+AWS kernel 6.8, CPython 3.12.16) were provisioned through the Devin CLI. On each,
+the pure-Python NXAE2 open primitive for a 64 KiB payload (HKDF-SHA256
+purpose-key derivation plus ChaCha20-Poly1305 verification/decryption) was run
+for 30 repeats:
+
+| Host | Median (s) | Stdev (s) | Min (s) | Max (s) | Peak RSS (KB) |
+|---|---:|---:|---:|---:|---:|
+| cloud-1 | 0.1169 | 0.0026 | 0.1128 | 0.1249 | 34,904 |
+| cloud-2 | 0.1387 | 0.0286 | 0.1252 | 0.2318 | 52,744 |
+| cloud-3 | 0.1341 | 0.0221 | 0.1174 | 0.2127 | 52,876 |
+
+This is a primitive-only cross-host measurement, not a full production-artifact
+benchmark. Evidence:
+`docs/evidence/crypto_profile_v2/performance_multihost_primitive.json`.
+
+**Correction and completion (2026-12-23).** This section originally reported
+that the production-provisioned artifact could not run in the cloud sandboxes
+"because the sandbox container does not provide the required
+native-enforcement capabilities". That root-cause attribution was wrong. The
+rc=137 fail-closed was caused by (1) the native payload module being compiled
+against CPython 3.13 C-API symbols (e.g. `PyObject_VisitManagedDict`) that do
+not exist in the sandbox-default Python 3.12 — reproduced offline as an
+`OSError: undefined symbol` at `ctypes.CDLL` time — and (2)
+python-build-standalone CPython 3.13.5 lacking `os.memfd_create` entirely (a
+PBS build-time feature-detection artifact fixed upstream in 2026). Under
+python-build-standalone CPython 3.13.18 the **complete production-provisioned
+artifact was measured on three cloud sandbox hosts** with the fullest
+configuration to date (signed artifact+manifest, licence token, deterministic
+local py-evm/eth-tester chain gate, release pin, operator seal+table shards,
+artifact-local TOTP gate, native-only packaging): 30/30 successful runs per
+host, medians 0.6522/0.6513/0.7183 s (stdev 0.077-0.090 s) versus an
+operator-workstation smoke median of 0.579 s; negative controls byte-identical
+across hosts and all failing closed. Evidence:
+`docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md` and
+`performance_multihost_production.json`. The deployment constraint is a
+CPython 3.13.x runtime with memfd support matching the build-time
+interpreter. The measurement remains a bounded spot check (one build,
+same-instance-type cloud hosts, local-chain rather than public-chain RPC);
+it is not the full production benchmark.

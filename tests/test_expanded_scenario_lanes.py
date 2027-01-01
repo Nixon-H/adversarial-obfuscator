@@ -85,15 +85,18 @@ def test_expansion_is_additive_and_canonical_semantics_unchanged():
         assert scenario in bench.SCENARIOS
         assert tuple(bench.SCENARIOS[scenario][1:]) == flags
     # Full-secret grants: the two canonical customer lanes plus the two
-    # approved campaign-G2 maximum-disclosure control positions. Every other
-    # full-secret addition remains forbidden evidence contamination.
+    # approved campaign-G2 maximum-disclosure control positions plus the two
+    # family-2 positive-sensitivity control positions executed in the
+    # cross-implementation replication campaign. Every other full-secret
+    # addition remains forbidden evidence contamination.
     full_secret = {
         name for name, row in bench.SCENARIOS.items()
         if row[1] and name not in bench.SCENARIO_SECRET_FILES
     }
     assert full_secret == {
         "legitimate-runtime-secrets", "source-assisted-runtime-secrets",
-        "obfuscore-maximum-hypothetical", "totp-full-hypothetical"}
+        "obfuscore-maximum-hypothetical", "totp-full-hypothetical",
+        "fam2-source-assisted-static", "fam2-provisioned-execution"}
     # Expansion set is exactly the non-canonical scenarios.
     assert bench.EXPANSION_SCENARIOS == set(bench.SCENARIOS) - CANONICAL_SCENARIOS
     # The matrix reaches at least 70 distinct scenario types.

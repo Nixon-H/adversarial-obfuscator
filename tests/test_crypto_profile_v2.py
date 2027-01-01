@@ -120,7 +120,7 @@ def test_known_answer_envelope_and_interoperability():
     nonce = bytes.fromhex(vec["nonce_hex"])
     context = vec["context"]
     pt = bytes.fromhex(vec["plaintext_hex"])
-    env = c.seal_envelope(key, pt, context, nonce=nonce)
+    env = c.seal_envelope(key, pt, context, nonce=nonce, _test_only_nonce=True)
     assert env.hex() == vec["envelope_hex"]
     assert hashlib.sha256(env).hexdigest() == vec["envelope_sha256"]
     parsed = c.parse_envelope(env, context)
@@ -208,7 +208,7 @@ def test_canonical_context_binds_required_metadata_and_rejects_unsafe():
 
 def test_envelope_exact_binary_layout_and_version_fields():
     nonce = bytes.fromhex("00112233445566778899aabb")
-    env = c.seal_envelope(KEY, b"layout", CTX, nonce=nonce)
+    env = c.seal_envelope(KEY, b"layout", CTX, nonce=nonce, _test_only_nonce=True)
     assert env[:4] == b"NXAE"
     assert env[4] == 2
     assert env[5] == c.KDF_HKDF_SHA256
@@ -338,13 +338,13 @@ def test_nonce_uniqueness_across_forked_children():
 
 def test_envelope_explicit_nonce_is_deterministic_test_vector_only():
     nonce = b"\x00" * 12
-    a = c.seal_envelope(KEY, b"same", CTX, nonce=nonce)
-    b = c.seal_envelope(KEY, b"same", CTX, nonce=nonce)
+    a = c.seal_envelope(KEY, b"same", CTX, nonce=nonce, _test_only_nonce=True)
+    b = c.seal_envelope(KEY, b"same", CTX, nonce=nonce, _test_only_nonce=True)
     assert a == b
     # Same nonce with different plaintext would be catastrophic; the API is
     # explicitly low-level/test-only, and the production helpers do not accept
     # a nonce parameter.
-    assert c.seal_envelope(KEY, b"different", CTX, nonce=nonce) != a
+    assert c.seal_envelope(KEY, b"different", CTX, nonce=nonce, _test_only_nonce=True) != a
 
 
 # ── Negative / malformed / tamper matrix ──────────────────────────────────
@@ -353,6 +353,31 @@ def _mutate(env, offset, xor=1):
     b = bytearray(env)
     b[offset] ^= xor
     return bytes(b)
+
+
+def test_explicit_nonce_requires_test_only_flag():
+    nonce = b"\x00" * 12
+    with pytest.raises(ValueError):
+        c.seal_envelope(KEY, b"same", CTX, nonce=nonce)
+    with pytest.raises(ValueError):
+        c.seal_envelope(KEY, b"same", CTX, nonce=nonce, _test_only_nonce=False)
+    env = c.seal_envelope(KEY, b"same", CTX, nonce=nonce, _test_only_nonce=True)
+    assert env[8:20] == nonce
+
+
+def test_poly1305_rfc8439_known_answer_partial_block():
+    """RFC 7539/8439 section 2.5.2 Poly1305 test vector (34-byte message).
+
+    The final block is shorter than 16 bytes; this pins the RFC block
+    encoding (append 0x01 immediately after the partial block's bytes).
+    """
+    from obfuscator.core import artifact_aead
+    key = bytes.fromhex(
+        "85d6be7857556d337f4452fe42d506a8"
+        "0103808afb0db2fd4abff6af4149f51b")
+    msg = b"Cryptographic Forum Research Group"
+    assert artifact_aead._nx_aead_poly1305(msg, key).hex() == (  # noqa: SLF001
+        "a8061dc1305136c6c22b8baf0c0127a9")
 
 
 def test_wrong_key_nonce_and_context_rejected():
@@ -530,7 +555,7 @@ def test_v2_loader_wipes_root_before_dlopen_and_purpose_key_in_finally():
     # Wipe helper runs in finally inside the emitted open wrapper.
     assert "finally:\n        for _i in range(len(_purpose_key))" in src
     zero = src.index("_nx_zeroize_key_material()",
-                     src.index("key's operational use ends before PyInit"))
+                     src.index("key's operational use ends once the native module plaintext is"))
     install = src.index("_nx_enf = _ct_loader.CDLL(path)")
     assert zero < install
     # No plain Python-side immutable copy of the full plaintext in v2 open.
@@ -644,6 +669,67 @@ def test_v2_metadata_mac_is_distinct_and_written_to_manifest(tmp_path):
     assert doc["crypto"]["profile"] == "nx-crypto-v2"
     assert doc["crypto"]["metadata_mac"] == meta["metadata_mac"]
     assert doc["crypto"]["platforms"]["linux"]["nonce_hex"]
+
+
+def test_v2_rollback_lineage_root_uses_customer_salt():
+    """F-6 regression: v2 must set the stable lineage root before returning
+    from key reconstruction (legacy _nx_customer_mask is bypassed)."""
+    src, _packed, _fb, _meta = _loader_with_packed_elf(
+        customer_salt="lineage-secret")
+    ns = _exec_loader(src, name="v2_rb_root")
+    expected = hashlib.sha256(
+        b"nx-rollback-root:lineage-secret").digest()
+    assert ns.get("_NX_ROLLBACK_ROOT") == expected
+
+
+def test_purpose_key_rejects_delimiters_and_spaces():
+    """F-8 hardening: purpose is token-validated before Expand info."""
+    root = c.root_prk(KEY, "purpose-validation")
+    for bad in ("bad|purpose", "bad purpose", "bad;purpose", "bad=purpose",
+                "bad,purpose", ""):
+        with pytest.raises(ValueError):
+            c.derive_purpose_key(root, bad, CTX)
+
+
+def test_f9_core_nonce_changes_with_plaintext_under_same_seed(monkeypatch):
+    """F-9 regression: seeded artifact-core keyed-PRF nonce must differ for
+    distinct plaintexts, preventing key+nonce reuse across changed payloads."""
+    from obfuscator.build_entropy import build_bytes, configure_seed
+    import hmac
+    seed = "0123456789abcdef" * 4
+    monkeypatch.setenv("NX_BUILD_SEED", seed)
+    configure_seed(seed)
+    key = build_bytes("pipeline.pack.core-key", 32)
+    n1 = hmac.new(key, b"nixon-artifact-core-nonce-v1|" + b"payload-A",
+                  hashlib.sha256).digest()[:12]
+    n2 = hmac.new(key, b"nixon-artifact-core-nonce-v1|" + b"payload-B",
+                  hashlib.sha256).digest()[:12]
+    assert n1 != n2
+    # Same input remains deterministic/reproducible.
+    n1_again = hmac.new(key, b"nixon-artifact-core-nonce-v1|" + b"payload-A",
+                        hashlib.sha256).digest()[:12]
+    assert n1 == n1_again
+    configure_seed(None)
+
+
+def test_unsigned_crypto_manifest_is_not_accepted_as_verified(tmp_path):
+    from obfuscator.build_manifest import verify_manifest, write_manifest
+    art = tmp_path / "artifact.py"
+    art.write_text("print('x')\n", encoding="utf-8")
+    write_manifest(str(art), crypto={
+        "profile": "nx-crypto-v2", "envelope_format": "NXAE2",
+        "metadata_mac": "00" * 32})
+    res = verify_manifest(str(art))
+    assert res["ok"] is False
+    assert "crypto metadata requires" in res["reason"]
+    assert res.get("metadata_mac_verified") is False
+    # Tampering with crypto metadata must also stay refused.
+    import json as _json
+    mp = Path(str(art) + ".build-manifest.json")
+    d = _json.loads(mp.read_text())
+    d["crypto"]["profile"] = "tampered"
+    mp.write_text(_json.dumps(d), encoding="utf-8")
+    assert verify_manifest(str(art))["ok"] is False
 
 
 def test_historical_g2_default_profile_remains_nxs1():

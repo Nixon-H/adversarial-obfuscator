@@ -1,0 +1,138 @@
+{
+  "schema": "release-test-matrix/v1",
+  "commit": "4e188dea3f6599d6971b21058aaac02360cf79a9",
+  "platform": "Linux-7.3.4+deb13-amd64-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "command": "python3 full_matrix_driver.py <worktree> <run-dir> \u2014 equivalent to the canonical scripts/run_test_partitions.py invocation (same runner, same discovery, NIXON_TEST_TIMEOUT=120) except build-native-loader executes in bounded chunks of ~30 files per pytest process with a 6GB memory watchdog, forced by host RAM (see subchunking_note); driver script preserved alongside the junit evidence",
+  "reference_host": "12-core x86_64, 7.6GB RAM + 24GB swap (zram+file); serial execution forced by memory",
+  "environment_lockfile": "requirements.txt + requirements-dev.txt (pinned; see dependency-locking tests)",
+  "totals": {
+    "tests": 36574,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 13,
+    "passed": 36561,
+    "time": 4305.777000000001
+  },
+  "partitions": [
+    {
+      "tests": 4930,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 8,
+      "time": 2271.251,
+      "xfailed": 0,
+      "passed": 4922,
+      "partition": "build-native-loader"
+    },
+    {
+      "tests": 1523,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "time": 228.869,
+      "xfailed": 0,
+      "passed": 1522,
+      "partition": "crypto-container"
+    },
+    {
+      "tests": 25105,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time": 63.4,
+      "xfailed": 0,
+      "passed": 25105,
+      "partition": "distributed-network"
+    },
+    {
+      "tests": 499,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time": 173.13,
+      "xfailed": 0,
+      "passed": 499,
+      "partition": "licensing-updates"
+    },
+    {
+      "tests": 1693,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 3,
+      "time": 995.554,
+      "xfailed": 0,
+      "passed": 1690,
+      "partition": "security-hardening"
+    },
+    {
+      "tests": 276,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time": 89.416,
+      "xfailed": 0,
+      "passed": 276,
+      "partition": "unit-static"
+    },
+    {
+      "tests": 2548,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "time": 484.157,
+      "xfailed": 0,
+      "passed": 2547,
+      "partition": "vm-ir-llvm"
+    }
+  ],
+  "incomplete_partition_junits": [],
+  "counting_notes": {
+    "xfailed": "counted per-testcase from junit skipped type=pytest.xfail elements",
+    "xpass": "strict xpass counts as failure by pytest.ini/policy; non-strict xpass is indistinguishable from pass in junit and is included in passed",
+    "passed": "computed as tests - failures - errors - skipped per junit suite accounting"
+  },
+  "skip_enumeration": {
+    "tests.test_ai_benchmark_harness::test_repair_skips_fail_closed_records_without_workspace": "authoritative artifact fixture is unavailable",
+    "tests.test_ai_benchmark_harness::test_source_assisted_workspace_receives_original_source": "authoritative artifact fixture is unavailable",
+    "tests.test_ai_benchmark_harness::test_workspace_secret_root_can_be_overridden": "authoritative artifact fixture is unavailable",
+    "tests.test_emitted_sources_parse::test_emitted_source_block_parses[CYTHON_VM_SOURCE]": "CYTHON_VM_SOURCE is a Cython/C block, not Python",
+    "tests.test_item_fixes::test_adaptive_classifier_loop_executes_real_iterations": "iterative re-protection compounds memory: iteration N+1 re-protects iteration N's maximal-protection output, so allocation grows geometrically; measured >8.5GB resident+swapped with forward progress c",
+    "tests.test_memguard::test_hardened_artifact_hides_its_secret_from_a_memory_probe": "set NIXON_E2E_NATIVE=1 for the full build (~60s)",
+    "tests.test_native_path_live::test_shipped_artifact_runs_the_native_path": "set NIXON_E2E_NATIVE=1 for the full build (~30s)",
+    "tests.test_section_ro::test_missing_mprotect_returns_false_without_breaking": "mprotect present on this platform",
+    "tests.test_core::test_compile_to_marshal": "py_compile.so not found in build/",
+    "tests.test_nyser::test_314_goldens": "3.14 goldens need a 3.14 interpreter",
+    "tests.test_runtime_integrity.TestAgainstTheRealBinary::test_the_built_relay_passes_its_own_check": "relay not built (make relay)",
+    "tests.test_runtime_integrity.TestAgainstTheRealBinary::test_a_patched_binary_is_refused_with_a_non_zero_exit": "relay not built (make relay)",
+    "tests.test_hardware2.TestSgx::test_sgx_available": "Intel SGX SDK not installed or the sgx feature does not compile on this system"
+  },
+  "subchunked_partitions": {
+    "build-native-loader": [
+      "build-native-loader.chunk00.junit.xml",
+      "build-native-loader.chunk01.junit.xml",
+      "build-native-loader.chunk02.junit.xml",
+      "build-native-loader.chunk03.junit.xml",
+      "build-native-loader.chunk04.junit.xml",
+      "build-native-loader.chunk05.junit.xml",
+      "build-native-loader.chunk06.junit.xml",
+      "build-native-loader.chunk07.junit.xml",
+      "build-native-loader.chunk08.junit.xml",
+      "build-native-loader.chunk09.junit.xml",
+      "build-native-loader.chunk10.junit.xml",
+      "build-native-loader.chunk11.junit.xml",
+      "build-native-loader.chunk12.junit.xml",
+      "build-native-loader.chunk13.junit.xml",
+      "build-native-loader.chunk14.junit.xml",
+      "build-native-loader.chunk15.junit.xml",
+      "build-native-loader.chunk16.junit.xml"
+    ]
+  },
+  "subchunking_note": "build-native-loader was executed in memory-bounded sub-chunks (fresh pytest process every ~30 files, 6GB rss+swap watchdog per chunk) because the monolithic run accumulated >14GB on this 7.6GB host and faced certain OOM; chunking changes only process bundling, not test content or order within the partition file list. The killed monolithic attempt (27% complete, zero failures in completed output) is documented in incident-notes.txt.",
+  "exclusions": {
+    "test_data_and_fixtures_dirs": "excluded by pytest.ini norecursedirs \u2014 they hold obfuscator fixture OUTPUTS, not tests",
+    "helper_modules": "tests/loader_test_utils.py, tests/_artifact_run.py \u2014 helpers imported by tests, contain no test functions",
+    "conftest_py": "auto-loaded by pytest itself, not collected as test files",
+    "discovery_parity": "runner discovery exactly matches pytest python_files = test_*.py bench_*.py; zero genuine test exclusions"
+  }
+}

@@ -26,7 +26,13 @@ serializes concurrent builders with a file lock, rejects cross-artifact reuse,
 and rejects same-artifact/same-seed rebuilds unless `NIXON_REPRODUCIBLE=1`
 explicitly selects reproducibility/debug mode. Multiprocess and forked-child
 nonce tests were added in `tests/test_crypto_profile_v2.py`; they cover only
-the tested workloads, not a global cross-host nonce/seed guarantee. See
+the tested workloads, not a global cross-host nonce/seed guarantee. Extended
+AI-assisted QEMU/TCG evidence now shows bounded same-host memory-state restore
+reuse when VM generation ID is absent and no reuse in vmgenid-enabled controls
+with a fresh restore GUID. Same-host loopback live-network migration followed
+by a deliberate execution-fork control repeated randomness without vmgenid or
+with a fixed same GUID (3/3 each) but not with fresh auto destination GUIDs
+(0/3); cross-host behavior remains untested. See
 `docs/CRYPTO_ARCHITECTURE_V2.md` §7 and `docs/EXTERNAL_SECURITY_REVIEW.md`
 for the remaining independent-review boundary.
 
@@ -384,9 +390,12 @@ attacker with the seed can reproduce the artefact's key schedule byte for
 byte. Do not publish a release seed, do not commit one, and do not reuse one
 across customers: two different payloads built with the same seed share key
 material at the same counter positions, which is precisely the keystream-reuse
-hazard MIMOSA-INTAKE-002 records for pinned nonces. When no seed is
-configured nothing is seed-derived; key material comes from
-`secrets`/`os.urandom` as before.
+hazard MIMOSA-INTAKE-002 records for pinned nonces. After the 2026-12-22
+remediation, section-pack nonces bind both the key and the payload digest and
+the artifact-core nonce is a keyed PRF of the sealed plaintext, so those two
+layers no longer repeat across changed payloads under one seed; other
+seed-derived transforms and keys still do. When no seed is configured nothing
+is seed-derived; key material comes from `secrets`/`os.urandom` as before.
 
 ### 6.2 A fixed seed reduces diversity
 

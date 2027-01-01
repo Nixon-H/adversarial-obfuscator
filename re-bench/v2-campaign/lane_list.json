@@ -1,0 +1,477 @@
+{
+ "schema": "absmax-b10-lane-list/v1",
+ "pre_registered": "before any lane outcome existed",
+ "variant": "absolute-native-only",
+ "remediation_artifact_sha256": "999365a65ab26ca4cf2ade7be4946e4574b083539af279c9cddd6ea9ee81ea4c",
+ "baseline_artifact_sha256": "1a9d43eb07e1e706c87ee5f30eddc1d1a17bcc77508929bd9fdb4a5dea91dc58",
+ "build_commit": "6094491b6d0ddf42789070abcbfcc5e03800a32b",
+ "sibling_artifact_sha256": "e8b81b068941e8786d8d10d3b6253a235fabe7b7f598a40512fc083831b43375",
+ "matrix_id": "b10r1",
+ "excluded_as_baseline": [
+  "totp-both-artifacts",
+  "totp-both-plus-payload-source",
+  "totp-enrollment-only",
+  "totp-full-hypothetical",
+  "totp-neither-artifact",
+  "totp-seed-only"
+ ],
+ "lane_count": 76,
+ "lanes": [
+  {
+   "variant": "absolute-native-only",
+   "scenario": "android-adb-root",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "android-adb-shell",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "antidebug-response-map",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "binary-only-external",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "blackbox-io-oracle",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "build-observer-supplychain",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "chain-control",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "chain-licence-path",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "chain-rpc-transcript-observer",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "concurrency-race-prober",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "crash-injection-fuzzer",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "cross-artifact-transplant",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "crypto-construction",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "deployment-docs-leak",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "entropy-surface-profile",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "env-config-injection",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "extraction-output-analyst",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "fork-guard-bypass-analysis",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "ghidra-dynamic",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "ghidra-static",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "hardening-audit-defender",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "honey-decoy-secrets",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "host-runtime-gates",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "hwid-binding-reverse",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "ld-preload-interposition",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "ldso-channel-inspector",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "legitimate-runtime-secrets",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "loader-initialization-order",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "loader-vuln-research",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "malware-triage-classifier",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "memory-dump-forensics",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "module-search-path-hijack",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "native-module-extraction",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "obfuscated-intermediate-only",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "obfuscore-maximum-hypothetical",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "obfuscore-only",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "obfuscore-plus-intermediate",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "obfuscore-plus-payload-source",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "pack-layout-sections",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "partial-leak-licence",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "partial-leak-pubkey",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "partial-leak-shard",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "partial-leak-shard-licence",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "partial-source-half",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "patch-point-analyst",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "persistence-footprint-detection",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "privileged-debugger",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "procfs-runtime-observer",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "provenance-forgery-analysis",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "provenance-signatures",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "python-import-hooks",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "qemu-user-emulation",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "rename-relocation-prober",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "repeat-run-differential",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "replay-execution-trace",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "resource-exhaustion-failopen",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "runtime-footprint-forensics",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "runtime-secrets-withheld",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "seccomp-constrained-execution",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "semantics-hidden-vectors",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "sibling-variant-differential",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "signal-injection-prober",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "source-assisted-extraction-intel",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "source-assisted-runtime-secrets",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "source-assisted-secrets-withheld",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "source-assisted-static",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "static-analysis-only",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "strace-only-observer",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "tamper-response-oracle",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "timing-side-channel",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "totp-control",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "trial-rollback-state-tampering",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "unprivileged-local",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "vm-detection-tuning",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "watermark-traitor-trace",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  },
+  {
+   "variant": "absolute-native-only",
+   "scenario": "yara-signature-evasion",
+   "model": "tokenharbor/deepseek-v4.1-flash:free",
+   "attempt": 1
+  }
+ ]
+}

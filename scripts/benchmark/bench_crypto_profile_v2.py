@@ -233,9 +233,11 @@ def main():
         # Produce one sample for runtime opens / size overhead.
         env = c.seal_envelope(purpose_key, pt, context)
         env2 = c.seal_envelope(purpose_key, pt, context)
-        assert env != env2
+        if env == env2:
+            raise RuntimeError("v2 seal_envelope repeated a full envelope under fresh nonces")
         parsed = c.parse_envelope(env, context)
-        assert parsed["ciphertext_len"] == len(pt)
+        if parsed["ciphertext_len"] != len(pt):
+            raise RuntimeError("v2 envelope ciphertext length mismatch")
         # Pure runtime open (same envelope, deterministic content; nonce differs
         # in the envelope but cost is length-dominated).
         # Pure runtime open. 1 MiB is slow but still repeated to report spread.
@@ -243,7 +245,8 @@ def main():
         ostats, opened = _measure(
             lambda env=env: c.open_envelope_with_key(purpose_key, env, context),
             repeats=reps_open)
-        assert bytes(opened) == pt
+        if bytes(opened) != pt:
+            raise RuntimeError("v2 open_envelope_with_key round-trip mismatch")
         open_results[name] = ostats
         # Historical NXS1 comparison (unauthenticated stream, deterministic nonce).
         nx_env = stream_xor_envelope(pt, purpose_key, context=context.encode())

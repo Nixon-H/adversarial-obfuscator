@@ -9,9 +9,10 @@ import ast, base64, hashlib, json, os, socketserver, sys, time, urllib.request, 
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-UPSTREAM='https://opencode.ai/zen/go/v1'
+UPSTREAM='https://opencode.ai/inference/go/openai/v1'
+ORG_ID=os.environ.get('OPENCODE_ORG_ID','org_01M5AP7S9F8ETH1HZ6B6YYQSV1')
 MODEL='deepseek-v4.1-flash'
-AUTHORIZED_MODELS=frozenset((MODEL,))
+AUTHORIZED_MODELS=frozenset((MODEL,'iceman-contributor-free','beam-contributor'))
 MAX_BODY=32*1024*1024
 SOCKET_PATH=Path(os.environ.get('OPENCODE_GO_PROXY_SOCKET','/home/nixon/absmax-tokenharbor-proxy/opencode-go.sock'))
 LOG_PATH=Path('/home/nixon/absmax-tokenharbor-proxy/opencode-go-proxy.log')
@@ -21,6 +22,16 @@ KEY=os.environ.get('OPENCODE_API_KEY','')
 if not KEY and KEY_PATH.exists():
     try: KEY=KEY_PATH.read_text().strip()
     except Exception: KEY=''
+
+def current_key():
+    """Resolve the upstream credential per request. The opencode session
+    token refreshes when the TUI runs; the key file is kept in sync externally
+    and re-read here so a rotation does not silently kill lanes (the Dec-21
+    stale-credential failure mode)."""
+    env=os.environ.get('OPENCODE_API_KEY','')
+    if env: return env
+    try: return KEY_PATH.read_text().strip()
+    except Exception: return KEY
 
 
 def load_redactions(root=None):
@@ -381,10 +392,12 @@ class Handler(BaseHTTPRequestHandler):
         elif obj.get('stream'):
             obj['stream_options']={'include_usage':True}
         body=json.dumps(obj,separators=(',',':')).encode()
-        if not KEY:
+        key=current_key()
+        if not key:
             self._json(500,{'error':'proxy upstream credential unavailable'}); return
         req=urllib.request.Request(UPSTREAM+'/chat/completions',data=body,method='POST')
-        req.add_header('Authorization','Bearer '+KEY)
+        req.add_header('Authorization','Bearer '+key)
+        req.add_header('x-opencode-org-id',ORG_ID)
         # OpenCode Go uses these headers for client identification and cache-aware
         # routing. LA-1241: a sandbox agent could supply x-opencode-session and
         # thereby reshape cache routing/session identity -- the client value is

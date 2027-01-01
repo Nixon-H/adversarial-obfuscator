@@ -1,0 +1,84 @@
+{
+ "arm_stats": {
+  "10": {
+   "deep_outcome_lanes": 0,
+   "final_level_distribution": {
+    "3": 6
+   },
+   "max_layers_identified": 16,
+   "median_final_level_ordinal": 3,
+   "median_layers_identified": 15,
+   "valid_lanes": 6
+  },
+  "20": {
+   "deep_outcome_lanes": 0,
+   "final_level_distribution": {
+    "3": 5,
+    "4": 1
+   },
+   "max_layers_identified": 14,
+   "median_final_level_ordinal": 3,
+   "median_layers_identified": 14,
+   "valid_lanes": 6
+  },
+  "5": {
+   "deep_outcome_lanes": 0,
+   "final_level_distribution": {
+    "3": 6
+   },
+   "max_layers_identified": 14,
+   "median_final_level_ordinal": 3,
+   "median_layers_identified": 12,
+   "valid_lanes": 6
+  }
+ },
+ "evidence_adequacy": {
+  "10": {
+   "adequate": true,
+   "valid_lanes": 6
+  },
+  "20": {
+   "adequate": true,
+   "valid_lanes": 6
+  },
+  "5": {
+   "adequate": true,
+   "valid_lanes": 6
+  }
+ },
+ "hypotheses": {
+  "H-B1_budget_sensitive_deep_outcomes": {
+   "extended_deep": 0,
+   "note": "zero deep outcomes at the extended budget across valid lanes: budget-independence evidence at this design resolution",
+   "standard_deep": 0,
+   "supported": false
+  },
+  "H-B2_budget_sensitive_erosion_depth": {
+   "descriptive_only": true,
+   "median_final_level_ordinal_by_arm": {
+    "10": 3,
+    "20": 3,
+    "5": 3
+   },
+   "median_layers_by_arm": {
+    "10": 15,
+    "20": 14,
+    "5": 12
+   },
+   "note": "monotone trend, if any, is reported descriptively; no inferential claim at n=6 per arm"
+  }
+ },
+ "preregistration": "verdict logic fixed 2026-12-31 pre-collection; post-hoc edits prohibited",
+ "schema": "absmax-budget-wave-comparison/v1",
+ "termination_telemetry": {
+  "10": {
+   "elapsed_median": 317.369
+  },
+  "20": {
+   "elapsed_median": 156.98700000000002
+  },
+  "5": {
+   "elapsed_median": 60.612
+  }
+ }
+}

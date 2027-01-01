@@ -107,7 +107,9 @@ reproduction. F-1b showed why an execution-only pin was insufficient.
 
 **Limits.** Results are bounded to one model lane, one artifact family, and
 operator-side checks: there is no independent third-party reproduction or
-independent cryptographic review. The evaluated `absolute-native-only` profile
+independent human cryptographic review (an AI-assisted independent-context
+source review was performed and its findings remediated, but it is not a
+substitute for human review). The evaluated `absolute-native-only` profile
 uses the custom NXS1 keyed stream envelope (SHA-256 counter-mode XOR with a
 digest-derived nonce), which has no authentication tag/MAC and is malleable;
 it is a packing/confidentiality transform, not an AEAD, and the repository's

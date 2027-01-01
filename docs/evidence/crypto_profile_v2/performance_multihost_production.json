@@ -1,0 +1,355 @@
+{
+ "schema": "nx-crypto-v2-multihost-production-spot-check/v1",
+ "date": "2026-12-23",
+ "tool": "Devin CLI cloud sandboxes (devin cloud drs sandbox-create / run); AI-assisted operational evidence, not independent human review",
+ "scope": "Three separate Devin cloud sandbox hosts. Measurement is the COMPLETE production-provisioned protected artifact: signed artifact/manifest, licence-token key material, deterministic py-evm/eth-tester ERC-721 chain gate over loopback JSON-RPC, release pin, operator seal/table shards, and artifact-local TOTP gate; native-only packaging. 30 timed executions per host with correct provisioning, eight negative controls per host, and three memory captures per host scanned with the repository-validated context scanner (byte-identical mirrored copy). This is a bounded spot check on synthetic throwaway secrets, not the full production benchmark, not a public-chain configuration, and not human independent review.",
+ "artifact": {
+  "name": "multihost_fullprod_payload_protected.py",
+  "size": 593763,
+  "sha256": "ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe"
+ },
+ "configuration": {
+  "signed_artifact_and_manifest": true,
+  "licence_token": true,
+  "licence_chain_gate": true,
+  "release_pin": true,
+  "operator_seal_shard": true,
+  "operator_table_shard": true,
+  "totp_gate": true,
+  "package": "native-only",
+  "chain_backend": "deterministic py-evm/eth-tester local real EVM over fixed loopback JSON-RPC port",
+  "public_chain_or_production_rpc": false,
+  "licence_validity_seconds": 43200
+ },
+ "chain": {
+  "rpc_port": 35455,
+  "chain_id": 131277322940537,
+  "contract": "0xF2E246BB76DF876Cef8b38ae84130F4F55De395b",
+  "customer": "0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF",
+  "token_id": 1,
+  "bytecode_sha256": "f1e9a256d1c3d1ff3a620c2d202c7db98162f9c19b4356c059c51ca7be3b06fb"
+ },
+ "manifest_verification": {
+  "ok": true,
+  "signed": true,
+  "reason": "hash ok + signature ok"
+ },
+ "operator_workstation_baseline": {
+  "median_s": 0.5793783129192889,
+  "successful_samples": 5,
+  "note": "5 local smoke samples at build time on the operator workstation"
+ },
+ "hosts": [
+  {
+   "host": "host-1",
+   "devin_session": "d0df6ffce1204f94957fd2ef52e8cfdc",
+   "uname": "Linux devin-box 6.8.0-1060-aws #63~22.04.1-Ubuntu SMP Tue Jun 30 02:32:53 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+   "cpu_model": "Intel(R) Xeon(R) Processor",
+   "vcpu_count": 8,
+   "memtotal_kb": 32858212,
+   "python": "Python 3.13.18",
+   "artifact_sha256": "ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe",
+   "correct_runs": {
+    "n": 30,
+    "successes": 30,
+    "median_s": 0.6522460400001364,
+    "stdev_s": 0.08082961240745051,
+    "min_s": 0.5748481319997154,
+    "max_s": 0.9316898360002597,
+    "returncodes": [
+     0
+    ]
+   },
+   "negative_controls": {
+    "correct_provisioning": {
+     "returncode": 0,
+     "payload_executed": true
+    },
+    "missing_licence": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "missing_seal_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_table_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    }
+   },
+   "memory_scan": {
+    "positive_control_pass": true,
+    "bytes_scanned": 445292544,
+    "capture_count": 3,
+    "per_capture": [
+     {
+      "tag": "pre1",
+      "launch_to_capture_s": 0.3532,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 372,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "pre2",
+      "launch_to_capture_s": 0.4507,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 375,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "post",
+      "launch_to_capture_s": 0.8541,
+      "wait_marker": true,
+      "root_prk_exact": 0,
+      "purpose_key_linux_exact": 0,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 5,
+      "regions_total": 382,
+      "dumped_bytes_total": 149135360
+     }
+    ]
+   }
+  },
+  {
+   "host": "host-2",
+   "devin_session": "d1273f03c82e44068d70a1278864794f",
+   "uname": "Linux devin-box 6.8.0-1060-aws #63~22.04.1-Ubuntu SMP Tue Jun 30 02:32:53 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+   "cpu_model": "Intel(R) Xeon(R) Processor",
+   "vcpu_count": 8,
+   "memtotal_kb": 32858216,
+   "python": "Python 3.13.18",
+   "artifact_sha256": "ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe",
+   "correct_runs": {
+    "n": 30,
+    "successes": 30,
+    "median_s": 0.6513205170000447,
+    "stdev_s": 0.07730607935308133,
+    "min_s": 0.5600932019999618,
+    "max_s": 0.9291188709999005,
+    "returncodes": [
+     0
+    ]
+   },
+   "negative_controls": {
+    "correct_provisioning": {
+     "returncode": 0,
+     "payload_executed": true
+    },
+    "missing_licence": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "missing_seal_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_table_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    }
+   },
+   "memory_scan": {
+    "positive_control_pass": true,
+    "bytes_scanned": 445292544,
+    "capture_count": 3,
+    "per_capture": [
+     {
+      "tag": "pre1",
+      "launch_to_capture_s": 0.3507,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 372,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "pre2",
+      "launch_to_capture_s": 0.4505,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 372,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "post",
+      "launch_to_capture_s": 0.6957,
+      "wait_marker": true,
+      "root_prk_exact": 0,
+      "purpose_key_linux_exact": 0,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 5,
+      "regions_total": 379,
+      "dumped_bytes_total": 149135360
+     }
+    ]
+   }
+  },
+  {
+   "host": "host-3",
+   "devin_session": "1aae6da008c74eedb5f940ab395585a8",
+   "uname": "Linux devin-box 6.8.0-1060-aws #63~22.04.1-Ubuntu SMP Tue Jun 30 02:32:53 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+   "cpu_model": "Intel(R) Xeon(R) Processor",
+   "vcpu_count": 8,
+   "memtotal_kb": 32858200,
+   "python": "Python 3.13.18",
+   "artifact_sha256": "ff7965b1a9d08697ea946abbeeedd517458a92f4aba0366988a06bdd7538cebe",
+   "correct_runs": {
+    "n": 30,
+    "successes": 30,
+    "median_s": 0.7183165409999219,
+    "stdev_s": 0.08980032007115586,
+    "min_s": 0.6138344989999496,
+    "max_s": 1.013156699999854,
+    "returncodes": [
+     0
+    ]
+   },
+   "negative_controls": {
+    "correct_provisioning": {
+     "returncode": 0,
+     "payload_executed": true
+    },
+    "missing_licence": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "missing_seal_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_table_shard": {
+     "returncode": 78,
+     "payload_executed": false
+    },
+    "missing_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_pin": {
+     "returncode": 137,
+     "payload_executed": false
+    },
+    "wrong_totp": {
+     "returncode": 137,
+     "payload_executed": false
+    }
+   },
+   "memory_scan": {
+    "positive_control_pass": true,
+    "bytes_scanned": 445292544,
+    "capture_count": 3,
+    "per_capture": [
+     {
+      "tag": "pre1",
+      "launch_to_capture_s": 0.3645,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 372,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "pre2",
+      "launch_to_capture_s": 0.4516,
+      "wait_marker": false,
+      "root_prk_exact": 1,
+      "purpose_key_linux_exact": 1,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 6,
+      "regions_total": 375,
+      "dumped_bytes_total": 148078592
+     },
+     {
+      "tag": "post",
+      "launch_to_capture_s": 0.6464,
+      "wait_marker": true,
+      "root_prk_exact": 0,
+      "purpose_key_linux_exact": 0,
+      "release_pin_exact": 1,
+      "release_pin_transformed": 7,
+      "licence_material_exact": 5,
+      "regions_total": 379,
+      "dumped_bytes_total": 149135360
+     }
+    ]
+   }
+  }
+ ],
+ "runtime_requirement_discovery": {
+  "summary": "The earlier rc=137 native-enforcement failure in these sandboxes was root-caused on 2026-12-23 to a Python version mismatch, NOT a sandbox capability restriction: (1) the artifact embeds a Cython/native module compiled against CPython 3.13 C-API symbols (e.g. PyObject_VisitManagedDict) that do not exist in the sandbox default Python 3.12.16, so ctypes.CDLL of the payload module fails at the dynamic linker; (2) the first remediation attempt used python-build-standalone 3.13.5, whose os.memfd_create is absent because PBS builds target an old glibc baseline and compile the wrapper out (upstream PBS issue #193, fixed in 2026 by weak-linking/syscall-fallback PRs #1163/#1164 and CPython gh-153400); (3) python-build-standalone CPython 3.13.18 (release 20261215, sha256-pinned) provides both the correct C-API ABI and os.memfd_create, and the production artifact then executes correctly in the sandbox (30/30 successful runs per host). The embedded payload module links only libc (no libpython dependency); the undefined-symbol failure was reproduced offline: python3.12 ctypes.CDLL -> OSError undefined symbol PyObject_VisitManagedDict; python3.13 loads successfully.",
+  "artifact_python_requirement": "CPython 3.13.x with os.memfd_create (Linux memfd support); matches the build-time interpreter",
+  "prior_evidence_correction": "performance_multihost_primitive.json interpreted the failure as restricted container capabilities. That interpretation was wrong: the sandbox provides user namespaces, CAP_SYS_PTRACE in-namespace, /dev/kvm, and memfd_create; the actual blockers were the CPython ABI mismatch and the PBS 3.13.5 memfd gap."
+ },
+ "limitations": [
+  "Bounded spot check: 30 timed runs per host on one artifact build; no uncertainty interval across independent rebuilds.",
+  "All three sandboxes are same-instance-type cloud VMs on the same provider/kernel; they are distinct hosts but not heterogeneous hardware or distinct hypervisor configurations.",
+  "The chain gate uses a deterministic local py-evm/eth-tester EVM over loopback JSON-RPC, not a public-chain or production RPC endpoint.",
+  "Licence validity window 12 hours from build; measurements completed inside the window.",
+  "Secrets are synthetic throwaway measurement values; memory captures were scanned remotely and then deleted on the sandboxes.",
+  "Timing includes full loader gates, native module load, chain RPC roundtrip, TOTP/pin/shard/licence verification and payload execution on 8-vCPU hosts shared with other tenant load."
+ ],
+ "redaction": {
+  "secret_values_published": false,
+  "scan_outputs": "counts and booleans only"
+ }
+}

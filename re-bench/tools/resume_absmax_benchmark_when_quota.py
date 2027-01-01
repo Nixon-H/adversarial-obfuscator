@@ -399,6 +399,8 @@ def scan_groups(ai_out,variants,scenarios,target_valid):
     rdir=ai_out/'results'
     if rdir.exists():
         for p in sorted(rdir.glob('*.json')):
+            if '.invalid-' in p.name or '.superseded-' in p.name:
+                continue  # preserved prior-attempt evidence is not active coverage
             try:
                 st=p.stat()
                 cache_key=(str(p),st.st_mtime,st.st_size)
@@ -407,7 +409,12 @@ def scan_groups(ai_out,variants,scenarios,target_valid):
             try:d=json.loads(p.read_text())
             except Exception:continue
             key=(d.get('variant'),d.get('scenario'))
-            if key not in groups or d.get('model')!=MODEL:continue
+            # lane identity follows the REQUESTED model, not the serving one:
+            # failover lanes rebind model mid-lane and file records under the
+            # serving name, so serving-model keying can never credit the
+            # :free lane and retried it forever (paid-quota burn).
+            lane_model=d.get('requested_model') or d.get('model')
+            if key not in groups or lane_model!=MODEL:continue
             g=groups[key];g['records']+=1
             try:g['used_attempts'].add(int(d.get('attempt') or 0))
             except Exception:pass
@@ -431,6 +438,12 @@ def next_attempt(used):
     return n
 
 
+MAX_TOTAL_ATTEMPTS=10  # per (variant,scenario): unbounded retries on
+# persistently invalid outcomes (malformed answers, harness defects) burn
+# provider quota forever -- rc0-but-invalid lanes never trip the provider
+# block.  Mirrors finalize_ai_benchmark's bound.
+
+
 def choose_jobs(groups,variants,scenarios,batch_size,target_valid):
     def order(item):
         (variant,scenario),g=item
@@ -443,6 +456,9 @@ def choose_jobs(groups,variants,scenarios,batch_size,target_valid):
         added=False
         for (variant,scenario),g in ordered:
             if len(jobs)>=batch_size:break
+            if g.get('records',0)>=MAX_TOTAL_ATTEMPTS:
+                continue  # attempts budget exhausted -- invalid outcomes are
+                # evidence, not a reason to burn quota forever
             planned=sum(1 for j in jobs if j[0]==variant and j[1]==scenario)
             if g['needed']-planned<=0:continue
             used=set(g['used_attempts'])|{j[3] for j in jobs if j[0]==variant and j[1]==scenario}
@@ -562,8 +578,13 @@ def run_worker(mode,scan_only=False,model=MODEL):
         cmd=[sys.executable,str(Path(__file__).resolve()),'--worker','--status-file',str(prefix_status),'--variants','absolute-native-only,absolute','--scenarios',','.join(PREFIX_SCENARIOS),'--batch-size','1','--target-valid','5','--suffix','_prefix_xor_comparison','--artifact-subdir','pre_fix','--live-workspace-root','/home/nixon/absmax-ai-workspaces-prefix-xor-comparison','--opencode-state-root','/home/nixon/absmax-opencode-state-prefix-xor-comparison']
     if scan_only:cmd.append('--scan-only')
     env=dict(os.environ);env['ABSMAX_BENCH_MODEL']=model
-    p=subprocess.run(cmd,cwd=ROOT,text=True,capture_output=True,env=env)
-    rec={'mode':mode,'scan_only':scan_only,'model':model,'returncode':p.returncode,'stdout':p.stdout[-1000:],'stderr':p.stderr[-2000:]}
+    try:
+        # hard cap: two lanes x (600s free + 600s failover) plus startup/
+        # teardown; a wedged worker must not stall the watchdog forever.
+        p=subprocess.run(cmd,cwd=ROOT,text=True,capture_output=True,env=env,timeout=3600)
+        rec={'mode':mode,'scan_only':scan_only,'model':model,'returncode':p.returncode,'stdout':p.stdout[-1000:],'stderr':p.stderr[-2000:]}
+    except subprocess.TimeoutExpired as te:
+        rec={'mode':mode,'scan_only':scan_only,'model':model,'returncode':124,'stdout':(te.stdout or '')[-1000:] if isinstance(te.stdout,str) else '', 'stderr':'worker hard-timeout 3600s','timeout':True}
     log({'worker_finished':rec})
     return rec
 

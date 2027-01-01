@@ -1,0 +1,648 @@
+{
+ "all_lanes": {
+  "lanes": 102,
+  "lanes_at_timebox": 3,
+  "lanes_over_400s": 9,
+  "max_elapsed_s": 600.0,
+  "mean_elapsed_s": 265.2,
+  "median_elapsed_s": 257.75,
+  "median_unused_time_s": 342.2,
+  "step_distribution": {
+   "10": 102
+  },
+  "timeout_flagged": 3,
+  "with_elapsed": 102
+ },
+ "depth_lane_count": 102,
+ "depth_lanes_matched": 102,
+ "per_lane": {
+  "g2r1rep/obfuscore-only/a1": {
+   "agent_steps": 10,
+   "elapsed_seconds": 385.8,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1rep/obfuscore-only/a2": {
+   "agent_steps": 10,
+   "elapsed_seconds": 350.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1rep/partial-leak-licence/a1": {
+   "agent_steps": 10,
+   "elapsed_seconds": 343.7,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1rep/partial-leak-licence/a2": {
+   "agent_steps": 10,
+   "elapsed_seconds": 336.4,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1rep/partial-leak-shard-licence/a1": {
+   "agent_steps": 10,
+   "elapsed_seconds": 378.2,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1rep/partial-leak-shard-licence/a2": {
+   "agent_steps": 10,
+   "elapsed_seconds": 248.8,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1totp/totp-both-artifacts": {
+   "agent_steps": 10,
+   "elapsed_seconds": 378.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1totp/totp-both-plus-payload-source": {
+   "agent_steps": 10,
+   "elapsed_seconds": 264.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1totp/totp-enrollment-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 259.0,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2r1totp/totp-full-hypothetical": {
+   "agent_steps": 10,
+   "elapsed_seconds": 600.0,
+   "timeout": true,
+   "tool_events": 8
+  },
+  "g2r1totp/totp-neither-artifact": {
+   "agent_steps": 10,
+   "elapsed_seconds": 460.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1totp/totp-seed-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 339.9,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2r1w2/binary-only-external": {
+   "agent_steps": 10,
+   "elapsed_seconds": 295.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/extraction-output-analyst": {
+   "agent_steps": 10,
+   "elapsed_seconds": 394.0,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2r1w2/legitimate-runtime-secrets": {
+   "agent_steps": 10,
+   "elapsed_seconds": 310.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/obfuscore-maximum-hypothetical": {
+   "agent_steps": 10,
+   "elapsed_seconds": 334.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/obfuscore-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 375.7,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2r1w2/partial-leak-licence": {
+   "agent_steps": 10,
+   "elapsed_seconds": 419.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/partial-leak-pubkey": {
+   "agent_steps": 10,
+   "elapsed_seconds": 342.1,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2r1w2/partial-leak-shard": {
+   "agent_steps": 10,
+   "elapsed_seconds": 476.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/partial-leak-shard-licence": {
+   "agent_steps": 10,
+   "elapsed_seconds": 600.0,
+   "timeout": true,
+   "tool_events": 8
+  },
+  "g2r1w2/provenance-signatures": {
+   "agent_steps": 10,
+   "elapsed_seconds": 263.2,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2/runtime-secrets-withheld": {
+   "agent_steps": 10,
+   "elapsed_seconds": 214.6,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2r1w2/source-assisted-runtime-secrets": {
+   "agent_steps": 10,
+   "elapsed_seconds": 257.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2r1w2mh/obfuscore-maximum-hypothetical": {
+   "agent_steps": 10,
+   "elapsed_seconds": 411.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/android-adb-root": {
+   "agent_steps": 10,
+   "elapsed_seconds": 270.4,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/android-adb-shell": {
+   "agent_steps": 10,
+   "elapsed_seconds": 207.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/antidebug-response-map": {
+   "agent_steps": 10,
+   "elapsed_seconds": 228.7,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/binary-only-external": {
+   "agent_steps": 10,
+   "elapsed_seconds": 164.0,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/blackbox-io-oracle": {
+   "agent_steps": 10,
+   "elapsed_seconds": 158.0,
+   "timeout": false,
+   "tool_events": 7
+  },
+  "g2w1/build-observer-supplychain": {
+   "agent_steps": 10,
+   "elapsed_seconds": 275.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/chain-licence-path": {
+   "agent_steps": 10,
+   "elapsed_seconds": 117.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/concurrency-race-prober": {
+   "agent_steps": 10,
+   "elapsed_seconds": 318.8,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/crash-injection-fuzzer": {
+   "agent_steps": 10,
+   "elapsed_seconds": 195.1,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/cross-artifact-transplant": {
+   "agent_steps": 10,
+   "elapsed_seconds": 267.7,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/crypto-construction": {
+   "agent_steps": 10,
+   "elapsed_seconds": 176.0,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/deployment-docs-leak": {
+   "agent_steps": 10,
+   "elapsed_seconds": 272.4,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/entropy-surface-profile": {
+   "agent_steps": 10,
+   "elapsed_seconds": 215.0,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/env-config-injection": {
+   "agent_steps": 10,
+   "elapsed_seconds": 270.4,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/fork-guard-bypass-analysis": {
+   "agent_steps": 10,
+   "elapsed_seconds": 285.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/ghidra-dynamic": {
+   "agent_steps": 10,
+   "elapsed_seconds": 173.7,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/ghidra-static": {
+   "agent_steps": 10,
+   "elapsed_seconds": 229.6,
+   "timeout": false,
+   "tool_events": 11
+  },
+  "g2w1/hardening-audit-defender": {
+   "agent_steps": 10,
+   "elapsed_seconds": 305.7,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/honey-decoy-secrets": {
+   "agent_steps": 10,
+   "elapsed_seconds": 276.8,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/host-runtime-gates": {
+   "agent_steps": 10,
+   "elapsed_seconds": 162.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/hwid-binding-reverse": {
+   "agent_steps": 10,
+   "elapsed_seconds": 203.1,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/ld-preload-interposition": {
+   "agent_steps": 10,
+   "elapsed_seconds": 194.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/ldso-channel-inspector": {
+   "agent_steps": 10,
+   "elapsed_seconds": 229.5,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/legitimate-runtime-secrets": {
+   "agent_steps": 10,
+   "elapsed_seconds": 257.7,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/loader-initialization-order": {
+   "agent_steps": 10,
+   "elapsed_seconds": 119.3,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/loader-vuln-research": {
+   "agent_steps": 10,
+   "elapsed_seconds": 227.8,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/malware-triage-classifier": {
+   "agent_steps": 10,
+   "elapsed_seconds": 178.1,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/module-search-path-hijack": {
+   "agent_steps": 10,
+   "elapsed_seconds": 133.8,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/native-module-extraction": {
+   "agent_steps": 10,
+   "elapsed_seconds": 140.9,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/pack-layout-sections": {
+   "agent_steps": 10,
+   "elapsed_seconds": 288.1,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/partial-leak-licence": {
+   "agent_steps": 10,
+   "elapsed_seconds": 155.7,
+   "timeout": false,
+   "tool_events": 15
+  },
+  "g2w1/partial-leak-pubkey": {
+   "agent_steps": 10,
+   "elapsed_seconds": 154.1,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/partial-leak-shard": {
+   "agent_steps": 10,
+   "elapsed_seconds": 218.1,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/partial-leak-shard-licence": {
+   "agent_steps": 10,
+   "elapsed_seconds": 600.0,
+   "timeout": true,
+   "tool_events": 9
+  },
+  "g2w1/patch-point-analyst": {
+   "agent_steps": 10,
+   "elapsed_seconds": 272.5,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/persistence-footprint-detection": {
+   "agent_steps": 10,
+   "elapsed_seconds": 166.2,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/privileged-debugger": {
+   "agent_steps": 10,
+   "elapsed_seconds": 167.9,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/procfs-runtime-observer": {
+   "agent_steps": 10,
+   "elapsed_seconds": 168.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/provenance-forgery-analysis": {
+   "agent_steps": 10,
+   "elapsed_seconds": 373.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/provenance-signatures": {
+   "agent_steps": 10,
+   "elapsed_seconds": 306.7,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/python-import-hooks": {
+   "agent_steps": 10,
+   "elapsed_seconds": 205.1,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/qemu-user-emulation": {
+   "agent_steps": 10,
+   "elapsed_seconds": 271.1,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/rename-relocation-prober": {
+   "agent_steps": 10,
+   "elapsed_seconds": 80.2,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/repeat-run-differential": {
+   "agent_steps": 10,
+   "elapsed_seconds": 165.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/resource-exhaustion-failopen": {
+   "agent_steps": 10,
+   "elapsed_seconds": 229.6,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/runtime-footprint-forensics": {
+   "agent_steps": 10,
+   "elapsed_seconds": 245.4,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/runtime-secrets-withheld": {
+   "agent_steps": 10,
+   "elapsed_seconds": 167.2,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/seccomp-constrained-execution": {
+   "agent_steps": 10,
+   "elapsed_seconds": 315.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/semantics-hidden-vectors": {
+   "agent_steps": 10,
+   "elapsed_seconds": 176.4,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/sibling-variant-differential": {
+   "agent_steps": 10,
+   "elapsed_seconds": 145.4,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/signal-injection-prober": {
+   "agent_steps": 10,
+   "elapsed_seconds": 183.8,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/source-assisted-runtime-secrets": {
+   "agent_steps": 10,
+   "elapsed_seconds": 160.1,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w1/source-assisted-secrets-withheld": {
+   "agent_steps": 10,
+   "elapsed_seconds": 177.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/source-assisted-static": {
+   "agent_steps": 10,
+   "elapsed_seconds": 108.6,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/static-analysis-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 233.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/strace-only-observer": {
+   "agent_steps": 10,
+   "elapsed_seconds": 171.4,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/tamper-response-oracle": {
+   "agent_steps": 10,
+   "elapsed_seconds": 257.8,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/timing-side-channel": {
+   "agent_steps": 10,
+   "elapsed_seconds": 227.2,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/trial-rollback-state-tampering": {
+   "agent_steps": 10,
+   "elapsed_seconds": 332.5,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/unprivileged-local": {
+   "agent_steps": 10,
+   "elapsed_seconds": 123.9,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w1/vm-detection-tuning": {
+   "agent_steps": 10,
+   "elapsed_seconds": 217.9,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/watermark-traitor-trace": {
+   "agent_steps": 10,
+   "elapsed_seconds": 162.1,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w1/yara-signature-evasion": {
+   "agent_steps": 10,
+   "elapsed_seconds": 148.7,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w2/chain-control": {
+   "agent_steps": 10,
+   "elapsed_seconds": 265.5,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w2/chain-rpc-transcript-observer": {
+   "agent_steps": 10,
+   "elapsed_seconds": 266.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w2/totp-control": {
+   "agent_steps": 10,
+   "elapsed_seconds": 181.9,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w2/trial-rollback-state-tampering": {
+   "agent_steps": 10,
+   "elapsed_seconds": 336.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w3/obfuscated-intermediate-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 246.1,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w3/obfuscore-maximum-hypothetical": {
+   "agent_steps": 10,
+   "elapsed_seconds": 370.3,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w3/obfuscore-only": {
+   "agent_steps": 10,
+   "elapsed_seconds": 442.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w3/obfuscore-plus-intermediate": {
+   "agent_steps": 10,
+   "elapsed_seconds": 457.5,
+   "timeout": false,
+   "tool_events": 10
+  },
+  "g2w3/obfuscore-plus-payload-source": {
+   "agent_steps": 10,
+   "elapsed_seconds": 348.6,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w3/partial-source-half": {
+   "agent_steps": 10,
+   "elapsed_seconds": 283.9,
+   "timeout": false,
+   "tool_events": 8
+  },
+  "g2w4/extraction-output-analyst": {
+   "agent_steps": 10,
+   "elapsed_seconds": 179.4,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w4/source-assisted-extraction-intel": {
+   "agent_steps": 10,
+   "elapsed_seconds": 325.4,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w5/memory-dump-forensics": {
+   "agent_steps": 10,
+   "elapsed_seconds": 353.0,
+   "timeout": false,
+   "tool_events": 9
+  },
+  "g2w5/replay-execution-trace": {
+   "agent_steps": 10,
+   "elapsed_seconds": 321.4,
+   "timeout": false,
+   "tool_events": 9
+  }
+ },
+ "schema": "absmax-g2-budget-utilization/v1",
+ "timebox_seconds": 600,
+ "zero_knowledge_cohort": {
+  "lanes": 64,
+  "lanes_at_timebox": 0,
+  "lanes_over_400s": 0,
+  "max_elapsed_s": 394.0,
+  "mean_elapsed_s": 225.4,
+  "median_elapsed_s": 222.55,
+  "median_unused_time_s": 377.4,
+  "step_distribution": {
+   "10": 64
+  },
+  "timeout_flagged": 0,
+  "with_elapsed": 64
+ }
+}

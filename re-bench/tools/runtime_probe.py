@@ -80,7 +80,6 @@ def main():
     ap.add_argument('--output-root',help='override runtime evidence root for continuation/non-authoritative builds')
     args=ap.parse_args()
     sec=(Path(args.secrets_root).resolve() if args.secrets_root else ROOT/'re-bench/public-fixtures-legacy-secrets')/args.variant/args.target
-    shard=(sec/'nx_seal_shard.hex').read_text().strip()
     licence=str(sec/'runtime.licence')
     outdir=(Path(args.output_root).resolve() if args.output_root else ROOT/'re-bench/ABSOLUTE_MAXIMUM_RAW_RESULTS/runtime')/args.variant/args.target
     outdir.mkdir(parents=True,exist_ok=True)

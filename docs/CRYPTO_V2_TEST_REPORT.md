@@ -221,7 +221,7 @@ or parse/context errors before plaintext release).
   still a small single-host sample, not independent-session statistical
   validation.
 - **Multiprocess/fork nonce tests:** `tests/test_crypto_profile_v2.py` now has
-  56 tests, including 8 independent subprocesses x 4 seals (32 unique nonces)
+  62 tests after the AI-review remediation additions (56 at the baseline snapshot), including 8 independent subprocesses x 4 seals (32 unique nonces)
   and 8 forked children (8 unique nonces). The seed-use ledger is file-locked
   and refuses same-artifact/same-seed rebuild unless `NIXON_REPRODUCIBLE=1`;
   `tests/test_crypto_v2_section_boundary.py` adds 22 section-boundary tests:
@@ -233,13 +233,130 @@ or parse/context errors before plaintext release).
 - **Memory lifecycle sweep:** 15 captures of the same v2 native-only artifact
   (0.10--0.60 s in 0.05 s steps, two repeats at 0.35 s and 0.45 s, two
   marker-triggered captures) found raw root PRK at 0.10--0.50 s, purpose key
-  at 0.15--0.50 s, no exact raw-key hits, and no exact root/purpose key hits
-  at 0.55/0.60 s or post-marker in that single-host run. Full counts and
-  caveats are in `docs/evidence/crypto_profile_v2/memory_capture_summary.json`
+  at 0.15--0.50 s, no exact raw combined-key hits, and no exact root/purpose
+  key hits at 0.55/0.60 s or post-marker in that single-host run. A
+  positive-controlled context-aware rescan
+  (`scripts/analyze_crypto_v2_memory_context.py`; 25 regression/evidence
+  consistency tests in `tests/test_memory_context_scanner.py`) examined
+  1,651,920,896 bytes and
+  found zero partial-only overlapping raw 8-byte fragments, zero canonical
+  hex16/base64-12 overlapping encoded fragments or independent padded
+  base64/base64url raw-fragment encodings, and zero scanned transformed
+  key-material copies (reversed raw/hex/base64/base64url, spaced/colon hex,
+  and UTF-16/UTF-32 LE/BE hex/base64 forms); overlapping raw fragments were
+  exactly the windows contained in pre-wipe full copies. A three-point
+  pin+shard production-provisioned schema-v2 scan found the same bounded
+  key-material pattern over 331,374,592 bytes and additionally measured
+  provisioning-input residue: one exact raw release-pin copy per capture
+  including post-marker, 23 canonical lowercase pin hex-text copies and 20
+  canonical lowercase shard hex-text copies across the three captures, all
+  encoded fragments exactly contained in those full hex copies, zero exact
+  raw seal-shard copies, and zero partial-only raw/encoded input fragments.
+  A separate signed/licence/local-chain/pin+seal+table fuller-production scan
+  (local py-evm/eth-tester over loopback JSON-RPC; no TOTP or public-chain
+  RPC) scanned 345,591,808 bytes across three captures. Correct provisioning
+  succeeded in 10/10 startup/run samples and missing/incorrect-pin and
+  missing-licence controls failed closed. It found the same bounded
+  key-material pattern (four pre-marker exact root/purpose copies; none
+  post-marker) while licence material, token and pin residue persisted
+  post-marker: three exact licence-material input copies per capture, one
+  exact serialized licence-token copy per capture, one exact raw pin copy per
+  capture, and canonical lowercase pin/seal/table hex text in every capture,
+  with zero partial-only raw/encoded input fragments. Detail
+  serialization was capped and truncated redundant overlapping-fragment
+  records in that scan; aggregate/per-label counts are complete. A controlled
+  CPython allocator-liveness probe
+  (`tests/test_cpython_allocator_residue.py`) scanned 491,356,160 bytes over
+  24 captures: negative controls zero, live controls positive, freed immutable
+  `bytes` exact residue in 6/6 minimal/GC captures with zero-refcount/type/
+  length shape, intentional same-size reuse zero in 3/3, and wiped
+  `bytearray` arms zero in 6/6. Full counts and caveats are in
+  `docs/evidence/crypto_profile_v2/memory_capture_summary.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/full_production_spot_check.json`,
+  `docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json`,
+  `docs/evidence/crypto_profile_v2/cpython_allocator_residue.json`,
   and `docs/CRYPTO_V2_MEMORY_FORENSICS.md`; this is an observed exposure
-  window, not a zeroisation guarantee.
+  window, not a zeroisation guarantee or artifact-hit liveness
+  classification. Scan targets are raw combined/root/purpose keys plus
+  non-empty supplied provisioning inputs; pin/seal residue was measured in
+  the pin+shard scan; licence/table-shard residue and exact serialized
+  licence-token copies were measured in the fuller-production scan. The schema-v3
+  re-scan additionally measured parsed licence-token representations (payload
+  canonical/compact JSON, signature hex/raw, key-material text/raw) and
+  intermediate-PRK schedule stages; a TOTP-enabled scan
+  (`memory_capture_full_production_totp_context_scan.json`; 617,213,952 bytes
+  across seven lifecycle captures) measured TOTP-seed raw and base32 enrolment
+  representations with zero hits in every capture, zero intermediate-PRK hits,
+  and the same pre-marker-only key-material pattern, and the fullest
+  configuration including the artifact-local TOTP gate was replicated on three
+  cloud hosts (`MULTIHOST_PRODUCTION_MEASUREMENT.md`). Supplementary
+  extended-representation, base32, and HMAC-pad scans of the TOTP-enabled
+  captures found zero hits in every scanned class (compressed
+  zlib/gzip/raw-deflate, mixed-case hex, base32/base32hex full copies;
+  UTF-16LE/BE overlapping hex and hex-of-raw key-material fragments; HMAC
+  ipad/opad pad forms). A key-schedule-state scan
+  (`tests/test_memory_keystream_state_scanner.py`, 12 tests) covers the
+  derived-material scanner used for the keystream/Poly1305/state-block/
+  HOTP and provisioning-input extended-fragment sweep, including the
+  ciphertext-coincidence filter: 80 of the envelope's 4,836 ciphertext
+  blocks are byte-identical to keystream where plaintext is zero, so
+  coincident needles are excluded and a surviving hit can only be
+  genuine residue. The corrected scan found one Poly1305 one-time-key
+  copy per pre capture (remediated via a wiped caller-owned keystream
+  buffer; a re-captured verification scan found zero hits in every
+  derived-material class). Representations beyond the scanned forms (nested
+  encodings, compression codecs beyond zlib/gzip/raw-deflate, arbitrary
+  wrapping, hash-internal compression state) remain unmeasured.
+- **VM snapshot/migration evidence consistency:** four tests in
+  `tests/test_vm_snapshot_nonce_extended.py`, four in
+  `tests/test_vm_live_migration_evidence.py`, and four in
+  `tests/test_vm_xhost_migration_evidence.py` validate the machine-readable
+  summaries, per-trial timing/hash shape, artifact-hash record counts, and
+  mandatory safety caveats for the bounded same-host QEMU/TCG evidence and
+  the cross-host KVM migration experiment. They
+  cover the reported 5/5 unmitigated memory-state restore reuse trials, 4/4
+  vmgenid migration-file controls, 9/9 normal live-migration no-overlap
+  trials, 3/3 versus 0/3 deliberate-fork fixed/fresh-GUID contrasts, and the
+  cross-host single-variable comparison (five consecutive identical
+  cross-host nonce pairs without vmgenid versus zero overlap with fresh-auto
+  GUIDs under identical emission geometry).
+  These tests validate evidence consistency only; they do not rerun VMs and
+  do not supply heterogeneous-hardware, other-hypervisor, or human reproduction
+  evidence.
+
 - **Validator reconciliation:** `paper/artifact/validator_revalidation_summary.json`
   now records the 15 corrected-validator passes as 13 primary-aggregate
   passes plus 2 separately reported source-assisted stage-3 wave passes, with
   no classification/headline change; the manuscript adds Table
   `tab:revalidation`.
+
+
+## 10. AI-assisted cryptographic review remediation (2026-12-22)
+
+**Scope:** an independent-context AI subagent reviewed frozen baseline
+`9a940916`; this is AI-assisted evidence, not an independent human review.
+Report: `docs/evidence/ai_assurance/crypto_review_ai.md`. No Critical/High
+defect was confirmed in the NXAE2 core; the filed findings and their
+regression coverage are:
+
+| Finding | Regression coverage |
+|---|---|
+| F-1 seeded section nonce/pack-id reuse | `tests/test_seed_reuse_finding.py` (same key+seed+payload reproducible; changed payload/key changes nonces and pack identity; cross-payload splice refused); worked vector in `tests/test_crypto_test_vectors.py` |
+| F-2 emitted loaders accepted spliceable v2/v1 | `tests/test_section_split.py::test_emitted_loaders_refuse_spliceable_v2_by_default_and_honor_opt_in`; `tests/test_crypto_v2_section_boundary.py`; `tests/test_section_substitution_finding.py` |
+| F-3 unsigned crypto manifest accepted | `tests/test_crypto_profile_v2.py::test_unsigned_crypto_manifest_is_not_accepted_as_verified` |
+| F-4 Poly1305 partial block | `tests/test_crypto_profile_v2.py::test_poly1305_rfc8439_known_answer_partial_block`; finding withdrawn: RFC 7539 §2.5.2 vector matches the original encoding |
+| F-5 key lifecycle | `tests/test_crypto_profile_v2.py::test_v2_loader_wipes_root_before_dlopen_and_purpose_key_in_finally` |
+| F-6 v2 rollback lineage root | `tests/test_crypto_profile_v2.py::test_v2_rollback_lineage_root_uses_customer_salt`; `tests/test_rollback.py` |
+| F-7 explicit nonce without test-only flag | `tests/test_crypto_profile_v2.py::test_explicit_nonce_requires_test_only_flag` |
+| F-8 purpose token validation | `tests/test_crypto_profile_v2.py::test_purpose_key_rejects_delimiters_and_spaces` |
+| F-9 seeded artifact-core nonce reuse | `tests/test_crypto_profile_v2.py::test_f9_core_nonce_changes_with_plaintext_under_same_seed`; `tests/test_x7_unified_aead.py`; `tests/test_build_seed_policy.py` |
+
+Local verification on the remediated tree: focused 7-file suite **170 passed**;
+27-file crypto/section/manifest/paper suite **449 passed**; latest 34-file
+suite adding memory-context-scanner, allocator-residue and VM evidence
+consistency tests **530 passed**;
+`preflight.py --quick` all gates; `reproduce.py` PASS (54 files);
+`scoring_verifier.py` PASS; hidden-vector demo PASS. Independent human
+cryptographic review remains outstanding.

@@ -60,6 +60,47 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -122,6 +163,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -184,6 +268,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -246,6 +373,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -308,6 +478,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -370,6 +583,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -432,6 +688,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -494,6 +793,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -556,6 +898,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -618,6 +1003,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -680,6 +1108,49 @@
             ],
             "raw_bytes_hits": 1
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 4,
+            "fragment_member_hits": 1,
+            "fragments_with_hits": 4,
+            "processes_with_hits": [
+              "core.p2.gz"
+            ]
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -740,6 +1211,45 @@
             "processes_with_hits": [],
             "raw_bytes_hits": 0
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -800,6 +1310,45 @@
             "processes_with_hits": [],
             "raw_bytes_hits": 0
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": null
@@ -860,6 +1409,45 @@
             "processes_with_hits": [],
             "raw_bytes_hits": 0
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": "<operator-local>/marker-marker-a"
@@ -920,6 +1508,45 @@
             "processes_with_hits": [],
             "raw_bytes_hits": 0
           }
+        },
+        "partial_fragments": {
+          "application_marker_component": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "build_id_text": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "purpose_keys": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "raw_key": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          },
+          "root_prk": {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": []
+          }
+        },
+        "scan_scope": {
+          "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+          "exact_bytes": true,
+          "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+          "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+          "partial_fragment_width_bytes": 8
         }
       },
       "wait_marker": "<operator-local>/marker-marker-b"
@@ -928,5 +1555,5 @@
   "method": "bounded exact-byte memcmp scan over gzipped region dumps; counts/booleans only, raw keys/capture bytes not published",
   "purpose_key_count": 1,
   "schema": "nx-crypto-v2-memory-forensics/v1",
-  "sweep_note": "Lifecycle sweep on one Linux x86-64 host and one v2 native-only capture artifact; delays 0.10-0.60 s plus two marker-triggered captures; two repeats at 0.35 s and 0.45 s. Raw archives are operator-local; only counts/booleans published."
+  "sweep_note": " Expanded scan adds non-overlapping 8-byte partial-key-fragment scan; no extra partial hits beyond exact matches in these captures. Mapping/allocator context remains limited; raw captures operator-local."
 }

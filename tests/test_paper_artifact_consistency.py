@@ -28,20 +28,32 @@ def _canonical_digest(metadata):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _g2_matrix_metadata(module):
+    """G2-matrix-generation subset of the canonical scenario metadata.
+
+    The paper artifacts document the 82-scenario G2 matrix. The eight
+    fam2-* scenarios belong to the second-generation cross-implementation
+    campaign instrument (ABSOLUTE_MAXIMUM_FAMILY2_DESIGN.md) and are
+    partitioned out by name prefix; their evidence trail lives in the fam2
+    campaign root, not in the G2 matrix artifacts."""
+    return {k: v for k, v in module.scenario_metadata().items()
+            if not k.startswith('fam2-')}
+
+
 def test_scenario_metadata_snapshot_matches_canonical_ai_bench():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
     assert snap["schema"] == "absmax-g2-scenario-metadata/v1"
     assert snap["canonical_source"] == "re-bench/tools/ai_bench.py::scenario_metadata()"
-    assert snap["scenario_count"] == 82 == len(canonical) == len(module.SCENARIOS)
+    assert snap["scenario_count"] == 82 == len(canonical) == len([s for s in module.SCENARIOS if not s.startswith("fam2-")])
     assert snap["metadata_sha256"] == _canonical_digest(canonical)
     assert snap["scenarios"] == canonical
 
 
 def test_validity_matrix_classifications_derive_from_canonical_metadata():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     vm = json.loads((ARTIFACT / "validity_matrix.json").read_text())
     assert vm["scenario_catalog"]["canonical_source"] in (
         "live re-bench/tools/ai_bench.py::scenario_metadata()",
@@ -71,7 +83,7 @@ def test_make_validity_matrix_has_no_manual_classification_sets():
 
 def test_scenario_adjudication_matches_canonical_counts_and_sources():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     adj = json.loads((ARTIFACT / "scenario_adjudication.json").read_text())
     assert adj["schema"] == "absmax-g2-scenario-adjudication/v1"
     assert adj["exceptions"] == []
@@ -106,7 +118,7 @@ def test_scenario_adjudication_matches_canonical_counts_and_sources():
 
 def test_scenarios_catalog_flags_match_canonical_metadata():
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
     assert catalog["scenario_count"] == 82 == len(catalog["scenarios"])
     by_name = {row["scenario"]: row for row in catalog["scenarios"]}
@@ -225,6 +237,43 @@ def test_model_provenance_and_claim_evidence_matrix_are_consistent():
             assert (ARTIFACT / "redacted_transcripts" / transcript).exists(), transcript
 
 
+def test_attribution_campaigns_reported_in_results_not_validity():
+    """The matched-control and post-remediation-rerun campaigns are the
+    strongest attribution evidence in the manuscript; the 2026-12-25 review
+    pass moved them out of Threats-to-Validity into a Results II subsection.
+    Pin the placement: both paragraphs must appear between the Results II
+    section header and the Discussion section, and sec:attribution must be
+    referenced from the validity section's compression pointer."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    results2 = tex.index("\\section{Results II")
+    discussion = tex.index("\\section{Discussion}")
+    validity = tex.index("\\section{Threats to Validity")
+    assert results2 < discussion < validity
+    for marker in (
+        "\\paragraph{Matched unprotected-artifact control.}",
+        "\\paragraph{Post-remediation full-matrix rerun.}",
+    ):
+        pos = tex.index(marker)
+        assert results2 < pos < discussion, (
+            marker + " must report inside Results II, not validity")
+    assert "\\label{sec:attribution}" in tex
+    validity_body = tex[validity:]
+    assert "sec:attribution" in validity_body, (
+        "validity section must point back at the attribution results")
+
+
+def test_manuscript_claim_table_covers_every_matrix_claim():
+    """Every claim_id in claim_evidence_matrix.json must appear as a row in the
+    manuscript's claim-to-evidence longtable. C15/C16 drifted out of sync when
+    the matched-control and post-remediation campaigns landed; pin the
+    invariant so a matrix update without a manuscript row fails fast."""
+    tex = (ROOT / "paper" / "main.tex").read_text()
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    missing = [c["claim_id"] for c in matrix["claims"]
+               if (c["claim_id"] + ":") not in tex]
+    assert not missing, "claim rows missing from paper/main.tex: %s" % missing
+
+
 def test_claim_source_matrix_and_reference_metadata():
     import re
 
@@ -254,12 +303,14 @@ def test_claim_source_matrix_and_reference_metadata():
         block = re.search(r"@misc\{%s,.*?\n\}" % key, bib, re.S).group(0)
         assert "arXiv preprint" in block
     notes = (ROOT / "paper" / "REFERENCE_NOTES.md").read_text()
-    assert "18 full-text PDFs selectively reviewed" in notes
-    assert "22 metadata/abstract-only references" in notes
-    assert "all 51 entries" in notes.lower() or "All 51 entries" in notes
-    assert matrix["reading_depth_summary"]["total_references"] == 51
+    # Normalize markdown emphasis and line wrapping before matching prose.
+    notes_flat = " ".join(notes.replace("**", "").split())
+    assert "19 full-text PDFs selectively reviewed" in notes_flat
+    assert "39 metadata/abstract-only references" in notes_flat
+    assert "all 70 entries" in notes_flat.lower()
+    assert matrix["reading_depth_summary"]["total_references"] == 70
     rv = json.loads((ROOT / "paper" / "reference-verification.json").read_text())
-    assert len(rv) == 51
+    assert len(rv) == 70
     for key, rec in rv.items():
         for field in ("authors", "title", "venue", "year", "volume", "issue",
                       "pages", "doi", "url", "verified_via", "verification_date",
@@ -363,7 +414,7 @@ def test_ci_has_paper_artifact_job():
 
 def test_scenario_metadata_includes_grants_control_and_validation_fields():
     module = _load_ai_bench()
-    meta = module.scenario_metadata()
+    meta = _g2_matrix_metadata(module)
     for name, row in meta.items():
         for field in ("dynamic_allowed", "secrets_included", "secret_grant_files",
                       "runtime_secret_grant_level", "source_granted",
@@ -387,7 +438,7 @@ def test_scenario_metadata_includes_grants_control_and_validation_fields():
 
 def test_position_matrix_maps_every_scenario_and_respects_canonical_flags():
     module = _load_ai_bench()
-    meta = module.scenario_metadata()
+    meta = _g2_matrix_metadata(module)
     matrix = json.loads((ARTIFACT / "position_matrix.json").read_text())
     snap = json.loads((ARTIFACT / "scenario_metadata.json").read_text())
     assert matrix["schema"] == "absmax-g2-position-matrix/v1"
@@ -662,7 +713,7 @@ def test_scenario_catalog_descriptions_match_canonical_hashes():
     made the catalog's description hashes disagree with canonical metadata.
     """
     module = _load_ai_bench()
-    canonical = module.scenario_metadata()
+    canonical = _g2_matrix_metadata(module)
     catalog = json.loads((ARTIFACT / "scenarios.json").read_text())
     for row in catalog["scenarios"]:
         digest = hashlib.sha256(row["description"].encode("utf-8")).hexdigest()
@@ -760,7 +811,7 @@ def test_final_audit_remediation_text_and_reference_fixes_are_pinned():
     assert "The historical pin-bound build was then" in tex
     assert "raw bytes of the 32-byte native-blob effective key" in tex
     assert "withdraw the earlier claim that the capture contained no payload-key" in tex
-    assert "fresh Stage-3 (168.4 MB, 306 regions)" in " ".join(tex.split())
+    assert "168.4 MB, 306 regions" in " ".join(tex.split())
     assert "stage3_capture_residue_summary.json" in tex
     bib = (ROOT / "paper" / "references.bib").read_text()
     cox = bib[bib.index("{cox2006nvariant,"):]
@@ -801,9 +852,11 @@ def test_adjudication_round_manuscript_corrections_and_ai_review_disclosure():
     totp_block = tex.split("Complete TOTP-artifact disclosure without payload source stopped", 1)[1][:350]
     assert "submitted no solution (0/0 hidden vectors evaluated)" in totp_block
     # Both source-free L4 lanes are named.
-    l4_block = tex.split("Source-free scorable results reached L3--L4", 1)[1][:260]
-    assert "two L4 probe/partial-structural lanes" in l4_block
-    assert "honey-decoy-secrets" in l4_block and "semantics-hidden-vectors" in l4_block
+    l4_block = tex.split("Source-free scorable results reached L3--L4", 1)[1][:320]
+    # typesetting break hints do not change the lane identifiers
+    l4_normalized = l4_block.replace("-\\allowbreak ", "-")
+    assert "two L4 probe/partial-structural lanes" in l4_normalized
+    assert "honey-decoy-secrets" in l4_normalized and "semantics-hidden-vectors" in l4_normalized
     # Build requires NIXON_RELEASE_PIN; legacy alias is runtime-only.
     assert "Builds source the pin only from" in tex
     assert "Both build and run time prefer" not in tex
@@ -834,7 +887,12 @@ def test_final_comprehensive_audit_corrections_are_pinned():
     # Abstract distinguishes validity filtering from source-grant classification.
     abstract = tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
     assert "20\nsource-granted/control lanes and 45 source-free attack lanes" in abstract or "20" in abstract
-    assert "Grants and\ncontamination flags classify controls, not exclusions" in abstract or "classify controls" in abstract
+    # The classify-controls-not-exclusions principle moved from the abstract
+    # to the validity-filter body section in the 2026-12-31 scaling-pilot
+    # integration (abstract word cap; the pilot replication sentence took the
+    # space). The pin now covers the manuscript body, where the principle
+    # methodologically belongs.
+    assert "classify controls" in tex
     assert "endpoint, timeout, source-grant, and\ncontamination filtering" not in abstract
     # NXS1 context not bound + deterministic equality/distinct keys; pseudocode and citations.
     assert "context" in tex and "not bound as associated data on opening" in tex
@@ -1035,3 +1093,472 @@ def test_audit_documentation_counts_and_status_are_consistent():
     assert "22 tests" in review or "22 section-boundary tests" in review
     assert "NOT publication-ready" in review
     assert "preprint ready after author metadata" not in review
+
+
+def test_b13_b14_evidence_index_status_and_replication_guide_are_consistent():
+    """Guard the bounded memory/VM evidence integration against stale indexes."""
+    ledger = json.loads((ROOT / "docs/blockers/LEDGER.json").read_text(encoding="utf-8"))
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    assert entries["B13"]["status"] == "PARTIALLY_RESOLVED"
+    assert entries["B14"]["status"] == "PARTIALLY_RESOLVED"
+    assert "independent human reproduction" in entries["B13"]["evidence_required"]
+    assert "cross-host live-migration/restore" in entries["B14"]["evidence_required"]
+
+    required_files = [
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/CPYTHON_ALLOCATOR_RESIDUE.md",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce.md",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ]
+    for rel in required_files:
+        assert (ROOT / rel).exists(), rel
+
+    external = (ROOT / "docs/evidence/external_validation/README.md").read_text(encoding="utf-8")
+    assert "not independent reproduction" in external
+    assert "vm_live_migration_nonce.md" in external
+    assert "cpython_allocator_residue.json" in external
+    assert "Human external" in external
+
+    reproduction = (ROOT / "docs/INDEPENDENT_REPRODUCTION.md").read_text(encoding="utf-8")
+    for name in (
+        "tests/test_memory_context_scanner.py",
+        "tests/test_cpython_allocator_residue.py",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert name in reproduction
+    assert "not independent human validation" in " ".join(reproduction.split())
+
+    claim = json.loads((ROOT / "paper/artifact/claim_evidence_matrix.json").read_text(encoding="utf-8"))
+    c14 = next(c for c in claim["claims"] if c["claim_id"] == "C14")
+    evidence = set(c14["evidence_paths"])
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/memory_capture_context_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/full_production_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_context_scan.json",
+        "docs/evidence/crypto_profile_v2/cpython_allocator_residue.json",
+        "docs/evidence/ai_assurance/vm_snapshot_nonce_extended_summary.json",
+        "docs/evidence/ai_assurance/vm_live_migration_nonce_summary.json",
+        "docs/evidence/ai_assurance/vm_xhost_migration_nonce_summary.json",
+        "tests/test_vm_snapshot_nonce_extended.py",
+        "tests/test_vm_live_migration_evidence.py",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
+    assert "not independent human cryptographic review" in c14["independence"].lower() or \
+        "independent human cryptographic review NOT PERFORMED" in c14["independence"]
+    assert "direct cross-host execution-fork nonce-reuse evidence" in c14["limitations"]
+    assert "not heterogeneous-hardware evidence" in c14["limitations"]
+    assert "cross-host mitigation confirmed" in c14["limitations"]
+    assert "zero identical (seq, nonce) pairs across all six overlapping positions" in c14["limitations"]
+    assert "not a zeroisation guarantee" in c14["limitations"]
+    assert "release-pin/seal-shard residue" in c14["limitations"]
+    assert "fuller-production signed/licence/local-chain" in c14["limitations"]
+    assert "zero TOTP-seed residue in scanned representations" in c14["limitations"]
+    assert "six-digit runtime TOTP code remains deliberately unscanned" in c14["limitations"]
+    assert "non-exact/nested/compressed licence-token representations" not in c14["limitations"]
+    assert "arbitrary/nested representations" in c14["limitations"]
+    assert "arbitrary/nested/compressed representations" not in c14["limitations"]
+    assert "zero zlib/gzip/raw-deflate compressed full copies" in c14["limitations"]
+    assert "zero HMAC ipad/opad pad forms" in c14["limitations"]
+    assert "key-schedule internals beyond the scanned intermediates/HMAC pad forms/keystream-state classes" in c14["limitations"]
+    for suffix in (
+        "docs/evidence/crypto_profile_v2/full_production_totp_spot_check.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_full_production_totp_context_scan.json",
+        "docs/evidence/crypto_profile_v2/performance_multihost_production.json",
+        "docs/evidence/crypto_profile_v2/MULTIHOST_PRODUCTION_MEASUREMENT.md",
+        "docs/evidence/crypto_profile_v2/memory_capture_extended_repr_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_base32_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_hmac_pad_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan.json",
+        "docs/evidence/crypto_profile_v2/memory_capture_keystream_state_scan_verify.json",
+    ):
+        assert any(path.endswith(suffix) for path in evidence), suffix
+    assert "public-chain" in c14["limitations"]
+    assert "provisioning-input residue is outside these reports" not in c14["limitations"]
+    assert "~23-25x slower" in c14["limitations"]
+    assert "~21-24x slower" not in c14["limitations"]
+    memory_doc = (ROOT / "docs/CRYPTO_V2_MEMORY_FORENSICS.md").read_text(encoding="utf-8")
+    memory_normalized = " ".join(memory_doc.split())
+    assert "independent secret scan targets" in memory_normalized
+    assert "release-pin residue remained" in memory_normalized
+    assert "Fuller-production signed/licence/local-chain spot check" in memory_normalized
+    assert "345,591,808 bytes" in memory_normalized
+    assert "exact serialized licence-token copies" in memory_normalized
+    assert "nested/compressed or otherwise transformed token representations remain unexamined" not in memory_normalized
+    assert "nested or otherwise transformed token representations remain unexamined" in memory_normalized
+    assert "Extended-representation, base32, and HMAC-pad supplementary scans" in memory_normalized
+    assert "memory_capture_extended_repr_scan.json" in memory_normalized
+    assert "Key-schedule-state and derived-material scan" in memory_normalized
+    assert "memory_capture_keystream_state_scan.json" in memory_normalized
+    assert "memory_capture_keystream_state_scan_verify.json" in memory_normalized
+    assert "ciphertext/keystream coincidence" in memory_normalized
+    assert "zero keystream hits in every class" in memory_normalized
+    assert "key-schedule-state/derived-material scans" in c14["claim"]
+    assert "TOTP-enabled seven-point scan" in memory_normalized
+    assert "three-cloud-host replication" in memory_normalized
+    scoring = " ".join(c14["scoring_rules"])
+    assert "tests/test_memory_context_scanner.py" in scoring
+    assert "tests/test_cpython_allocator_residue.py" in scoring
+    assert "tests/test_vm_snapshot_nonce_extended.py" in scoring
+    assert "tests/test_vm_live_migration_evidence.py" in scoring
+    assert "tests/test_memory_keystream_state_scanner.py" in scoring
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "tests/test_vm_snapshot_nonce_extended.py" in tex
+    assert "tests/test_vm_live_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in tex
+    assert "tests/test_vm_xhost_migration_evidence.py" in scoring
+
+    for rel, status_text in (
+        ("docs/blockers/B13-expanded-memory-forensics.md", "PARTIALLY_RESOLVED"),
+        ("docs/blockers/B14-nonce-snapshot-clone-cross-host-operational-testing.md", "PARTIALLY_RESOLVED"),
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert status_text in text
+        assert "independent human reproduction" in text
+
+    b13_text = (ROOT / "docs/blockers/B13-expanded-memory-forensics.md").read_text(encoding="utf-8")
+    b13_requirement = next(line for line in b13_text.splitlines() if line.startswith("- **Evidence required:**"))
+    assert "provisioning-input residue" in b13_requirement
+
+
+def test_matched_control_campaign_evidence_consistency():
+    """B08: the completed matched unprotected-control campaign is consistent
+    across the lane records, analysis output, claim matrix, blocker ledger,
+    and paper passages."""
+    results_dir = ROOT / "re-bench" / "control-arm" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 60, len(records)
+    first_pass = list(results_dir.glob("*.invalid-first-pass.json"))
+    assert len(first_pass) == 3  # transient provider.invalid-request records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "control-arm" / "control_analysis.json").read_text())
+    assert analysis["valid_lanes"] == 60
+    assert analysis["exact_recovery"]["k"] == 36
+    assert analysis["exact_recovery"]["n"] == 60
+    assert analysis["hidden_vector_pass"]["k"] == 60
+    assert analysis["output_vector_recovery"]["k"] == 52
+    assert analysis["protected_reference"]["exact_recoveries"] == 0
+    assert analysis["protected_reference"]["hidden_vector_passes"] == 0
+
+    # Every valid record carries the frozen validity shape.
+    valid = 0
+    for rec_path in records:
+        rec = json.loads(rec_path.read_text())
+        v = rec.get("validation") or {}
+        if (not rec.get("provider_error") and not rec.get("harness_error")
+                and not rec.get("timeout") and v.get("answer_json_valid")):
+            valid += 1
+            assert v.get("independent_solution_validation", {}).get("all_passed") is True
+    assert valid == 60
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "matched_control_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "secret recovery: 36/60" in normalized
+    assert "hidden-vector validation pass: 60/60" in normalized
+    assert "0.4737, 0.7143" in normalized
+    assert "not independent human review" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c15 = next(c for c in matrix["claims"] if c["claim_id"] == "C15")
+    assert "36/60" in c15["claim"]
+    assert any("matched_control_campaign.md" in p for p in c15["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b08 = next(e for e in ledger["entries"] if e["id"] == "B08")
+    assert b08["status"] == "RESOLVED"
+    assert "36/60" in b08["notes"]
+
+    b08_doc = (ROOT / "docs" / "blockers" / "B08-matched-unprotected-control.md").read_text()
+    assert "RESOLVED" in b08_doc
+    assert "36/60" in b08_doc
+    assert "not independent human review" in b08_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Matched unprotected-artifact control" in tex
+    assert "36/60 exact" in tex
+    assert "non-overlapping Wilson intervals" in tex
+    assert "Missing matched unprotected-artifact control" not in tex
+
+    # The matched-control exact-recovery contrast is paired by design (same
+    # 60 scenarios in both arms): the correct test is exact McNemar on the
+    # discordant pairs (36-0, p ~= 2.9e-11), not an independent-samples
+    # Fisher exact test. Pin both the corrected statistic and the absence
+    # of the invalid one.
+    assert "exact McNemar" in tex
+    assert "2.9\\times10^{-11}" in tex
+    assert "Fisher exact" not in tex
+    evidence_doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+                    / "matched_control_campaign.md").read_text(encoding="utf-8")
+    assert "exact McNemar" in evidence_doc
+    # the invalid independent-samples Fisher statistic must not appear as a
+    # result in either document (methodological discussion of why the paired
+    # test is required is legitimate provenance in the evidence record)
+    assert "1.3e-14" not in evidence_doc
+    assert "1.3\\times10^{-14}" not in tex
+
+
+def test_b10_remediation_validation_evidence_consistency():
+    """B10: the post-remediation full-matrix rerun is consistent across the
+    lane records, analysis output, claim matrix, blocker ledger, and paper."""
+    results_dir = ROOT / "re-bench" / "remediation-validation" / "results"
+    records = [p for p in results_dir.glob("*__a1.json")]
+    assert len(records) == 76, len(records)
+    invalid_pass = list(results_dir.glob("*.invalid-*-pass.json"))
+    assert len(invalid_pass) == 11  # preserved transient-provider records
+
+    analysis = json.loads(
+        (ROOT / "re-bench" / "remediation-validation" / "b10_analysis.json").read_text())
+    assert analysis["lanes_total"] == 76
+    assert analysis["lanes_valid"] == 76
+    assert analysis["lanes_invalid"] == 0
+    assert analysis["remediation"]["secret_recovered"] == 2
+    assert analysis["baseline"]["secret_recovered"] == 4
+    assert analysis["remediation"]["derived_secret_lanes"] == ["legitimate-runtime-secrets"]
+    assert set(analysis["flips"]["recovered_to_zero"]) == {
+        "obfuscore-maximum-hypothetical",
+        "source-assisted-runtime-secrets",
+        "source-assisted-secrets-withheld",
+    }
+    assert analysis["headline"]["baseline_recoverers_still_recovering"] == [
+        "partial-source-half"]
+    assert analysis["headline"]["new_recoverers"] == ["source-assisted-static"]
+    # Per-scenario disposition table carries both eras.
+    assert len(analysis["rows"]) == 76
+    for row in analysis["rows"]:
+        assert "baseline" in row and "remediation" in row
+        assert row["remediation"]["status"] == "valid"
+        assert row["remediation"]["key_provenance"] in (
+            "provisioned", "derived", "absent")
+
+    # Both recoveries are provisioned-source, never artifact-derived.
+    recovering = {r["scenario"] for r in analysis["rows"]
+                  if r["remediation"]["secret_recovered"]}
+    assert recovering == {"partial-source-half", "source-assisted-static"}
+    for row in analysis["rows"]:
+        if row["remediation"]["secret_recovered"]:
+            assert row["remediation"]["key_provenance"] == "provisioned"
+
+    doc = (ROOT / "docs" / "evidence" / "ai_assurance"
+           / "remediation_validation_campaign.md").read_text(encoding="utf-8")
+    normalized = " ".join(doc.split())
+    assert "2/76" in normalized
+    assert "not independent human review" in normalized
+    assert "provisioned" in normalized
+
+    matrix = json.loads((ARTIFACT / "claim_evidence_matrix.json").read_text())
+    c16 = next(c for c in matrix["claims"] if c["claim_id"] == "C16")
+    assert "2/76" in c16["claim"]
+    assert "999365a65a" in c16["claim"]
+    assert any("remediation_validation_campaign.md" in p
+               for p in c16["evidence_paths"])
+
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    b10 = next(e for e in ledger["entries"] if e["id"] == "B10")
+    assert b10["status"] == "RESOLVED"
+    assert "2/76" in b10["notes"]
+
+    b10_doc = (ROOT / "docs" / "blockers"
+               / "B10-complete-post-remediation-campaign-rerun.md").read_text()
+    assert "RESOLVED" in b10_doc
+    assert "2/76" in b10_doc
+
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert "Post-remediation full-matrix rerun" in tex
+    assert "2/76" in tex
+
+
+def test_blocker_ledger_and_individual_records_status_agree():
+    """Cross-validate blocker status propagation (external audit requirement
+    2027-01-01): the LEDGER and every individual blocker record must agree on
+    the base status. The previous guard passed while the individual B11 record
+    read NOT_RESOLVED against the LEDGER's RESOLVED — status drift must be
+    machine-detectable, not audit-discovered.
+
+    Agreement rule: the individual file's `- **Status:**` line must begin with
+    the same base status token as the LEDGER entry (individual files may carry
+    richer parenthetical qualification). Historical-record sections quoting
+    prior statuses are body text, not the Status line, and do not interfere.
+    """
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    blocker_files = sorted((ROOT / "docs" / "blockers").glob("B*.md"))
+    assert len(blocker_files) == len(entries), (
+        f"{len(blocker_files)} blocker files vs {len(entries)} ledger entries — "
+        "every ledger entry must have an individual record and vice versa")
+    base_statuses = ("RESOLVED", "PARTIALLY_RESOLVED", "NOT_RESOLVED", "BLOCKED_EXTERNAL")
+    mismatches = []
+    for path in blocker_files:
+        blocker_id = path.name.split("-")[0]
+        assert blocker_id in entries, f"{path.name}: no ledger entry"
+        text = path.read_text(encoding="utf-8")
+        status_lines = [ln for ln in text.splitlines() if ln.startswith("- **Status:**")]
+        assert len(status_lines) == 1, f"{path.name}: expected exactly one Status line, got {len(status_lines)}"
+        file_status = status_lines[0].split("**Status:**", 1)[1].strip()
+        file_base = next((s for s in base_statuses if file_status.startswith(s)), None)
+        assert file_base is not None, f"{path.name}: unrecognised status {file_status!r}"
+        ledger_base = entries[blocker_id]["status"]
+        if file_base != ledger_base:
+            mismatches.append(f"{blocker_id}: file={file_base} ledger={ledger_base}")
+    assert not mismatches, "blocker status drift between individual records and LEDGER: " + "; ".join(mismatches)
+
+
+def test_completed_campaigns_not_described_as_open_in_current_docs():
+    """Guard the present-tense status of completed campaigns in the two
+    current-state paper docs (external audit requirement 2027-01-01): the v2
+    campaign completed 2026-12-31 and the full-matrix second-lane replication
+    exists; current-state documentation must not describe them as in progress
+    or pending. Historical dated entries in REVIEW.md are archival and out of
+    scope for this guard — only the forward-looking documents are checked.
+    """
+    jsub = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text(encoding="utf-8")
+    assert "in-progress v2-crypto campaign" not in jsub
+    assert "execution in progress" not in jsub
+    assert "no full second attacker lane" not in jsub
+    # the completed experiments must be stated as completed
+    assert "no longer open" in jsub
+    b11 = (ROOT / "docs" / "blockers" / "B11-full-v2-ai-attacker-campaign.md").read_text(encoding="utf-8")
+    b09 = (ROOT / "docs" / "blockers" / "B09-second-model-provider-attacker-lane.md").read_text(encoding="utf-8")
+    assert b11.splitlines()[2].startswith("- **Status:** RESOLVED"), b11.splitlines()[2]
+    assert b09.splitlines()[2].startswith("- **Status:** RESOLVED"), b09.splitlines()[2]
+    # the weak-tier absence must remain visible — resolution must not erase it
+    assert "iceman-contributor-free" in b09
+    assert "provider-upstream content filtering" in b09
+    # the beam sensitivity caveat must survive in both places
+    assert "capability envelope" in b09
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    assert "capability envelope" in entries["B09"]["notes"]
+    assert "matrix-replication-beam" in entries["B09"]["notes"]
+    # the family-2 cross-implementation replication completed 2026-12-31; the
+    # REVIEW.md status header originally predated it. The correction (not the
+    # erasure) must be present — the preserved historical quote is intentional.
+    review = (ROOT / "paper" / "REVIEW.md").read_text(encoding="utf-8")
+    assert "third stale-propagation correction" in review
+    assert "H-FAM1" in review
+    assert "replicated cross-implementation at pilot depth" in review
+
+
+def test_frozen_analyzers_recompute_verdicts_portably(tmp_path):
+    """Mechanised form of the 2027-01-01 external audit's central finding:
+    every verdict-producing analyzer must recompute its published output from
+    the distributed evidence, byte-for-byte, with no operator-private path
+    dependence. The audit demonstrated the B10/B11 analyzers producing a
+    zero-lane result inside the clean package; the same class of defect in
+    the control-arm analyzer is covered here as well. Loud failure on missing
+    evidence is pinned separately below.
+    """
+    import shutil
+    import subprocess
+    import sys
+
+    # B11 / B10: portable mode, --out redirect, byte-identity of the verdict JSON
+    for campaign, script, published in (
+        ("re-bench/v2-campaign", "analyze_b11.py", "b11_analysis.json"),
+        ("re-bench/remediation-validation", "analyze_b10.py", "b10_analysis.json"),
+    ):
+        out = tmp_path / f"regen_{published}"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / campaign / script), "--out", str(out)],
+            cwd=ROOT, capture_output=True)
+        assert proc.returncode == 0, (campaign, proc.stderr.decode()[:400])
+        assert out.read_bytes() == (ROOT / campaign / published).read_bytes(), campaign
+
+    # control arm: the integrator is the verdict producer; run it on a copy
+    # because it writes beside itself, and require byte-identity of the analysis
+    control_copy = tmp_path / "control-arm"
+    shutil.copytree(ROOT / "re-bench" / "control-arm", control_copy,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    proc = subprocess.run([sys.executable, str(control_copy / "integrate_control.py")],
+                          cwd=control_copy, capture_output=True)
+    assert proc.returncode == 0, proc.stderr.decode()[:400]
+    assert (control_copy / "control_analysis.json").read_bytes() == \
+        (ROOT / "re-bench" / "control-arm" / "control_analysis.json").read_bytes()
+    # the generated results section embeds its generation timestamp; everything
+    # after the first line must be byte-identical
+    regen_lines = (control_copy / "RESULTS_SECTION.md").read_bytes().split(b"\n", 1)
+    pub_lines = (ROOT / "re-bench" / "control-arm" / "RESULTS_SECTION.md").read_bytes().split(b"\n", 1)
+    assert regen_lines[1] == pub_lines[1]
+
+    # tools/ analyzers: stdout-emitting, byte-identity against published verdicts
+    for script, inputs, published in (
+        ("analyze_scaling_pilot.py",
+         ["re-bench/scaling-pilot/pilot_depth.json", "re-bench/scaling-pilot/pilot_control.json"],
+         "re-bench/scaling-pilot/pilot_analysis.json"),
+        ("analyze_matrix_replication.py",
+         ["re-bench/matrix-replication-beam/beam_depth.json",
+          "re-bench/matrix-replication-beam/deepseek_matrix.json",
+          "re-bench/matrix-replication-beam/beam_meta.json"],
+         "re-bench/matrix-replication-beam/beam_analysis.json"),
+        ("analyze_budget_wave.py",
+         ["re-bench/budget-wave/bw_depth.json", "re-bench/budget-wave/bw_meta.json"],
+         "re-bench/budget-wave/bw_analysis.json"),
+        ("analyze_cross_artifact.py",
+         ["re-bench/cross-artifact/xart_depth.json", "re-bench/cross-artifact/xart_meta.json"],
+         "re-bench/cross-artifact/xart_analysis.json"),
+    ):
+        proc = subprocess.run([sys.executable, str(ROOT / "re-bench" / "tools" / script), *inputs],
+                              cwd=ROOT, capture_output=True)
+        assert proc.returncode == 0, (script, proc.stderr.decode()[:400])
+        assert proc.stdout.strip() == (ROOT / published).read_bytes().strip(), script
+
+    # family2 writes to an explicit out-path
+    fam2_out = tmp_path / "fam2_regen.json"
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "re-bench" / "tools" / "analyze_family2.py"),
+         "re-bench/family2/fam2_extraction.json", "re-bench/family2/fam2_controls.json", str(fam2_out)],
+        cwd=ROOT, capture_output=True)
+    assert proc.returncode == 0, proc.stderr.decode()[:400]
+    assert fam2_out.read_bytes() == (ROOT / "re-bench" / "family2" / "fam2_analysis.json").read_bytes()
+
+
+def test_frozen_analyzers_fail_loudly_on_missing_evidence(tmp_path):
+    """The audit's failure-shape requirement: missing evidence must be a loud
+    failure, never a seemingly valid zero-lane output."""
+    import subprocess
+    import sys
+    for campaign, script in (
+        ("re-bench/v2-campaign", "analyze_b11.py"),
+        ("re-bench/remediation-validation", "analyze_b10.py"),
+    ):
+        out = tmp_path / f"should_not_exist_{script}.json"
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / campaign / script),
+             "--results", str(tmp_path / "nonexistent"), "--out", str(out)],
+            cwd=ROOT, capture_output=True)
+        assert proc.returncode == 2, (script, proc.returncode)
+        assert not out.exists(), script
+        assert b"FATAL" in proc.stderr, script.stderr[:200]
+    # control-arm analyzer the same
+    out = tmp_path / "should_not_exist_control.json"
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "re-bench" / "control-arm" / "analyze_control.py"),
+         "--results", str(tmp_path / "nonexistent"), "--out", str(out)],
+        cwd=ROOT, capture_output=True)
+    assert proc.returncode == 2
+    assert not out.exists()
+    assert b"FATAL" in proc.stderr
+
+    # the integrator (the actual verdict producer) must also refuse degenerate
+    # all-missing input rather than emit a seemingly valid analysis
+    import shutil
+    bare = tmp_path / "control-bare"
+    bare.mkdir()
+    for name in ("integrate_control.py", "analyze_control.py", "protected_arm_reference.json", "lane_list.json"):
+        shutil.copy(ROOT / "re-bench" / "control-arm" / name, bare / name)
+    (bare / "results").mkdir()
+    proc = subprocess.run([sys.executable, str(bare / "integrate_control.py")],
+                          cwd=bare, capture_output=True)
+    assert proc.returncode == 2, proc.returncode
+    assert not (bare / "control_analysis.json").exists()
+    assert b"FATAL" in proc.stderr

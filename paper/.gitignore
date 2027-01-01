@@ -2,5 +2,8 @@
 *.blg
 *.log
 *.out
+# main.bbl is tracked despite *.bbl: the exact bibliography build artifact
+# is part of the reproducibility package (external audit requirement 2027-01-01).
 *.bbl
+!main.bbl
 preview/

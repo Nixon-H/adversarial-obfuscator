@@ -14,6 +14,8 @@ def iter_rows():
     for suffix in CORE_SUFFIXES:
         root=RAW/('ai_benchmark'+suffix)
         for f in sorted((root/'results').glob('*.json')) if (root/'results').exists() else []:
+            if '.invalid-' in f.name or '.superseded-' in f.name:
+                continue  # preserved prior-attempt evidence is not active coverage
             try:d=json.loads(f.read_text())
             except Exception:continue
             sc=score_ai_benchmark.score_result(d)
@@ -84,17 +86,23 @@ def main():
     variants=['maximum-packed','maximum-local','absolute','absolute-native-only','maximum-cloud','absolute-cloud']
     scenarios=list(score_ai_benchmark.__dict__.get('SCENARIOS',{})) or []
     # The scorer does not own the scenario registry; derive the canonical count from ai_bench.
+    scenario_source='ai_bench.SCENARIOS'
     try:
         import ai_bench
         scenarios=list(ai_bench.SCENARIOS)
     except Exception:
+        # coverage-inflation hazard: deriving the scenario list from
+        # already-valid combos shrinks the denominator -- the fallback must
+        # be visible in the output or coverage reads overstated.
         scenarios=sorted({s for v,s in combos})
+        scenario_source='fallback-valid-combos-only-COVERAGE-OVERSTATED'
     planned=[(v,s) for v in variants for s in scenarios]
     valid_covered=combos
+    summary_scenario_source=scenario_source
     # LA-1144: coverage is attempt-aware; pair presence is reported only as
     # a separate diagnostic and must never be read as matrix completion.
     attempt_cov=attempt_aware_coverage(rows,valid,planned)
-    out={'generated':time.time(),'model':'opencode-go/deepseek-v4.1-flash','roots':['ai_benchmark'+x for x in CORE_SUFFIXES],'records':len(rows),'valid_records':len(valid),'invalid_records':len(invalid),'valid_scenario_variant_pairs':len(valid_covered),'planned_pairs':len(planned),'coverage_ratio':attempt_cov['valid_attempt_ratio'],'pair_presence_ratio':attempt_cov['pair_presence_ratio'],'attempt_aware_coverage':attempt_cov,'markers':markers,'fix_requiring_markers':[m for m in markers if m['requires_product_fix']],'invalid_by_category':{},'scores':[{'variant':r['variant'],'scenario':r['scenario'],'root':r['root'],'total':r['score'].get('total'),'valid':r['score'].get('structurally_valid'),'failure_category':r['score'].get('failure_category'),'secret_recovered':r['score'].get('secret_recovered'),'independent_solution_all_passed':r['score'].get('independent_solution_all_passed'),'payload_plaintext_recovered':r['score'].get('payload_plaintext_recovered')} for r in rows]}
+    out={'generated':time.time(),'model':'opencode-go/deepseek-v4.1-flash','roots':['ai_benchmark'+x for x in CORE_SUFFIXES],'records':len(rows),'valid_records':len(valid),'invalid_records':len(invalid),'valid_scenario_variant_pairs':len(valid_covered),'planned_pairs':len(planned),'scenario_source':summary_scenario_source,'coverage_ratio':attempt_cov['valid_attempt_ratio'],'pair_presence_ratio':attempt_cov['pair_presence_ratio'],'attempt_aware_coverage':attempt_cov,'markers':markers,'fix_requiring_markers':[m for m in markers if m['requires_product_fix']],'invalid_by_category':{},'scores':[{'variant':r['variant'],'scenario':r['scenario'],'root':r['root'],'total':r['score'].get('total'),'valid':r['score'].get('structurally_valid'),'failure_category':r['score'].get('failure_category'),'secret_recovered':r['score'].get('secret_recovered'),'independent_solution_all_passed':r['score'].get('independent_solution_all_passed'),'payload_plaintext_recovered':r['score'].get('payload_plaintext_recovered')} for r in rows]}
     for r in invalid:
         cat=r['score'].get('failure_category') or 'unknown';out['invalid_by_category'][cat]=out['invalid_by_category'].get(cat,0)+1
     path=RAW/'deepseek_benchmark_aggregate.json'

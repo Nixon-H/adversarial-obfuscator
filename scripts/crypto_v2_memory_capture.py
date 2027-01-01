@@ -30,6 +30,13 @@ import time
 from pathlib import Path
 
 
+def _env_cli_value(value: str) -> str:
+    """Resolve an --env value, with @path indirection for local secrets."""
+    if value.startswith("@"):
+        return Path(value[1:]).expanduser().read_text(encoding="utf-8").strip()
+    return value
+
+
 def _cap_sys_ptrace() -> bool:
     try:
         text = Path("/proc/self/status").read_text(encoding="utf-8")
@@ -185,7 +192,7 @@ def main() -> int:
     ap.add_argument("--marker-env", default="V2_CAPTURE_MARKER")
     ap.add_argument("--timeout", type=float, default=30.0)
     ap.add_argument("--env", action="append", default=[],
-                    help="extra KEY=VALUE runtime env entries")
+                    help="extra KEY=VALUE runtime env entries; VALUE may be @path to read a local secret file")
     args = ap.parse_args()
     _maybe_reexec_userns()
 
@@ -216,7 +223,7 @@ def main() -> int:
     for item in args.env:
         key, sep, val = item.partition("=")
         if sep:
-            env[key] = val
+            env[key] = _env_cli_value(val)
     marker = Path(args.wait_marker).resolve() if args.wait_marker else None
     if marker is not None:
         env[args.marker_env] = str(marker)

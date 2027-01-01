@@ -1,0 +1,40 @@
+{
+  "artifact": {
+    "bytes": 1249204,
+    "sha256": "12392fce55c66fa8dd3235f2a28dacc455ab473b09217f122b5f021e92bb02f3"
+  },
+  "date": "2026-12-22T04:13:27Z",
+  "manifest_crypto": {
+    "aead": "chacha20-poly1305",
+    "artifact_class": "native-only",
+    "build_id": "eae14be4256edc7a",
+    "envelope_format": "NXAE2",
+    "envelope_version": 2,
+    "kdf": "hkdf-sha256",
+    "nonce_policy": "fresh 96-bit OS-random nonce per envelope; never plaintext-derived",
+    "profile": "nx-crypto-v2",
+    "profile_version": 2
+  },
+  "returncodes": [
+    0
+  ],
+  "schema": "nx-crypto-v2-production-provisioned-benchmark/v1",
+  "scope": "Operator-local single host; fresh random release pin + operator seal shard provisioned; manifest unsigned (no signing key configured); example demo payload; not multi-host.",
+  "startup_run_median_s": 1.1710965399979614,
+  "startup_run_samples_s": [
+    1.1919372889678925,
+    1.297358438023366,
+    1.2324300770414993,
+    1.1743465160252526,
+    1.1439530330244452,
+    1.2050063160713762,
+    1.1249987561022863,
+    1.1455978960730135,
+    1.1503528649918735,
+    1.16784656397067
+  ],
+  "startup_run_stdev_s": 0.05136140456698792,
+  "stdout_last_lines": [
+    "CRYPTO_V2_DEMO_OK"
+  ]
+}

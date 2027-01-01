@@ -71,8 +71,13 @@ def _signing_public_hex_from_env():
     try:
         from obfuscator.licensing import private_key_from_hex, public_key_hex
         return public_key_hex(private_key_from_hex(signing)).lower()
-    except Exception:
-        return None
+    except Exception as exc:
+        # A SET but malformed signing key must fail loudly: silently
+        # returning None disables the pin-independence check while the
+        # operator believes it is active.
+        raise ValueError(
+            "NIXON_ARTEFACT_SIGN_KEY/NIXON_SIGN_KEY is set but not a "
+            "valid signing key: %s" % (exc,)) from exc
 
 
 def validate_release_pin_for_build(pin_hex: str) -> bytes:

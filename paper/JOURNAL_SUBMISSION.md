@@ -27,7 +27,7 @@ earlier ACM `sigconf` output.
 ## JCS-specific constraints
 
 - **Abstract length:** JCS requires a 150–200 word abstract. The current
-  manuscript abstract is **199 words** (verified by the repository test
+  manuscript abstract is **200 words** (verified by the repository test
   `tests/test_paper_artifact_consistency.py::test_manuscript_bounded_title_abstract_and_depth_table`).
 - **Frozen arXiv preprint during review:** freeze the arXiv manuscript while
   JCS peer review is active; do not post a revised version to arXiv during
@@ -48,8 +48,20 @@ earlier ACM `sigconf` output.
   scope, F-1/F-1b defect and remediation, 102/82 and 65/45 primary denominators (plus 48/33 and 77/58 endpoint-policy sensitivity), the
   artifact reproducibility bundle, and all limitations (operator-side
   reproductions, no independent third-party validation, no independent
-  cryptographic review, historical 8-digit build-seed reuse withheld, full new
-  AI matrix not rerun).
+  cryptographic review, historical 8-digit build-seed reuse withheld). The
+  post-remediation 76-scenario full-matrix rerun has been executed (2/76
+  exact recoveries, all provisioned-provenance) and should be stated as
+  remediation evidence, not as an open limitation. The v2-crypto campaign is
+  likewise no longer open: the full 76-position attacker matrix completed
+  2026-12-31 (1/74 valid-lane exact recovery, provisioned-control outcome;
+  zero derived/artifact-broken recoveries; containment-procedure deviation
+  disclosed), and the replication programme has completed at pilot depth —
+  capability-scaling pilot, full-matrix second-lane replication with the
+  sensitivity caveat disclosed, cross-artifact, budget wave, and
+  cross-implementation pilot. The genuinely open items are the external ones:
+  independent human cryptographic review, independent third-party
+  reproduction, independent lane adjudication, the unavailable weak-tier
+  evidence, and venue-specific formatting.
 
 ## Page/overlength and fee checks (must be completed before submission)
 
@@ -71,7 +83,7 @@ current journal pages for:
 
 The external audit also reports IEEE TDSC's regular page limit as 12 pages,
 overlength charges of $220 per additional page, and an optional hybrid
-open-access APC of $2,800. Because the manuscript is 55 pages in generic
+open-access APC of $2,800. Because the manuscript is 72 pages in generic
 single-column format, calculate the final IEEE two-column length before
 choosing TDSC; the subscription route avoids the optional OA APC but may still
 incur mandatory overlength charges.
@@ -89,8 +101,8 @@ charges.
       when submitting to that venue: IEEE format for TDSC; Sage Vancouver
       referencing/template for JCS; keep the generic `article` preprint for
       arXiv.
-- [ ] Verify abstract is 150–200 words (currently 199).
-- [ ] Verify references/URLs (51 entries) and apply the venue bibliography style.
+- [ ] Verify abstract is 150–200 words (currently 200).
+- [ ] Verify references/URLs (70 entries) and apply the venue bibliography style.
 - [ ] Include data/software availability statement and artifact bundle pointer;
       no secret values, credentials, or build-seed value anywhere.
 - [ ] Include AI-use/ethics/competing-interest statements as required by the
@@ -109,8 +121,11 @@ charges.
 - Independent third-party reproduction/security certification, including
   adjudication of `endpoint_required`, `source_granted`, contamination, and
   `scorable` fields by a second reviewer.
-- A full new AI benchmark matrix on the final v2 profile (requires live
-  provider credentials and operator authorization); no live credentials are
-  assumed in this repository.
+- Any FUTURE benchmark matrix (requires live provider credentials and
+  operator authorization); no live credentials are assumed in this
+  repository. Note the v2-profile matrix itself is no longer open: the
+  76-position attacker campaign on the frozen v2 artifact completed
+  2026-12-31 — this bullet governs only future measurements, such as the
+  PCSE validation programme or campaigns against rotated secrets.
 - Cloudflare API token rotation, live Worker rollout, and physical
   phone/biometric validation remain owner-only.

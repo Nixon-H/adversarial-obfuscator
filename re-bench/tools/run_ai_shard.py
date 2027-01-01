@@ -17,8 +17,11 @@ def main():
     for scenario in scenarios:
         for attempt in range(1,6):
             j=(variant,scenario,model,attempt)
-            rf = ai_bench.OUT/'results'/job_name(j)
-            if not (rf.exists() and ai_bench.result_is_valid(rf)):
+            # completion must scan every serving-model filename for the
+            # cell, not just the requested-model one: failover lanes write
+            # records under the serving model's name, so the naive lookup
+            # re-runs completed lanes every pass and burns provider quota.
+            if ai_bench.find_valid_record_for_cell(*j) is None:
                 jobs.append(j)
     log=ai_bench.OUT/f'shard_{variant}.log'
     done=0

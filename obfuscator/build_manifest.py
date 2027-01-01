@@ -490,11 +490,14 @@ def _manifest_trusted_key(public_key):
 def verify_manifest(artefact_path, public_key=None):
     """Check a manifest against the artefact. Returns a structured verdict.
 
-    ``ok`` is True only when the artefact hash matches AND the signature
-    verifies against a TRUSTED anchor — an explicit public key, the
-    ``NIXON_BUILD_MANIFEST_PUBKEY`` out-of-band pin, or (under the release
-    policy) a caller key. A manifest that is simply absent is reported as
-    ``ok: False, reason: "missing"`` rather than passing silently.
+    For legacy manifests without ``crypto`` metadata, ``ok`` is True when the
+    artefact hash matches; signed manifests require verification against a
+    trusted anchor. Manifests carrying ``crypto`` metadata (including
+    ``metadata_mac``) additionally require a signed manifest/trusted anchor,
+    because the metadata MAC is build-root-keyed and has no public verifier;
+    unsigned crypto manifests are reported ``ok: False``. A manifest that is
+    simply absent is reported as ``ok: False, reason: "missing"`` rather than
+    passing silently.
     """
     result = {"ok": False, "artefact": os.path.basename(artefact_path),
               "reason": "", "signed": False}
@@ -538,6 +541,20 @@ def verify_manifest(artefact_path, public_key=None):
         result["reason"] = ("manifest signature not verified against a "
                             "trusted anchor")
         return result
+    # Crypto metadata (metadata_mac) is keyed by the build root PRK and has no
+    # public verification path; an unsigned/no-anchor manifest must not be
+    # accepted as verified crypto metadata. Legacy manifests without crypto
+    # metadata keep their documented hash-only unsigned behaviour.
+    _crypto_meta = manifest.get("crypto")
+    if (isinstance(_crypto_meta, dict)
+            and (_crypto_meta.get("metadata_mac") or _crypto_meta.get("profile"))):
+        result["metadata_mac_verified"] = False
+        if public_key is None and not result["signed"]:
+            result["reason"] = (
+                "crypto metadata requires a signed manifest or trusted "
+                "anchor; metadata_mac is build-keyed and not publicly "
+                "verifiable")
+            return result
     if public_key is not None and result["signed"]:
         try:
             import base64

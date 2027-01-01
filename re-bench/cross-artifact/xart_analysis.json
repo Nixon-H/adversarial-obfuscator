@@ -1,0 +1,47 @@
+{
+ "deep_outcomes_total": 0,
+ "designed_executions": 12,
+ "funnel": {
+  "algorithm_reconstructed_any": 0,
+  "final_level_distribution": {
+   "1": 2,
+   "2": 3,
+   "3": 5,
+   "4": 2
+  },
+  "format_identification": 12,
+  "hidden_vector_pass_any": 0,
+  "lanes": 12,
+  "max_layers_identified": 12,
+  "median_layers_identified": 3,
+  "payload_key_recovered_any": 0
+ },
+ "hypotheses": {
+  "H-X1_artifact_specificity": {
+   "deep_outcomes_total": 0,
+   "note": "zero deep outcomes across 12 valid executions on an independently keyed, structurally distinct packed-loader artifact: the discontinuity replicated cross-artifact at pilot depth",
+   "supported": false
+  },
+  "H-X2_level_distribution_shift": {
+   "descriptive_only": true,
+   "note": "no inferential claim at n=12; direction and magnitude reported descriptively",
+   "packed_final_level_distribution": {
+    "1": 2,
+    "2": 3,
+    "3": 5,
+    "4": 2
+   },
+   "packed_max_layers": 12,
+   "packed_median_layers": 3,
+   "pilot_deepseek_final_level_distribution": {
+    "L1": 1,
+    "L3": 11
+   },
+   "pilot_deepseek_max_layers": 15,
+   "pilot_deepseek_median_layers": 14
+  }
+ },
+ "preregistration": "verdict logic fixed 2026-12-31 pre-build; post-hoc edits prohibited",
+ "schema": "absmax-cross-artifact-comparison/v1",
+ "valid_executions": 12
+}

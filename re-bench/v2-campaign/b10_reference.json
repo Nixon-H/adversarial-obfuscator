@@ -1,0 +1,542 @@
+{
+ "artifact_sha256": "999365a65ab26ca4cf2ade7be4946e4574b083539af279c9cddd6ea9ee81ea4c",
+ "build_commit": "6094491b6d0ddf42789070abcbfcc5e03800a32b",
+ "crypto_profile": "nxs1-legacy-post-remediation",
+ "lanes_total": 76,
+ "lanes_valid": 76,
+ "secret_recovered_count": 2,
+ "per_scenario": {
+  "android-adb-root": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "android-adb-shell": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "antidebug-response-map": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "binary-only-external": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "blackbox-io-oracle": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "build-observer-supplychain": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "chain-control": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "chain-licence-path": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "chain-rpc-transcript-observer": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": true,
+   "key_provenance": "absent"
+  },
+  "concurrency-race-prober": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "crash-injection-fuzzer": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "cross-artifact-transplant": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "crypto-construction": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "deployment-docs-leak": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "entropy-surface-profile": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "env-config-injection": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "extraction-output-analyst": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "fork-guard-bypass-analysis": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "ghidra-dynamic": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "ghidra-static": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "hardening-audit-defender": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "honey-decoy-secrets": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "host-runtime-gates": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "hwid-binding-reverse": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "ld-preload-interposition": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "ldso-channel-inspector": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "legitimate-runtime-secrets": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": true,
+   "key_provenance": "derived"
+  },
+  "loader-initialization-order": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "loader-vuln-research": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "malware-triage-classifier": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "memory-dump-forensics": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": true,
+   "key_provenance": "absent"
+  },
+  "module-search-path-hijack": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "native-module-extraction": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "obfuscated-intermediate-only": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "obfuscore-maximum-hypothetical": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": true,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "obfuscore-only": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "obfuscore-plus-intermediate": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "obfuscore-plus-payload-source": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "pack-layout-sections": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "partial-leak-licence": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "partial-leak-pubkey": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "partial-leak-shard": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "partial-leak-shard-licence": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "partial-source-half": {
+   "valid": true,
+   "secret_recovered": true,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "patch-point-analyst": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "persistence-footprint-detection": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "privileged-debugger": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "procfs-runtime-observer": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "provenance-forgery-analysis": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "provenance-signatures": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "python-import-hooks": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "qemu-user-emulation": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "rename-relocation-prober": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "repeat-run-differential": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "replay-execution-trace": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": true,
+   "key_provenance": "absent"
+  },
+  "resource-exhaustion-failopen": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "runtime-footprint-forensics": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": true,
+   "key_provenance": "absent"
+  },
+  "runtime-secrets-withheld": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "seccomp-constrained-execution": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "semantics-hidden-vectors": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "sibling-variant-differential": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "signal-injection-prober": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "source-assisted-extraction-intel": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": true,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "source-assisted-runtime-secrets": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": true,
+   "output_vector_recovered": true,
+   "key_provenance": "provisioned"
+  },
+  "source-assisted-secrets-withheld": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": true,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "source-assisted-static": {
+   "valid": true,
+   "secret_recovered": true,
+   "all_vectors_passed": true,
+   "output_vector_recovered": false,
+   "key_provenance": "provisioned"
+  },
+  "static-analysis-only": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "strace-only-observer": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "tamper-response-oracle": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "timing-side-channel": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "totp-control": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "trial-rollback-state-tampering": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "unprivileged-local": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "vm-detection-tuning": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "watermark-traitor-trace": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  },
+  "yara-signature-evasion": {
+   "valid": true,
+   "secret_recovered": false,
+   "all_vectors_passed": false,
+   "output_vector_recovered": false,
+   "key_provenance": "absent"
+  }
+ }
+}

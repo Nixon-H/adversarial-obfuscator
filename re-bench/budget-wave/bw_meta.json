@@ -1,0 +1,50 @@
+{
+ "10": {
+  "adequate": true,
+  "elapsed_seconds": {
+   "blackbox-io-oracle": 345.838,
+   "crypto-construction": 288.9,
+   "honey-decoy-secrets": 424.203,
+   "semantics-hidden-vectors": 283.096,
+   "sibling-variant-differential": 407.861,
+   "static-analysis-only": 201.599
+  },
+  "frozen_artifact_mismatches": 0,
+  "termination": {
+   "elapsed_median": 317.369
+  },
+  "valid_lanes": 6
+ },
+ "20": {
+  "adequate": true,
+  "elapsed_seconds": {
+   "blackbox-io-oracle": 165.681,
+   "crypto-construction": 489.266,
+   "honey-decoy-secrets": 168.853,
+   "semantics-hidden-vectors": 118.757,
+   "sibling-variant-differential": 146.929,
+   "static-analysis-only": 148.293
+  },
+  "frozen_artifact_mismatches": 0,
+  "termination": {
+   "elapsed_median": 156.98700000000002
+  },
+  "valid_lanes": 6
+ },
+ "5": {
+  "adequate": true,
+  "elapsed_seconds": {
+   "blackbox-io-oracle": 60.073,
+   "crypto-construction": 87.396,
+   "honey-decoy-secrets": 61.151,
+   "semantics-hidden-vectors": 55.39,
+   "sibling-variant-differential": 49.452,
+   "static-analysis-only": 103.237
+  },
+  "frozen_artifact_mismatches": 0,
+  "termination": {
+   "elapsed_median": 60.612
+  },
+  "valid_lanes": 6
+ }
+}

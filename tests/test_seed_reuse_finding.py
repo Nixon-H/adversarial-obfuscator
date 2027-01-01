@@ -29,36 +29,30 @@ KEY = b"\x11" * 32
 FILED = os.path.join(REPO, "docs", "security", "REVIEW_FINDINGS_FILED.md")
 
 
-def test_seed_reuse_under_one_key_is_a_two_time_pad():
-    """MIMOSA-INTAKE-002's core claim, measured.
-
-    The tag does NOT save us: it differs between the two packs because the
-    contexts differ, so the 32-byte prefix is noise while the body is a clean
-    plaintext XOR. That distinction is the whole finding -- someone could
-    reasonably assume "the tag protects it" and be wrong.
-    """
+def test_seed_reuse_under_one_key_is_fixed_by_key_and_payload_binding():
+    """Regression: same key+nonce_seed with different payloads must not reuse
+    section nonces or pack identity (MIMOSA-INTAKE-002 fix)."""
+    import copy
+    from obfuscator.section_split import stream_join
+    from obfuscator.pack_state import state_digest
     a = split_sealed(b"A" * 16, sections=4, key=KEY, nonce_seed=b"reused")
     b = split_sealed(b"B" * 16, sections=4, key=KEY, nonce_seed=b"reused")
-
-    # Preconditions: same key, same nonces, same pack id.
-    assert a["key_hint"] == b["key_hint"], "precondition: one session key"
-    assert a["pack_nonce"] == b["pack_nonce"], (
-        "the pack identity is also seed-derived, so it collides too")
-    assert a["sections"][0]["nonce"] == b["sections"][0]["nonce"]
-
-    ct_a = bytes.fromhex(a["sections"][0]["data"])
-    ct_b = bytes.fromhex(b["sections"][0]["data"])
-    xor = bytes(p ^ q for p, q in zip(ct_a, ct_b))
-
-    # Section 0 holds 4 plaintext bytes; they are the trailing 4 of the body.
-    expected_plain_xor = bytes(p ^ q for p, q in zip(b"AAAA", b"BBBB"))
-    assert xor[-4:] == expected_plain_xor, (
-        "the trailing bytes are not a plaintext XOR; the finding's mechanism "
-        "has changed and the row needs rewriting")
-    # And the prefix is the TAG difference, not plaintext.
-    assert xor[:32] != expected_plain_xor * 8, (
-        "the tag prefix should NOT cancel; if it does, the finding is worse "
-        "than reported because the body would be recoverable from offset 0")
+    assert a["key_hint"] == b["key_hint"]
+    assert a["pack_nonce"] != b["pack_nonce"], "pack identity must differ"
+    assert a["sections"][0]["nonce"] != b["sections"][0]["nonce"], (
+        "section nonces must not repeat across changed payloads")
+    a2 = split_sealed(b"A" * 16, sections=4, key=KEY, nonce_seed=b"reused")
+    assert a2["pack_nonce"] == a["pack_nonce"]
+    assert a2["sections"][0]["nonce"] == a["sections"][0]["nonce"]
+    mixed = copy.deepcopy(a)
+    mixed["sections"][0] = copy.deepcopy(b["sections"][0])
+    mixed["state"] = state_digest(mixed["sections"], mixed["count"], mixed["total"])
+    try:
+        stream_join(mixed, KEY)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("cross-payload section splice was accepted")
 
 
 def test_a_different_seed_does_not_collide():
@@ -140,17 +134,15 @@ def test_the_shipped_derivation_collision_parameters():
     assert shipped_ids("pack-0")[1:] == shipped_ids("pack-0")[1:]
 
 
-def test_the_row_is_filed_with_the_fields_and_stays_open():
+def test_the_row_is_filed_with_the_fields_and_records_the_fix():
     with open(FILED, encoding="utf-8") as fh:
         text = fh.read()
     assert "MIMOSA-INTAKE-002" in text
     for field in ("package:", "reviewer:", "received:", "severity:", "claim:",
                   "evidence:", "reproducible:", "affects:",
                   "maintainer-response:", "resolution:", "reviewed-by:"):
-        assert field in text, "the row is missing the %r field" % (field,)
-    assert "OPEN" in text, (
-        "the fix is a wire-format change deferred to the independent review; "
-        "the row must not read as resolved")
+        assert field in text, "the row is missing the %r field" % field
+    assert "RESOLVED" in text, "the fixed row should record RESOLVED"
     assert "self-reported" in text
     assert "NOBODY" in text, (
-        "the row must record that no independent reviewer has seen it")
+        "the row must record that no independent human reviewer has seen it")

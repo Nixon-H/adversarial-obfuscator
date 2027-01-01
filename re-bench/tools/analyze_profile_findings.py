@@ -22,7 +22,7 @@ def load(p):
 def result_rows(root):
     rows=[]
     for p in sorted((root/'results').glob('*.json')):
-        if '.invalid-' in p.name:continue
+        if '.invalid-' in p.name or '.superseded-' in p.name:continue
         d=load(p)
         if d:rows.append((p,d))
     return rows

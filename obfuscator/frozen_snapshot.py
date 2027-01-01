@@ -106,18 +106,30 @@ def build_tag():
         return "unknown"
 
 
-def _origin_of(name):
-    # type: (str) -> str
-    """Return the module's origin file path, or "" when not file-backed."""
+def _origin_of(name, strict=False):
+    # type: (str, bool) -> str
+    """Return the module's origin file path, or "" when not file-backed.
+
+    ``strict`` separates "module has no file backing" ("" -- legitimate
+    skip) from "the resolution machinery itself failed" (raised -- a
+    transient build-host fault or a real defect).  Build-time emitters
+    pass strict=True: an exception landing in the same bucket as a
+    missing module made emitted artifact content depend on whether the
+    transient fired (the seeded-build nondeterminism family).
+    """
     try:
         spec = importlib.util.find_spec(name)
     except Exception:
+        if strict:
+            raise
         return ""
     if spec is None:
         return ""
     try:
         origin = spec.origin
     except Exception:
+        if strict:
+            raise
         return ""
     if not origin or not isinstance(origin, str):
         return ""
@@ -128,6 +140,8 @@ def _origin_of(name):
         if not os.path.isfile(origin):
             return ""
     except Exception:
+        if strict:
+            raise
         return ""
     return origin
 
@@ -153,18 +167,25 @@ def build_snapshot_context(modules=None):
     files = {}
     skipped = []
     for name in names:
-        try:
-            origin = _origin_of(str(name))
-        except Exception:
-            origin = ""
+        # strict=True: a resolution EXCEPTION propagates -- only a module
+        # that legitimately has no file backing may land in ``skipped``.
+        # A transient find_spec/isfile fault silently moving a module to
+        # ``skipped`` is exactly the exception-path nondeterminism class.
+        origin = _origin_of(str(name), strict=True)
         if not origin:
             skipped.append(str(name))
             continue
         try:
             digest = hash_file_bytes(origin)
         except Exception:
-            skipped.append(str(name))
-            continue
+            # ``origin`` passed os.path.isfile inside _origin_of, so an
+            # unreadable file here is transient build-host IO pressure
+            # (EMFILE/EINTR on a loaded runner), not a module without
+            # file backing.  Retry once, then let it raise -- the caller
+            # fails the build closed rather than emitting a snapshot that
+            # differs on whether the transient fired (the py3.10 CI flake
+            # of 2026-12-26, run 51867897361).
+            digest = hash_file_bytes(origin)
         files[str(name)] = {"path": origin, "sha256": digest}
     return {"tag": build_tag(), "files": files, "skipped": skipped}
 

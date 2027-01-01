@@ -145,6 +145,8 @@ def _nx_v2_root_prk(root_key, build_id, licence_material=b"",
 def _nx_v2_expand_info(purpose, context):
     if not isinstance(purpose, str) or not purpose:
         raise ValueError("HKDF purpose must be a non-empty string")
+    if any(ord(_c) < 0x21 or ord(_c) > 0x7E or _c in "|;=," for _c in purpose):
+        raise ValueError("HKDF purpose must be printable non-space ASCII without delimiters")
     if isinstance(context, str):
         context_b = context.encode("utf-8")
     else:
@@ -226,18 +228,26 @@ def _nx_v2_open_with_key(key, envelope, expected_context=None):
         raise ValueError("ChaCha20-Poly1305 key must be 32 bytes")
     header, nonce, _context, ciphertext, tag = _nx_v2_parse_envelope(
         envelope, expected_context)
-    poly_key = _nx_aead_block(key, nonce, 0)[:32]
-    expected = _nx_aead_poly1305(
-        _nx_aead_mac_data(header, ciphertext), poly_key)
-    if not _nx_v2_hmac.compare_digest(expected, tag):
-        raise ValueError("ChaCha20-Poly1305 authentication failed")
-    out = bytearray(len(ciphertext))
-    for offset in range(0, len(ciphertext), 64):
-        stream = _nx_aead_block(key, nonce, 1 + offset // 64)
-        chunk = ciphertext[offset:offset + 64]
-        for index in range(len(chunk)):
-            out[offset + index] = chunk[index] ^ stream[index]
-    return out
+    # stream doubles as the block-0 buffer holding the Poly1305 one-time
+    # key; keeping decryption-equivalent bytes in a single wiped buffer
+    # instead of per-block immutable temporaries.
+    stream = bytearray(64)
+    try:
+        _nx_aead_block_into(key, nonce, 0, stream)
+        expected = _nx_aead_poly1305(
+            _nx_aead_mac_data(header, ciphertext), memoryview(stream)[:32])
+        if not _nx_v2_hmac.compare_digest(expected, tag):
+            raise ValueError("ChaCha20-Poly1305 authentication failed")
+        out = bytearray(len(ciphertext))
+        for offset in range(0, len(ciphertext), 64):
+            _nx_aead_block_into(key, nonce, 1 + offset // 64, stream)
+            chunk = ciphertext[offset:offset + 64]
+            for index in range(len(chunk)):
+                out[offset + index] = chunk[index] ^ stream[index]
+        return out
+    finally:
+        for _i in range(len(stream)):
+            stream[_i] = 0
 
 
 def _nx_v2_open_envelope(envelope, root_prk, purpose, expected_context):
@@ -434,6 +444,9 @@ def seal_envelope(key: bytes, plaintext: bytes, context, *, nonce=None,
     if nonce is None:
         nonce = generate_nonce()
     else:
+        if not _test_only_nonce:
+            raise ValueError(
+                "explicit nonce is test-only; pass _test_only_nonce=True")
         nonce = bytes(nonce)
     validate_key_nonce(key, nonce)
     context_b = _validate_context_bytes(context)
@@ -456,7 +469,7 @@ def seal_envelope(key: bytes, plaintext: bytes, context, *, nonce=None,
 def seal_envelope_random(key: bytes, plaintext: bytes, context) -> tuple[bytes, bytes]:
     """Seal with a fresh OS-random 96-bit nonce; return (envelope, nonce)."""
     nonce = generate_nonce()
-    return seal_envelope(key, plaintext, context, nonce=nonce), nonce
+    return seal_envelope(key, plaintext, context, nonce=nonce, _test_only_nonce=True), nonce
 
 
 def seal_with_root_random(root_prk_bytes: bytes, purpose: str, context: str,
@@ -465,7 +478,7 @@ def seal_with_root_random(root_prk_bytes: bytes, purpose: str, context: str,
     key = bytearray(derive_purpose_key(root_prk_bytes, purpose, context))
     try:
         nonce = generate_nonce()
-        envelope = seal_envelope(key, plaintext, context, nonce=nonce)
+        envelope = seal_envelope(key, plaintext, context, nonce=nonce, _test_only_nonce=True)
         return envelope, nonce
     finally:
         for i in range(len(key)):

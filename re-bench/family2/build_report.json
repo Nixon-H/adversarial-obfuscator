@@ -1,0 +1,11 @@
+{
+ "artifact_sha256": "476be8bf90f25b9a3549e1e1cf16059bcfc6bca201f0c702297afbe1ce5617da",
+ "sibling_sha256": "95a49a06369efd9c1c0537a36ffba47425c6e3f3559ca6d4847edd424d2d5457",
+ "payload_sha256_prefix": "325dfcd9ef3c8da7",
+ "smoke_pass": true,
+ "negative_smoke_pass": true,
+ "output_vector": "fc5f544da6e1a9db682f9ab29b6d3338",
+ "artifact_size": 843032,
+ "sibling_size": 843064,
+ "secrets_note": "all secret values operator-private mode 0600; never printed to transcript"
+}

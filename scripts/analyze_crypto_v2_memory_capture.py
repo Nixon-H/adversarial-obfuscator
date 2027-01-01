@@ -50,6 +50,147 @@ def _literals(src: str) -> dict:
     return out
 
 
+def _licence_token_scan_inputs(token_text: str, licence_material: bytes) -> tuple[dict, dict, dict]:
+    """Derive bounded parsed licence-token scan representations.
+
+    Returns ``(inputs, scan_fragments, secret)`` maps keyed by provisioning-input
+    name.  Payload JSON forms are full-copy-only targets because their small
+    overlapping windows are structural text.  Signature components are token
+    residue but are not key material, so they are non-secret full-copy-only
+    targets.  ``key_material`` remains secret and is scanned both as the text
+    form used by the loader and, when valid hex, as decoded raw bytes.
+    """
+    inputs = {}
+    scan_fragments = {}
+    secret = {}
+    if not token_text:
+        return inputs, scan_fragments, secret
+    try:
+        document = json.loads(token_text)
+    except (TypeError, ValueError):
+        return inputs, scan_fragments, secret
+    if not isinstance(document, dict):
+        return inputs, scan_fragments, secret
+    payload = document.get("payload")
+    if isinstance(payload, dict) and payload:
+        canonical_bytes = json.dumps(
+            payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        compact_bytes = json.dumps(
+            payload, separators=(",", ":")).encode("utf-8")
+        inputs["licence_payload_canonical_json"] = canonical_bytes
+        scan_fragments["licence_payload_canonical_json"] = False
+        secret["licence_payload_canonical_json"] = True
+        if compact_bytes != canonical_bytes:
+            inputs["licence_payload_compact_json"] = compact_bytes
+            scan_fragments["licence_payload_compact_json"] = False
+            secret["licence_payload_compact_json"] = True
+        key_material = payload.get("key_material")
+        if isinstance(key_material, str) and key_material:
+            key_text = key_material.encode("utf-8")
+            # The independently supplied licence-material target is already the
+            # exact byte form used in key derivation in the production spot
+            # check.  Add the parsed field separately only when it differs, so
+            # identical input does not double-count one representation.
+            if key_text != licence_material:
+                inputs["licence_key_material_text"] = key_text
+                scan_fragments["licence_key_material_text"] = True
+                secret["licence_key_material_text"] = True
+            try:
+                key_raw = bytes.fromhex(key_material)
+            except ValueError:
+                key_raw = b""
+            if key_raw:
+                inputs["licence_key_material_raw"] = key_raw
+                scan_fragments["licence_key_material_raw"] = True
+                secret["licence_key_material_raw"] = True
+    signature = document.get("sig")
+    if isinstance(signature, str) and signature:
+        inputs["licence_signature_hex"] = signature.encode("utf-8")
+        scan_fragments["licence_signature_hex"] = False
+        secret["licence_signature_hex"] = False
+        try:
+            signature_raw = bytes.fromhex(signature)
+        except ValueError:
+            signature_raw = b""
+        if signature_raw:
+            inputs["licence_signature_raw"] = signature_raw
+            scan_fragments["licence_signature_raw"] = False
+            secret["licence_signature_raw"] = False
+    return inputs, scan_fragments, secret
+
+
+def _totp_seed_scan_inputs(seed_text: str) -> tuple[dict, dict, dict]:
+    """Derive scan representations for an artifact-local TOTP seed.
+
+    The emitted gate reconstructs raw seed bytes at runtime.  Base32 text is
+    build/enrolment material rather than a runtime input, but scanning it is a
+    useful leakage control.  The six-digit runtime code is deliberately not a
+    scan target: at six digits it is too collision-prone to mean anything in a
+    hundred-megabyte memory capture.
+    """
+    inputs = {}
+    scan_fragments = {}
+    secret = {}
+    if not seed_text:
+        return inputs, scan_fragments, secret
+    from obfuscator.totp import normalize_base32_secret
+    from obfuscator.totp_gate import canonical_seed, seed_bytes
+    raw = seed_bytes(seed_text)
+    canonical = canonical_seed(seed_text)
+    padded = normalize_base32_secret(seed_text)
+    inputs["totp_seed_raw"] = raw
+    scan_fragments["totp_seed_raw"] = True
+    secret["totp_seed_raw"] = True
+    inputs["totp_seed_base32"] = canonical.encode("ascii")
+    scan_fragments["totp_seed_base32"] = True
+    secret["totp_seed_base32"] = True
+    if padded != canonical:
+        inputs["totp_seed_base32_padded"] = padded.encode("ascii")
+        scan_fragments["totp_seed_base32_padded"] = True
+        secret["totp_seed_base32_padded"] = True
+    return inputs, scan_fragments, secret
+
+
+def _root_prk_schedule(raw_key: bytes, build_id: str, *, licence_material: bytes,
+                       seal_shard: bytes, table_shard: bytes,
+                       release_pin: bytes) -> dict[str, bytes]:
+    """Derive the bounded non-final HKDF-Extract intermediate PRK chain.
+
+    The final extraction output is already scanned as ``root_prk``.  These are
+    the four preceding PRK outputs in the fixed production chain.  HMAC pad
+    bytes, SHA-256 compression internals and ChaCha/Poly1305 state are outside
+    this bounded representation set.
+    """
+    salt_material = (b"nx-crypto-v2|root-salt|v1\x00"
+                     + str(build_id).encode("utf-8"))
+    salt = hashlib.sha256(salt_material).digest()
+    prk = c.hkdf_extract(salt, raw_key)
+    stages = {"initial_extract": prk}
+    names = {
+        "licence": "after_licence",
+        "operator-seal": "after_operator_seal",
+        "operator-table": "after_operator_table",
+    }
+    for label, value in (
+            ("licence", licence_material),
+            ("operator-seal", seal_shard),
+            ("operator-table", table_shard),
+            ("release-pin", release_pin)):
+        framed = (len(label.encode("ascii")).to_bytes(2, "big")
+                  + label.encode("ascii")
+                  + len(bytes(value)).to_bytes(4, "big") + bytes(value))
+        prk = c.hkdf_extract(prk, framed)
+        if label in names:
+            stages[names[label]] = prk
+    expected_final = c.root_prk(
+        raw_key, build_id, licence_material=licence_material,
+        seal_shard=seal_shard, table_shard=table_shard,
+        release_pin=release_pin)
+    if prk != expected_final:
+        raise RuntimeError("key-schedule derivation diverged from root_prk")
+    return stages
+
+
 def _expected_keys(artifact: Path, args) -> dict:
     src = artifact.read_text(encoding="utf-8")
     vals = _literals(src)
@@ -67,10 +208,11 @@ def _expected_keys(artifact: Path, args) -> dict:
     # Secret factors for a bound build (this example is unbound; optional
     # args still let the script analyze bound captures).
     licence_material = (args.licence_material or "").encode("utf-8")
-    seal_shard = ((bytes.fromhex(args.seal_shard).hex().encode("ascii"))
-                  if args.seal_shard else b"")
-    table_shard = ((bytes.fromhex(args.table_shard).hex().encode("ascii"))
-                   if args.table_shard else b"")
+    licence_token = (getattr(args, "licence_token", "") or "").encode("utf-8")
+    seal_shard_raw = bytes.fromhex(args.seal_shard) if args.seal_shard else b""
+    table_shard_raw = bytes.fromhex(args.table_shard) if args.table_shard else b""
+    seal_shard = seal_shard_raw.hex().encode("ascii") if seal_shard_raw else b""
+    table_shard = table_shard_raw.hex().encode("ascii") if table_shard_raw else b""
     release_pin = (bytes.fromhex(args.release_pin)
                    if args.release_pin else b"")
     root = c.root_prk(
@@ -82,19 +224,60 @@ def _expected_keys(artifact: Path, args) -> dict:
     for plat, ctx in contexts.items():
         purpose_keys[plat] = c.derive_purpose_key(
             root, c.PURPOSE_NATIVE_PAYLOAD, ctx)
+    intermediate_prks = _root_prk_schedule(
+        raw_key, str(vals.get("_NX_BUILD_ID", "")),
+        licence_material=licence_material, seal_shard=seal_shard,
+        table_shard=table_shard, release_pin=release_pin)
+    provisioning_inputs = {
+        "licence_material": licence_material,
+        "licence_token_json": licence_token,
+        "seal_shard": seal_shard_raw,
+        "table_shard": table_shard_raw,
+        "release_pin": release_pin,
+    }
+    provisioning_scan_fragments = {}
+    provisioning_secret = {}
+    for source in (
+            _licence_token_scan_inputs(
+                getattr(args, "licence_token", "") or "", licence_material),
+            _totp_seed_scan_inputs(getattr(args, "totp_seed", "") or "")):
+        extra_inputs, extra_fragments, extra_secret = source
+        provisioning_inputs.update(extra_inputs)
+        provisioning_scan_fragments.update(extra_fragments)
+        provisioning_secret.update(extra_secret)
     return {
         "values": vals,
         "raw_key": raw_key,
         "root_prk": root,
         "purpose_keys": purpose_keys,
+        "intermediate_prks": intermediate_prks,
         "split_bootstrap": split_armed,
+        "provisioning_inputs": provisioning_inputs,
+        "provisioning_input_scan_fragments": provisioning_scan_fragments,
+        "provisioning_input_secret": provisioning_secret,
     }
+
+
+def _fragments(raw: bytes, width: int = 8):
+    """Non-overlapping fixed-width fragments for partial-residue scanning."""
+    if not raw:
+        return []
+    return [raw[i:i + width] for i in range(0, len(raw), width)
+            if len(raw[i:i + width]) == width]
 
 
 def _scan_archives(memdir: Path, needles: dict) -> dict:
     summary = {
         "needles": {},
+        "partial_fragments": {},
         "files": sorted(p.name for p in memdir.glob("core.p*.gz")),
+        "scan_scope": {
+            "exact_bytes": True,
+            "partial_fragment_width_bytes": 8,
+            "partial_fragment_basis": "non-overlapping 8-byte chunks of expected key material",
+            "mapping_context": "per-member perms captured; file-backed vs anonymous path mapping not individually resolved",
+            "allocator_context": "not classified; freed/allocator-retained fragments not separately identifiable",
+        },
     }
     for label in needles:
         summary["needles"][label] = {
@@ -104,6 +287,16 @@ def _scan_archives(memdir: Path, needles: dict) -> dict:
             "anonymous_rw_members": 0,
             "processes_with_hits": [],
         }
+        summary["partial_fragments"][label] = {
+            "fragment_hits": 0,
+            "fragment_member_hits": 0,
+            "fragments_with_hits": 0,
+            "processes_with_hits": [],
+        }
+    partial_by_label = {
+        label: _fragments(b"".join(info.get("raw", [])))
+        for label, info in needles.items()
+    }
     for gz in sorted(memdir.glob("core.p*.gz")):
         with gzip.open(gz, "rb") as fh, tarfile.open(
                 fileobj=fh, mode="r|") as tar:
@@ -143,6 +336,21 @@ def _scan_archives(memdir: Path, needles: dict) -> dict:
                             rec["hex_or_base64_hits"] += 1
                             if gz.name not in rec["processes_with_hits"]:
                                 rec["processes_with_hits"].append(gz.name)
+                    # Partial-fragment scan (8-byte chunks), separate from exact match.
+                    frag_hits = 0
+                    frag_indices = set()
+                    for idx, frag in enumerate(partial_by_label.get(label, [])):
+                        pos = data.find(frag)
+                        if pos >= 0:
+                            frag_hits += 1
+                            frag_indices.add(idx)
+                    if frag_hits:
+                        prec = summary["partial_fragments"][label]
+                        prec["fragment_hits"] += frag_hits
+                        prec["fragment_member_hits"] += 1
+                        prec["fragments_with_hits"] += len(frag_indices)
+                        if gz.name not in prec["processes_with_hits"]:
+                            prec["processes_with_hits"].append(gz.name)
     return summary
 
 

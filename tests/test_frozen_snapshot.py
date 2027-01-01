@@ -232,3 +232,71 @@ def test_gate_names_survive_rename_passes():
                  "_NX_SNAPSHOT_TAG", "_NX_SNAPSHOT_FILES",
                  "_nx_stdlib_gate", "_NX_STDLIB_GATE"):
         assert name in out, name
+
+
+def test_strict_hash_read_retries_once_then_succeeds(monkeypatch):
+    # The seeded-build flake family: a transient read fault (EMFILE/EINTR
+    # on a loaded runner) must not silently move a file-backed module into
+    # ``skipped`` -- one retry absorbs the transient.
+    import obfuscator.frozen_snapshot as fs
+    real = fs.hash_file_bytes
+    state = {"calls": 0, "fail_path": None}
+
+    def flaky(path):
+        if state["fail_path"] is None and path.endswith(".py"):
+            state["fail_path"] = path
+            state["calls"] += 1
+            raise OSError(24, "too many open files")
+        return real(path)
+
+    monkeypatch.setattr(fs, "hash_file_bytes", flaky)
+    ctx = fs.build_snapshot_context()
+    assert state["fail_path"] is not None, "injection never fired"
+    victim = [n for n, e in ctx["files"].items()
+              if e["path"] == state["fail_path"]]
+    assert victim, "transient read dropped the module into skipped"
+
+
+def test_strict_hash_read_propagates_persistent_failure(monkeypatch):
+    import obfuscator.frozen_snapshot as fs
+
+    def always_fail(path):
+        raise OSError(24, "too many open files")
+
+    monkeypatch.setattr(fs, "hash_file_bytes", always_fail)
+    try:
+        fs.build_snapshot_context()
+    except OSError:
+        pass
+    else:
+        raise AssertionError(
+            "persistent read failure must propagate, not degrade to skipped")
+
+
+def test_strict_find_spec_fault_propagates(monkeypatch):
+    import importlib.util
+    import obfuscator.frozen_snapshot as fs
+
+    real = importlib.util.find_spec
+
+    def broken(name, package=None):
+        if name in CRITICAL_MODULES:
+            raise MemoryError("simulated transient machinery fault")
+        return real(name, package)
+
+    monkeypatch.setattr(importlib.util, "find_spec", broken)
+    try:
+        fs.build_snapshot_context()
+    except MemoryError:
+        pass
+    else:
+        raise AssertionError(
+            "find_spec machinery fault must propagate in strict mode")
+
+
+def test_legitimate_fileless_skip_unchanged():
+    # builtins/frozen modules have no file backing: strict mode must NOT
+    # turn the legitimate skip into a failure.
+    import obfuscator.frozen_snapshot as fs
+    ctx = fs.build_snapshot_context()
+    assert "sys" in ctx["skipped"]

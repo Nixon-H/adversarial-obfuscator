@@ -325,9 +325,12 @@ hashes, publish the hash. The cost, unchanged:
 * **Nonce reuse across different payloads.** Because the authority derives
   key/nonce material from the seed alone, two *different* payloads built with
   the same seed share material at the same counter positions — the keystream
-  hazard MIMOSA-INTAKE-002 records. The contract therefore is: one seed pins
-  one (payload, tool-version, flag-set) tuple for verification; it is not a
-  batch constant.
+  hazard MIMOSA-INTAKE-002 records. After the 2026-12-22 remediation,
+  section-pack nonces bind key and payload digest and the artifact-core nonce
+  is a keyed PRF of the sealed plaintext, so those layers no longer repeat
+  across changed payloads under one seed; other seed-derived material still
+  does. The contract therefore is: one seed pins one (payload, tool-version,
+  flag-set) tuple for verification; it is not a batch constant.
 * **Analyst cost.** A frozen build lets a reverse engineer solve one copy and
   apply the solve to every copy of that build. Correct — which is why the
   DEFAULT remains unseeded: with no seed configured the authority delegates

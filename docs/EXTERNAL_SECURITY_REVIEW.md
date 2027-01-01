@@ -1,4 +1,4 @@
-# External Security Review Record — `nx-crypto-v2` / Campaign G2
+# External Security Review Record — NXS1 (Campaign G2 evaluated construction) and `nx-crypto-v2`/NXAE2
 
 **Status: NOT PERFORMED / PENDING.** No independent reviewer has been
 commissioned, no signed or attributable review report exists, and no findings
@@ -20,10 +20,38 @@ an external reviewer.
   - `obfuscator/section_split.py` (separate section-layer boundary)
   - `tests/test_crypto_profile_v2.py`, `tests/fixtures/crypto_profile_v2_vectors.json`,
     `tests/test_crypto_v2_section_boundary.py`
+  - memory-evidence tooling: `scripts/analyze_crypto_v2_memory_context.py`,
+    `scripts/cpython_allocator_residue_probe.py`,
+    `scripts/analyze_cpython_allocator_residue.py`,
+    `tests/test_memory_context_scanner.py`,
+    `tests/test_cpython_allocator_residue.py`
   - `docs/CRYPTO_ARCHITECTURE_V2.md`, `docs/CRYPTO_ENVELOPE_V2.md`,
     `docs/CRYPTO_KEY_LIFECYCLE_V2.md`, `docs/CRYPTO_THREAT_MODEL_V2.md`,
     `docs/CRYPTO_V2_SECTION_SECURITY.md`, `docs/CRYPTO_V2_MEMORY_FORENSICS.md`
   - emitted runtime source from a built artifact (not only module source)
+
+## NXS1 scope addition (widened 2026-12-31)
+
+The second external audit asked for review of **both** the evaluated NXS1
+stream-envelope construction and the later NXAE2 redesign; this record
+previously scoped only the v2 material. The NXS1 implementation under review:
+`obfuscator/core/utils.py` (`fast_xor_bytes`, `STREAM_XOR_MAGIC`,
+`stream_xor_bytes` and the key/nonce derivation helpers) and the envelope
+packing/consumption paths in `obfuscator/core/pipeline.py` (`_xor_decrypt`
+and the loader emission). Review questions specific to NXS1:
+
+1. Exact keystream primitive composition (hash input ordering, counter
+   encoding, truncation) versus the authors' displayed characterization.
+2. Digest-derived nonce construction: collision/reuse properties across
+   builds, keys, plaintexts, seeded rebuilds and cross-artifact key reuse.
+3. Unauthenticated malleability: where decrypted content flows on the loader
+   side, what integrity checking exists before use, worst-case attacker
+   outcome for in-transit bit manipulation.
+4. Deterministic leakage surface (plaintext equality, prefix/length
+   relationships) and the XOR key-composition input ordering/domain
+   separation.
+5. Whether the paper's disclosed NXS1 limitation set is complete — the
+   highest-value review output is any undisclosed weakness.
 
 ## Review questions / checklist
 
@@ -71,6 +99,15 @@ an external reviewer.
 ## Current assurance statement
 
 All cryptographic analysis, tests and memory/performance measurements are
-first-party/operator-side. See `paper/REVIEW.md`,
+first-party/operator-side. AI-assisted operational experiments additionally
+show bounded same-host QEMU/TCG memory-state restore reuse when VM generation
+ID is absent and negative vmgenid-enabled controls with fresh restore GUIDs
+(`docs/evidence/ai_assurance/vm_snapshot_nonce_extended.md`). Same-host
+live-network migration/fork controls add fixed-GUID versus fresh-GUID evidence
+(`docs/evidence/ai_assurance/vm_live_migration_nonce.md`), and a cross-host
+KVM migration experiment adds a bounded single-variable controlled comparison
+across a physical host boundary
+(`docs/evidence/ai_assurance/vm_xhost_migration_nonce.md`); these do not
+replace independent review or heterogeneous-hardware/hypervisor testing. See `paper/REVIEW.md`,
 `docs/CRYPTO_V2_AUDIT_REPORT.md` and `paper/artifact/claim_evidence_matrix.json`
 for the bounded claims actually supported.

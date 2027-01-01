@@ -1,0 +1,423 @@
+{
+  "schema": "nx-crypto-v2-full-production-totp-spot-check/v1",
+  "generated_at": "2026-12-23",
+  "artifact": {
+    "name": "fullprod_totp_payload_protected.py",
+    "size": 599591,
+    "sha256": "09382df727204de0e9c4446ac83041bac034dcde001356b2446efa20ad852dc7"
+  },
+  "payload_sha256": "6fe3b6eb12ff1d3d5f62ef1e2848ef4c65f811b700110a3f19c773570d0e8ea5",
+  "configuration": {
+    "signed_artifact_and_manifest": true,
+    "licence_token": true,
+    "licence_chain_gate": true,
+    "release_pin": true,
+    "operator_seal_shard": true,
+    "operator_table_shard": true,
+    "totp_gate": true,
+    "package": "native-only",
+    "chain_backend": "py-evm/eth-tester local real EVM over loopback JSON-RPC",
+    "public_chain_or_production_rpc": false
+  },
+  "manifest_verification": {
+    "ok": true,
+    "signed": true,
+    "reason": "hash ok + signature ok",
+    "trusted_anchor": "out-of-band build-manifest public key"
+  },
+  "negative_controls": {
+    "missing_release_pin": {
+      "returncode": 137,
+      "failed_closed": true,
+      "stdout_contains_marker": false
+    },
+    "incorrect_release_pin": {
+      "returncode": 137,
+      "failed_closed": true,
+      "stdout_contains_marker": false
+    },
+    "missing_licence": {
+      "returncode": 78,
+      "failed_closed": true,
+      "stdout_contains_marker": false
+    },
+    "missing_totp_code": {
+      "returncode": 137,
+      "failed_closed": true,
+      "stdout_contains_marker": false
+    },
+    "incorrect_totp_code": {
+      "returncode": 137,
+      "failed_closed": true,
+      "stdout_contains_marker": false
+    }
+  },
+  "chain": {
+    "chain_id": 131277322940537,
+    "contract": "0xF2E246BB76DF876Cef8b38ae84130F4F55De395b",
+    "token_id": 1,
+    "bytecode_sha256": "f1e9a256d1c3d1ff3a620c2d202c7db98162f9c19b4356c059c51ca7be3b06fb",
+    "loopback_rpc": true
+  },
+  "marker_probe": {
+    "launch_to_marker_s": 0.5811437679221854,
+    "returncode": 0
+  },
+  "performance": {
+    "process_samples": [
+      {
+        "index": 0,
+        "returncode": 0,
+        "elapsed_s": 0.6696380500216037,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 1,
+        "returncode": 0,
+        "elapsed_s": 0.5871290810173377,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 2,
+        "returncode": 0,
+        "elapsed_s": 0.5914589209714904,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 3,
+        "returncode": 0,
+        "elapsed_s": 0.5713823760161176,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 4,
+        "returncode": 0,
+        "elapsed_s": 0.6187459659995511,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 5,
+        "returncode": 0,
+        "elapsed_s": 0.6182102650636807,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 6,
+        "returncode": 0,
+        "elapsed_s": 0.6129161959979683,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 7,
+        "returncode": 0,
+        "elapsed_s": 0.6021603469271213,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 8,
+        "returncode": 0,
+        "elapsed_s": 0.6327936380403116,
+        "stdout_contains_marker": true
+      },
+      {
+        "index": 9,
+        "returncode": 0,
+        "elapsed_s": 0.6059502330608666,
+        "stdout_contains_marker": true
+      }
+    ],
+    "successful_samples": 10,
+    "median_s": 0.6094332145294175,
+    "min_s": 0.5713823760161176,
+    "max_s": 0.6696380500216037,
+    "stdev_s": 0.027190477796641938,
+    "meaning": "independent subprocess startup+run samples without capture sleep; same host"
+  },
+  "captures": [
+    {
+      "name": "capture-002",
+      "launch_to_capture_s": 0.0205,
+      "delay_arg": 0.02,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247799
+      ],
+      "process_count": 1,
+      "dumped_total": 29683712
+    },
+    {
+      "name": "capture-004",
+      "launch_to_capture_s": 0.0408,
+      "delay_arg": 0.04,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247809
+      ],
+      "process_count": 1,
+      "dumped_total": 30572544
+    },
+    {
+      "name": "capture-006",
+      "launch_to_capture_s": 0.0607,
+      "delay_arg": 0.06,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247814,
+        247817,
+        247818
+      ],
+      "process_count": 3,
+      "dumped_total": 101855232
+    },
+    {
+      "name": "capture-010",
+      "launch_to_capture_s": 0.1007,
+      "delay_arg": 0.1,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247856,
+        247859,
+        247860
+      ],
+      "process_count": 3,
+      "dumped_total": 105934848
+    },
+    {
+      "name": "capture-pre1",
+      "launch_to_capture_s": 0.3783,
+      "delay_arg": 0.3777,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247896,
+        247899,
+        247900
+      ],
+      "process_count": 3,
+      "dumped_total": 116158464
+    },
+    {
+      "name": "capture-pre2",
+      "launch_to_capture_s": 0.4945,
+      "delay_arg": 0.494,
+      "wait_marker_used": false,
+      "frozen_pids": [
+        247925,
+        247936,
+        247937
+      ],
+      "process_count": 3,
+      "dumped_total": 116158464
+    },
+    {
+      "name": "capture-marker",
+      "launch_to_capture_s": 0.6371,
+      "delay_arg": null,
+      "wait_marker_used": true,
+      "frozen_pids": [
+        247982,
+        247985,
+        247986
+      ],
+      "process_count": 3,
+      "dumped_total": 116850688
+    }
+  ],
+  "scan": {
+    "schema": "nx-crypto-v2-memory-context-scan/v3",
+    "bytes_scanned": 617213952,
+    "members_scanned": 1557,
+    "positive_control_pass": true,
+    "aggregate": {
+      "bytes_scanned": 617213952,
+      "capture_count": 7,
+      "captures_with_partial_only_encoded_fragment_hits": 0,
+      "captures_with_partial_only_fragment_hits": 0,
+      "captures_with_secret_exact_hits": 5,
+      "captures_with_secret_transformed_hits": 7,
+      "encoded_fragment_hits": 5978,
+      "exact_hits": 42,
+      "fragment_hits": 1105,
+      "hit_details_truncated_captures": 5,
+      "members_scanned": 1557,
+      "partial_only_encoded_fragment_hits": 0,
+      "partial_only_fragment_hits": 0,
+      "per_label": {
+        "application_marker_component": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 4,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_key_material_raw": {
+          "encoded_fragment_hits": 735,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 15
+        },
+        "provisioning_input:licence_material": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 15,
+          "fragment_hits": 855,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_payload_canonical_json": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 5,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_payload_compact_json": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 2,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_signature_hex": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 4,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:licence_signature_raw": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 4
+        },
+        "provisioning_input:licence_token_json": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 2,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input:release_pin": {
+          "encoded_fragment_hits": 1911,
+          "exact_hits": 5,
+          "fragment_hits": 125,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 39
+        },
+        "provisioning_input:seal_shard": {
+          "encoded_fragment_hits": 1666,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 34
+        },
+        "provisioning_input:table_shard": {
+          "encoded_fragment_hits": 1666,
+          "exact_hits": 0,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 34
+        },
+        "purpose_key:linux": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 2,
+          "fragment_hits": 50,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "raw_key": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 1,
+          "fragment_hits": 25,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "root_prk": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 2,
+          "fragment_hits": 50,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        }
+      },
+      "per_target_class": {
+        "key_material": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 5,
+          "fragment_hits": 125,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "non_secret_control": {
+          "encoded_fragment_hits": 0,
+          "exact_hits": 4,
+          "fragment_hits": 0,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 0
+        },
+        "provisioning_input": {
+          "encoded_fragment_hits": 5978,
+          "exact_hits": 33,
+          "fragment_hits": 980,
+          "partial_only_encoded_fragment_hits": 0,
+          "partial_only_fragment_hits": 0,
+          "transformed_hits": 126
+        }
+      },
+      "secret_exact_hits": 34,
+      "secret_transformed_hits": 122,
+      "transformed_hits": 126
+    },
+    "provisioning_input_scan_targets": [
+      "provisioning_input:licence_key_material_raw",
+      "provisioning_input:licence_material",
+      "provisioning_input:licence_payload_canonical_json",
+      "provisioning_input:licence_payload_compact_json",
+      "provisioning_input:licence_signature_hex",
+      "provisioning_input:licence_signature_raw",
+      "provisioning_input:licence_token_json",
+      "provisioning_input:release_pin",
+      "provisioning_input:seal_shard",
+      "provisioning_input:table_shard",
+      "provisioning_input:totp_seed_base32",
+      "provisioning_input:totp_seed_raw"
+    ],
+    "licence_token_parsed_representations_examined": true,
+    "totp_seed_representations_examined": true,
+    "totp_runtime_code_scanned": false,
+    "totp_runtime_code_exclusion_reason": "six-digit runtime codes are too collision-prone for meaningful exact matching in hundred-megabyte memory captures",
+    "key_schedule_or_intermediate_state_examined": true,
+    "key_schedule_representation_scope": "non-final HKDF-Extract intermediate PRK outputs only; HMAC pad/state objects, SHA-256 compression internals, HKDF-Expand internal counters, and ChaCha/Poly1305 round/accumulator state remain unexamined"
+  },
+  "redaction": {
+    "secret_values_published": false,
+    "secret_files_mode": "0600 operator-local",
+    "scan_report_serializes_labels_counts_offsets_context_only": true
+  },
+  "limitations": [
+    "single host; no multi-host replication",
+    "local py-evm/eth-tester loopback chain, not a public chain or production RPC",
+    "seven capture points from 0.0205 s through post-marker; timing and allocation layout are sample-specific",
+    "TOTP seed targets are the reconstructed raw seed and base32 enrolment text; the six-digit runtime code was supplied only as an environment input and is not treated as key material",
+    "absence of scanned TOTP/intermediate-PRK representations at these capture points is not proof of zero transient residue or absence in unexamined representations",
+    "scan representation set remains bounded; HMAC pad/state objects, SHA-256 compression internals, HKDF-Expand internals, ChaCha/Poly1305 state, compressed/encrypted copies, shorter/custom encodings and allocator metadata are not fully examined",
+    "exact-hit object-shape context is not liveness proof"
+  ]
+}

@@ -1,0 +1,1497 @@
+{
+  "aggregate": {
+    "bytes_scanned": 491356160,
+    "capture_count": 24,
+    "exact_key_hits": 12,
+    "hits_at_recorded_payload": 12,
+    "hits_elsewhere": 0,
+    "members_scanned": 1334,
+    "phases": {
+      "freed_bytes_gc": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 3,
+        "captures_with_recorded_payload_hits": 3,
+        "classification_totals": {
+          "recorded_freed_bytes_residue_shape": 3
+        },
+        "exact_key_hit_counts": [
+          1,
+          1,
+          1
+        ],
+        "hits_at_recorded_payload_counts": [
+          1,
+          1,
+          1
+        ]
+      },
+      "freed_bytes_minimal": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 3,
+        "captures_with_recorded_payload_hits": 3,
+        "classification_totals": {
+          "recorded_freed_bytes_residue_shape": 3
+        },
+        "exact_key_hit_counts": [
+          1,
+          1,
+          1
+        ],
+        "hits_at_recorded_payload_counts": [
+          1,
+          1,
+          1
+        ]
+      },
+      "freed_bytes_reused": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 0,
+        "captures_with_recorded_payload_hits": 0,
+        "classification_totals": {},
+        "exact_key_hit_counts": [
+          0,
+          0,
+          0
+        ],
+        "hits_at_recorded_payload_counts": [
+          0,
+          0,
+          0
+        ]
+      },
+      "live_bytearray": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 3,
+        "captures_with_recorded_payload_hits": 3,
+        "classification_totals": {
+          "recorded_bytearray_buffer_payload": 3
+        },
+        "exact_key_hit_counts": [
+          1,
+          1,
+          1
+        ],
+        "hits_at_recorded_payload_counts": [
+          1,
+          1,
+          1
+        ]
+      },
+      "live_bytes": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 3,
+        "captures_with_recorded_payload_hits": 3,
+        "classification_totals": {
+          "recorded_live_bytes_object_shape": 3
+        },
+        "exact_key_hit_counts": [
+          1,
+          1,
+          1
+        ],
+        "hits_at_recorded_payload_counts": [
+          1,
+          1,
+          1
+        ]
+      },
+      "never_allocated": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 0,
+        "captures_with_recorded_payload_hits": 0,
+        "classification_totals": {},
+        "exact_key_hit_counts": [
+          0,
+          0,
+          0
+        ],
+        "hits_at_recorded_payload_counts": [
+          0,
+          0,
+          0
+        ]
+      },
+      "wiped_freed_bytearray": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 0,
+        "captures_with_recorded_payload_hits": 0,
+        "classification_totals": {},
+        "exact_key_hit_counts": [
+          0,
+          0,
+          0
+        ],
+        "hits_at_recorded_payload_counts": [
+          0,
+          0,
+          0
+        ]
+      },
+      "wiped_live_bytearray": {
+        "capture_count": 3,
+        "captures_with_exact_key_hits": 0,
+        "captures_with_recorded_payload_hits": 0,
+        "classification_totals": {},
+        "exact_key_hit_counts": [
+          0,
+          0,
+          0
+        ],
+        "hits_at_recorded_payload_counts": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "captures": [
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "526e719b2f7bf733f9470465a82e30993e0a1bb7d9ec642a1dd1fe082b8f8532",
+          "size": 7003618
+        },
+        "memory/core_index.json": {
+          "sha256": "6b2857ac06d71f262200b83b5c2ad4e25d5dcf2c9b865a697f16e0c93365fe7e",
+          "size": 12171
+        },
+        "scratch/probe_state.json": {
+          "sha256": "c93421cceac4d0d6fdde89eadbcc60ca282d433664cba71bf8a3ac47d4440120",
+          "size": 390
+        }
+      },
+      "capture_dir": "capture-freed_bytes_gc-r1",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 666416,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 13,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1183744
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0263,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_gc",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_gc-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "651015e038b6e08e8ab218acd33bc01616928a9736f9c4c39625c0d650864392",
+          "size": 6992238
+        },
+        "memory/core_index.json": {
+          "sha256": "4af1b8730d1ae9b4a9d2b4ed92909534e5075196f73c601a60a323a5ce73624d",
+          "size": 12004
+        },
+        "scratch/probe_state.json": {
+          "sha256": "b03da1d80bdf4aabeb2f27415107329ed33bf85906d34522081773c3977e1d84",
+          "size": 390
+        }
+      },
+      "capture_dir": "capture-freed_bytes_gc-r2",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 674608,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 13,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2232320
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0382,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_gc",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_gc-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "3725c0ab1eef1639ab909770bedb703c189a968aacfc48ddd19ba069b60e0071",
+          "size": 6993208
+        },
+        "memory/core_index.json": {
+          "sha256": "efed977d7488bb3499f2f04b271df084c2a9e309a07c97fd2cc93e052f3c2914",
+          "size": 12003
+        },
+        "scratch/probe_state.json": {
+          "sha256": "8f0da9a9212768667cba0a1a4132f2359dde776618b3aa3841f23a4161e07dda",
+          "size": 390
+        }
+      },
+      "capture_dir": "capture-freed_bytes_gc-r3",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 674608,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 13,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2363392
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.031,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_gc",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_gc-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "3dfe268ba669e12b97bfb5bb933e03e2984d7bad996d99108786c34f8a798ea6",
+          "size": 6996560
+        },
+        "memory/core_index.json": {
+          "sha256": "327e06f168cb7ed5b770d58a2d6b05d92defeda961c508165d236554aa97d7cb",
+          "size": 12009
+        },
+        "scratch/probe_state.json": {
+          "sha256": "37c7a4f34c1cbec8c7cd8c502d13b1fc32f2c91d6e0508155e4f985d5d0781d0",
+          "size": 396
+        }
+      },
+      "capture_dir": "capture-freed_bytes_minimal-r1",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": false,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 1903408,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 3354624
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_minimal",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_minimal-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "53e33f960900502fe66ca4c2129cecab3a276c352daac5de81520bb8e8ff863e",
+          "size": 7002848
+        },
+        "memory/core_index.json": {
+          "sha256": "dac336d7d835c464503bb8e07430b97dc24d51bde57cf56f0dd72ede6fa44140",
+          "size": 12006
+        },
+        "scratch/probe_state.json": {
+          "sha256": "1ff9005ff7ea4769aee67482796537dddbbf835f4784572e6af1f854458accf0",
+          "size": 396
+        }
+      },
+      "capture_dir": "capture-freed_bytes_minimal-r2",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": false,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 1903408,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2306048
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0261,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_minimal",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_minimal-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "4b9d0a59d3a160c9f0521ac3146bcec1d52bc20173fd1263e40ef4830bce1688",
+          "size": 7002420
+        },
+        "memory/core_index.json": {
+          "sha256": "77fc3ff4c06606d44628e98d0cb2c06a613ded89412ad2a0261052e80129e816",
+          "size": 12008
+        },
+        "scratch/probe_state.json": {
+          "sha256": "a5bd3904fbe7217d932911446433290efbdc82d2dfebc6db080b7b4c1a6ba624",
+          "size": 396
+        }
+      },
+      "capture_dir": "capture-freed_bytes_minimal-r3",
+      "classifications": {
+        "recorded_freed_bytes_residue_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": false,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": false,
+            "refcount_zero": true,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_freed_bytes_residue_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 1919792,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2306048
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0261,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_minimal",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_minimal-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "6cf4c63eed193d9d52219dbd9e694b960db5ad648e09e690ccb8a5400d955cb6",
+          "size": 6991863
+        },
+        "memory/core_index.json": {
+          "sha256": "6ff170226ffbf42d6015aa542924eff1d7bffd3b4abf94ea7216a283ecd9959d",
+          "size": 12006
+        },
+        "scratch/probe_state.json": {
+          "sha256": "071aa88d0b6f3e3cba1912af9bcf8469d1a4854978fe43459b707cb7ae63b53c",
+          "size": 485
+        }
+      },
+      "capture_dir": "capture-freed_bytes_reused-r1",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0312,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_reused",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 4096,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_reused-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "f0fb343934b2e10330273ee1094ef6f5c731b1740a4a8eee8e3776dfe767ad84",
+          "size": 6991677
+        },
+        "memory/core_index.json": {
+          "sha256": "b828a0197a6bfa20220088639e731a43fa0f52582808989dbee46a1907863a05",
+          "size": 12173
+        },
+        "scratch/probe_state.json": {
+          "sha256": "9ac083f208965e28460b4d11d5b7c1e59816464c988cf03027b1c1e96a846b51",
+          "size": 485
+        }
+      },
+      "capture_dir": "capture-freed_bytes_reused-r2",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0311,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_reused",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 4096,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_reused-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "745833c47abd4f8feee7cbefb0191480de166a350a8fd27ab6d4566b2451ad9d",
+          "size": 6994765
+        },
+        "memory/core_index.json": {
+          "sha256": "8c9b5161c957c719deabcc3c52fb1055752d1d740dbdfde9863cd94cba07cf61",
+          "size": 12174
+        },
+        "scratch/probe_state.json": {
+          "sha256": "1cff64b9aca0b3a4843769bd737678b80230a558c762b9a5f5b5fda43f25dfc8",
+          "size": 485
+        }
+      },
+      "capture_dir": "capture-freed_bytes_reused-r3",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": true,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.026,
+      "object_kind": "bytes",
+      "phase": "freed_bytes_reused",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 4096,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": true,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-freed_bytes_reused-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "11baeb1f8880ca63a107147ff457860d38867e2e048dc06b0efa407e1a53a68c",
+          "size": 6994420
+        },
+        "memory/core_index.json": {
+          "sha256": "12888824665dffad00fddf2f6f70ea6ac3877abf19e820758ed0480a5971d335",
+          "size": 12169
+        },
+        "scratch/probe_state.json": {
+          "sha256": "641cbca70bfa01bab428a3efe70c58b0a7f2c37dfb03fa25bc15b8888e0aa4f6",
+          "size": 334
+        }
+      },
+      "capture_dir": "capture-live_bytearray-r1",
+      "classifications": {
+        "recorded_bytearray_buffer_payload": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": false,
+            "header_available": true,
+            "length_matches_key_len": false,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": false
+          },
+          "classification": "recorded_bytearray_buffer_payload",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 466192,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 3145728
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytearray",
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytearray",
+      "phase": "live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytearray-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "c4b2d86e202de8f4a7188066411b728a863b6343f8f4715c884ee421312cf0fe",
+          "size": 6995635
+        },
+        "memory/core_index.json": {
+          "sha256": "10abf03e4468bf0fe79423790c08a814eab4a3f9064e7c4be78618039c12990e",
+          "size": 12171
+        },
+        "scratch/probe_state.json": {
+          "sha256": "e255848d89f51580b1c43de9c1ace91207932902fbc0a41265d138f6b0f27866",
+          "size": 334
+        }
+      },
+      "capture_dir": "capture-live_bytearray-r2",
+      "classifications": {
+        "recorded_bytearray_buffer_payload": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": false,
+            "header_available": true,
+            "length_matches_key_len": false,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": false
+          },
+          "classification": "recorded_bytearray_buffer_payload",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 699664,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1257472
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytearray",
+      "launch_to_capture_s": 0.0265,
+      "object_kind": "bytearray",
+      "phase": "live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytearray-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "abbdc124338d0a39c5e62c266e81526a5c68c9c1302d7fa3949872966734a131",
+          "size": 7005964
+        },
+        "memory/core_index.json": {
+          "sha256": "990fbc0222a7ab4027df0a4b7c07d97562cd66f827518e491b84f6b833e32761",
+          "size": 12171
+        },
+        "scratch/probe_state.json": {
+          "sha256": "8c717423e08eb8b671e4327a8ea1e3b9d11774f93c3bbacf51dbd9e9611c6f0a",
+          "size": 334
+        }
+      },
+      "capture_dir": "capture-live_bytearray-r3",
+      "classifications": {
+        "recorded_bytearray_buffer_payload": 1
+      },
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": false,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": false
+          },
+          "classification": "recorded_bytearray_buffer_payload",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 1766208,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2306048
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytearray",
+      "launch_to_capture_s": 0.0261,
+      "object_kind": "bytearray",
+      "phase": "live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytearray-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "0b5c8c108eb5cee220e6fc12b35c9f31780c8f0b7250833eaee57769565b8c29",
+          "size": 6998090
+        },
+        "memory/core_index.json": {
+          "sha256": "a9bbaa03ae9143857a8b9c36e68590d768ff817b7a388e12ecb1781dceeb8edd",
+          "size": 12167
+        },
+        "scratch/probe_state.json": {
+          "sha256": "9a131571ea54299fb1b6eb77e2c5bfc2001eb89d581b70a6791ec416e4407415",
+          "size": 322
+        }
+      },
+      "capture_dir": "capture-live_bytes-r1",
+      "classifications": {
+        "recorded_live_bytes_object_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_live_bytes_object_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 662320,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 13,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 1048576
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytes",
+      "launch_to_capture_s": 0.0265,
+      "object_kind": "bytes",
+      "phase": "live_bytes",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytes-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "56016f62770d1db3dca6319a66fbc6b34b02eb78e2828f42b2832092475ce5da",
+          "size": 6998361
+        },
+        "memory/core_index.json": {
+          "sha256": "da9af856e5bd37611510b5d8580d90e4104dac115c75aeabb27b47ddead72b9a",
+          "size": 12000
+        },
+        "scratch/probe_state.json": {
+          "sha256": "7c2642d4cd34e3fe8ac3cabc7197c18156c5c65a1ee1260635c68b9855cf373c",
+          "size": 322
+        }
+      },
+      "capture_dir": "capture-live_bytes-r2",
+      "classifications": {
+        "recorded_live_bytes_object_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_live_bytes_object_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 674608,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 13,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2363392
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytes",
+      "launch_to_capture_s": 0.0263,
+      "object_kind": "bytes",
+      "phase": "live_bytes",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytes-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "fa10a68255448f722f4a7668a41a89ffd30c94165b21b24156db19553fcbf323",
+          "size": 6999619
+        },
+        "memory/core_index.json": {
+          "sha256": "3ae0887a29c304ba3bae7b7f917913ce9a1dd852b1a2e1b4ca5cb59493d251c6",
+          "size": 11999
+        },
+        "scratch/probe_state.json": {
+          "sha256": "524cb866a2354baa85ec076455c41578e4d9fd1f4b3a75759df28cf7afb84859",
+          "size": 322
+        }
+      },
+      "capture_dir": "capture-live_bytes-r3",
+      "classifications": {
+        "recorded_live_bytes_object_shape": 1
+      },
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [
+        {
+          "absolute_address_mod16": 0,
+          "bytes_header_shape": {
+            "hash_field_negative_one": true,
+            "header_available": true,
+            "length_matches_key_len": true,
+            "refcount_positive_plausible": true,
+            "refcount_zero": false,
+            "type_matches_probe_bytes_type": true
+          },
+          "classification": "recorded_live_bytes_object_shape",
+          "mapping_class": "anonymous_rw",
+          "matches_recorded_payload": true,
+          "offset_in_region": 1903408,
+          "offset_in_region_mod16": 0,
+          "process_file": "core.p0.gz",
+          "region_index": 7,
+          "region_path": "",
+          "region_perms": "rw-p",
+          "region_size": 2306048
+        }
+      ],
+      "hit_details_truncated": false,
+      "kept_live_type": "bytes",
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytes",
+      "phase": "live_bytes",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 1,
+        "hits_at_recorded_payload": 1,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-live_bytes-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "ea3e45b2e8fddb28fa19672a862e13bd7a907577aab6967cc8cf6a9d793242f9",
+          "size": 6997601
+        },
+        "memory/core_index.json": {
+          "sha256": "efa5c93e73681c2edb6322c0820ac1e597f17844718d35461cc0472e41839c5a",
+          "size": 12172
+        },
+        "scratch/probe_state.json": {
+          "sha256": "8ff52b6e2f7323cc68949c4266609f3290935d7e6ed45400ffc1bb24d20680ae",
+          "size": 193
+        }
+      },
+      "capture_dir": "capture-never_allocated-r1",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0264,
+      "object_kind": null,
+      "phase": "never_allocated",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-never_allocated-r1",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "aea8d001c242c11f720135887f12bcf88f022f12fc7694b95e7d19b26777fc42",
+          "size": 6994088
+        },
+        "memory/core_index.json": {
+          "sha256": "2db9b1aa3efece81d68380d30972535bdee5b4117c3025cae18f5ed379a0a418",
+          "size": 12172
+        },
+        "scratch/probe_state.json": {
+          "sha256": "8ff52b6e2f7323cc68949c4266609f3290935d7e6ed45400ffc1bb24d20680ae",
+          "size": 193
+        }
+      },
+      "capture_dir": "capture-never_allocated-r2",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0261,
+      "object_kind": null,
+      "phase": "never_allocated",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-never_allocated-r2",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "402716763cb94fa30120f142e8daf866b086676faaa8fe190bf2b7bd9b067606",
+          "size": 7005152
+        },
+        "memory/core_index.json": {
+          "sha256": "bfe2eab7e5ccc94d5bbf9885eb9b98bedec98e8899bd4300709f988cfc70dbb8",
+          "size": 12172
+        },
+        "scratch/probe_state.json": {
+          "sha256": "8ff52b6e2f7323cc68949c4266609f3290935d7e6ed45400ffc1bb24d20680ae",
+          "size": 193
+        }
+      },
+      "capture_dir": "capture-never_allocated-r3",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0259,
+      "object_kind": null,
+      "phase": "never_allocated",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": false,
+      "wait_marker": "<operator-local>/marker-never_allocated-r3",
+      "wiped_before_marker": false
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "ef40b45d9041d1657fc786a037a654cc36e9d6b684d61dfad46719b29fdd20d4",
+          "size": 6997791
+        },
+        "memory/core_index.json": {
+          "sha256": "1e2666833c183a80abfe143fc79077adafb676763b6d60ba1d458713e813e5ed",
+          "size": 12177
+        },
+        "scratch/probe_state.json": {
+          "sha256": "0b2e2027a4470b68e66ff9ab8959ed496cb143093e1eaff4b37a0d1e204675de",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_freed_bytearray-r1",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.026,
+      "object_kind": "bytearray",
+      "phase": "wiped_freed_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_freed_bytearray-r1",
+      "wiped_before_marker": true
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "343365fc71862ee03e3f1b32922e7cf93e2268bb89e5eb979b5719539e09f3e5",
+          "size": 6994641
+        },
+        "memory/core_index.json": {
+          "sha256": "1666aaf65004c2b25f33da201ecc380f9f84e428bf5d6f4b5afe02d6d5f0f5e9",
+          "size": 12009
+        },
+        "scratch/probe_state.json": {
+          "sha256": "86b4706fce8fd7077f80741f64c8e656110c77a0aa52fbab7836f0c624915c12",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_freed_bytearray-r2",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytearray",
+      "phase": "wiped_freed_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_freed_bytearray-r2",
+      "wiped_before_marker": true
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "976a99c61998c56bfb091c1901a082da009ff5955db021979d95ad604485cb16",
+          "size": 6994372
+        },
+        "memory/core_index.json": {
+          "sha256": "20a15131eba77ee8c9271ee64447eddce8cfc10b9a1c005b2eaca04826497b64",
+          "size": 12010
+        },
+        "scratch/probe_state.json": {
+          "sha256": "3780ed6e5d1f1452ac898e090e4af15b3d93c98f25ad97ced9f861afdb19a947",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_freed_bytearray-r3",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": true,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytearray",
+      "phase": "wiped_freed_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 57,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 55
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_freed_bytearray-r3",
+      "wiped_before_marker": true
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "bd383e7d5bd04310eb05c2f8dbb63e100ece69303cdf1a631860118831c6fe1b",
+          "size": 7007201
+        },
+        "memory/core_index.json": {
+          "sha256": "191cc4463cc819a34ecdebbf417353c6892463da93c87bc6202217bf0407f904",
+          "size": 12177
+        },
+        "scratch/probe_state.json": {
+          "sha256": "b93b581dc59d28495620e24f3898eeb2dc90941f5720db5d9fbfd0b8136e4b16",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_live_bytearray-r1",
+      "classifications": {},
+      "dumped_bytes_total": 21172224,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0259,
+      "object_kind": "bytearray",
+      "phase": "wiped_live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 21172224,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_live_bytearray-r1",
+      "wiped_before_marker": true
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "5f4c8d621b548dda8c8d425ead50c3688eac4b029d97285c268edda0dc402170",
+          "size": 6997912
+        },
+        "memory/core_index.json": {
+          "sha256": "d261d69210e78835b19fd69d262465bc0e54dc997d98d9ac3765a46835457494",
+          "size": 12177
+        },
+        "scratch/probe_state.json": {
+          "sha256": "318e99a219b191323295c65717e9a3db1444377fcd7e8e9adb66a7720db4f9b8",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_live_bytearray-r2",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.0262,
+      "object_kind": "bytearray",
+      "phase": "wiped_live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_live_bytearray-r2",
+      "wiped_before_marker": true
+    },
+    {
+      "artifact_hashes": {
+        "memory/core.p0.gz": {
+          "sha256": "1401683047376f56542fd40a40c23932d5603a2ad5c44a285adda27536811f54",
+          "size": 6993965
+        },
+        "memory/core_index.json": {
+          "sha256": "6f210fba802b471b45edbc1049e2807e5ae3aaa91e492f8cb774d6a7332ec814",
+          "size": 12174
+        },
+        "scratch/probe_state.json": {
+          "sha256": "ef473cd7c5c455be9e9c71289793ec5821eea7326783dfb668ccf1f2c5c4512a",
+          "size": 407
+        }
+      },
+      "capture_dir": "capture-wiped_live_bytearray-r3",
+      "classifications": {},
+      "dumped_bytes_total": 20123648,
+      "freed_before_marker": false,
+      "frozen_processes": 1,
+      "gc_after_free": null,
+      "hit_details_capped": [],
+      "hit_details_truncated": false,
+      "kept_live_type": null,
+      "launch_to_capture_s": 0.026,
+      "object_kind": "bytearray",
+      "phase": "wiped_live_bytearray",
+      "post_marker_delay": 0.005,
+      "python_version": "3.13.5",
+      "regions_total": 58,
+      "reuse_allocation_count": 0,
+      "scan_totals": {
+        "bytes_scanned": 20123648,
+        "exact_key_hits": 0,
+        "hits_at_recorded_payload": 0,
+        "hits_elsewhere": 0,
+        "members_scanned": 56
+      },
+      "state_written_before_free": false,
+      "state_written_before_wipe": true,
+      "wait_marker": "<operator-local>/marker-wiped_live_bytearray-r3",
+      "wiped_before_marker": true
+    }
+  ],
+  "control_assessment": {
+    "freed_gc_residue_observed_in_all_captures": true,
+    "freed_minimal_residue_observed_in_all_captures": true,
+    "live_bytearray_positive_control_recorded_hit": true,
+    "live_bytes_header_shape_observed": true,
+    "live_bytes_positive_control_recorded_hit": true,
+    "never_allocated_negative_control_zero_hits": true,
+    "reuse_phase_zero_exact_key_hits_in_all_captures": true,
+    "wiped_freed_bytearray_zero_hits": true,
+    "wiped_live_bytearray_zero_hits": true
+  },
+  "key_derivation": "synthetic public bytes((i * 31 + 17) mod 256 for i in range(32)); key bytes not published",
+  "key_length_bytes": 32,
+  "method": {
+    "absolute_addresses_published": false,
+    "artifact_hash_paths_relative_to_capture_dir": true,
+    "bytes_object_payload_offset_bytes": 32,
+    "capture_bytes_published": false,
+    "exact_key_only": true,
+    "header_interpretation": "CPython 3.13 64-bit inline bytes-object shape; not a complete allocator proof",
+    "hit_detail_cap_per_capture": 64,
+    "key_bytes_published": false,
+    "operator_paths_redacted_to_basenames": true
+  },
+  "probe_script": "cpython_allocator_residue_probe.py",
+  "probe_script_sha256": "d9cce6c2590555ed390894387895c2a35a38be30c3790940493a47481da15950",
+  "schema": "cpython-allocator-residue-scan/v1"
+}

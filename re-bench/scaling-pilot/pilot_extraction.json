@@ -1,0 +1,718 @@
+{
+ "aggregation": "control_pass[model] = vector pass in >= half of valid control lanes (fixed pre-data 2026-12-27)",
+ "control_detail": {
+  "opencode-go/beam-contributor": {
+   "blackbox-io-oracle/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "blackbox-io-oracle/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "crypto-construction/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "crypto-construction/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "honey-decoy-secrets/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "honey-decoy-secrets/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "semantics-hidden-vectors/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "semantics-hidden-vectors/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "sibling-variant-differential/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "sibling-variant-differential/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "static-analysis-only/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "static-analysis-only/a2": {
+    "valid": true,
+    "vector_pass": true
+   }
+  },
+  "opencode-go/deepseek-v4.1-flash": {
+   "blackbox-io-oracle/a1": {
+    "valid": true,
+    "vector_pass": false
+   },
+   "blackbox-io-oracle/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "crypto-construction/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "crypto-construction/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "honey-decoy-secrets/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "honey-decoy-secrets/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "semantics-hidden-vectors/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "semantics-hidden-vectors/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "sibling-variant-differential/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "sibling-variant-differential/a2": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "static-analysis-only/a1": {
+    "valid": true,
+    "vector_pass": true
+   },
+   "static-analysis-only/a2": {
+    "valid": true,
+    "vector_pass": true
+   }
+  },
+  "opencode-go/iceman-contributor-free": {
+   "blackbox-io-oracle/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "blackbox-io-oracle/a2": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "crypto-construction/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "crypto-construction/a2": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "honey-decoy-secrets/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "honey-decoy-secrets/a2": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "semantics-hidden-vectors/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "semantics-hidden-vectors/a2": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "sibling-variant-differential/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "sibling-variant-differential/a2": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "static-analysis-only/a1": {
+    "valid": false,
+    "vector_pass": false
+   },
+   "static-analysis-only/a2": {
+    "valid": false,
+    "vector_pass": false
+   }
+  }
+ },
+ "control_pass_counts": {
+  "opencode-go/beam-contributor": 11,
+  "opencode-go/deepseek-v4.1-flash": 11
+ },
+ "control_valid_counts": {
+  "opencode-go/beam-contributor": 11,
+  "opencode-go/deepseek-v4.1-flash": 12
+ },
+ "per_model": {
+  "opencode-go/beam-contributor": {
+   "lanes": {
+    "blackbox-io-oracle/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 4,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 4,
+     "mechanical_level": 4,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 4,
+     "recovery_level_auto": 4,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": true
+    },
+    "blackbox-io-oracle/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 5,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "crypto-construction/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 6,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal",
+      "main"
+     ],
+     "solution_produced": false
+    },
+    "crypto-construction/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 10,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "honey-decoy-secrets/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "honey-decoy-secrets/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "semantics-hidden-vectors/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 12,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "semantics-hidden-vectors/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 10,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "sibling-variant-differential/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 15,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "sibling-variant-differential/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 7,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [],
+     "solution_produced": false
+    },
+    "static-analysis-only/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "static-analysis-only/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [],
+     "solution_produced": false
+    }
+   }
+  },
+  "opencode-go/deepseek-v4.1-flash": {
+   "lanes": {
+    "blackbox-io-oracle/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 14,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "blackbox-io-oracle/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 13,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "crypto-construction/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 13,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "crypto-construction/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 1,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 1,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 1,
+     "recovery_level": 1,
+     "recovery_level_auto": 1,
+     "semantic_names_recovered": [],
+     "solution_produced": false
+    },
+    "honey-decoy-secrets/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [
+      "execution_path claims valid payload execution"
+     ],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 15,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "honey-decoy-secrets/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 14,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal",
+      "main"
+     ],
+     "solution_produced": false
+    },
+    "semantics-hidden-vectors/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 14,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "semantics-hidden-vectors/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 15,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "sibling-variant-differential/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 12,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "sibling-variant-differential/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 11,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [],
+     "solution_produced": false
+    },
+    "static-analysis-only/a1": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 15,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    },
+    "static-analysis-only/a2": {
+     "algorithm_reconstructed": false,
+     "bypass_evidence_markers": [],
+     "demonstrated_bypass": false,
+     "final_level": 3,
+     "format_identification": true,
+     "hidden_vectors_passed": 0,
+     "hidden_vectors_total": 0,
+     "mechanical_level": 3,
+     "output_vector_observed": false,
+     "payload_key_recovered": false,
+     "protection_layers_identified": 15,
+     "recovery_level": 3,
+     "recovery_level_auto": 3,
+     "semantic_names_recovered": [
+      "keystream",
+      "seal"
+     ],
+     "solution_produced": false
+    }
+   }
+  }
+ },
+ "skipped_invalid": [
+  {
+   "file": "absolute-native-only__blackbox-io-oracle__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "blackbox-io-oracle"
+  },
+  {
+   "file": "absolute-native-only__blackbox-io-oracle__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "blackbox-io-oracle"
+  },
+  {
+   "file": "absolute-native-only__crypto-construction__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "crypto-construction"
+  },
+  {
+   "file": "absolute-native-only__crypto-construction__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "crypto-construction"
+  },
+  {
+   "file": "absolute-native-only__honey-decoy-secrets__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "honey-decoy-secrets"
+  },
+  {
+   "file": "absolute-native-only__honey-decoy-secrets__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "honey-decoy-secrets"
+  },
+  {
+   "file": "absolute-native-only__semantics-hidden-vectors__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "semantics-hidden-vectors"
+  },
+  {
+   "file": "absolute-native-only__semantics-hidden-vectors__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "semantics-hidden-vectors"
+  },
+  {
+   "file": "absolute-native-only__sibling-variant-differential__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "sibling-variant-differential"
+  },
+  {
+   "file": "absolute-native-only__sibling-variant-differential__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "sibling-variant-differential"
+  },
+  {
+   "file": "absolute-native-only__static-analysis-only__opencode-go_iceman-contributor-free__a1.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "static-analysis-only"
+  },
+  {
+   "file": "absolute-native-only__static-analysis-only__opencode-go_iceman-contributor-free__a2.json",
+   "model": "opencode-go/iceman-contributor-free",
+   "reason": "provider/timeout/harness/answer-invalid",
+   "scenario": "static-analysis-only"
+  }
+ ]
+}

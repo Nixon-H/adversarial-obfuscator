@@ -87,8 +87,12 @@ def test_the_version_is_inside_the_context_so_downgrade_fails():
     ):
         tampered = copy.deepcopy(pack)
         mutate(tampered)
-        with pytest.raises(ValueError, match="integrity failure"):
+        # Default refuses pre-v3 outright; even with legacy opt-in, flipping
+        # or stripping the version must fail the bound tag.
+        with pytest.raises(ValueError, match="legacy section pack refused"):
             ss.stream_join(tampered, b"\x11" * 32)
+        with pytest.raises(ValueError, match="integrity failure"):
+            ss.stream_join(tampered, b"\x11" * 32, allow_legacy_v2=True)
 
 
 # ── §3.3/§3.4 composition order: tag precedes plaintext, verify precedes use

@@ -1,0 +1,94 @@
+{
+  "aggregate": {
+    "base32_hits": 0,
+    "bytes_scanned": 617213952,
+    "capture_count": 7,
+    "members_scanned": 1557
+  },
+  "artifact": "fullprod_totp_payload_protected.py",
+  "artifact_sha256": "09382df727204de0e9c4446ac83041bac034dcde001356b2446efa20ad852dc7",
+  "captures": [
+    {
+      "capture_dir": "capture-002",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 29683712,
+        "members_scanned": 47
+      }
+    },
+    {
+      "capture_dir": "capture-004",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 30572544,
+        "members_scanned": 79
+      }
+    },
+    {
+      "capture_dir": "capture-006",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 101855232,
+        "members_scanned": 266
+      }
+    },
+    {
+      "capture_dir": "capture-010",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 105934848,
+        "members_scanned": 279
+      }
+    },
+    {
+      "capture_dir": "capture-pre1",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116158464,
+        "members_scanned": 293
+      }
+    },
+    {
+      "capture_dir": "capture-pre2",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116158464,
+        "members_scanned": 290
+      }
+    },
+    {
+      "capture_dir": "capture-marker",
+      "hit_details": [],
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116850688,
+        "members_scanned": 303
+      }
+    }
+  ],
+  "classes": {
+    "base32_lower": "lowercase canonical",
+    "base32_upper": "canonical RFC4648 uppercase with padding",
+    "base32hex_lower": "base32hex lowercase",
+    "base32hex_upper": "base32hex uppercase"
+  },
+  "positive_control": {
+    "detections": 1,
+    "passed": true
+  },
+  "schema": "nx-crypto-v2-memory-base32-scan/v1",
+  "scoped_out": "whitespace-grouped base32, otpauth URIs, enrolment JSON wrappers (TOTP seed enrolment forms covered separately in the committed v3 scan)"
+}

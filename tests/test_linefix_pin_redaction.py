@@ -74,15 +74,60 @@ def test_placeholder_json_never_becomes_scan_value():
     assert "not hv.startswith('{')" in SCAN, "historical inventory must skip placeholder-shaped files"
 
 
+def test_angle_placeholders_never_become_redaction_values(tmp_path, monkeypatch):
+    """`<redacted-...>` canonical remnants are non-secret placeholders.  If
+    inventoried, the redactor counts self-replacements while changing nothing,
+    making the report look as if live secrets were handled."""
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import redact_benchmark_credentials as rbc
+    sec = tmp_path / "variant" / "cipher"
+    sec.mkdir(parents=True)
+    (sec / "runtime.licence").write_text("<redacted-licence-runtime-token>\n")
+    (sec / "nx_seal_shard.hex").write_text("<redacted-nx-seal-shard>\n")
+    (sec / "honey.secret.hex").write_text("<redacted-nx-honey-secret>\n")
+    (sec / "provenance.public.hex").write_text("<redacted-nx-release-pin>\n")
+    real_sec = tmp_path / "real-variant" / "cipher"
+    real_sec.mkdir(parents=True)
+    real_shard = "ef" * 32
+    (real_sec / "nx_seal_shard.hex").write_text(real_shard + "\n")
+    monkeypatch.setenv("NX_PROXY_SECRETS_ROOT", str(tmp_path))
+    pairs = rbc.collect_license_derived_secrets()
+    assert any(v == real_shard and label == "nx-seal-shard" for v, label in pairs), \
+        "control value proves the env-root inventory path is non-vacuous"
+    assert all(not (isinstance(v, str) and v.startswith("<") and v.endswith(">"))
+               for v, _label in pairs)
+
+
 def test_pin_in_flawed_generation_artifacts_is_expected_not_leak():
-    assert "artifact-or-tampered-artifact-copy" in SCAN and "self-selecting" in SCAN, \
-        "frozen pre-commitment artifacts embed the pin by design (F-1); those hits are the \
-documented flaw manifesting in byte-preserved evidence, not evidence mishandling"
+    """Behavioral: a rotated pin inside byte-preserved pre-commitment artifact
+    evidence is F-1 manifesting, while the same pin outside artifact evidence —
+    or a current pin inside an artifact — remains a sensitive finding."""
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import scan_secret_redaction as scan
+    frozen = {'path': '/evidence/workspaces/v/model/attempt1/artifact.py',
+              'labels': ['historical-release-pin'],
+              'category': 'artifact-or-tampered-artifact-copy'}
+    current_in_artifact = dict(frozen, labels=['nx_release_pin'])
+    outside_artifact = dict(frozen, category='other-nonartifact-evidence')
+    assert not scan.sensitive_hit(frozen)
+    assert scan.sensitive_hit(current_in_artifact)
+    assert scan.sensitive_hit(outside_artifact)
 
 
 def test_out_of_repo_canonical_storage_exempt():
-    assert "'-secrets/' in path" in SCAN, \
-        "campaign secret roots outside the repo tree are canonical generation storage too"
+    """Behavioral: generation-secret roots outside the repo tree use the same
+    canonical shape as in-repo stores; workspace copies never do."""
+    import sys
+    sys.path.insert(0, ROOT + "/re-bench/tools")
+    import scan_secret_redaction as scan
+    assert scan._canonical_secrets_storage(
+        '/home/nixon/absmax-bench-g2/s3-proxy-secrets/absolute-native-only-totp/cipher/provenance.public.hex')
+    assert scan._canonical_secrets_storage(
+        '/home/nixon/absmax-scratch/historical-canonical-secrets/archive-0123456789ab/cipher/provenance.public.hex')
+    assert not scan._canonical_secrets_storage(
+        '/evidence/workspaces/absolute-native-only-totp/legitimate-runtime-secrets/model/attempt1/secrets/absolute-native-only-totp/cipher/provenance.public.hex')
 
 
 def test_historical_inventory_covers_pin():

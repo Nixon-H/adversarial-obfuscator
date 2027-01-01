@@ -1,0 +1,147 @@
+{
+  "aggregate": {
+    "base32_hits": 0,
+    "bytes_scanned": 617213952,
+    "capture_count": 7,
+    "compressed_hits": 0,
+    "hex_mixed_case_hits": 0,
+    "hex_of_raw_fragment_hits": 0,
+    "hex_utf16_fragment_hits": 0,
+    "members_scanned": 1557
+  },
+  "artifact": "fullprod_totp_payload_protected.py",
+  "artifact_sha256": "09382df727204de0e9c4446ac83041bac034dcde001356b2446efa20ad852dc7",
+  "base32_classes_note": "canonical/lower base32 and base32hex full copies; whitespace-grouped/otpauth-wrapped forms remain scoped out",
+  "captures": [
+    {
+      "capture_dir": "capture-002",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 29683712,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 47
+      }
+    },
+    {
+      "capture_dir": "capture-004",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 30572544,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 79
+      }
+    },
+    {
+      "capture_dir": "capture-006",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 101855232,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 266
+      }
+    },
+    {
+      "capture_dir": "capture-010",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 105934848,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 279
+      }
+    },
+    {
+      "capture_dir": "capture-pre1",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116158464,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 293
+      }
+    },
+    {
+      "capture_dir": "capture-pre2",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116158464,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 290
+      }
+    },
+    {
+      "capture_dir": "capture-marker",
+      "hit_details": [],
+      "hit_details_truncated": false,
+      "per_label": {},
+      "totals": {
+        "base32_hits": 0,
+        "bytes_scanned": 116850688,
+        "compressed_hits": 0,
+        "hex_mixed_case_hits": 0,
+        "hex_of_raw_fragment_hits": 0,
+        "hex_utf16_fragment_hits": 0,
+        "members_scanned": 303
+      }
+    }
+  ],
+  "classes": {
+    "deflate_raw": "raw deflate stream (wbits=-15)",
+    "gzip_compressed": "gzip wrapper, mtime=0",
+    "hex_mixed_case": "case-insensitive windowed 64-hex comparison; excludes all-lower/all-upper already covered",
+    "hex_of_raw_fragment": "lower/upper hex text of overlapping 8-byte raw fragments",
+    "hex_utf16be_fragment": "UTF-16BE encodings of overlapping 16-hex-char windows",
+    "hex_utf16le_fragment": "UTF-16LE encodings of overlapping 16-hex-char windows",
+    "zlib_compressed": "zlib levels 0-9 (deduplicated byte forms)"
+  },
+  "excluded_by_definition": {
+    "arbitrary_wrapping_punctuation": "unbounded representation space; scoped out",
+    "encrypted_copies": "correctly encrypted key bytes are computationally indistinguishable from random; no byte-pattern scan can find them",
+    "nested_proprietary_encodings": "unbounded representation space; scoped out"
+  },
+  "fragment_scope": "overlapping-fragment classes scan key material only (root PRK, raw key, purpose keys, intermediate PRKs); provisioning-input fragments remain covered by the committed v3 scan raw/base64 forms, and full-copy extended classes cover every secret target",
+  "key_spec_count": 20,
+  "positive_control": {
+    "base32_detected": true,
+    "hex_mixed_case_detected": true,
+    "hex_of_raw_fragment_detected": true,
+    "hex_utf16le_fragment_detected": true,
+    "passed": true,
+    "zlib_compressed_detected": true
+  },
+  "schema": "nx-crypto-v2-memory-extended-repr-scan/v1"
+}

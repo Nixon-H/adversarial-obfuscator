@@ -1,0 +1,676 @@
+\begin{thebibliography}{70}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Anckaert et~al.(2007)Anckaert, Madou, Sutter, Bus, Bosschere, and
+  Preneel]{anckaert2007}
+Bertrand Anckaert, Matias Madou, Bjorn~De Sutter, Bruno~De Bus, Koen~De
+  Bosschere, and Bart Preneel.
+\newblock Program obfuscation: a quantitative approach.
+\newblock In \emph{ACM Workshop on Quality of Protection (QoP)}, pages 15--20,
+  New York, NY, USA, 2007. Association for Computing Machinery.
+\newblock \doi{10.1145/1314257.1314263}.
+\newblock URL \url{https://doi.org/10.1145/1314257.1314263}.
+
+\bibitem[Banescu et~al.(2016)Banescu, Collberg, Ganesh, Newsham, and
+  Pretschner]{banescu2016obfuscation}
+Sebastian Banescu, Christian~S. Collberg, Vijay Ganesh, Zack Newsham, and
+  Alexander Pretschner.
+\newblock Code obfuscation against symbolic execution attacks.
+\newblock In \emph{Proceedings of the 32nd Annual Conference on Computer
+  Security Applications (ACSAC)}, pages 189--200, 2016.
+\newblock \doi{10.1145/2991079.2991114}.
+\newblock URL \url{https://doi.org/10.1145/2991079.2991114}.
+\newblock Systematic resilience evaluation of obfuscation transforms vs.\
+  symbolic-execution deobfuscation over 5000 programs; metadata checked
+  2026-12-26.
+
+\bibitem[Banescu et~al.(2017)Banescu, Collberg, and
+  Pretschner]{banescu2017predicting}
+Sebastian Banescu, Christian Collberg, and Alexander Pretschner.
+\newblock Predicting the resilience of obfuscated code against symbolic
+  execution attacks via machine learning.
+\newblock In \emph{Proceedings of the 26th USENIX Security Symposium}, pages
+  661--678, 2017.
+\newblock URL
+  \url{https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/banescu}.
+\newblock Regression models predicting deobfuscation time of automated attacks
+  from software features; metadata checked 2026-12-27.
+
+\bibitem[Barak et~al.(2012)Barak, Goldreich, Impagliazzo, Rudich, Sahai,
+  Vadhan, and Yang]{barak2012}
+Boaz Barak, Oded Goldreich, Russell Impagliazzo, Steven Rudich, Amit Sahai,
+  Salil~P. Vadhan, and Ke~Yang.
+\newblock On the (im)possibility of obfuscating programs.
+\newblock \emph{Journal of the ACM}, 59\penalty0 (2):\penalty0 1--48, 2012.
+\newblock \doi{10.1145/2160158.2160159}.
+\newblock URL \url{https://doi.org/10.1145/2160158.2160159}.
+
+\bibitem[Barker(2020)]{nistsp80057}
+Elaine Barker.
+\newblock Recommendation for key management: Part 1 -- general.
+\newblock NIST Special Publication 800-57 Part 1 Revision 5, National Institute
+  of Standards and Technology, 2020.
+\newblock URL \url{https://doi.org/10.6028/NIST.SP.800-57pt1r5}.
+
+\bibitem[Barker and Kelsey(2015)]{nistsp80090a}
+Elaine Barker and John Kelsey.
+\newblock Recommendation for random number generation using deterministic
+  random bit generators.
+\newblock NIST Special Publication 800-90A Revision 1, National Institute of
+  Standards and Technology, 2015.
+\newblock URL \url{https://doi.org/10.6028/NIST.SP.800-90Ar1}.
+
+\bibitem[Blazytko et~al.(2017)Blazytko, Contag, Aschermann, and
+  Holz]{blazytko2017syntia}
+Tim Blazytko, Moritz Contag, Cornelius Aschermann, and Thorsten Holz.
+\newblock Syntia: Synthesizing the semantics of obfuscated code.
+\newblock In \emph{26th USENIX Security Symposium}, pages 643--659, Berkeley,
+  CA, USA, 2017. USENIX Association.
+\newblock URL
+  \url{https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/blazytko}.
+
+\bibitem[Ceccato et~al.(2014)Ceccato, {Di Penta}, Falcarin, Ricca, Torchiano,
+  and Tonella]{ceccato2014family}
+Mariano Ceccato, Massimiliano {Di Penta}, Paolo Falcarin, Filippo Ricca, Marco
+  Torchiano, and Paolo Tonella.
+\newblock A family of experiments to assess the effectiveness and efficiency of
+  source code obfuscation techniques.
+\newblock \emph{Empirical Software Engineering}, 19\penalty0 (4):\penalty0
+  1040--1074, 2014.
+\newblock \doi{10.1007/s10664-013-9248-x}.
+\newblock URL \url{https://doi.org/10.1007/s10664-013-9248-x}.
+\newblock Five controlled human-attacker experiments across four universities
+  on renaming and opaque predicates; metadata checked 2026-12-27.
+
+\bibitem[Chen et~al.(2025)Chen, Jin, and Lin]{chen2025jsdeobsbench}
+Guoqiang Chen, Xin Jin, and Zhiqiang Lin.
+\newblock {JsDeObsBench}: Measuring and benchmarking {LLMs} for {JavaScript}
+  deobfuscation.
+\newblock In \emph{ACM SIGSAC Conference on Computer and Communications
+  Security (CCS)}, pages 36--50, New York, NY, USA, 2025. Association for
+  Computing Machinery.
+\newblock \doi{10.1145/3719027.3744871}.
+\newblock URL \url{https://doi.org/10.1145/3719027.3744871}.
+
+\bibitem[Cheng et~al.(2019)Cheng, Lin, Gao, and Jia]{cheng2019dynopvm}
+Xiaoyang Cheng, Yan Lin, Debin Gao, and Chunfu Jia.
+\newblock {DynOpVm}: {VM}-based software obfuscation with dynamic opcode
+  mapping.
+\newblock In Robert~H. Deng, Val{\'e}rie Gauthier-Uma{\~n}a, Mart{\'i}n Ochoa,
+  and Moti Yung, editors, \emph{Applied Cryptography and Network Security (ACNS
+  2019)}, volume 11464 of \emph{Lecture Notes in Computer Science}, pages
+  155--174. Springer, Cham, Switzerland, 2019.
+\newblock \doi{10.1007/978-3-030-21568-2_8}.
+\newblock URL \url{https://doi.org/10.1007/978-3-030-21568-2_8}.
+
+\bibitem[Choi et~al.(2026)Choi, Jin, Lee, and Choi]{choi2026llm4dobf}
+Byunggeon Choi, Hongjoo Jin, Dong~Hoon Lee, and Wonsuk Choi.
+\newblock Toward efficient deobfuscation via large language models.
+\newblock \emph{IEEE Access}, 14:\penalty0 30844--30859, 2026.
+\newblock \doi{10.1109/ACCESS.2026.3660477}.
+\newblock URL \url{https://doi.org/10.1109/ACCESS.2026.3660477}.
+
+\bibitem[Collberg and Thomborson(2002)]{collberg2002watermarking}
+C.~S. Collberg and C.~Thomborson.
+\newblock Watermarking, tamper-proofing, and obfuscation - tools for software
+  protection.
+\newblock \emph{IEEE Transactions on Software Engineering}, 28\penalty0
+  (8):\penalty0 735--746, 2002.
+\newblock \doi{10.1109/TSE.2002.1027797}.
+\newblock URL \url{https://doi.org/10.1109/TSE.2002.1027797}.
+
+\bibitem[Collberg et~al.(1997)Collberg, Thomborson, and
+  Low]{collberg1997taxonomy}
+Christian Collberg, Clark Thomborson, and Douglas Low.
+\newblock {A Taxonomy of Obfuscating Transformations}.
+\newblock Technical Report 148, Department of Computer Science, University of
+  Auckland, 1997.
+\newblock URL \url{https://hdl.handle.net/2292/3491}.
+\newblock University of Auckland ResearchSpace handle 2292/3491; metadata
+  checked 2026-12-21.
+
+\bibitem[Costan and Devadas(2016)]{costan2016sgx}
+Victor Costan and Srinivas Devadas.
+\newblock {Intel} {SGX} explained.
+\newblock Cryptology {ePrint} Archive, Paper 2016/086, 2016.
+\newblock URL \url{https://eprint.iacr.org/2016/086}.
+\newblock IACR Cryptology ePrint Archive 2016/086; metadata checked 2026-12-25.
+
+\bibitem[Cox et~al.(2006)Cox, Evans, Filipi, Rowanhill, Hu, Davidson, Knight,
+  Nguyen-Tuong, and Hiser]{cox2006nvariant}
+Benjamin Cox, David Evans, Adrian Filipi, Jonathan Rowanhill, Wei Hu, Jack
+  Davidson, John Knight, Anh Nguyen-Tuong, and Jason Hiser.
+\newblock N-variant systems: A secretless framework for security through
+  diversity.
+\newblock In \emph{15th USENIX Security Symposium}, pages 105--120, Berkeley,
+  CA, USA, 2006. USENIX Association.
+\newblock URL
+  \url{https://www.usenix.org/legacy/events/sec06/tech/full_papers/cox/cox_html/index.html}.
+
+\bibitem[David and Gervais(2026)]{david2026crackmebench}
+Isaac David and Arthur Gervais.
+\newblock {CrackMeBench}: Binary reverse engineering for agents.
+\newblock arXiv:2605.10597, 2026.
+\newblock URL \url{https://arxiv.org/abs/2605.10597}.
+\newblock Executable-oracle externally scored CrackMe-style agent benchmark;
+  cross-model pass@3 separation (GPT-5.5, Claude Opus 4.7, Kimi K2); metadata
+  checked 2026-12-27.
+
+\bibitem[{DeepSeek-AI}(2026)]{deepseek2026v41flash}
+{DeepSeek-AI}.
+\newblock {DeepSeek-V4.1-Flash} model card.
+\newblock \url{https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash}, 2026.
+\newblock Vendor-reported instruct benchmarks at maximum reasoning effort:
+  Terminal-Bench 2.1 90.6, DeepSWE v1.1 74.2, GPQA Diamond 90.9, HLE 36.8;
+  frontier-comparison table includes Opus-5.0 TB2.1 89.1 and DeepSWE 74.0;
+  metadata checked 2026-12-27.
+
+\bibitem[Doria et~al.(2026)Doria, Rosa, Wang, Basque, Losiouk, and
+  Aonzo]{doria2026humansvs}
+Samuele Doria, Stefano~De Rosa, Ruoyu Wang, Zion~Leonahenahe Basque, Eleonora
+  Losiouk, and Simone Aonzo.
+\newblock Humans vs. {Machines}: A comparison with {AI} agents in software
+  reverse engineering.
+\newblock arXiv:2610.14960, 2026.
+\newblock URL \url{https://arxiv.org/abs/2610.14960}.
+\newblock Nine models on two static-analysis challenges versus human analysts;
+  human-competitive frontier tier, greedy-fetching workflow contrast,
+  context-window saturation over 4,000 binaries; metadata checked 2026-12-27.
+
+\bibitem[Eastlake et~al.(2005)Eastlake, Schiller, and Crocker]{rfc4086}
+Donald Eastlake, Jeffrey Schiller, and Steve Crocker.
+\newblock Randomness requirements for security.
+\newblock RFC 4086 (Best Current Practice 106), 2005.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc4086}.
+
+\bibitem[Eyrolles et~al.(2016)Eyrolles, Goubin, and
+  Videau]{eyrolles2016defeating}
+Ninon Eyrolles, Louis Goubin, and Marion Videau.
+\newblock Defeating {MBA}-based obfuscation.
+\newblock In \emph{Proceedings of the 2016 ACM Workshop on Software PROtection
+  (SPRO@CCS)}, pages 27--38, 2016.
+\newblock \doi{10.1145/2995306.2995308}.
+\newblock URL \url{https://doi.org/10.1145/2995306.2995308}.
+\newblock Pattern-matching simplification of mixed Boolean-arithmetic
+  obfuscation; metadata checked 2026-12-26.
+
+\bibitem[Falcarin et~al.(2011)Falcarin, Collberg, Atallah, and
+  Jakubowski]{falcarin2011mate}
+Paolo Falcarin, Christian~S. Collberg, Mikhail~J. Atallah, and Mariusz~H.
+  Jakubowski.
+\newblock Guest editors' introduction: Software protection.
+\newblock \emph{IEEE Software}, 28\penalty0 (2):\penalty0 24--27, 2011.
+\newblock \doi{10.1109/MS.2011.34}.
+\newblock URL \url{https://doi.org/10.1109/MS.2011.34}.
+\newblock Introduces the man-at-the-end (MATE) attacker model; metadata checked
+  2026-12-25.
+
+\bibitem[Feng and Xu(2025)]{feng2025debra}
+Zheyun Feng and Dongpeng Xu.
+\newblock {DEBRA}: A real-world benchmark for evaluating deobfuscation methods.
+\newblock In \emph{Proceedings of the 2025 Workshop on Software Understanding
+  and Reverse Engineering}, pages 76--88, New York, NY, USA, 2025. Association
+  for Computing Machinery.
+\newblock \doi{10.1145/3733822.3764674}.
+\newblock URL \url{https://doi.org/10.1145/3733822.3764674}.
+
+\bibitem[Garba and Favaro(2019)]{garba2019saturn}
+Peter Garba and Matteo Favaro.
+\newblock {SATURN} - software deobfuscation framework based on {LLVM}.
+\newblock In \emph{ACM Workshop on Software Protection (SPRO)}, pages 27--38,
+  New York, NY, USA, 2019. Association for Computing Machinery.
+\newblock \doi{10.1145/3338503.3357721}.
+\newblock URL \url{https://doi.org/10.1145/3338503.3357721}.
+
+\bibitem[Halderman et~al.(2008)Halderman, Schoen, Heninger, Clarkson, Paul,
+  Calandrino, Feldman, Appelbaum, and Felten]{halderman2008coldboot}
+J.~Alex Halderman, Seth~D. Schoen, Nadia Heninger, William Clarkson, William
+  Paul, Joseph~A. Calandrino, Ariel~J. Feldman, Jacob Appelbaum, and Edward~W.
+  Felten.
+\newblock Lest we remember: Cold boot attacks on encryption keys.
+\newblock In \emph{Proceedings of the 17th {USENIX} Security Symposium}, pages
+  45--60, 2008.
+\newblock URL
+  \url{https://www.usenix.org/legacy/events/sec08/tech/full_papers/halderman/halderman.pdf}.
+\newblock USENIX Security 2008; metadata checked 2026-12-25.
+
+\bibitem[Hosseinzadeh et~al.(2018)Hosseinzadeh, Rauti, Laurén, Mäkelä,
+  Holvitie, Hyrynsalmi, and Leppänen]{hosseinzadeh2018}
+Shohreh Hosseinzadeh, Sampsa Rauti, Samuel Laurén, Jari-Matti Mäkelä,
+  Johannes Holvitie, Sami Hyrynsalmi, and Ville Leppänen.
+\newblock Diversification and obfuscation techniques for software security: A
+  systematic literature review.
+\newblock \emph{Information and Software Technology}, 104:\penalty0 72--93,
+  2018.
+\newblock \doi{10.1016/j.infsof.2018.07.007}.
+\newblock URL \url{https://doi.org/10.1016/j.infsof.2018.07.007}.
+
+\bibitem[Hu et~al.(2026)Hu, Shang, Shi, Cheng, Zhang, Li, Yang, Zhang, and
+  Lo]{hu2026canllms}
+Li~Hu, Xiuwei Shang, Jieke Shi, Shaoyin Cheng, Junqi Zhang, Gangyang Li, Zhou
+  Yang, Weiming Zhang, and David Lo.
+\newblock Can {LLMs} deobfuscate binary code? a systematic analysis of large
+  language models into pseudocode deobfuscation, 2026.
+\newblock URL \url{https://arxiv.org/abs/2604.08083}.
+\newblock arXiv preprint arXiv:2604.08083, accessed 2026-12-20.
+
+\bibitem[{in-toto Contributors}(2023)]{intoto}
+{in-toto Contributors}.
+\newblock in-toto: A framework to secure the integrity of the software supply
+  chain.
+\newblock \url{https://in-toto.io/}, 2023.
+\newblock Project documentation.
+
+\bibitem[Jelodar et~al.(2026)Jelodar, Bai, Hamedi, Mohammadian, Razavi‐Far,
+  and Ghorbani]{jelodar2026llmsecurity}
+Hamed Jelodar, Samita Bai, Parisa Hamedi, Hesamodin Mohammadian, Roozbeh
+  Razavi‐Far, and Ali Ghorbani.
+\newblock Large language model ({LLM}) for software security: Code analysis,
+  malware analysis, reverse engineering.
+\newblock \emph{Journal of Information Security and Applications}, 98:\penalty0
+  104390, 2026.
+\newblock \doi{10.1016/j.jisa.2026.104390}.
+\newblock URL \url{https://doi.org/10.1016/j.jisa.2026.104390}.
+
+\bibitem[Krawczyk and Eronen(2010)]{rfc5869}
+Hugo Krawczyk and Pasi Eronen.
+\newblock {HMAC}-based extract-and-expand key derivation function ({HKDF}).
+\newblock RFC 5869, 2010.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc5869}.
+
+\bibitem[Larsen et~al.(2014)Larsen, Homescu, Brunthaler, and
+  Franz]{larsen2014sok}
+Per Larsen, Andrei Homescu, Stefan Brunthaler, and Michael Franz.
+\newblock {SoK}: Automated software diversity.
+\newblock In \emph{IEEE Symposium on Security and Privacy (S\&P)}, pages
+  276--291, Los Alamitos, CA, USA, 2014. IEEE.
+\newblock \doi{10.1109/SP.2014.25}.
+\newblock URL \url{https://doi.org/10.1109/SP.2014.25}.
+
+\bibitem[Lepoint et~al.(2014)Lepoint, Rivain, Mulder, Roelse, and
+  Preneel]{lepoint2014twoattacks}
+Tancrède Lepoint, Matthieu Rivain, Yoni~De Mulder, Peter Roelse, and Bart
+  Preneel.
+\newblock Two attacks on a white-box {AES} implementation.
+\newblock In Tanja Lange, Kristin Lauter, and Petr Lison{\v e}k, editors,
+  \emph{Selected Areas in Cryptography -- SAC 2013}, volume 8282 of
+  \emph{Lecture Notes in Computer Science}, pages 265--285. Springer, Cham,
+  Switzerland, 2014.
+\newblock \doi{10.1007/978-3-662-43414-7_14}.
+\newblock URL \url{https://doi.org/10.1007/978-3-662-43414-7_14}.
+
+\bibitem[Li et~al.(2025)Li, Li, Wu, Zhang, Zhang, Xu, and
+  Zhong]{li2025systematic}
+Xiao Li, Yue Li, Hao Wu, Yue Zhang, Yechao Zhang, Fengyuan Xu, and Sheng Zhong.
+\newblock A systematic study of code obfuscation against {LLM}-based
+  vulnerability detection, 2025.
+\newblock URL \url{https://arxiv.org/abs/2512.16538}.
+\newblock arXiv preprint arXiv:2512.16538, accessed 2026-12-20.
+
+\bibitem[Maxwell et~al.(2026)Maxwell, Rheem, Wang, Mixon-Baca, Shi, Knockel,
+  Aldakheel, Alomair, Mittal, and Song]{wirebench2026}
+Alexandra Maxwell, Robin Rheem, Mona Wang, Benjamin Mixon-Baca, Tianneng Shi,
+  Jeffrey Knockel, Ali Aldakheel, Basel Alomair, Prateek Mittal, and Dawn Song.
+\newblock {WiREBench}: Evaluating {AI} agents' capabilities in
+  reverse-engineering black-box applications in the real world.
+\newblock arXiv:2612.06370, 2026.
+\newblock URL \url{https://arxiv.org/abs/2612.06370}.
+\newblock Accepted at NeurIPS 2026 Evaluations \& Datasets Track; 22 protocols
+  / 61 subtasks black-box reverse engineering of proprietary
+  Android-application network cryptography; applied pipeline over 228 protocols
+  across 628 real-world apps confirming 63 vulnerabilities; metadata checked
+  2026-12-31.
+
+\bibitem[McGrew(2008)]{rfc5116}
+D.~McGrew.
+\newblock An interface and algorithms for authenticated encryption.
+\newblock RFC 5116, January 2008.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc5116.txt}.
+\newblock Internet Standards Track RFC.
+
+\bibitem[Michiels et~al.(2009)Michiels, Gorissen, and
+  Hollmann]{michiels2009generic}
+Wil Michiels, Paul Gorissen, and Henk D.~L. Hollmann.
+\newblock Cryptanalysis of a generic class of white-box implementations.
+\newblock In Roberto~Maria Avanzi, Liam Keliher, and Francesco Sica, editors,
+  \emph{Selected Areas in Cryptography -- SAC 2008}, volume 5381 of
+  \emph{Lecture Notes in Computer Science}, pages 414--428. Springer, Cham,
+  Switzerland, 2009.
+\newblock \doi{10.1007/978-3-642-04159-4_27}.
+\newblock URL \url{https://doi.org/10.1007/978-3-642-04159-4_27}.
+
+\bibitem[Mohseni et~al.(2025)Mohseni, Mohammadi, Tilwani, Saxena, Ndawula,
+  Vema, Raff, and Gaur]{mohseni2025llmsobf}
+Seyedreza Mohseni, Seyedali Mohammadi, Deepa Tilwani, Yash Saxena, Gerald~Ketu
+  Ndawula, Sriram Vema, Edward Raff, and Manas Gaur.
+\newblock Can {LLMs} obfuscate code? a systematic analysis of large language
+  models into assembly code obfuscation.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial
+  Intelligence}, pages 24893--24901, Palo Alto, CA, USA, 2025. AAAI Press.
+\newblock \doi{10.1609/aaai.v39i23.34672}.
+\newblock URL \url{https://doi.org/10.1609/aaai.v39i23.34672}.
+
+\bibitem[M'Raihi et~al.(2005)M'Raihi, Bellare, Hoornaert, Naccache, and
+  Ranen]{rfc4226}
+David M'Raihi, Mihir Bellare, Frank Hoornaert, David Naccache, and Ohad Ranen.
+\newblock {HOTP}: An {HMAC}-based one-time password algorithm.
+\newblock RFC 4226, 2005.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc4226}.
+
+\bibitem[M'Raihi et~al.(2011)M'Raihi, Machani, Pei, and Rydell]{rfc6238}
+David M'Raihi, Salah Machani, Mingliang Pei, and Johan Rydell.
+\newblock {TOTP}: Time-based one-time password algorithm.
+\newblock RFC 6238, 2011.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc6238}.
+
+\bibitem[Mulder et~al.(2010)Mulder, Wyseur, and
+  Preneel]{demulder2010perturbated}
+Yoni~De Mulder, Brecht Wyseur, and Bart Preneel.
+\newblock Cryptanalysis of a perturbated white-box {AES} implementation.
+\newblock In Guang Gong and Kishan~Chand Gupta, editors, \emph{Progress in
+  Cryptology -- INDOCRYPT 2010}, volume 6498 of \emph{Lecture Notes in Computer
+  Science}, pages 292--310. Springer, Cham, Switzerland, 2010.
+\newblock \doi{10.1007/978-3-642-17401-8_21}.
+\newblock URL \url{https://doi.org/10.1007/978-3-642-17401-8_21}.
+
+\bibitem[Nguyen et~al.(2026)Nguyen, Le, Coronado, and Nguyen]{nguyen2026effect}
+Anh H.~N. Nguyen, Jack Le, Ilse~Lahnstein Coronado, and Tien~N. Nguyen.
+\newblock The effect of code obfuscation on human program comprehension, 2026.
+\newblock URL \url{https://arxiv.org/abs/2603.07668}.
+\newblock arXiv preprint arXiv:2603.07668, accessed 2026-12-20.
+
+\bibitem[Nir and Langley(2018)]{rfc8439}
+Yoav Nir and Adam Langley.
+\newblock {ChaCha20} and {Poly1305} for {IETF} protocols.
+\newblock RFC 8439, 2018.
+\newblock URL \url{https://www.rfc-editor.org/rfc/rfc8439}.
+
+\bibitem[Nishizaka et~al.(2026)Nishizaka, Fujiwara, Shimizu, Kato, and
+  Sugiyama]{nishizaka2026llmresistant}
+Ryutaro Nishizaka, Yudai Fujiwara, Takuya Shimizu, Kazushi Kato, and Yuichi
+  Sugiyama.
+\newblock Towards {LLM}-resistant software protection: Agent failure patterns
+  in {CTF} reverse engineering.
+\newblock In \emph{Workshop on Binary Analysis Research (BAR), co-located with
+  NDSS}, 2026.
+\newblock \doi{10.14722/bar.2026.23058}.
+\newblock URL
+  \url{https://www.ndss-symposium.org/wp-content/uploads/bar2026-58.pdf}.
+\newblock Three LLM agents on 24 CTF crackme-style tasks;
+  Observe--Comprehend--Plan loop and Concealment/Complication/Misdirection
+  protection taxonomy; metadata checked 2026-12-27.
+
+\bibitem[{Open Source Security Foundation (OpenSSF)}(2023)]{slsa2023}
+{Open Source Security Foundation (OpenSSF)}.
+\newblock Supply-chain levels for software artifacts ({SLSA}), version 1.0.
+\newblock \url{https://slsa.dev/spec/v1.0/}, 2023.
+\newblock Specification.
+
+\bibitem[{Oreans Technologies}(2026)]{themida_product}
+{Oreans Technologies}.
+\newblock {Themida} / {Code Virtualizer}, 2026.
+\newblock URL \url{https://oreans.com}.
+\newblock Commercial code-virtualisation protector with licence and anti-debug
+  gates; product page accessed 2026-12-26.
+
+\bibitem[Pordanesh and Tan(2024)]{pordanesh2024gpt4re}
+Saman Pordanesh and Benjamin Tan.
+\newblock Exploring the efficacy of large language models ({GPT}-4) in binary
+  reverse engineering, 2024.
+\newblock URL \url{https://arxiv.org/abs/2406.06637}.
+\newblock arXiv preprint arXiv:2406.06637, accessed 2026-12-20.
+
+\bibitem[Pucher et~al.(2022)Pucher, Kudera, and Merzdovnik]{pucher2022ofci}
+Michael Pucher, Christian Kudera, and Georg Merzdovnik.
+\newblock Detecting obfuscated function clones in binaries using machine
+  learning.
+\newblock In \emph{Workshop on Binary Analysis Research (BAR)}, Reston, VA,
+  USA, 2022. Internet Society.
+\newblock \doi{10.14722/bar.2022.23005}.
+\newblock URL \url{https://doi.org/10.14722/bar.2022.23005}.
+
+\bibitem[Queyrut et~al.(2026)Queyrut, Schiavoni, Luna, D'Elia, Querzoni, and
+  Felber]{queyrut2026morecontext}
+Simon Queyrut, Valerio Schiavoni, Giuseppe Antonio~Di Luna, Daniele~Cono
+  D'Elia, Leonardo Querzoni, and Pascal Felber.
+\newblock More context, mixed results: Evaluating {LLMs} for identifier
+  recovery and code deobfuscation, 2026.
+\newblock URL \url{https://arxiv.org/abs/2611.19043}.
+\newblock arXiv preprint arXiv:2611.19043, accessed 2026-12-20.
+
+\bibitem[Raubitzek et~al.(2026)Raubitzek, Zamir, Schmidt, König, Falcarin,
+  Lucchese, Mallinger, and Schrittwieser]{raubitzek2026predicting}
+Sebastian Raubitzek, Ammara Zamir, David Schmidt, Philip König, Paolo
+  Falcarin, Claudio Lucchese, Kevin Mallinger, and Sebastian Schrittwieser.
+\newblock Predicting {LLM} deobfuscation failure from structural code
+  complexity, 2026.
+\newblock URL \url{https://arxiv.org/abs/2612.19865}.
+\newblock arXiv preprint arXiv:2612.19865, accessed 2026-12-20.
+
+\bibitem[Regano et~al.(2026)Regano, Canavese, Basile, and
+  Torchiano]{regano2026empirical}
+Leonardo Regano, Daniele Canavese, Cataldo Basile, and Marco Torchiano.
+\newblock Empirical assessment of the code comprehension effort needed to
+  attack programs protected with obfuscation.
+\newblock \emph{Computers \& Security}, 166:\penalty0 104881, 2026.
+\newblock \doi{10.1016/j.cose.2026.104881}.
+\newblock URL \url{https://doi.org/10.1016/j.cose.2026.104881}.
+
+\bibitem[Ren et~al.(2023)Ren, Qiang, Wu, Zhou, Zou, and Jin]{ren2023issta}
+Kunlun Ren, Weizhong Qiang, Yueming Wu, Yi~Zhou, Deqing Zou, and Hai Jin.
+\newblock An empirical study on the effects of obfuscation on static machine
+  learning-based malicious {JavaScript} detectors.
+\newblock In \emph{ACM SIGSOFT International Symposium on Software Testing and
+  Analysis (ISSTA)}, pages 1420--1432, New York, NY, USA, 2023. Association for
+  Computing Machinery.
+\newblock \doi{10.1145/3597926.3598146}.
+\newblock URL \url{https://doi.org/10.1145/3597926.3598146}.
+
+\bibitem[Rong et~al.(2024)Rong, Duan, Zhang, Wang, Chen, Duan, and
+  Wang]{rong2024disassembling}
+Huanyao Rong, Yue Duan, Hang Zhang, XiaoFeng Wang, Hongbo Chen, Shengchen Duan,
+  and Shen Wang.
+\newblock Disassembling obfuscated executables with {LLM}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2407.08924}.
+\newblock arXiv preprint arXiv:2407.08924, accessed 2026-12-20.
+
+\bibitem[Schloegel et~al.(2022)Schloegel, Blazytko, Contag, Aschermann, Basler,
+  Holz, and Abbasi]{schloegel2022loki}
+Moritz Schloegel, Tim Blazytko, Moritz Contag, Cornelius Aschermann, Julius
+  Basler, Thorsten Holz, and Ali Abbasi.
+\newblock Loki: Hardening code obfuscation against automated attacks.
+\newblock In \emph{31st USENIX Security Symposium}, pages 3055--3073, Berkeley,
+  CA, USA, 2022. USENIX Association.
+\newblock URL
+  \url{https://www.usenix.org/conference/usenixsecurity22/presentation/schloegel}.
+
+\bibitem[Schmidt et~al.(2026)Schmidt, Felbauer, Gegenhuber, K{\"o}nig,
+  Raubitzek, Goldenits, and Schrittwieser]{schmidt2026binary}
+David Schmidt, Patrick Felbauer, Gabriel Gegenhuber, Philip K{\"o}nig,
+  Sebastian Raubitzek, Georg Goldenits, and Sebastian Schrittwieser.
+\newblock From binary to source code: Measuring {LLMs} reverse engineering
+  capabilities on obfuscated binaries, 2026.
+\newblock URL \url{https://arxiv.org/abs/2612.05213}.
+\newblock arXiv preprint arXiv:2612.05213, December 2026, accessed 2026-12-21.
+
+\bibitem[Schrittwieser et~al.(2016)Schrittwieser, Katzenbeisser, Kinder,
+  Merzdovnik, and Weippl]{schrittwieser2016}
+Sebastian Schrittwieser, Stefan Katzenbeisser, Johannes Kinder, Georg
+  Merzdovnik, and Edgar~R. Weippl.
+\newblock Protecting software through obfuscation: Can it keep pace with
+  progress in code analysis?
+\newblock \emph{ACM Computing Surveys}, 49\penalty0 (1):\penalty0 1--37, 2016.
+\newblock \doi{10.1145/2886012}.
+\newblock URL \url{https://doi.org/10.1145/2886012}.
+
+\bibitem[Sharif et~al.(2009)Sharif, Lanzi, Giffin, and Lee]{sharif2009rotalume}
+Monirul Sharif, Andrea Lanzi, Jonathon Giffin, and Wenke Lee.
+\newblock Automatic reverse engineering of malware emulators.
+\newblock In \emph{Proceedings of the 2009 30th IEEE Symposium on Security and
+  Privacy (S\&P)}, pages 94--109, 2009.
+\newblock \doi{10.1109/SP.2009.27}.
+\newblock URL \url{https://doi.org/10.1109/SP.2009.27}.
+\newblock Rotalume: dynamic/taint analysis of VM-emulated (VMProtect, Code
+  Virtualizer) malware; metadata checked 2026-12-26.
+
+\bibitem[Souppaya et~al.(2022)Souppaya, Scarfone, and Dodson]{nistsp800218}
+Murugiah Souppaya, Karen Scarfone, and Donna Dodson.
+\newblock Secure software development framework ({SSDF}) version 1.1:
+  Recommendations for mitigating the risk of software vulnerabilities.
+\newblock NIST Special Publication 800-218, National Institute of Standards and
+  Technology, 2022.
+\newblock URL \url{https://doi.org/10.6028/NIST.SP.800-218}.
+
+\bibitem[Spence et~al.(2026)Spence, Assaderaghi, Xiao, Zhu, Ravi, Qi,
+  Jagielski, Popa, Wallace, Wei, Ding, and Zhang]{srebench2026}
+Jeremy Spence, Nicholas Assaderaghi, Feng Xiao, Jinhao Zhu, Nikil Ravi, Xiangyu
+  Qi, Matthew Jagielski, Raluca~Ada Popa, Eric Wallace, Guannan Wei, Yangruibo
+  Ding, and Zhuo Zhang.
+\newblock The next challenge for agentic cybersecurity: A realistic,
+  contamination-free reverse engineering benchmark.
+\newblock arXiv:2608.11469, 2026.
+\newblock URL \url{https://arxiv.org/abs/2608.11469}.
+\newblock SRE-Bench: 19 private real-world-scale programs (avg 16.9K LoC), 44
+  in-house anti-analysis mechanisms, 262 binary instances, 1572
+  deterministically graded tasks, 13 agentic settings across 11 models;
+  frontier agents fully solve 31.5\% (GPT-5.6-Sol) / 26.9\% (Claude-Fable-5.1);
+  metadata checked 2026-12-31.
+
+\bibitem[Sudhir et~al.(2027)Sudhir, Basque, Gibbs, Bajaj, Singaria, Zakocs, Hu,
+  Schloegel, Bao, Doupe, Shoshitaishvili, and Wang]{sudhir2026pushan}
+Ashwin Sudhir, Zion~Leonahenahe Basque, Wil Gibbs, Ati~Priya Bajaj,
+  Pulkit~Singh Singaria, Mitchell Zakocs, Jie Hu, Moritz Schloegel, Tiffany
+  Bao, Adam Doupe, Yan Shoshitaishvili, and Ruoyu Wang.
+\newblock Pushan: Trace-free deobfuscation of virtualization-obfuscated
+  binaries.
+\newblock In \emph{Network and Distributed System Security ({NDSS}) Symposium
+  2027}, 2027.
+\newblock \doi{10.14722/ndss.2027.232963}.
+\newblock forthcoming, 22--26 March 2027, Seoul; publication venue and DOI
+  confirmed by the arXiv:2603.18355v2 PubID block; preprint copy at
+  arXiv:2603.18355.
+
+\bibitem[Tan et~al.(2024)Tan, Luo, Li, and Zhang]{tan2024llm4decompile}
+Hanzhuo Tan, Qi~Luo, Jing Li, and Yuqun Zhang.
+\newblock {LLM4Decompile}: Decompiling binary code with large language models.
+\newblock In \emph{Conference on Empirical Methods in Natural Language
+  Processing (EMNLP)}, pages 3473--3487, Kerrville, TX, USA, 2024. Association
+  for Computational Linguistics.
+\newblock \doi{10.18653/v1/2024.emnlp-main.203}.
+\newblock URL \url{https://doi.org/10.18653/v1/2024.emnlp-main.203}.
+
+\bibitem[Torres-Arias et~al.(2019)Torres-Arias, Afzali, Kuppusamy, Curtmola,
+  and Cappos]{intoto2019}
+Santiago Torres-Arias, Hammad Afzali, Trishank~Karthik Kuppusamy, Reza
+  Curtmola, and Justin Cappos.
+\newblock in-toto: Providing farm-to-table guarantees for bits and bytes.
+\newblock In \emph{28th USENIX Security Symposium (USENIX Security 19)}, pages
+  1393--1410. USENIX Association, 2019.
+\newblock URL
+  \url{https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias}.
+
+\bibitem[Ugarte-Pedrero et~al.(2015)Ugarte-Pedrero, Balzarotti, Santos, and
+  Bringas]{ugarte2015sok}
+Xabier Ugarte-Pedrero, Davide Balzarotti, Igor Santos, and Pablo~G. Bringas.
+\newblock {SoK}: Deep packer inspection: A longitudinal study of the complexity
+  of run-time packers.
+\newblock In \emph{Proceedings of the 2015 IEEE Symposium on Security and
+  Privacy (S\&P)}, pages 659--673, 2015.
+\newblock \doi{10.1109/SP.2015.46}.
+\newblock URL \url{https://doi.org/10.1109/SP.2015.46}.
+\newblock Taxonomy and longitudinal measurement of run-time packer complexity;
+  metadata checked 2026-12-26.
+
+\bibitem[{VMProtect Software}(2026)]{vmprotect_product}
+{VMProtect Software}.
+\newblock {VMProtect}, 2026.
+\newblock URL \url{https://vmpsoft.com}.
+\newblock Commercial code-virtualisation protector with licence/serial and
+  hardware-binding gates; product page accessed 2026-12-26.
+
+\bibitem[Wang et~al.(2019)Wang, Li, Tang, Wang, Ye, Wang, Ren, Gong, Fang, and
+  Wang]{wang2019codiver}
+Wei Wang, Meng Li, Zhanyong Tang, Huanting Wang, Guixin Ye, Fuwei Wang, Jie
+  Ren, Xiaoqing Gong, Dingyi Fang, and Zheng Wang.
+\newblock Invalidating analysis knowledge for code virtualization protection
+  through partition diversity.
+\newblock \emph{IEEE Access}, 7:\penalty0 169160--169173, 2019.
+\newblock \doi{10.1109/ACCESS.2019.2954165}.
+\newblock URL \url{https://doi.org/10.1109/ACCESS.2019.2954165}.
+
+\bibitem[Wen et~al.(2026)Wen, Guo, Ma, Hu, and Cordy]{jin2026robustness}
+Jin Wen, Yuejun Guo, Yujie Ma, Qiang Hu, and Maxime Cordy.
+\newblock Robustness and trade-offs for code {LLMs} on protected code, 2026.
+\newblock URL \url{https://arxiv.org/abs/2609.04220}.
+\newblock arXiv preprint arXiv:2609.04220, accessed 2026-12-20.
+
+\bibitem[Xie et~al.(2024)Xie, Zhang, Jiang, Xu, Tan, and Zhang]{xie2024resym}
+Danning Xie, Zhuo Zhang, Nan Jiang, Xiangzhe Xu, Lin Tan, and Xiangyu Zhang.
+\newblock Resym: Harnessing {LLMs} to recover variable and data structure
+  symbols from stripped binaries.
+\newblock In \emph{ACM SIGSAC Conference on Computer and Communications
+  Security (CCS)}, pages 4554--4568, New York, NY, USA, 2024. Association for
+  Computing Machinery.
+\newblock \doi{10.1145/3658644.3670340}.
+\newblock URL \url{https://doi.org/10.1145/3658644.3670340}.
+
+\bibitem[Xu et~al.(2018)Xu, Ming, Fu, and Wu]{xu2018vmhunt}
+Dongpeng Xu, Jiang Ming, Yu~Fu, and Dinghao Wu.
+\newblock {VMHunt}: A verifiable approach to partially-virtualized binary code
+  simplification.
+\newblock In \emph{ACM SIGSAC Conference on Computer and Communications
+  Security (CCS)}, pages 442--458, New York, NY, USA, 2018. Association for
+  Computing Machinery.
+\newblock \doi{10.1145/3243734.3243827}.
+\newblock URL \url{https://doi.org/10.1145/3243734.3243827}.
+
+\bibitem[Xu et~al.(2020)Xu, Zhou, Ming, and Lyu]{xu2020layered}
+Hui Xu, Yangfan Zhou, Jiang Ming, and Michael Rung-Tsong Lyu.
+\newblock Layered obfuscation: a taxonomy of software obfuscation techniques
+  for layered security.
+\newblock \emph{Cybersecurity}, 3\penalty0 (1), 2020.
+\newblock \doi{10.1186/s42400-020-00049-3}.
+\newblock URL \url{https://doi.org/10.1186/s42400-020-00049-3}.
+
+\bibitem[Xue et~al.(2018)Xue, Tang, Ye, Li, Gong, Wang, Fang, and
+  Wang]{xue2018dcvp}
+Chao Xue, Zhanyong Tang, Guixin Ye, Guanghui Li, Xiaoqing Gong, Wei Wang,
+  Dingyi Fang, and Zheng Wang.
+\newblock Exploiting code diversity to enhance code virtualization protection.
+\newblock In \emph{IEEE International Conference on Parallel and Distributed
+  Systems (ICPADS)}, pages 620--627, Los Alamitos, CA, USA, 2018. IEEE.
+\newblock \doi{10.1109/PADSW.2018.8644535}.
+\newblock URL \url{https://doi.org/10.1109/PADSW.2018.8644535}.
+
+\bibitem[Yadegari and Debray(2015)]{yadegari2015symbolic}
+Babak Yadegari and Saumya~K. Debray.
+\newblock Symbolic execution of obfuscated code.
+\newblock In \emph{Proceedings of the 22nd ACM SIGSAC Conference on Computer
+  and Communications Security (CCS)}, pages 732--744, 2015.
+\newblock \doi{10.1145/2810103.2813663}.
+\newblock URL \url{https://doi.org/10.1145/2810103.2813663}.
+\newblock Symbolic/concolic execution fragility on obfuscated code and
+  mitigations; metadata checked 2026-12-26.
+
+\bibitem[Zhang et~al.(2025)Zhang, Perry, Dulepet, Ji, Menders, Lin, Jones,
+  Hussein, Liu, Jasper, Peetathawatchai, Glenn, Sivashankar, Zamoshchin,
+  Glikbarg, Askaryar, Yang, Zhang, Alluri, Tran, Sangpisit, Yiorkadjis, Osele,
+  Raghupathi, Boneh, Ho, and Liang]{zhang2024cybench}
+Andy~K. Zhang, Neil Perry, Riya Dulepet, Joey Ji, Celeste Menders, Justin~W.
+  Lin, Eliot Jones, Gashon Hussein, Samantha Liu, Donovan Jasper, Pura
+  Peetathawatchai, Ari Glenn, Vikram Sivashankar, Daniel Zamoshchin, Leo
+  Glikbarg, Derek Askaryar, Mike Yang, Teddy Zhang, Rishi Alluri, Nathan Tran,
+  Rinnara Sangpisit, Polycarpos Yiorkadjis, Kenny Osele, Gautham Raghupathi,
+  Dan Boneh, Daniel~E. Ho, and Percy Liang.
+\newblock Cybench: A framework for evaluating cybersecurity capabilities and
+  risks of language models.
+\newblock In \emph{Proceedings of the International Conference on Learning
+  Representations (ICLR)}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2408.08926}.
+\newblock ICLR 2025; arXiv:2408.08926; metadata checked 2026-12-25.
+
+\end{thebibliography}

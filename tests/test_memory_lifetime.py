@@ -56,9 +56,10 @@ def test_native_module_decrypts_once_and_native_only_zeroizes_key_before_dlopen(
     src = _loader()
     assert src.count("_plain = _xor_decrypt(_cand, _NX_EFF_KEY)") == 1
     assert "bytearray(_xor_decrypt(encrypted_blob, _NX_EFF_KEY))" not in src
-    zero = src.index("_nx_zeroize_key_material()", src.index("key's operational use ends before PyInit"))
+    plaintext_ready = src.index("_nx_mlock(blob_data)")
+    zero = src.index("_nx_zeroize_key_material()", plaintext_ready)
     dlopen = src.index("_nx_enf = _ct_loader.CDLL(path)")
-    assert zero < dlopen
+    assert plaintext_ready < zero < dlopen
     assert "_nx_zeroize_key_material()\n            _nx_wipe(blob_data)" in src
 
 

@@ -243,7 +243,7 @@ def test_per_section_pack_still_round_trips():
 
 POLICY_KEY = b"\x11" * 32
 POLICY_PAYLOAD = b"POLICY-GATE-PAYLOAD" * 3
-OLDEST_SUPPORTED = 2
+OLDEST_SUPPORTED = 3
 
 
 def _refuses(version_field):
@@ -271,7 +271,7 @@ def test_the_release_policy_does_not_pin_to_a_literal_version():
             "%s still refuses anything that is not exactly v2, so a future "
             "version bump will again refuse the scheme it emits"
             % emit.__name__)
-        assert 'int(pack.get("v") or 0) < 2' in src, (
+        assert 'int(pack.get("v") or 0) < 3' in src, (
             "%s must compare against the OLDEST supported scheme"
             % emit.__name__)
 
@@ -282,7 +282,7 @@ def test_the_policy_admits_the_current_scheme_and_refuses_v1():
     assert not _refuses(current), (
         "the gate refuses v%d, the scheme the builder just emitted"
         % (current,))
-    assert not _refuses(2), "the gate refuses v2"
+    assert _refuses(2), "the gate must refuse retired spliceable v2"
     assert _refuses(1), "the gate accepts retired v1"
     assert _refuses(None), "the gate accepts a pack with no version field"
     assert _refuses(0), "the gate accepts version 0"

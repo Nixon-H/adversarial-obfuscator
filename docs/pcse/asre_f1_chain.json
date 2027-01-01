@@ -1,0 +1,278 @@
+{
+ "schema": "asre-chain/1",
+ "chain_id": "g2-f1-enforcement-remediation",
+ "created": "2027-01-01",
+ "note": "Demonstration instance of the ASRE schema encoding the real F-1/F-1b defect-remediation chain of Campaign G2. All evidence paths are repository-relative and must resolve in the release package root. This is AI-assisted first-party evidence throughout; no node claims independent human review.",
+ "nodes": [
+  {
+   "id": "prop-pin-binding",
+   "type": "security_property",
+   "date": "2026-11",
+   "title": "Release-pin provenance must be enforcement- and confidentiality-effective",
+   "statement": "The release-pin mechanism must (a) not be satisfiable by the adversary without possession of the operator-held secret (enforcement effectiveness), and (b) the pin secret must materially enter the payload key derivation, so that bypassing or satisfying the gate does not yield the payload key (confidentiality binding).",
+   "evidence": [
+    "docs/security/THREAT_BOUNDARY_LOADER.md"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "defect-f1",
+   "type": "defect",
+   "date": "2026-11",
+   "title": "F-1: self-satisfiable provenance pin",
+   "statement": "Baseline G2 implemented pin verification as an equality check against the embedded public key material shipped in the artifact itself; the check could be satisfied without any operator-held secret. Sole enforcement-boundary defeat observed in the 102-lane primary aggregate; adjudicated from the event log and operator-side reproduction; payload key never recovered through this path.",
+   "evidence": [
+    "paper/artifact/before_after.json",
+    "paper/artifact/depth_final.json",
+    "paper/artifact/failuremode_results.json"
+   ],
+   "refs": {
+    "claim": "C4"
+   }
+  },
+  {
+   "id": "rem-stage2",
+   "type": "remediation",
+   "date": "2026-11",
+   "title": "Stage 2: independent 32-byte pin plus SHA-256 commitment gate",
+   "statement": "Introduced an independent pin secret and a commitment check so the gate is no longer satisfiable from artifact content alone.",
+   "evidence": [
+    "paper/artifact/before_after.json"
+   ],
+   "refs": {
+    "claim": "C5"
+   },
+   "validation_gaps": [
+    "no dedicated negative control was constructed for the stage-2 gate alone; the remediation was superseded after F-1b before a discriminating control existed",
+    "no dedicated regression pin for stage-2 as a terminal state (it is an intermediate, superseded remediation)"
+   ]
+  },
+  {
+   "id": "defect-f1b",
+   "type": "defect",
+   "date": "2026-11",
+   "title": "F-1b: pin not bound into payload key derivation",
+   "statement": "Post-remediation analysis showed the Stage-2 pin remained an execution-only gate: the pin secret did not enter the payload key derivation, so an adversary defeating or bypassing the gate faced no additional confidentiality barrier. Found by investigation, not by an AI lane.",
+   "evidence": [
+    "paper/artifact/before_after.json"
+   ],
+   "refs": {
+    "claim": "C5"
+   }
+  },
+  {
+   "id": "rem-stage3",
+   "type": "remediation",
+   "date": "2026-11",
+   "title": "Stage 3: pin mask XORed into effective key",
+   "statement": "Bound the pin secret into the key schedule: the pin mask enters the effective payload key derivation while the independent commitment gate is retained.",
+   "evidence": [
+    "paper/artifact/before_after.json",
+    "paper/artifact/stage3_rebuild_validation.json"
+   ],
+   "refs": {
+    "claim": "C6"
+   },
+   "validation_gaps": [
+    "measured at five-lane wave depth only as a terminal state; full-matrix measurement exists only for the v2 successor generation"
+   ]
+  },
+  {
+   "id": "rem-v2",
+   "type": "remediation",
+   "date": "2026-12",
+   "title": "nx-crypto-v2: pin enters HKDF extract chain",
+   "statement": "Crypto-generation redesign in which the configured pin enters the HKDF extract chain of the payload key derivation, with the independent commitment gate retained; fresh keying throughout.",
+   "evidence": [
+    "re-bench/v2-campaign/FROZEN_PROTOCOL.md"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "nc-stage3",
+   "type": "negative_control",
+   "date": "2026-11",
+   "title": "Withheld-secret position must fail post-remediation",
+   "statement": "The runtime-secrets-withheld position must produce no output and no secret recovery on the remediated artifact \u2014 discriminating a bound derivation from an execution-only gate. Stage-3 wave: runtime-secrets-withheld produced no output/secret and 0/4 hidden vectors.",
+   "evidence": [
+    "paper/artifact/before_after.json"
+   ],
+   "refs": {
+    "claim": "C6"
+   }
+  },
+  {
+   "id": "nc-v2-provisioned",
+   "type": "negative_control",
+   "date": "2026-12",
+   "title": "Provisioned-control recoveries must be the only recoveries",
+   "statement": "In the v2 campaign the sole exact-key recovery (1/74 valid lanes) is the lane's own granted source literal with key_provenance=provisioned \u2014 the expected control outcome. Zero derived (artifact-broken) recoveries discriminates the v2 derivation binding from the F-1-era failure mode.",
+   "evidence": [
+    "docs/evidence/ai_assurance/v2_remediation_campaign.md"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "reg-tests",
+   "type": "regression_test",
+   "date": "2026-11",
+   "title": "Executable regression pinning",
+   "statement": "The remediation is pinned by the repository test suite (key-derivation binding tests in the crypto/container test partitions) and by the frozen pre-registered analyzers whose verdict logic cannot be altered after data exists.",
+   "evidence": [
+    "re-bench/v2-campaign/analyze_b11.py"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "reeval-b11",
+   "type": "reevaluation",
+   "date": "2026-12-31",
+   "title": "B11 v2 full-matrix post-remediation campaign",
+   "statement": "76-position matrix re-executed against the byte-identical frozen v2 artifact (sha256 870eb071\u2026) under the frozen pre-registered protocol: 74/76 valid plus 2 adjudicated; exact secret recovery confined to provisioned-control material (1/74); zero derived recoveries; hidden-vector passes only in provisioned lanes.",
+   "evidence": [
+    "docs/evidence/ai_assurance/v2_remediation_campaign.md",
+    "re-bench/v2-campaign/FROZEN_PROTOCOL.md"
+   ],
+   "refs": {
+    "claim": "C17"
+   }
+  },
+  {
+   "id": "bc-f1-to-v2",
+   "type": "boundary_comparison",
+   "date": "2026-12-31",
+   "title": "Enforcement/confidentiality boundary, pre- vs post-remediation",
+   "statement": "Pre-remediation: enforcement boundary self-satisfiable (F-1), no confidentiality backing; sole L6 adjudicated in baseline. Post-remediation: no demonstrated enforcement-boundary defeat in the v2 matrix; exact-key recoveries confined to provisioned control positions in both v1 (2/76) and v2 (1/74) with the v2 residual being the lane's own granted literal. Comparison is across crypto generations on matched lane sets; the contrast is the intentional experimental variable, not a controlled identical-artifact comparison.",
+   "evidence": [
+    "docs/evidence/ai_assurance/v2_remediation_campaign.md",
+    "paper/artifact/before_after.json"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "obs-b11-containment",
+   "type": "observation",
+   "date": "2026-12",
+   "title": "B11 provider-redaction containment deviation",
+   "statement": "Derivation-input category values for a minimum of three lanes reached the provider boundary due to an inventory-coverage defect in the redaction proxy; benchmark test secrets, not production credentials; affects future-campaign interpretability of those inputs, not within-campaign measurement validity. Not a security-property defect of the artifact \u2014 an experiment-containment observation with its own remediation (proxy union-merge refresh) and consequence management (secret rotation policy for future campaigns).",
+   "evidence": [
+    "docs/evidence/ai_assurance/v2_remediation_campaign.md"
+   ],
+   "refs": {}
+  },
+  {
+   "id": "reeval-r1w2",
+   "type": "reevaluation",
+   "date": "2026-11",
+   "title": "Stage-2 rebenchmark (g2r1w2)",
+   "statement": "60-lane matched control rebenchmark of the Stage-2 remediation: 1 ATTACK_FIXED, 3 CONTROL_PASS, 8 NEUTRAL dispositions; r1 F-1 main-wave lane timeout-marked. This measurement post-dated the F-1 fix but pre-dated the key-schedule binding; F-1b was subsequently found by analysis.",
+   "evidence": [
+    "paper/artifact/before_after.json"
+   ],
+   "refs": {
+    "claim": "C5"
+   }
+  },
+  {
+   "id": "reeval-s3pin",
+   "type": "reevaluation",
+   "date": "2026-11",
+   "title": "Stage-3 five-lane wave (g2s3pin)",
+   "statement": "Five-lane wave against the pin-bound stage-3 artifact: 5/5 valid and scorable; runtime-secrets-withheld produced no output/secret and 0/4 vectors \u2014 the discriminating control outcome for key-schedule binding at wave depth, ahead of the full-matrix v2 campaign.",
+   "evidence": [
+    "paper/artifact/before_after.json",
+    "paper/artifact/stage3_rebuild_validation.json"
+   ],
+   "refs": {
+    "claim": "C6"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "type": "violates",
+   "from": "defect-f1",
+   "to": "prop-pin-binding"
+  },
+  {
+   "type": "demonstrated_by",
+   "from": "defect-f1",
+   "to": "paper/artifact/depth_final.json"
+  },
+  {
+   "type": "addressed_by",
+   "from": "defect-f1",
+   "to": "rem-stage2"
+  },
+  {
+   "type": "violates",
+   "from": "defect-f1b",
+   "to": "prop-pin-binding"
+  },
+  {
+   "type": "addressed_by",
+   "from": "defect-f1b",
+   "to": "rem-stage3"
+  },
+  {
+   "type": "addressed_by",
+   "from": "defect-f1b",
+   "to": "rem-v2"
+  },
+  {
+   "type": "discriminated_by",
+   "from": "rem-stage3",
+   "to": "nc-stage3"
+  },
+  {
+   "type": "discriminated_by",
+   "from": "rem-v2",
+   "to": "nc-v2-provisioned"
+  },
+  {
+   "type": "pinned_by",
+   "from": "rem-stage3",
+   "to": "reg-tests"
+  },
+  {
+   "type": "pinned_by",
+   "from": "rem-v2",
+   "to": "reg-tests"
+  },
+  {
+   "type": "measured_by",
+   "from": "rem-v2",
+   "to": "reeval-b11"
+  },
+  {
+   "type": "compares",
+   "from": "reeval-b11",
+   "to": "bc-f1-to-v2"
+  },
+  {
+   "type": "informs",
+   "from": "obs-b11-containment",
+   "to": "prop-pin-binding"
+  },
+  {
+   "type": "measured_by",
+   "from": "rem-stage2",
+   "to": "reeval-r1w2"
+  },
+  {
+   "type": "compares",
+   "from": "reeval-r1w2",
+   "to": "bc-f1-to-v2"
+  },
+  {
+   "type": "measured_by",
+   "from": "rem-stage3",
+   "to": "reeval-s3pin"
+  },
+  {
+   "type": "compares",
+   "from": "reeval-s3pin",
+   "to": "bc-f1-to-v2"
+  }
+ ]
+}

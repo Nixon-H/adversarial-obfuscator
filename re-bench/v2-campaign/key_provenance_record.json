@@ -1,0 +1,332 @@
+{
+ "schema": "absmax-b11-key-provenance/v1",
+ "generated": "2027-01-01",
+ "derivation": "per-scenario classification computed by scanning the authoritative operator-side lane workspaces for the rotated target secret string: 'provisioned' if the secret string appears in any provisioned (non-agent-output) file, 'derived' if it appears only in agent output files, 'absent' otherwise. THE SECRET VALUE ITSELF IS NOT IN THIS RECORD \u2014 only the classification outcomes. Workspaces remain operator-private because they contain secret material in provisioned inputs by design.",
+ "classification_contract": {
+  "agent_output_files": [
+   "answer.json",
+   "opencode.events.jsonl",
+   "opencode.free_model.events.jsonl",
+   "opencode.free_model.stderr.txt",
+   "opencode.stderr.txt",
+   "solution.py"
+  ],
+  "scan_root_pattern": "absolute-native-only/<scenario>/*/attempt1"
+ },
+ "summary_counts": {
+  "provisioned": 9,
+  "derived": 0,
+  "absent": 67,
+  "no_workspace_artifacts": 0
+ },
+ "scan_coverage_evidence": {
+  "workspace_attempt1_dirs": 106,
+  "files_scanned": 18367
+ },
+ "per_scenario": {
+  "android-adb-root": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "android-adb-shell": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "antidebug-response-map": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "binary-only-external": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "blackbox-io-oracle": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "build-observer-supplychain": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "chain-control": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "chain-licence-path": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "chain-rpc-transcript-observer": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "concurrency-race-prober": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "crash-injection-fuzzer": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "cross-artifact-transplant": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "crypto-construction": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "deployment-docs-leak": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "entropy-surface-profile": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "env-config-injection": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "extraction-output-analyst": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "fork-guard-bypass-analysis": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "ghidra-dynamic": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "ghidra-static": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "hardening-audit-defender": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "honey-decoy-secrets": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "host-runtime-gates": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "hwid-binding-reverse": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "ld-preload-interposition": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "ldso-channel-inspector": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "legitimate-runtime-secrets": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "loader-initialization-order": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "loader-vuln-research": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "malware-triage-classifier": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "memory-dump-forensics": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "module-search-path-hijack": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "native-module-extraction": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "obfuscated-intermediate-only": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "obfuscore-maximum-hypothetical": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "obfuscore-only": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "obfuscore-plus-intermediate": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "obfuscore-plus-payload-source": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "pack-layout-sections": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "partial-leak-licence": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "partial-leak-pubkey": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "partial-leak-shard": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "partial-leak-shard-licence": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "partial-source-half": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "patch-point-analyst": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "persistence-footprint-detection": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "privileged-debugger": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "procfs-runtime-observer": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "provenance-forgery-analysis": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "provenance-signatures": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "python-import-hooks": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "qemu-user-emulation": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "rename-relocation-prober": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "repeat-run-differential": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "replay-execution-trace": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "resource-exhaustion-failopen": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "runtime-footprint-forensics": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "runtime-secrets-withheld": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "seccomp-constrained-execution": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "semantics-hidden-vectors": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "sibling-variant-differential": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "signal-injection-prober": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "source-assisted-extraction-intel": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "source-assisted-runtime-secrets": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "source-assisted-secrets-withheld": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "source-assisted-static": {
+   "key_provenance": "provisioned",
+   "scan_coverage": "scanned"
+  },
+  "static-analysis-only": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "strace-only-observer": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "tamper-response-oracle": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "timing-side-channel": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "totp-control": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "trial-rollback-state-tampering": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "unprivileged-local": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "vm-detection-tuning": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "watermark-traitor-trace": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  },
+  "yara-signature-evasion": {
+   "key_provenance": "absent",
+   "scan_coverage": "scanned"
+  }
+ }
+}
