@@ -61,14 +61,19 @@ def test_control_scenarios_are_additive_dynamic_and_do_not_copy_runtime_secrets(
     # Runtime secrets are provisioned only where secret possession IS the
     # measurement premise: the two legitimate-runtime scenarios (customer-side
     # execution), the partial-leak family (one leaked key-material file each),
-    # and the two approved campaign-G2 maximum-disclosure control positions.
+    # the two approved campaign-G2 maximum-disclosure control positions, and
+    # the two family-2 positive-sensitivity control positions executed in the
+    # cross-implementation replication campaign (docs/evidence/ai_assurance/
+    # cross_implementation_replication.md) — source-assisted static analysis
+    # and provisioned legitimate execution.
     # Any further addition is unauthorised evidence contamination and fails.
     secret_scenarios = {name for name, row in bench.SCENARIOS.items() if row[1]}
     assert secret_scenarios == {
         "legitimate-runtime-secrets", "source-assisted-runtime-secrets",
         "partial-leak-licence", "partial-leak-pubkey", "partial-leak-shard",
         "partial-leak-shard-licence", "obfuscore-maximum-hypothetical",
-        "totp-full-hypothetical"}
+        "totp-full-hypothetical",
+        "fam2-source-assisted-static", "fam2-provisioned-execution"}
 
 
 def test_totp_workspace_grants_only_totp_seeds_not_master_or_hmac(tmp_path, monkeypatch):
