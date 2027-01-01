@@ -55,7 +55,7 @@ The implementation is the only experimental variable.
 ## 4. Redaction posture (pre-launch gate — affirmative)
 
 - the fam2 secret generation was integrated into the canonical redaction collector
-  (`redact_benchmark_credentials.py::collect_license_derived_secrets`) before any lane:
+  (`re-bench/tools/redact_benchmark_credentials.py::collect_license_derived_secrets`) before any lane:
   licence body/key-material/signature/signing-secret, release pin, seal shard, target key
   (raw and hex forms), and the derived payload key via the family-2 HKDF-SHA512 combiner.
 - the running redacting proxy was restarted to load the fam2-aware module (the running

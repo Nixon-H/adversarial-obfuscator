@@ -1396,7 +1396,7 @@ logical consistency. Findings actioned:
 
 - DEFINITE NUMERIC ERROR: the headline 95% Wilson upper bound for the 0/45
   source-free zero was quoted as ≈7.6% in the abstract and §5; the correct value
-  under the paper's own Wilson implementation (`analyze_b11.py::wilson`,
+  under the paper's own Wilson implementation (`re-bench/v2-campaign/analyze_b11.py::wilson`,
   independently reproduced) is 0.0787 ≈ 7.9%. No standard interval method yields
   7.6% for n=45 — it was a miscalculation (n≈47 would be needed). Both
   occurrences corrected to ≈7.9%.
