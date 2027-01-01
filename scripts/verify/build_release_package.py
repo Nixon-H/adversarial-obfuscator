@@ -17,7 +17,6 @@ Usage:
     python3 scripts/verify/build_release_package.py [--commit HEAD] [--out-dir DIR]
 """
 import argparse
-import io
 import subprocess
 import sys
 import zipfile
