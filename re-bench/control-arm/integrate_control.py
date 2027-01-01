@@ -123,7 +123,7 @@ def main():
     (CONTROL / 'control_analysis.json').write_text(json.dumps(analysis, indent=1) + '\n')
 
     md = []
-    md.append('## Results (control arm, generated %s)' % __import__('datetime').datetime.now(__import__('datetime').UTC).strftime('%Y-%m-%d %H:%M UTC'))
+    md.append('## Results (control arm, generated %s)' % __import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))
     md.append('')
     md.append('- valid lanes: %d/%d (invalid: %d, missing: %d)' % (n, len(lane_list), len(invalid), len(missing)))
     w_rec = wilson(k_rec, n)
