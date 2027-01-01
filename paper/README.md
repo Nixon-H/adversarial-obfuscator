@@ -37,11 +37,18 @@ referencing/template for JCS) only when submitting to that journal.
 
 ```bash
 cd paper
+export SOURCE_DATE_EPOCH=1767225600  # 2026-01-01T00:00:00Z -- pinned so the PDF is bitwise reproducible
 pdflatex -interaction=nonstopmode -halt-on-error main.tex
 bibtex main
 pdflatex -interaction=nonstopmode -halt-on-error main.tex
 pdflatex -interaction=nonstopmode -halt-on-error main.tex
 ```
+
+`SOURCE_DATE_EPOCH` must remain exported for every pass: pdflatex otherwise
+embeds the wall-clock build time and the output differs bitwise across
+builds. With the pin, two independent builds of the same source produce a
+byte-identical `main.pdf` (verified), so the shipped PDF can be checked
+against the shipped source by hash rather than by inspection.
 
 Uses standard TeX Live packages (`article`, `geometry`, `natbib`, `plainnat`,
 `booktabs`, `tikz`, `hyperref`, `longtable`). The bibliography uses
