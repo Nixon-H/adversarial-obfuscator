@@ -224,3 +224,38 @@ serving-tier mixture, and single-host execution.
 Raw campaign evidence (records, copied workspaces, captures, manifests):
 `/home/nixon/absmax-b11/` — outside the repository, unmodified, per the
 non-authoritative continuation-root rule.
+
+## Amendment of record 2027-01-01: analyzer portability refactor (no verdict-logic change)
+
+The external audit of 2027-01-01 independently executed the frozen analyzers
+inside the clean release package and established that this campaign's analyzer
+(`re-bench/v2-campaign/analyze_b11.py`) — and likewise the B10 analyzer —
+could not recompute the published analysis from the distributed evidence:
+both hardcoded operator-private paths for the lane results and for the
+workspace tree backing the key-provenance classification, so a clean-package
+execution produced a zero-lane output rather than the published verdict. The
+audit correctly framed this as a defect of the release, not of the experiment.
+
+Remediation, mechanical only:
+
+1. Both analyzers now accept explicit `--results/--workspaces/--provenance/--out`
+   arguments and default to package-relative evidence paths.
+2. The key-provenance classification now resolves from redacted
+   machine-readable provenance records (`key_provenance_record.json` in each
+   campaign directory) generated from the authoritative operator workspaces on
+   2027-01-01 by the identical classification logic; the records carry the
+   classification contract, scan coverage evidence (B11: 106 attempt dirs,
+   18,367 files; B10: 12,166 files), and no secret values. Cross-check before
+   acceptance: the regenerated per-scenario classifications match the published
+   analysis rows exactly (B11: 76/76; B10: 76/76).
+3. Missing lane evidence is now a loud failure (exit 2, no output written)
+   rather than a seemingly valid zero-lane result.
+4. The verdict logic is unchanged — proven, not asserted: the refactored
+   analyzers reproduce the published `b11_analysis.json` and
+   `b10_analysis.json` byte-for-byte in BOTH modes (package evidence +
+   redacted provenance record, and operator workspaces scanned live).
+
+This amendment changes no data, no classification, and no verdict. It is
+recorded here because the analyzers are pre-registered artifacts: the freeze
+governs verdict logic, and the byte-identity proof is the evidence that the
+freeze was honoured.

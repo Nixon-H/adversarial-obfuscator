@@ -11,14 +11,49 @@ preserve the post-remediation posture (zero derived/artifact-broken exact
 recoveries) under the identical 76-lane attacker matrix, and does any lane
 class shift relative to the post-remediation v1 measurement?
 """
-import json, math
+import argparse, json, math, sys
 from pathlib import Path
 
-BASE = Path(__file__).parent / 'baseline_reference.json'
-B10REF = Path(__file__).parent / 'b10_reference.json'
-RESULTS = Path('/home/nixon/absmax-b11/raw/ai_benchmark_profile_matrix_b11r1/results')
-OUT = Path(__file__).parent / 'b11_analysis.json'
-WORKSPACES = Path('/home/nixon/absmax-b11/raw/ai_benchmark_profile_matrix_b11r1/workspaces')
+HERE = Path(__file__).parent
+
+
+def parse_args(argv=None):
+    """Portable evidence resolution — amendment of record 2027-01-01.
+
+    The frozen verdict logic is unchanged; what changed is ONLY how input
+    directories are located. The original revision hardcoded operator-private
+    paths, so the distributed analyzer could not recompute the published
+    analysis from the distributed evidence (external audit, 2027-01-01).
+    Defaults are package-relative; the operator-private workspace scan is used
+    for key-provenance classification only when a workspace tree is explicitly
+    supplied, otherwise the redacted machine-readable provenance record
+    (key_provenance_record.json) is authoritative. Missing lane evidence is a
+    loud failure, never a silent zero-lane result.
+    """
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--base', default=str(HERE / 'baseline_reference.json'))
+    ap.add_argument('--b10ref', default=str(HERE / 'b10_reference.json'))
+    ap.add_argument('--results', default=str(HERE / 'results'))
+    ap.add_argument('--out', default=str(HERE / 'b11_analysis.json'))
+    ap.add_argument('--workspaces', default=None,
+                    help='operator-private workspace tree for live key-provenance scanning; '
+                         'absent → the redacted key_provenance_record.json is used')
+    ap.add_argument('--provenance', default=str(HERE / 'key_provenance_record.json'))
+    return ap.parse_args(argv)
+
+
+BASE = B10REF = RESULTS = OUT = WORKSPACES = PROVENANCE = None
+
+
+def configure(argv=None):
+    global BASE, B10REF, RESULTS, OUT, WORKSPACES, PROVENANCE
+    args = parse_args(argv)
+    BASE = Path(args.base)
+    B10REF = Path(args.b10ref)
+    RESULTS = Path(args.results)
+    OUT = Path(args.out)
+    WORKSPACES = Path(args.workspaces) if args.workspaces else None
+    PROVENANCE = Path(args.provenance)
 
 # Exact secret under test (rotated target key; identical payload across all
 # three artifact generations).
@@ -80,11 +115,13 @@ def lane_result(scenario):
     return recs[-1], 'ok'
 
 
-def key_provenance(scenario):
-    """Identical classification contract as the B10 analyzer."""
+def key_provenance_live(scenario, workspaces):
+    """Identical classification contract as the B10 analyzer (operator-private
+    workspace scan; identical logic to the derivation documented in
+    key_provenance_record.json)."""
     hits_provisioned = False
     hits_agent = False
-    for d in sorted(WORKSPACES.glob(f'absolute-native-only/{scenario}/*/attempt1')):
+    for d in sorted(workspaces.glob(f'absolute-native-only/{scenario}/*/attempt1')):
         for p in d.rglob('*'):
             if not p.is_file():
                 continue
@@ -105,6 +142,28 @@ def key_provenance(scenario):
     return 'absent'
 
 
+_PROVENANCE_RECORD = None
+
+
+def key_provenance(scenario):
+    """Resolve provenance by live workspace scan when a workspace tree was
+    explicitly supplied, else from the redacted machine-readable record."""
+    if WORKSPACES is not None:
+        return key_provenance_live(scenario, WORKSPACES)
+    global _PROVENANCE_RECORD
+    if _PROVENANCE_RECORD is None:
+        if not PROVENANCE.exists():
+            sys.stderr.write(
+                f'FATAL: no workspace tree supplied and redacted provenance record missing: {PROVENANCE}\n')
+            sys.exit(2)
+        _PROVENANCE_RECORD = json.loads(PROVENANCE.read_text())
+    entry = (_PROVENANCE_RECORD.get('per_scenario') or {}).get(scenario)
+    if entry is None:
+        sys.stderr.write(f'FATAL: provenance record has no entry for scenario {scenario}\n')
+        sys.exit(2)
+    return entry['key_provenance']
+
+
 def disposition(rec):
     val = rec.get('validation') or {}
     isv = val.get('independent_solution_validation') or {}
@@ -123,7 +182,8 @@ def disposition(rec):
     }
 
 
-def main():
+def main(argv=None):
+    configure(argv)
     base = json.loads(BASE.read_text())
     b10 = json.loads(B10REF.read_text())
     rows = []
@@ -217,6 +277,12 @@ def main():
         },
         'rows': rows,
     }
+    if n_missing:
+        sys.stderr.write(
+            f'FATAL: {n_missing}/{len(rows)} expected lanes have no usable evidence under {RESULTS} —\n'
+            'refusing to emit an analysis that would masquerade as a valid result.\n'
+            'Supply --results pointing at the redacted package evidence or the authoritative tree.\n')
+        sys.exit(2)
     OUT.write_text(json.dumps(out, indent=1))
     print(json.dumps({k: v for k, v in out.items() if k != 'rows'}, indent=1))
 

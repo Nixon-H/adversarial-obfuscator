@@ -1376,3 +1376,67 @@ def test_b10_remediation_validation_evidence_consistency():
     tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
     assert "Post-remediation full-matrix rerun" in tex
     assert "2/76" in tex
+
+
+def test_blocker_ledger_and_individual_records_status_agree():
+    """Cross-validate blocker status propagation (external audit requirement
+    2027-01-01): the LEDGER and every individual blocker record must agree on
+    the base status. The previous guard passed while the individual B11 record
+    read NOT_RESOLVED against the LEDGER's RESOLVED — status drift must be
+    machine-detectable, not audit-discovered.
+
+    Agreement rule: the individual file's `- **Status:**` line must begin with
+    the same base status token as the LEDGER entry (individual files may carry
+    richer parenthetical qualification). Historical-record sections quoting
+    prior statuses are body text, not the Status line, and do not interfere.
+    """
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    blocker_files = sorted((ROOT / "docs" / "blockers").glob("B*.md"))
+    assert len(blocker_files) == len(entries), (
+        f"{len(blocker_files)} blocker files vs {len(entries)} ledger entries — "
+        "every ledger entry must have an individual record and vice versa")
+    base_statuses = ("RESOLVED", "PARTIALLY_RESOLVED", "NOT_RESOLVED", "BLOCKED_EXTERNAL")
+    mismatches = []
+    for path in blocker_files:
+        blocker_id = path.name.split("-")[0]
+        assert blocker_id in entries, f"{path.name}: no ledger entry"
+        text = path.read_text(encoding="utf-8")
+        status_lines = [ln for ln in text.splitlines() if ln.startswith("- **Status:**")]
+        assert len(status_lines) == 1, f"{path.name}: expected exactly one Status line, got {len(status_lines)}"
+        file_status = status_lines[0].split("**Status:**", 1)[1].strip()
+        file_base = next((s for s in base_statuses if file_status.startswith(s)), None)
+        assert file_base is not None, f"{path.name}: unrecognised status {file_status!r}"
+        ledger_base = entries[blocker_id]["status"]
+        if file_base != ledger_base:
+            mismatches.append(f"{blocker_id}: file={file_base} ledger={ledger_base}")
+    assert not mismatches, "blocker status drift between individual records and LEDGER: " + "; ".join(mismatches)
+
+
+def test_completed_campaigns_not_described_as_open_in_current_docs():
+    """Guard the present-tense status of completed campaigns in the two
+    current-state paper docs (external audit requirement 2027-01-01): the v2
+    campaign completed 2026-12-31 and the full-matrix second-lane replication
+    exists; current-state documentation must not describe them as in progress
+    or pending. Historical dated entries in REVIEW.md are archival and out of
+    scope for this guard — only the forward-looking documents are checked.
+    """
+    jsub = (ROOT / "paper" / "JOURNAL_SUBMISSION.md").read_text(encoding="utf-8")
+    assert "in-progress v2-crypto campaign" not in jsub
+    assert "execution in progress" not in jsub
+    assert "no full second attacker lane" not in jsub
+    # the completed experiments must be stated as completed
+    assert "no longer open" in jsub
+    b11 = (ROOT / "docs" / "blockers" / "B11-full-v2-ai-attacker-campaign.md").read_text(encoding="utf-8")
+    b09 = (ROOT / "docs" / "blockers" / "B09-second-model-provider-attacker-lane.md").read_text(encoding="utf-8")
+    assert b11.splitlines()[2].startswith("- **Status:** RESOLVED"), b11.splitlines()[2]
+    assert b09.splitlines()[2].startswith("- **Status:** RESOLVED"), b09.splitlines()[2]
+    # the weak-tier absence must remain visible — resolution must not erase it
+    assert "iceman-contributor-free" in b09
+    assert "provider-upstream content filtering" in b09
+    # the beam sensitivity caveat must survive in both places
+    assert "capability envelope" in b09
+    ledger = json.loads((ROOT / "docs" / "blockers" / "LEDGER.json").read_text())
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    assert "capability envelope" in entries["B09"]["notes"]
+    assert "matrix-replication-beam" in entries["B09"]["notes"]
